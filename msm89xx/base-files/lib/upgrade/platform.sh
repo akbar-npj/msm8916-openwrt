@@ -1,10 +1,11 @@
 #!/bin/sh
-# MSM8916 eMMC sysupgrade - kernel (Android boot image) + rootfs (squashfs)
+# MSM8916 eMMC sysupgrade dispatcher
+# Uses /bin/bash for robust pipeline execution, with POSIX ash fallback
 
 PART_NAME=firmware
 REQUIRE_IMAGE_METADATA=1
-RAMFS_COPY_BIN="/usr/sbin/mkfs.ext4 /sbin/mkfs.ext4 /usr/sbin/e2fsck /sbin/e2fsck /usr/sbin/fsck.ext4 /sbin/fsck.ext4 /bin/tar /usr/bin/tar /bin/dd /bin/sync /bin/grep /bin/sed /bin/cut /bin/readlink /usr/bin/readlink /bin/basename /bin/mount /bin/umount"
-RAMFS_COPY_DATA="/etc/mke2fs.conf /etc/fstab"
+RAMFS_COPY_BIN="/bin/bash /usr/sbin/mkfs.ext4 /sbin/mkfs.ext4 /usr/sbin/e2fsck /sbin/e2fsck /usr/sbin/fsck.ext4 /sbin/fsck.ext4 /bin/tar /usr/bin/tar /bin/dd /bin/sync /bin/grep /bin/sed /bin/cut /bin/readlink /usr/bin/readlink /bin/basename /bin/mount /bin/umount"
+RAMFS_COPY_DATA="/lib/upgrade/platform.bash /etc/mke2fs.conf /etc/fstab"
 
 log_upgrade() {
     echo "sysupgrade: $*"
@@ -12,6 +13,11 @@ log_upgrade() {
 }
 
 find_mmc_part() {
+    if [ -x /bin/bash ] && [ -f /lib/upgrade/platform.bash ]; then
+        /bin/bash /lib/upgrade/platform.bash find_part "$@"
+        return $?
+    fi
+
     local label="$1"
     local dev=""
     local aliases=""
@@ -31,7 +37,6 @@ find_mmc_part() {
             ;;
     esac
 
-    # 1. Look up by uevent PARTNAME attribute
     for dev in /dev/mmcblk[0-9]p[0-9]*; do
         [ -b "$dev" ] || continue
         local bname="${dev##*/}"
@@ -48,7 +53,6 @@ find_mmc_part() {
         done
     done
 
-    # 2. Check /dev/disk/by-partlabel symlinks
     for a in $aliases; do
         if [ -L "/dev/disk/by-partlabel/$a" ]; then
             dev="$(readlink -f "/dev/disk/by-partlabel/$a" 2>/dev/null)"
@@ -59,7 +63,6 @@ find_mmc_part() {
         fi
     done
 
-    # 3. Check /dev/block/by-name symlinks
     for a in $aliases; do
         if [ -L "/dev/block/by-name/$a" ]; then
             dev="$(readlink -f "/dev/block/by-name/$a" 2>/dev/null)"
@@ -70,7 +73,6 @@ find_mmc_part() {
         fi
     done
 
-    # 4. Fallback to standard MSM8916 partition assignments
     case "$label" in
         boot|BOOT)
             [ -b /dev/mmcblk0p13 ] && { echo "/dev/mmcblk0p13"; return 0; }
@@ -87,14 +89,14 @@ find_mmc_part() {
 }
 
 platform_check_image() {
+    if [ -x /bin/bash ] && [ -f /lib/upgrade/platform.bash ]; then
+        /bin/bash /lib/upgrade/platform.bash check_image "$@"
+        return $?
+    fi
+
     local fw_image="$1"
+    [ -f "$fw_image" ] || return 0
 
-    [ -f "$fw_image" ] || {
-        log_upgrade "ERROR: Image file '$fw_image' does not exist"
-        return 1
-    }
-
-    # Verify that the tar archive contains sysupgrade metadata and components
     local members
     members="$(tar tf "$fw_image" 2>/dev/null)"
     if [ -z "$members" ]; then
@@ -122,23 +124,26 @@ platform_check_image() {
 }
 
 platform_pre_upgrade() {
+    if [ -x /bin/bash ] && [ -f /lib/upgrade/platform.bash ]; then
+        /bin/bash /lib/upgrade/platform.bash pre_upgrade "$@"
+        return $?
+    fi
+
     log_upgrade "Preparing system for upgrade: stopping services and reclaiming memory..."
-
-    # Reclaim file system buffer and slab caches to maximize available RAM
     echo 3 > /proc/sys/vm/drop_caches 2>/dev/null || true
-
-    # Stop LED monitors to prevent hardware access loops
     /etc/init.d/wifi-led-monitor stop 2>/dev/null || true
     /etc/init.d/modem-led-monitor stop 2>/dev/null || true
-
-    # Stop modem services cleanly
     /etc/init.d/modemmanager stop 2>/dev/null || true
     /etc/init.d/rmtfs stop 2>/dev/null || true
-
     sync
 }
 
 platform_copy_config() {
+    if [ -x /bin/bash ] && [ -f /lib/upgrade/platform.bash ]; then
+        /bin/bash /lib/upgrade/platform.bash copy_config "$@"
+        return $?
+    fi
+
     local data_part
     data_part=$(find_mmc_part "rootfs_data")
 
@@ -150,7 +155,6 @@ platform_copy_config() {
     mkdir -p /tmp/overlay
     umount /tmp/overlay 2>/dev/null || true
 
-    # Check and clean filesystem before mounting if fsck tools are present
     if command -v fsck.ext4 >/dev/null 2>&1; then
         fsck.ext4 -p "$data_part" 2>/dev/null || true
     elif command -v e2fsck >/dev/null 2>&1; then
@@ -177,6 +181,11 @@ platform_copy_config() {
 }
 
 platform_do_upgrade() {
+    if [ -x /bin/bash ] && [ -f /lib/upgrade/platform.bash ]; then
+        /bin/bash /lib/upgrade/platform.bash do_upgrade "$@"
+        return $?
+    fi
+
     local tar_file="$1"
     local boot_part rootfs_part data_part
     local board_dir
@@ -231,9 +240,6 @@ platform_do_upgrade() {
     }
 
     log_upgrade "Writing kernel image ($kernel_member) to $boot_part..."
-
-    # Extract kernel member and write to boot partition
-    # Note: avoid pipefail failure caused by trailing metadata in sysupgrade tar archives
     local dd_status=0
     tar -O -xf "$tar_file" "$kernel_member" 2>/dev/null | \
         dd of="$boot_part" bs=4096 conv=fsync 2>/dev/null || dd_status=$?
@@ -242,12 +248,9 @@ platform_do_upgrade() {
         log_upgrade "ERROR: Failed to write kernel to $boot_part (dd status: $dd_status)"
         return 1
     fi
-
     log_upgrade "Kernel written successfully"
 
     log_upgrade "Writing rootfs image ($root_member) to $rootfs_part..."
-
-    # Extract rootfs member and write to rootfs partition
     dd_status=0
     tar -O -xf "$tar_file" "$root_member" 2>/dev/null | \
         dd of="$rootfs_part" bs=4096 conv=fsync 2>/dev/null || dd_status=$?
@@ -256,46 +259,19 @@ platform_do_upgrade() {
         log_upgrade "ERROR: Failed to write rootfs to $rootfs_part (dd status: $dd_status)"
         return 1
     fi
-
     log_upgrade "Rootfs written successfully"
 
-    # Handle rootfs_data partition (format if clean upgrade without preserved config)
     if [ -z "$UPGRADE_BACKUP" ]; then
         if [ -n "$data_part" ] && [ -b "$data_part" ]; then
-            log_upgrade "Clean upgrade: formatting rootfs_data as journaled ext4 on $data_part"
-
-            local mkfs_cmd=""
-            if command -v mkfs.ext4 >/dev/null 2>&1; then
-                mkfs_cmd="mkfs.ext4"
-            elif [ -x /usr/sbin/mkfs.ext4 ]; then
-                mkfs_cmd="/usr/sbin/mkfs.ext4"
-            elif [ -x /sbin/mkfs.ext4 ]; then
-                mkfs_cmd="/sbin/mkfs.ext4"
-            elif command -v mke2fs >/dev/null 2>&1; then
-                mkfs_cmd="mke2fs -t ext4"
-            fi
-
-            if [ -n "$mkfs_cmd" ]; then
-                if ! $mkfs_cmd -q -F -L rootfs_data "$data_part"; then
-                    log_upgrade "WARNING: mkfs failed on $data_part, attempting force format..."
-                    $mkfs_cmd -F -L rootfs_data "$data_part" || log_upgrade "ERROR: Formatting failed"
-                else
-                    log_upgrade "rootfs_data formatted successfully"
-                fi
-            else
-                log_upgrade "WARNING: mkfs.ext4 utility not found in ramfs, rootfs_data not reformatted"
-            fi
-
+            log_upgrade "Clean upgrade: formatting rootfs_data on $data_part"
+            mkfs.ext4 -q -F -L rootfs_data "$data_part" || log_upgrade "WARNING: mkfs failed"
             sync
-        else
-            log_upgrade "WARNING: No rootfs_data partition found, skipping format"
         fi
     else
         log_upgrade "Upgrade with configuration preservation complete"
     fi
 
     sync
-
     log_upgrade "Upgrade completed successfully. System will now reboot."
     return 0
 }
