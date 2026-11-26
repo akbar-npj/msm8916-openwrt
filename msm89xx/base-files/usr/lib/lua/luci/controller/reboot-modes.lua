@@ -89,7 +89,7 @@ function action_reboot_mode(mode)
     local available = (reason == nil)
 
     if available and http.formvalue("confirm") == "1" then
-        luci.template.render("reboot_mode_go", { title = m.title })
+        luci.template.render("reboot_mode_go", { title = _(m.title) })
         -- Detach: reboot-mode kills this CGI along with everything else, and
         -- the two second delay lets the response reach the browser first.
         sys.call("(sleep 2; " .. m.tool .. ") >/dev/null 2>&1 &")
@@ -97,10 +97,10 @@ function action_reboot_mode(mode)
     end
 
     luci.template.render("reboot_mode", {
-        title     = m.title,
-        what      = m.what,
+        title     = _(m.title),
+        what      = _(m.what),
         tool      = m.tool,
         available = available,
-        reason    = reason,
+        reason    = reason and _(reason),
     })
 end
