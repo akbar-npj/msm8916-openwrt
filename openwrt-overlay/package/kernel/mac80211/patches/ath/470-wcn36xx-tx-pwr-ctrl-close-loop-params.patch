@@ -1,0 +1,51 @@
+--- a/drivers/net/wireless/ath/wcn36xx/smd.c
++++ b/drivers/net/wireless/ath/wcn36xx/smd.c
+@@ -48,6 +48,22 @@
+ MODULE_PARM_DESC(ra_start_rate,
+ 		 "WCN3620 RA start rate (-1 keeps the table value, default 135)");
+ 
++/*
++ * TX power control (cfg 64) and closed-loop power control (cfg 75), both 1 in
++ * the shipped tables.  A WCN3620 AP can lose its link under sustained traffic
++ * and the two knobs are the remaining A/B; until now trying 0 meant editing a
++ * table entry and rebuilding the kmod.  -1 keeps the table value.
++ */
++static int tx_pwr_ctrl = -1;
++module_param(tx_pwr_ctrl, int, 0644);
++MODULE_PARM_DESC(tx_pwr_ctrl,
++		 "TX power control, cfg 64 (-1 = table value)");
++
++static int enable_close_loop = -1;
++module_param(enable_close_loop, int, 0644);
++MODULE_PARM_DESC(enable_close_loop,
++		 "Closed-loop power control, cfg 75 (-1 = table value)");
++
+ static struct wcn36xx_cfg_val wcn36xx_cfg_vals[] = {
+ 	WCN36XX_CFG_VAL(CURRENT_TX_ANTENNA, 1),
+ 	WCN36XX_CFG_VAL(CURRENT_RX_ANTENNA, 1),
+@@ -655,6 +671,10 @@
+ 		     wcn->rf_id == RF_IRIS_WCN3680 ? "wcn3680" : "generic",
+ 		     cfg_elements, ra_start_rate);
+ 
++	if (tx_pwr_ctrl >= 0 || enable_close_loop >= 0)
++		wcn36xx_info("cfg override: tx_pwr_ctrl %d, enable_close_loop %d\n",
++			     tx_pwr_ctrl, enable_close_loop);
++
+ 	for (i = 0; i < cfg_elements; i++) {
+ 		u32 value = cfg_vals[i].value;
+ 
+@@ -663,6 +683,14 @@
+ 		    cfg_vals[i].cfg_id == WCN36XX_HAL_CFG_ENABLE_DYNAMIC_RA_START_RATE)
+ 			value = ra_start_rate;
+ 
++		if (tx_pwr_ctrl >= 0 &&
++		    cfg_vals[i].cfg_id == WCN36XX_HAL_CFG_TX_PWR_CTRL_ENABLE)
++			value = tx_pwr_ctrl;
++
++		if (enable_close_loop >= 0 &&
++		    cfg_vals[i].cfg_id == WCN36XX_HAL_CFG_ENABLE_CLOSE_LOOP)
++			value = enable_close_loop;
++
+ 		ret = put_cfg_tlv_u32(wcn, &len, cfg_vals[i].cfg_id, value);
+ 		if (ret)
+ 			goto out;
