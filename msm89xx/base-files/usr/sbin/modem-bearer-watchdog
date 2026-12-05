@@ -41,6 +41,8 @@ Configuration (uci, section.option = default):
   modem-watchdog.recovery.voice_hold_secs       300
   modem-watchdog.recovery.data_plan             1     (1|0|auto; auto opts in to inference)
   modem-watchdog.recovery.drop_default_route    0
+  modem-watchdog.recovery.clat_fallback         0     (1 = 464XLAT fallback on a carrier IPv4 outage)
+  modem-watchdog.recovery.clat_prefix           ""    (e.g. 64:ff9b::/96; only if no DNS64)
   modem-watchdog.recovery.himi_ok_enabled       1
   modem-watchdog.recovery.himi_ok_interval      20
 
@@ -171,6 +173,15 @@ RX_SEEN_FLAG=/tmp/modem-watchdog.rx_seen    # SIM that had a downlink since boot
 RX_SEEN_SIM=""                              # cached; cleared when the bearer drops
 CARRIER_V4_DOWN=0                           # 1 while IPv6 is up but IPv4 is black-holed
 
+# 464XLAT/CLAT fallback state (see clat_engage() below).
+CLAT_IF=clat
+CLAT_MARK=/tmp/modem-watchdog.clat-fallback  # tells 40-clat not to tear it down
+CLAT_ROUTES=/tmp/modem-watchdog.clat-routes  # native IPv4 defaults removed while engaged
+CLAT_LAST_TRY=0
+CLAT_RETRY_SECS=120                          # re-probe a carrier without NAT64 at most this often
+CLAT_PROBE_INTERVAL=60                       # native-IPv4 recovery check while engaged
+LAST_CLAT_PROBE=0
+
 # --- Data interface resolution ------------------------------------------------
 #
 # bam-dmux re-assigns the wwanN data port on every bearer reconnect (observed
@@ -227,6 +238,136 @@ probe_v6() {
     ping -6 -c1 -W3 "$t" >/dev/null 2>&1
 }
 
+# Strict NATIVE-path probes for the carrier gate.  Unlike probe_v4/v6 these do
+# NOT fall back to a route-selected source: while the CLAT fallback is engaged
+# it owns the IPv4 default, so a route-selected probe would be answered by the
+# CLAT and would wrongly report the native IPv4 path as recovered.
+probe_v4_native() {
+    local t; t=$(modem_dns 4); [ -n "$t" ] || t="1.1.1.1"
+    ping -4 -c1 -W3 -I "$DATA_IF" "$t" >/dev/null 2>&1
+}
+probe_v6_native() {
+    local t; t=$(modem_dns 6); [ -n "$t" ] || t="2606:4700:4700::1111"
+    ping -6 -c1 -W3 -I "$DATA_IF" "$t" >/dev/null 2>&1
+}
+
+# --- 464XLAT / CLAT fallback --------------------------------------------------
+#
+# A carrier-side IPv4 outage leaves the bearer with an IPv4 ADDRESS but no IPv4
+# PATH while IPv6 still works (observed 2026-12-06: CGNAT PDN, IPv4 TX>0/RX=0,
+# IPv6 ping fine).  No modem restart can fix that, and an IPv4-only LAN client
+# is stranded.  If the carrier also runs a NAT64, a CLAT can restore IPv4 over
+# the working IPv6 path (464XLAT).  Opt-in (clat_fallback=1) because it needs
+# NAT64/DNS64 and it changes the IPv4 default route.
+#
+# The 464xlat proto installs its IPv4 default at metric 2048; the native default
+# is metric ~50, so the native (black-holed) path would still win.  The fallback
+# therefore removes the native IPv4 default while engaged and restores it on
+# release.  A marker file stops the 40-clat hotplug from tearing the CLAT down
+# just because the bearer still HAS an IPv4 address.
+
+clat_up() { ifstatus "$CLAT_IF" 2>/dev/null | grep -q '"up": true'; }
+
+ensure_clat_iface() {
+    uci -q get network.clat >/dev/null 2>&1 && return 0
+    uci set network.clat=interface
+    uci set network.clat.proto='464xlat'
+    uci set network.clat.tunlink='modem'
+    uci set network.clat.zone='wan'
+    uci set network.clat.auto='0'
+    uci commit network
+}
+
+# Remove the modem's native IPv4 default route(s) so the CLAT's metric-2048
+# default becomes the active IPv4 path.  Record them for restore.
+clat_steer_native_off() {
+    local line
+    ip -4 route show default dev "$DATA_IF" 2>/dev/null | while read -r line; do
+        # shellcheck disable=SC2086  # $line is a list of "ip route" args
+        ip -4 route del $line dev "$DATA_IF" 2>/dev/null || continue
+        grep -qxF "$line" "$CLAT_ROUTES" 2>/dev/null || echo "$line" >> "$CLAT_ROUTES"
+    done
+}
+
+clat_engage() {
+    local now i prefix
+    [ "$(uci -q get modem-watchdog.recovery.clat_fallback || echo 0)" = "1" ] || return 0
+    # Already engaged and healthy: just keep netifd from re-adding the native
+    # default (it can be reinstalled on an ifupdate).
+    if [ -f "$CLAT_MARK" ] && clat_up; then
+        clat_steer_native_off
+        return 0
+    fi
+    now=$(date +%s)
+    # Rate-limit failed attempts so a carrier without NAT64 is probed, logged,
+    # then left alone instead of retried every probe.
+    if [ ! -f "$CLAT_MARK" ] && [ $((now - CLAT_LAST_TRY)) -lt "$CLAT_RETRY_SECS" ]; then
+        return 1
+    fi
+    CLAT_LAST_TRY=$now
+
+    ensure_clat_iface
+    # Optional explicit NAT64 prefix for a carrier that runs NAT64 but not
+    # DNS64 (the proto otherwise discovers it via ipv4only.arpa).
+    prefix=$(uci -q get modem-watchdog.recovery.clat_prefix 2>/dev/null)
+    if [ -n "$prefix" ]; then
+        uci set network.clat.ip6prefix="$prefix" 2>/dev/null && uci commit network 2>/dev/null
+    fi
+
+    if ! clat_up; then
+        ifup "$CLAT_IF" 2>/dev/null
+        i=0
+        while [ "$i" -lt 10 ]; do
+            clat_up && break
+            sleep 1; i=$((i+1))
+        done
+    fi
+    if ! clat_up; then
+        logger -t modem-stall-watchdog "CLAT fallback unavailable: $CLAT_IF did not come up (carrier has no NAT64/DNS64, or no prefix configured); keeping the native IPv4 path."
+        return 1
+    fi
+
+    [ -f "$CLAT_MARK" ] || : > "$CLAT_ROUTES"
+    clat_steer_native_off
+    touch "$CLAT_MARK"
+    logger -t modem-stall-watchdog "CLAT fallback ENGAGED: IPv4 is black-holed but IPv6 works; routing IPv4 over NAT64 (native IPv4 default removed)."
+    return 0
+}
+
+clat_disengage() {
+    local line
+    [ -f "$CLAT_MARK" ] || return 0
+    rm -f "$CLAT_MARK"
+    ifdown "$CLAT_IF" 2>/dev/null
+    if [ -f "$CLAT_ROUTES" ]; then
+        while read -r line; do
+            [ -n "$line" ] || continue
+            # shellcheck disable=SC2086
+            ip -4 route add $line dev "$DATA_IF" 2>/dev/null
+        done < "$CLAT_ROUTES"
+        rm -f "$CLAT_ROUTES"
+    fi
+    logger -t modem-stall-watchdog "CLAT fallback RELEASED: native IPv4 path restored."
+}
+
+# Called every loop while the bearer is up.  Re-tests the NATIVE IPv4 path
+# (pinned to $DATA_IF, so CLAT traffic cannot answer for it) and releases the
+# fallback the moment IPv4 recovers.  Also re-ups a CLAT that netifd dropped.
+clat_maintain() {
+    local now
+    [ "$CARRIER_V4_DOWN" = 1 ] || return 0
+    now=$(date +%s)
+    [ $((now - LAST_CLAT_PROBE)) -lt "$CLAT_PROBE_INTERVAL" ] && return 0
+    LAST_CLAT_PROBE=$now
+    if probe_v4_native; then
+        CARRIER_V4_DOWN=0
+        logger -t modem-stall-watchdog "CARRIER IPv4 RECOVERED: the native IPv4 path answers again; releasing the CLAT fallback."
+        clat_disengage
+        return 0
+    fi
+    clat_engage
+}
+
 verify_rx_connectivity() {
     local dns_server rx_pre rx_post attempt
     dns_server=$(modem_dns 4)
@@ -239,7 +380,11 @@ verify_rx_connectivity() {
         if [ "$rx_post" -gt "$rx_pre" ]; then
             [ "$attempt" -gt 1 ] && logger -t modem-stall-watchdog \
                 "Connectivity probe recovered on attempt $attempt/$PROBE_ATTEMPTS (first-packet-after-dormancy loss, link is healthy)"
-            CARRIER_V4_DOWN=0
+            # Do NOT clear the carrier-v4 flag while the CLAT is deliberately
+            # carrying IPv4: this probe is route-selected and would be answered
+            # by the CLAT, not the native path.  clat_maintain() tests the
+            # native path and releases the fallback when it truly recovers.
+            [ -f "$CLAT_MARK" ] || CARRIER_V4_DOWN=0
             return 0
         fi
         [ "$attempt" -lt "$PROBE_ATTEMPTS" ] && sleep "$PROBE_GAP"
@@ -251,15 +396,24 @@ verify_rx_connectivity() {
     # looks identical to a stall to an RX-only IPv4 probe, but NO modem restart
     # can fix it -- a restart only churns the bearer and drops the working IPv6.
     # Treat "IPv6 alive" as healthy and log the v4 outage once per occurrence.
-    if probe_v6; then
-        if have_v4_addr && ! probe_v4; then
+    if probe_v6_native; then
+        if have_v4_addr && ! probe_v4_native; then
             if [ "$CARRIER_V4_DOWN" != 1 ]; then
                 CARRIER_V4_DOWN=1
                 logger -t modem-stall-watchdog \
                     "CARRIER IPv4 DOWN: IPv6 is alive but the bearer's IPv4 does not respond (upstream fault, not the modem). Holding; not running the recovery ladder."
+                # If the carrier runs a NAT64, restore IPv4 over IPv6.
+                clat_engage
+            elif [ -f "$CLAT_MARK" ]; then
+                clat_steer_native_off
             fi
         else
-            CARRIER_V4_DOWN=0
+            if [ "$CARRIER_V4_DOWN" = 1 ]; then
+                CARRIER_V4_DOWN=0
+                logger -t modem-stall-watchdog \
+                    "CARRIER IPv4 RECOVERED: the native IPv4 path answers again; releasing the CLAT fallback."
+                clat_disengage
+            fi
         fi
         return 0
     fi
@@ -654,6 +808,8 @@ while true; do
         STALL_COUNT=0
         RX_SEEN_SIM=""
         CARRIER_V4_DOWN=0           # new bearer: re-classify the data path from scratch
+        clat_disengage              # release any fallback from the previous bearer
+        LAST_CLAT_PROBE=0
         rm -f "$DROPPED_ROUTES"     # gone with the bearer; the next one has new ones
         BEARER_DOWN_SECS=$((BEARER_DOWN_SECS + CHECK_INTERVAL))
         NOW=$(date +%s)
@@ -733,6 +889,11 @@ while true; do
         continue
     fi
     BEARER_DOWN_SECS=0
+
+    # Carrier IPv4 outage: engage/maintain/release the 464XLAT fallback.  Runs
+    # every loop (not only on a stall) so a recovered native IPv4 path is still
+    # detected and the CLAT released even while IPv6 traffic keeps RX advancing.
+    clat_maintain
 
     # 4. Initialize counters on first run; do not poll QMI WDS during idle to preserve DRX sleep
     NOW=$(date +%s)

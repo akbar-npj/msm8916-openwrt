@@ -100,6 +100,23 @@ EOF
 
     printf '#!/bin/sh\nexit 0\n' > "$TMP/bin/sleep"
     printf '#!/bin/sh\nexit 0\n' > "$TMP/bin/logger"
+
+    # CLAT fallback stubs: ifstatus reports "up" iff $TMP/clat_up exists; ifup
+    # creates it (unless IFUP_FAIL=1), ifdown removes it.
+    cat > "$TMP/bin/ifstatus" <<'EOF'
+#!/bin/sh
+if [ -f "$TMP/clat_up" ]; then echo '{"up": true}'; else echo '{"up": false}'; fi
+EOF
+    cat > "$TMP/bin/ifup" <<'EOF'
+#!/bin/sh
+echo "ifup $*" >> "$CALLS"
+[ "${IFUP_FAIL:-0}" = "1" ] || : > "$TMP/clat_up"
+EOF
+    cat > "$TMP/bin/ifdown" <<'EOF'
+#!/bin/sh
+echo "ifdown $*" >> "$CALLS"
+rm -f "$TMP/clat_up"
+EOF
     chmod +x "$TMP/bin/"*
 
     export TMP
@@ -117,7 +134,12 @@ load() {
     RX_SEEN_SIM=""
     OTHER_UPLINK_AT=0
     NOW=1000
-    rm -f "$RX_SEEN_FLAG" "$DROPPED_ROUTES"
+    CLAT_MARK="$TMP/clat-fallback"
+    CLAT_ROUTES="$TMP/clat-routes"
+    CLAT_LAST_TRY=0
+    LAST_CLAT_PROBE=0
+    CLAT_RETRY_SECS=0
+    rm -f "$RX_SEEN_FLAG" "$DROPPED_ROUTES" "$CLAT_MARK" "$CLAT_ROUTES" "$TMP/clat_up"
 }
 
 uci_set() { printf '%s=%s\n' "$1" "$2" >> "$UCI_FILE"; }
@@ -352,9 +374,9 @@ t_carrier_v4_gate() {
     CARRIER_V4_DOWN=0
 
     # (1) v6 alive, v4 dead, bearer HAS a v4 address -> hold + flag v4 down.
-    have_v4_addr() { return 0; }
-    probe_v4()     { return 1; }
-    probe_v6()     { return 0; }
+    have_v4_addr()    { return 0; }
+    probe_v4_native() { return 1; }
+    probe_v6_native() { return 0; }
     if verify_rx_connectivity && [ "$CARRIER_V4_DOWN" = 1 ]; then
         ok "carrier-v4 gate: v6 alive + v4 dead -> hold, CARRIER_V4_DOWN=1"
     else
@@ -362,7 +384,7 @@ t_carrier_v4_gate() {
     fi
 
     # (2) Both families dead -> genuine stall (escalate).
-    probe_v6() { return 1; }
+    probe_v6_native() { return 1; }
     if verify_rx_connectivity; then
         bad "carrier-v4 gate: both dead -> genuine stall" "verify returned 0"
     else
@@ -370,8 +392,8 @@ t_carrier_v4_gate() {
     fi
 
     # (3) IPv6-only bearer (no v4 address) -> hold, but NOT flagged as v4-down.
-    have_v4_addr() { return 1; }
-    probe_v6()     { return 0; }
+    have_v4_addr()    { return 1; }
+    probe_v6_native() { return 0; }
     CARRIER_V4_DOWN=0
     if verify_rx_connectivity && [ "$CARRIER_V4_DOWN" = 0 ]; then
         ok "carrier-v4 gate: IPv6-only bearer -> hold, no false v4-down"
@@ -380,10 +402,81 @@ t_carrier_v4_gate() {
     fi
 
     # Restore the real functions and globals for the rest of the suite.
-    unset -f if_rx nslookup modem_dns have_v4_addr probe_v4 probe_v6
+    unset -f if_rx nslookup modem_dns have_v4_addr probe_v4_native probe_v6_native
     # shellcheck disable=SC1090
     MODEM_WATCHDOG_LIB_ONLY=1 . "$WATCHDOG"
     DATA_IF="wwan0"
+}
+
+t_clat_fallback() {
+    # (a) Disabled by default: a no-op, nothing touched.
+    uci_clear
+    CLAT_LAST_TRY=0; rm -f "$CLAT_MARK" "$CLAT_ROUTES" "$TMP/clat_up"
+    : > "$CALLS"
+    if clat_engage && [ ! -f "$CLAT_MARK" ] && [ "$(calls ifup)" -eq 0 ]; then
+        ok "clat fallback: disabled by default is a no-op"
+    else
+        bad "clat fallback: disabled by default is a no-op"
+    fi
+
+    # (b) Enabled, NAT64 present: CLAT up, native v4 default removed, marker set.
+    uci_clear
+    uci_set modem-watchdog.recovery.clat_fallback 1
+    uci_set network.clat interface
+    CLAT_LAST_TRY=0; rm -f "$CLAT_MARK" "$CLAT_ROUTES" "$TMP/clat_up"
+    WWAN_ROUTE="default via 100.88.171.6 metric 50"
+    : > "$CALLS"
+    if clat_engage && [ -f "$CLAT_MARK" ] && \
+       [ "$(calls 'ip -4 route del')" -ge 1 ] && [ "$(calls 'ifup clat')" -ge 1 ]; then
+        ok "clat fallback: engage brings CLAT up and removes the native v4 default"
+    else
+        bad "clat fallback: engage brings CLAT up and removes the native v4 default" \
+            "calls: $(tr '\n' ';' < "$CALLS")"
+    fi
+
+    # (c) Release: CLAT down, native default restored, marker cleared.
+    : > "$CALLS"
+    clat_disengage
+    if [ ! -f "$CLAT_MARK" ] && [ "$(calls 'ifdown clat')" -ge 1 ] && [ "$(calls 'ip -4 route add')" -ge 1 ]; then
+        ok "clat fallback: release restores the native v4 default"
+    else
+        bad "clat fallback: release restores the native v4 default" \
+            "calls: $(tr '\n' ';' < "$CALLS")"
+    fi
+
+    # (d) Enabled but no NAT64 (ifup never reaches up): stay on the native path.
+    export IFUP_FAIL=1
+    CLAT_LAST_TRY=0; rm -f "$CLAT_MARK" "$CLAT_ROUTES" "$TMP/clat_up"
+    : > "$CALLS"
+    if ! clat_engage && [ ! -f "$CLAT_MARK" ] && [ "$(calls 'ip -4 route del')" -eq 0 ]; then
+        ok "clat fallback: no NAT64 -> stays on the native path"
+    else
+        bad "clat fallback: no NAT64 -> stays on the native path"
+    fi
+    unset IFUP_FAIL
+
+    # (e) Recovery: clat_maintain releases once the NATIVE path answers.
+    CLAT_LAST_TRY=0; rm -f "$CLAT_MARK" "$CLAT_ROUTES" "$TMP/clat_up"
+    : > "$CALLS"
+    clat_engage >/dev/null 2>&1
+    CARRIER_V4_DOWN=1
+    LAST_CLAT_PROBE=0
+    probe_v4_native() { return 0; }   # native IPv4 recovered
+    : > "$CALLS"
+    clat_maintain
+    if [ "$CARRIER_V4_DOWN" = 0 ] && [ ! -f "$CLAT_MARK" ]; then
+        ok "clat fallback: clat_maintain releases when native IPv4 recovers"
+    else
+        bad "clat fallback: clat_maintain releases when native IPv4 recovers" \
+            "CARRIER_V4_DOWN=$CARRIER_V4_DOWN"
+    fi
+    unset -f probe_v4_native
+
+    # Restore the real functions and globals for the rest of the suite.
+    # shellcheck disable=SC1090
+    MODEM_WATCHDOG_LIB_ONLY=1 . "$WATCHDOG"
+    DATA_IF="wwan0"
+    CARRIER_V4_DOWN=0
 }
 
 run_suite() {
@@ -401,6 +494,7 @@ run_suite() {
     t_route_round_trip
     t_data_if_resolution
     t_carrier_v4_gate
+    t_clat_fallback
     printf '\n%d passed, %d failed, %d skipped\n' "$PASS" "$FAIL" "$SKIP"
     [ "$FAIL" -eq 0 ]
 }
