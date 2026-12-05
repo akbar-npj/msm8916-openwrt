@@ -12,8 +12,17 @@
 [ "$INTERFACE" = "modem" ] || exit 0
 
 case "$ACTION" in
-	ifup|ifupdate) ;;
+	ifup|ifupdate)
+		# A watchdog-driven CLAT fallback runs while the bearer still HAS an
+		# IPv4 address but its path is black-holed (carrier IPv4 outage).  Do
+		# not tear it down just because an IPv4 address is present; the
+		# watchdog releases it when the native path recovers.
+		[ -f /tmp/modem-watchdog.clat-fallback ] && exit 0
+		;;
 	ifdown)
+		# The bearer is gone: the CLAT has no tunlink.  Clear the fallback
+		# marker too, so a stale one cannot suppress the next ifup.
+		rm -f /tmp/modem-watchdog.clat-fallback
 		ifdown clat 2>/dev/null
 		exit 0
 		;;
