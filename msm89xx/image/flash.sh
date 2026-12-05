@@ -561,23 +561,26 @@ saved_backup_complete() {
     return 0
 }
 
-# True when ./saved/ belongs to the device currently connected: its modemst1 is
-# byte-identical to the saved copy.  modemst1 holds the modem's per-unit NV, so
-# no other unit matches.  A failed or empty read counts as "not this unit": the
-# caller then moves the old backup aside (never deletes it) and reads fresh.
+# True when ./saved/ belongs to the device currently connected: the unit-unique
+# partitions match the saved copies.  modemst1 holds the per-unit NV and sec the
+# device security data, so a stick cloned from a donor's NV alone still fails on
+# sec.  A failed or empty read counts as "not this unit": the caller then moves
+# the old backup aside (never deletes it) and reads fresh.
 backup_belongs_to_this_unit() {
-    local probe="saved/.modemst1.probe"
-    rm -f "$probe"
-    if ! edl r modemst1 "$probe" >/dev/null 2>&1 || [[ ! -s "$probe" ]]; then
+    local probe="saved/.probe" n
+    for n in modemst1 sec; do
         rm -f "$probe"
-        return 1
-    fi
-    if cmp -s "$probe" "saved/modemst1.bin"; then
-        rm -f "$probe"
-        return 0
-    fi
+        if ! edl r "$n" "$probe" >/dev/null 2>&1 || [[ ! -s "$probe" ]]; then
+            rm -f "$probe"
+            return 1
+        fi
+        if ! cmp -s "$probe" "saved/$n.bin"; then
+            rm -f "$probe"
+            return 1
+        fi
+    done
     rm -f "$probe"
-    return 1
+    return 0
 }
 
 # Short id for a radio backup: the CRC of its modemst1.  This is a LABEL for
@@ -596,22 +599,35 @@ radio_backup_id() { # <dir>
 # still be told apart by hand.  Written once per backup; an old backup that
 # predates the marker is labelled from its own file mtime.
 write_unit_marker() { # <dir>
-    local d="$1" when
-    when=$(date -u -r "$d/modemst1.bin" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null) ||
+    local d="$1" when="" epoch
+    # GNU date takes a FILE with -r, BSD/macOS takes epoch seconds, so ask stat
+    # for the epoch and try both forms.  Falling back to "now" only misdates a
+    # backup that was taken before the marker existed.
+    epoch=$(stat -c %Y "$d/modemst1.bin" 2>/dev/null ||
+            stat -f %m "$d/modemst1.bin" 2>/dev/null) || epoch=""
+    if [[ -n "$epoch" ]]; then
+        when=$(date -u -r "$epoch" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null ||
+               date -u -d "@$epoch" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null) || when=""
+    fi
+    if [[ -z "$when" ]]; then
         when=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+    fi
+    # .new + mv, like the backup files: a death mid-write must not leave a
+    # half-written marker that -s would accept.
     {
         printf 'name=%s\n' "${DEVICE_NAME:--}"
         printf 'modemst1=%s\n' "$(radio_backup_id "$d")"
         printf 'saved_at=%s\n' "$when"
-    } > "$d/.unit"
+    } > "$d/.unit.new" || die "writing $d/.unit"
+    mv -f "$d/.unit.new" "$d/.unit" || die "writing $d/.unit"
 }
 
 # One line naming the backup in ./saved/, for the messages below.
 describe_saved_unit() { # <dir>
     local d="$1" u_name="" u_at=""
     [[ -s "$d/.unit" ]] || write_unit_marker "$d"
-    u_name=$(sed -n 's/^name=//p' "$d/.unit" 2>/dev/null | head -1)
-    u_at=$(sed -n 's/^saved_at=//p' "$d/.unit" 2>/dev/null | head -1)
+    u_name=$(sed -n 's/^name=//p' "$d/.unit" 2>/dev/null | head -1) || u_name=""
+    u_at=$(sed -n 's/^saved_at=//p' "$d/.unit" 2>/dev/null | head -1) || u_at=""
     if [[ "$u_name" == "-" ]]; then
         u_name=""
     fi
