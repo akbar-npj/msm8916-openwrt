@@ -1,3 +1,6 @@
+# BOARDS: all - ships everywhere, inert by default (enabled '0') and refuses
+# to run on a HiMI board unless allow_himi=1.
+#
 # f3cap -- rolling modem F3 (DIAG) capture.  See /usr/sbin/f3cap.
 #
 # This is a DIAGNOSTIC: it keeps the newest few short F3 windows in tmpfs and
