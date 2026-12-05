@@ -2,6 +2,7 @@
   "version": 2,
   "architecture": "aarch64_generic",
   "packages": {
+    "base-files": "1723~981c978eff",
     "block-mount": "2026.05.23~16718b6e-r1",
     "dropbear": "2025.89-r3",
     "fstools": "2026.05.23~16718b6e-r1",
@@ -243,6 +244,7 @@
     "kmod-mpls": "6.12.112-r1",
     "kmod-mppe": "6.12.112-r1",
     "kmod-mt7601u": "6.12.112.6.18.55-r4",
+    "kmod-nat46": "6.12.112.2025.04.23~04923c51-r1",
     "kmod-nbd": "6.12.112-r1",
     "kmod-net-selftests": "6.12.112-r1",
     "kmod-netatop": "6.12.112.3.1-r1",
