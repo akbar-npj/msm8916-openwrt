@@ -34,6 +34,10 @@ MODE=""
 ERASE_CONFIG=""      # update only: "keep" or "erase"
 ASSUME_YES=false
 REFRESH_BACKUP=false   # --refresh-backup: re-read saved/ even if complete
+# Written by restore_radio() before the first radio write and removed by a
+# successful do_migrate().  Its presence means ./saved/ belongs to THIS unit
+# and a restore of it was interrupted, so it must not be replaced.
+RADIO_RESTORE_MARKER="saved/.restore-in-progress"
 BOARD_TOKEN=""       # e.g. "mifib-v12"; selects which board's images to use
 GPT_DUMP=""
 TOT_SECTORS=""
@@ -557,6 +561,25 @@ saved_backup_complete() {
     return 0
 }
 
+# True when ./saved/ belongs to the device currently connected: its modemst1 is
+# byte-identical to the saved copy.  modemst1 holds the modem's per-unit NV, so
+# no other unit matches.  A failed or empty read counts as "not this unit": the
+# caller then moves the old backup aside (never deletes it) and reads fresh.
+backup_belongs_to_this_unit() {
+    local probe="saved/.modemst1.probe"
+    rm -f "$probe"
+    if ! edl r modemst1 "$probe" >/dev/null 2>&1 || [[ ! -s "$probe" ]]; then
+        rm -f "$probe"
+        return 1
+    fi
+    if cmp -s "$probe" "saved/modemst1.bin"; then
+        rm -f "$probe"
+        return 0
+    fi
+    rm -f "$probe"
+    return 1
+}
+
 # Back up the device-unique radio/calibration partitions. This runs BEFORE any
 # write, so if any single backup fails we abort with the device completely
 # untouched. Each read is validated (exit code AND a non-empty file) so a
@@ -573,25 +596,53 @@ backup_radio() {
     # mid-flight failure must not replace the only good copy with the device's
     # current (possibly half-restored) state.  An INCOMPLETE one is moved aside
     # rather than merged, so a stale file from another layout can never slip in.
-    if saved_backup_complete; then
-        if [[ "$REFRESH_BACKUP" != true ]]; then
-            echo "[+] A complete radio backup is already present - keeping it:"
-            local k
-            for k in fsc fsg modemst1 modemst2 modem persist sec; do
-                printf '    %-9s %12s bytes\n' "$k" "$(wc -c < "saved/$k.bin")"
-            done
-            echo "    (pass --refresh-backup to re-read them from the device)"
-            return 0
+    #
+    # "Complete" alone does not prove it belongs to THIS device: ./saved/ is per
+    # directory, not per unit, so flashing a second stick from the same
+    # directory would write the first stick's NV and calibration onto it and its
+    # modem would never attach.  Two things make reuse safe:
+    #   - the marker an interrupted restore leaves behind (the good copy must
+    #     survive that case), or
+    #   - the device's modemst1 matching the saved one, which no other unit does.
+    # On a mismatch the old backup is MOVED aside, never deleted.
+    local reuse=false keep
+    if saved_backup_complete && [[ "$REFRESH_BACKUP" != true ]]; then
+        if [[ -e "$RADIO_RESTORE_MARKER" ]]; then
+            echo "[+] A complete radio backup is present and the last flash of it"
+            echo "    was interrupted - keeping it (it is the good copy):"
+            reuse=true
+        elif backup_belongs_to_this_unit; then
+            echo "[+] A complete radio backup is present and its modemst1 matches"
+            echo "    this device - keeping it:"
+            reuse=true
+        else
+            keep="saved.other-unit.$(date +%Y%m%d-%H%M%S)"
+            echo "[!] ./saved/ was taken from a DIFFERENT device: its modemst1 does"
+            echo "    not match this one.  Restoring it would put another unit's modem"
+            echo "    calibration, NV and 'sec' onto this device."
+            echo "[!] Moving it to ./$keep (kept, not deleted) and reading THIS device."
+            mv saved "$keep" || die "moving ./saved aside"
+            mkdir -p saved
         fi
-        local keep="saved.old.$(date +%Y%m%d-%H%M%S)"
+    elif saved_backup_complete; then
+        keep="saved.old.$(date +%Y%m%d-%H%M%S)"
         echo "[!] --refresh-backup: moving the current ./saved/ to ./$keep"
         mv saved "$keep" || die "moving ./saved aside"
         mkdir -p saved
     elif [[ -d saved ]] && [[ -n "$(ls -A saved 2>/dev/null)" ]]; then
-        local keep="saved.partial.$(date +%Y%m%d-%H%M%S)"
+        keep="saved.partial.$(date +%Y%m%d-%H%M%S)"
         echo "[!] ./saved/ is INCOMPLETE - moving it to ./$keep before re-reading"
         mv saved "$keep" || die "moving the incomplete ./saved aside"
         mkdir -p saved
+    fi
+
+    if [[ "$reuse" == true ]]; then
+        local k
+        for k in fsc fsg modemst1 modemst2 modem persist sec; do
+            printf '    %-9s %12s bytes\n' "$k" "$(wc -c < "saved/$k.bin")"
+        done
+        echo "    (pass --refresh-backup to re-read them from the device)"
+        return 0
     fi
 
     local n tmp
@@ -673,6 +724,11 @@ restore_radio() {
     Nothing has been changed on the device."
         fi
     done
+
+    # From here the radio partitions are being overwritten.  Mark ./saved/ as in
+    # use so a re-run after an interruption keeps it instead of re-reading a
+    # half-restored device.
+    : > "$RADIO_RESTORE_MARKER"
 
     # A write can drop the EDL session (the device resets and comes back in
     # Sahara error state).  Retry, and if it still fails print an exact recipe
@@ -1039,6 +1095,10 @@ do_migrate() {
     flash_boot_rootfs
     flash_recovery required
     wipe_rootfs_data
+
+    # Every step that used ./saved/ is done: it now holds a finished backup of
+    # this unit, not an interrupted restore.
+    rm -f "$RADIO_RESTORE_MARKER"
 
     echo
     echo "[+] Flash completed successfully"
