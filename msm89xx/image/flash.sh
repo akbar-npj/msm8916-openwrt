@@ -580,6 +580,45 @@ backup_belongs_to_this_unit() {
     return 1
 }
 
+# Short id for a radio backup: the CRC of its modemst1.  This is a LABEL for
+# humans (which directory belongs to which stick), never the reuse decision -
+# that stays the byte comparison above.  cksum is POSIX, so it is present on
+# both Linux and macOS hosts.
+radio_backup_id() { # <dir>
+    local f="$1/modemst1.bin" id=""
+    if [[ -s "$f" ]]; then
+        id=$(cksum < "$f" 2>/dev/null | awk '{printf "%08x", $1}') || id=""
+    fi
+    printf '%s' "${id:-unknown}"
+}
+
+# Record which unit ./saved/ belongs to, so three identical-looking sticks can
+# still be told apart by hand.  Written once per backup; an old backup that
+# predates the marker is labelled from its own file mtime.
+write_unit_marker() { # <dir>
+    local d="$1" when
+    when=$(date -u -r "$d/modemst1.bin" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null) ||
+        when=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+    {
+        printf 'name=%s\n' "${DEVICE_NAME:--}"
+        printf 'modemst1=%s\n' "$(radio_backup_id "$d")"
+        printf 'saved_at=%s\n' "$when"
+    } > "$d/.unit"
+}
+
+# One line naming the backup in ./saved/, for the messages below.
+describe_saved_unit() { # <dir>
+    local d="$1" u_name="" u_at=""
+    [[ -s "$d/.unit" ]] || write_unit_marker "$d"
+    u_name=$(sed -n 's/^name=//p' "$d/.unit" 2>/dev/null | head -1)
+    u_at=$(sed -n 's/^saved_at=//p' "$d/.unit" 2>/dev/null | head -1)
+    if [[ "$u_name" == "-" ]]; then
+        u_name=""
+    fi
+    printf 'unit %s%s%s' "$(radio_backup_id "$d")" \
+        "${u_name:+ ($u_name)}" "${u_at:+, saved $u_at}"
+}
+
 # Back up the device-unique radio/calibration partitions. This runs BEFORE any
 # write, so if any single backup fails we abort with the device completely
 # untouched. Each read is validated (exit code AND a non-empty file) so a
@@ -616,7 +655,9 @@ backup_radio() {
             echo "    this device - keeping it:"
             reuse=true
         else
-            keep="saved.other-unit.$(date +%Y%m%d-%H%M%S)"
+            local old_id
+            old_id=$(radio_backup_id saved)
+            keep="saved.other-unit-${old_id}.$(date +%Y%m%d-%H%M%S)"
             echo "[!] ./saved/ was taken from a DIFFERENT device: its modemst1 does"
             echo "    not match this one.  Restoring it would put another unit's modem"
             echo "    calibration, NV and 'sec' onto this device."
@@ -638,6 +679,7 @@ backup_radio() {
 
     if [[ "$reuse" == true ]]; then
         local k
+        echo "    $(describe_saved_unit saved):"
         for k in fsc fsg modemst1 modemst2 modem persist sec; do
             printf '    %-9s %12s bytes\n' "$k" "$(wc -c < "saved/$k.bin")"
         done
@@ -667,6 +709,8 @@ backup_radio() {
         echo "    -> saved/$n.bin ($(wc -c < "saved/$n.bin") bytes)"
     done
     echo "[+] Backup complete: all 7 partitions saved to ./saved/"
+    write_unit_marker saved
+    echo "    $(describe_saved_unit saved)"
 }
 
 # Read the small radio partitions back and compare them with the backup.  A
