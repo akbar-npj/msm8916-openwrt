@@ -200,7 +200,8 @@ return view.extend({
 		s = m.section(form.GridSection, 'phone', _('SIP accounts'),
 			_('Phones that register to Asterisk on this device. The dialplan sends ' +
 			  'every call to the mobile network, and incoming mobile calls ring all ' +
-			  'accounts at once. Leave the password empty to have one generated.'));
+			  'accounts at once. Leave the password empty to use the default ' +
+			  '1234567890; change it per account at any time.'));
 		s.anonymous = true;
 		s.addremove = true;
 
@@ -210,8 +211,9 @@ return view.extend({
 		o.rmempty = false;
 
 		o = s.option(form.Value, 'password', _('Password'));
-		o.placeholder = _('generated');
-		o.description = _('Also written to /etc/asterisk/ufi-voice-phones.txt on the device.');
+		o.placeholder = '1234567890';
+		o.description = _('Default 1234567890 when empty. Also written to ' +
+			'/etc/asterisk/ufi-voice-phones.txt on the device.');
 
 		o = s.option(form.DummyValue, '_registered', _('Registered'));
 		o.rawhtml = true;
