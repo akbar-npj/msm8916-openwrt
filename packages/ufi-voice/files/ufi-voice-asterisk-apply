@@ -22,6 +22,12 @@ done
 
 rnd() { head -c 9 /dev/urandom | hexdump -v -e '/1 "%02x"'; }
 
+# Password used when an account has none set. A fixed, documented default
+# keeps the phones trivial to provision; the user can change it per account
+# in LuCI (Services -> Phone) or with uci, and an existing password is never
+# overwritten.
+DEFAULT_SIP_PASSWORD=1234567890
+
 # password of <number> in an existing pjsip.conf. Older installs kept the
 # accounts only in the generated file; take them over the first time.
 old_pw() {
@@ -45,7 +51,7 @@ fill_password() {
 	config_get pw "$1" password
 	if [ -z "$pw" ]; then
 		pw=$(old_pw "$num")
-		[ -n "$pw" ] || pw=$(rnd)
+		[ -n "$pw" ] || pw="$DEFAULT_SIP_PASSWORD"
 		uci -q set "ufivoice.$1.password=$pw"
 	fi
 	n_phone=$((n_phone + 1))
@@ -60,7 +66,7 @@ if [ "$n_phone" = 0 ]; then
 	for num in 100 101; do
 		i=$((i + 1))
 		pw=$(old_pw "$num")
-		[ -n "$pw" ] || pw=$(rnd)
+		[ -n "$pw" ] || pw="$DEFAULT_SIP_PASSWORD"
 		uci -q set "ufivoice.p$i=phone"
 		uci -q set "ufivoice.p$i.number=$num"
 		uci -q set "ufivoice.p$i.password=$pw"
