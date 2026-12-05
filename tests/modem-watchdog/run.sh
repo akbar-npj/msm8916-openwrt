@@ -111,6 +111,7 @@ EOF
 load() {
     # shellcheck disable=SC1090
     MODEM_WATCHDOG_LIB_ONLY=1 . "$WATCHDOG"
+    DATA_IF="wwan0"           # the data port the stubbed routes/counters use
     RX_SEEN_FLAG="$TMP/rx_seen"
     DROPPED_ROUTES="$TMP/dropped-routes"
     RX_SEEN_SIM=""
@@ -315,6 +316,76 @@ t_route_round_trip() {
     fi
 }
 
+t_data_if_resolution() {
+    # l3_device present -> used verbatim (bam-dmux may hand out wwan1..7).
+    ubus() { echo '{"l3_device":"wwan3"}'; }
+    jsonfilter() { sed -n 's/.*"l3_device":"\([^"]*\)".*/\1/p'; }
+    resolve_data_if
+    if [ "$DATA_IF" = "wwan3" ]; then
+        ok "resolve_data_if uses netifd l3_device"
+    else
+        bad "resolve_data_if uses netifd l3_device" "got '$DATA_IF'"
+    fi
+
+    # No l3_device -> fall back to a UP wwanN, else wwan0.  The host has no
+    # /sys/class/net/wwan*, so this exercises the final fallback.
+    ubus() { echo '{}'; }
+    jsonfilter() { :; }
+    resolve_data_if
+    if [ "$DATA_IF" = "wwan0" ]; then
+        ok "resolve_data_if falls back to wwan0 when unset"
+    else
+        bad "resolve_data_if falls back to wwan0 when unset" "got '$DATA_IF'"
+    fi
+
+    unset -f ubus jsonfilter
+    resolve_data_if 2>/dev/null || true
+}
+
+t_carrier_v4_gate() {
+    # Hermetic: stub the per-family probes and the RX/DNS path so no real
+    # ping/ubus/sysfs is touched.
+    if_rx()      { echo 100; }          # RX never advances: the v4/DNS probe fails
+    nslookup()   { :; }
+    modem_dns()  { echo ""; }
+    PROBE_ATTEMPTS=1 PROBE_GAP=0
+    CARRIER_V4_DOWN=0
+
+    # (1) v6 alive, v4 dead, bearer HAS a v4 address -> hold + flag v4 down.
+    have_v4_addr() { return 0; }
+    probe_v4()     { return 1; }
+    probe_v6()     { return 0; }
+    if verify_rx_connectivity && [ "$CARRIER_V4_DOWN" = 1 ]; then
+        ok "carrier-v4 gate: v6 alive + v4 dead -> hold, CARRIER_V4_DOWN=1"
+    else
+        bad "carrier-v4 gate: v6 alive + v4 dead -> hold, CARRIER_V4_DOWN=1" "rc/CARRIER_V4_DOWN wrong"
+    fi
+
+    # (2) Both families dead -> genuine stall (escalate).
+    probe_v6() { return 1; }
+    if verify_rx_connectivity; then
+        bad "carrier-v4 gate: both dead -> genuine stall" "verify returned 0"
+    else
+        ok "carrier-v4 gate: both dead -> genuine stall"
+    fi
+
+    # (3) IPv6-only bearer (no v4 address) -> hold, but NOT flagged as v4-down.
+    have_v4_addr() { return 1; }
+    probe_v6()     { return 0; }
+    CARRIER_V4_DOWN=0
+    if verify_rx_connectivity && [ "$CARRIER_V4_DOWN" = 0 ]; then
+        ok "carrier-v4 gate: IPv6-only bearer -> hold, no false v4-down"
+    else
+        bad "carrier-v4 gate: IPv6-only bearer -> hold, no false v4-down" "rc/CARRIER_V4_DOWN wrong"
+    fi
+
+    # Restore the real functions and globals for the rest of the suite.
+    unset -f if_rx nslookup modem_dns have_v4_addr probe_v4 probe_v6
+    # shellcheck disable=SC1090
+    MODEM_WATCHDOG_LIB_ONLY=1 . "$WATCHDOG"
+    DATA_IF="wwan0"
+}
+
 run_suite() {
     setup
     load
@@ -328,6 +399,8 @@ run_suite() {
     t_voice_only_hold
     t_other_uplink
     t_route_round_trip
+    t_data_if_resolution
+    t_carrier_v4_gate
     printf '\n%d passed, %d failed, %d skipped\n' "$PASS" "$FAIL" "$SKIP"
     [ "$FAIL" -eq 0 ]
 }
