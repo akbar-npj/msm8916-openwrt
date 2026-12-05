@@ -222,13 +222,14 @@ make_radio() { # <dir> <tag>
 }
 
 # Run backup_radio in a subshell, with "edl r" serving <fake-device>/<part>.
-run_backup() { # <workdir> <fake-device-dir|""> [refresh]
-    local dir="$1" dev="$2" refresh="${3:-false}"
+run_backup() { # <workdir> <fake-device-dir|""> [refresh] [device-name]
+    local dir="$1" dev="$2" refresh="${3:-false}" name="${4:-}"
     (
         cd "$dir" || exit 99
         FLASH_LIB_ONLY=1 . "$FLASH"
         export FAKE_DEVICE="$dev"
         REFRESH_BACKUP="$refresh"
+        DEVICE_NAME="$name"
         backup_radio
     ) 2>&1
 }
@@ -320,6 +321,36 @@ t_radio_unreadable() {
         || bad "an unverifiable backup is preserved, not reused" "$out"
 }
 
+t_radio_sec_mismatch() {
+    local w="$TMP/w-sec" clone="$TMP/dev-a-clone" out
+    seed_saved "$w"
+    # Same modemst1 as unit A (a cloned NV) but its own security partition.
+    mkdir -p "$clone"
+    cp "$TMP/dev-a/"*.bin "$clone/"
+    printf 'cloned-sec\n' > "$clone/sec.bin"
+    out=$(run_backup "$w" "$clone")
+    grep -q 'DIFFERENT device' <<<"$out" \
+        && ok "a cloned modemst1 with a different sec is not this unit" \
+        || bad "a cloned modemst1 with a different sec is not this unit" "$out"
+}
+
+t_radio_marker_name() {
+    local w="$TMP/w-name" w2="$TMP/w-noname" out
+    mkdir -p "$w" "$w2"
+    out=$(run_backup "$w" "$TMP/dev-a" false bench-x)
+    grep -qx 'name=bench-x' "$w/saved/.unit" 2>/dev/null \
+        && ok "the marker records the device name" \
+        || bad "the marker records the device name" "$(cat "$w/saved/.unit" 2>/dev/null)"
+    out=$(run_backup "$w" "$TMP/dev-a" false bench-x)
+    grep -q 'unit [0-9a-f]\{8\} (bench-x)' <<<"$out" \
+        && ok "reuse prints the device name" \
+        || bad "reuse prints the device name" "$out"
+    run_backup "$w2" "$TMP/dev-a" >/dev/null
+    grep -qx 'name=-' "$w2/saved/.unit" 2>/dev/null \
+        && ok "an unnamed run records name=-" \
+        || bad "an unnamed run records name=-" "$(cat "$w2/saved/.unit" 2>/dev/null)"
+}
+
 # --- the tree ----------------------------------------------------------------
 
 t_tree() {
@@ -373,6 +404,8 @@ run_suite() {
     t_radio_interrupted
     t_radio_refresh
     t_radio_unreadable
+    t_radio_sec_mismatch
+    t_radio_marker_name
     t_tree
     echo
     printf '%d passed, %d failed\n' "$PASS" "$FAIL"
@@ -437,6 +470,15 @@ self_check() {
         failed=$((failed + 1))
     else
         echo "  ok   mutant 'another unit backup is reused' caught"
+    fi
+
+    cp "$FLASH" "$mutant"
+    sed -i 's/^    for n in modemst1 sec; do$/    for n in modemst1; do/' "$mutant"
+    if FLASH="$mutant" bash "$0" >/dev/null 2>&1; then
+        echo "  FAIL mutant 'a cloned NV is accepted as this unit' was not caught"
+        failed=$((failed + 1))
+    else
+        echo "  ok   mutant 'a cloned NV is accepted as this unit' caught"
     fi
 
     cp "$MK" "$mutant"
