@@ -361,7 +361,7 @@ clat_maintain() {
     LAST_CLAT_PROBE=$now
     if probe_v4_native; then
         CARRIER_V4_DOWN=0
-        logger -t modem-stall-watchdog "CARRIER IPv4 RECOVERED: the native IPv4 path answers again; releasing the CLAT fallback."
+        logger -t modem-stall-watchdog "CARRIER IPv4 RECOVERED: the native IPv4 path answers again."
         clat_disengage
         return 0
     fi
@@ -411,7 +411,7 @@ verify_rx_connectivity() {
             if [ "$CARRIER_V4_DOWN" = 1 ]; then
                 CARRIER_V4_DOWN=0
                 logger -t modem-stall-watchdog \
-                    "CARRIER IPv4 RECOVERED: the native IPv4 path answers again; releasing the CLAT fallback."
+                    "CARRIER IPv4 RECOVERED: the native IPv4 path answers again."
                 clat_disengage
             fi
         fi
