@@ -1,5 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
+# BOARDS: all - ships everywhere; refuses to run on a HiMI board unless
+# allow_himi=1, because there the DIAG link is shared with himi-ok.
 #
 # f3cap -- rolling modem F3 (DIAG) capture, to catch a modem reset's reason.
 #

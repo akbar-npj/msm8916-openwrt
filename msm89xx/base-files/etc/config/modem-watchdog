@@ -91,6 +91,8 @@ config recovery 'recovery'
 	option drop_default_route '0'
 
 	# --- 464XLAT/CLAT fallback for a carrier-side IPv4 outage ---
+	# BOARDS: all - a carrier that black-holes IPv4 affects every board the
+	# same way; the feature is off unless clat_fallback is set.
 	# Observed 2026-12-06: the carrier kept the bearer's IPv4 ADDRESS but its
 	# IPv4 PATH was black-holed (TX>0, RX=0) while IPv6 worked.  No modem restart
 	# can fix that, and IPv4-only LAN clients are stranded.  When the watchdog
