@@ -240,17 +240,24 @@ seed_saved() { # <workdir>
 }
 
 t_radio_same_unit() {
-    local w="$TMP/w-same" out
+    local w="$TMP/w-same" out want
     seed_saved "$w"
     out=$(run_backup "$w" "$TMP/dev-a")
+    want=$(cksum < "$w/saved/modemst1.bin" | awk '{printf "%08x", $1}')
     grep -q 'matches' <<<"$out" \
         && ok "a backup whose modemst1 matches is reused" \
         || bad "a backup whose modemst1 matches is reused" "$out"
-    if ls -d "$w"/saved.other-unit.* >/dev/null 2>&1; then
-        bad "a matching backup is not moved aside" "$(ls -d "$w"/saved.other-unit.*)"
+    if ls -d "$w"/saved.other-unit-* >/dev/null 2>&1; then
+        bad "a matching backup is not moved aside" "$(ls -d "$w"/saved.other-unit-*)"
     else
         ok "a matching backup is not moved aside"
     fi
+    grep -q "unit $want" <<<"$out" \
+        && ok "reuse names the unit it kept" \
+        || bad "reuse names the unit it kept" "$out"
+    grep -qx "modemst1=$want" "$w/saved/.unit" 2>/dev/null \
+        && ok "a backup without a marker is labelled on reuse" \
+        || bad "a backup without a marker is labelled on reuse" "$(cat "$w/saved/.unit" 2>/dev/null)"
 }
 
 t_radio_other_unit() {
@@ -260,13 +267,19 @@ t_radio_other_unit() {
     grep -q 'DIFFERENT device' <<<"$out" \
         && ok "another unit's backup is detected" \
         || bad "another unit's backup is detected" "$out"
-    keep=$(ls -d "$w"/saved.other-unit.* 2>/dev/null | head -1)
+    keep=$(ls -d "$w"/saved.other-unit-* 2>/dev/null | head -1)
     [ -n "$keep" ] && grep -q 'dev-a-modemst1' "$keep/modemst1.bin" \
         && ok "the other unit's backup is moved aside, not deleted" \
         || bad "the other unit's backup is moved aside, not deleted" "$keep"
+    [[ "$(basename "$keep")" =~ ^saved\.other-unit-[0-9a-f]{8}\. ]] \
+        && ok "the moved directory is named after that unit" \
+        || bad "the moved directory is named after that unit" "$(basename "$keep")"
     grep -q 'dev-b-modemst1' "$w/saved/modemst1.bin" 2>/dev/null \
         && ok "the new backup is read from THIS device" \
         || bad "the new backup is read from THIS device" "$(cat "$w/saved/modemst1.bin" 2>/dev/null)"
+    grep -q '^modemst1=[0-9a-f]\{8\}$' "$w/saved/.unit" 2>/dev/null \
+        && ok "the new backup is labelled with its unit id" \
+        || bad "the new backup is labelled with its unit id" "$(cat "$w/saved/.unit" 2>/dev/null)"
 }
 
 t_radio_interrupted() {
@@ -302,7 +315,7 @@ t_radio_unreadable() {
     # The probe cannot be read (no FAKE_DEVICE -> edl creates no file): treat
     # as a different unit, keep the old copy aside, and never write it.
     out=$(run_backup "$w" "")
-    ls -d "$w"/saved.other-unit.* >/dev/null 2>&1 \
+    ls -d "$w"/saved.other-unit-* >/dev/null 2>&1 \
         && ok "an unverifiable backup is preserved, not reused" \
         || bad "an unverifiable backup is preserved, not reused" "$out"
 }
