@@ -16,10 +16,11 @@ define Build/generate-squashfs-gpt
 endef
 
 # Same generator, size given as an argument.  Every board ships a second table
-# for the smaller eMMC population: the sticks come with either 7,569,408 /
-# 7,634,944 or 7,405,568 sectors, and which one a unit has is only known at
-# flash time.  flash.sh picks the board's own table when it fits the medium and
-# this one otherwise (#103); on a large unit the extra file is simply unused.
+# for the smaller eMMC population: the sticks come with 7,569,408 / 7,634,944 /
+# 7,405,568 sectors, and some uz801v3 units report 7,400,000 (#173), so which
+# one a unit has is only known at flash time.  flash.sh picks the board's own
+# table when it fits the medium and the largest one that fits otherwise (#103);
+# on a large unit the extra files are simply unused.
 define Build/generate-squashfs-gpt-size
 	chmod +x $(TOPDIR)/target/linux/$(BOARD)/image/generate_squashfs_gpt.sh
 	TOT_SECTORS="$(1)" RECOVERY="$(GPT_RECOVERY)" \
@@ -67,6 +68,11 @@ define Device/yiming-uz801v3
 		msm-firmware-dumper reboot-edl qcom-carrier-autocfg \
 		464xlat kmod-nat46 \
 		diag-efs diag-logtool msm89xx-firmware-upgrade luci-app-update-notify luci-app-led-setup
+	# Some uz801v3 sticks report 7,400,000 sectors from `edl printgpt` (#173);
+	# the other tables do not fit those and flash.sh refuses rather than
+	# writing a backup header past the last sector.
+	ARTIFACTS += squashfs-gpt-7400000.bin
+	ARTIFACT/squashfs-gpt-7400000.bin := generate-squashfs-gpt-size 7400000
 endef
 TARGET_DEVICES += yiming-uz801v3
 
