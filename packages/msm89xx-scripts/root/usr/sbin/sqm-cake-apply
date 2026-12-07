@@ -1,0 +1,72 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# cake shaping for the LTE WAN.
+#
+# Upload is shaped on the modem device's egress.  Download is shaped at the
+# WAN boundary: the device's ingress is redirected into an ifb and cake runs
+# on the ifb, so the modem's own queue never gets the chance to build a
+# multi-second bufferbloat backlog.
+#
+# The ingress redirect is only safe on a kernel carrying the ifb L3 pull fix
+# (msm89xx patch 881, with the act_mirred guard in patch 880).  Without it
+# ifb_ri_tasklet() pulls a MAC header that was never pushed on this raw-IP
+# device and panics in skb_pull().
+#
+#	sqm-cake-apply		apply / reapply the configuration
+#	sqm-cake-apply stop	remove the shaper and the ifb
+#
+# Everything is read from /etc/config/sqm-cake; nothing happens while the
+# service is disabled.
+
+CONF=sqm-cake
+
+cfg() {
+	local v
+	v=$(uci -q get "$CONF.general.$1")
+	printf '%s' "${v:-$2}"
+}
+
+WAN=$(cfg wan wwan0)
+IFB=$(cfg ifb ifb0)
+
+teardown() {
+	# Remove the redirect before the ifb it points at.
+	tc qdisc del dev "$WAN" handle ffff: ingress 2>/dev/null
+	tc filter del dev "$WAN" parent ffff: 2>/dev/null
+	tc qdisc del dev "$WAN" root 2>/dev/null
+	tc qdisc del dev "$IFB" root 2>/dev/null
+	ip link show "$IFB" >/dev/null 2>&1 && ip link del "$IFB" 2>/dev/null
+	return 0
+}
+
+case "$1" in
+stop)
+	teardown
+	exit 0
+	;;
+esac
+
+[ "$(cfg enabled 0)" = "1" ] || exit 0
+
+command -v tc >/dev/null 2>&1 || exit 1
+[ -e "/sys/class/net/$WAN" ] || exit 0
+
+DL=$(cfg download_kbit 1440)
+UL=$(cfg upload_kbit 2040)
+
+# Rebuild from scratch so a reapply is idempotent and a changed rate or
+# device name takes effect.
+teardown
+
+tc qdisc replace dev "$WAN" root cake bandwidth "${UL}kbit" besteffort || exit 1
+
+ip link add "$IFB" type ifb 2>/dev/null
+ip link set "$IFB" up
+mtu=$(cat "/sys/class/net/$WAN/mtu" 2>/dev/null)
+[ -n "$mtu" ] && ip link set "$IFB" mtu "$mtu" 2>/dev/null
+
+tc qdisc replace dev "$IFB" root cake bandwidth "${DL}kbit" besteffort || exit 1
+tc qdisc replace dev "$WAN" handle ffff: ingress
+tc filter replace dev "$WAN" parent ffff: protocol all matchall \
+	action mirred egress redirect dev "$IFB"
