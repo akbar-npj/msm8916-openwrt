@@ -28,6 +28,14 @@
         "msm-firmware-dumper"
       ],
       "published": "2026-12-07"
+    },
+    {
+      "id": "2026-12-07-msm89xx-firmware-upgrade",
+      "package": "msm89xx-firmware-upgrade",
+      "version": "1.0-r20",
+      "title": "firmware-upgrade: refresh the apk index before installing a hotfix",
+      "restart": [],
+      "published": "2026-12-07"
     }
   ]
 }
