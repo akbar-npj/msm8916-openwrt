@@ -106,6 +106,9 @@ jobs:
       - name: private-guard
         run: bash tests/private-guard/run.sh --self-check
 
+      - name: km1590mf
+        run: bash tests/km1590mf/run.sh --self-check
+
       # The board scaffolder needs dtc for its .dts input path, and the runner
       # does not ship it.  The tool writes five files at once, so a silent
       # mistake there produces a board that builds and does not boot.

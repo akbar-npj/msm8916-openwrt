@@ -1,0 +1,334 @@
+# Printing and scanning: Konica Minolta pagepro 1590MF
+
+The firmware can act as a **print server and scan gateway** for the Konica
+Minolta pagepro 1590MF / 1580MF and bizhub 15 / 16, using the open-source
+driver suite at [`akbar-npj/KonicMinolta1590MF`](https://github.com/akbar-npj/KonicMinolta1590MF).
+
+Everything ships as **installable packages**. Nothing is added to
+`DEVICE_PACKAGES`, so an image that does not print is byte-for-byte the same as
+before; you opt in on the device with `apk add`.
+
+> **These printers have no USB host on any board.** Every msm8916 board is
+> wired as a USB *peripheral* (`dr_mode = "peripheral"`), so the router cannot
+> enumerate a USB printer or scanner. Only the **network** models work: the
+> printer is on Ethernet or Wi-Fi, and the router talks to it over TCP.
+
+## Why a PDF interpreter is involved
+
+The 1590MF is a **host-based GDI engine**. It has no onboard rasterizer, so the
+PPD declares:
+
+```
+*cupsFilter: "application/vnd.cups-raster 33 rastertokm1590mf"
+```
+
+CUPS must hand the filter a **CUPS raster** page, and the filter compresses it
+into the Brother 1030 run-length format wrapped in PJL. CUPS 2.2 no longer ships
+`pdftoraster`, and `cups-filters` (which normally provides it) is not in this
+feed — it would drag in poppler, qpdf, glib and dbus. Ghostscript's own `cups`
+device emits the same raster stream, so the `ghostscript` package is the PDF
+interpreter and a small `pdftoraster` filter in front of it parses the CUPS
+options.
+
+```
+application/pdf
+   └─ pdftoraster          (ghostscript, -sDEVICE=cups)
+        └─ application/vnd.cups-raster
+             └─ rastertokm1590mf   (km1590mf)
+                  └─ PJL + Brother 1030 raster  ──►  socket://printer:9100
+```
+
+## Packages
+
+| Package | Installs | Pulls in |
+| :--- | :--- | :--- |
+| `cups-daemon` | `cupsd`, the web UI, `cupsd.conf` listening on `:631` | `cups-libs` |
+| `cups-client` | `lp`, `lpadmin`, `lpstat`, `cancel` | `cups-libs` |
+| `ghostscript` | `gs` with the `cups` device, `pdftoraster`, the `.convs` rule | `cups-libs`, freetype, fontconfig, tiff, jpeg, png, expat, zlib |
+| `km1590mf` | `rastertokm1590mf`, the four PPDs in `/usr/share/cups/model/` | `cups-libs`, `libstdcpp`, `ghostscript` |
+| `km1590mf-sane` | SANE backend, `/etc/sane.d/km1590mf.conf`, udev rule | `libsane`, `libusb-1.0`, `libjpeg` |
+| `km1590mf-escl` | `escl_shim` (AirScan), init script, UCI config | `zlib` |
+| `sane-frontends` | `scanimage` (from the feed) | `libsane`, `libjpeg`, `libpng` |
+
+## Install
+
+```sh
+apk update
+apk add cups-daemon cups-client ghostscript km1590mf
+```
+
+`km1590mf` depends on `ghostscript`, so the last two could be just `km1590mf`;
+listing both makes the chain explicit.
+
+For scanning add one or both of:
+
+```sh
+apk add km1590mf-sane sane-frontends     # command line, scanimage
+apk add km1590mf-escl                    # AirScan for phones / macOS
+```
+
+The packages are built by CI (`.github/workflows/build-and-release.yml`, the
+"Compile Extra Packages (CUPS print stack)" step) and published to the same
+signed feed as everything else, so `apk add` works on a released unit without
+a reflash.
+
+## Printing
+
+### 1. Start CUPS
+
+```sh
+/etc/init.d/cupsd enable
+/etc/init.d/cupsd start
+```
+
+`cupsd` listens on all interfaces on port 631. The shipped `cupsd.conf`
+restricts `/admin` to the LAN ranges and allows printing from them.
+
+### 2. Create the queue
+
+The printer accepts jobs over three transports; pick one:
+
+```sh
+# AppSocket / JetDirect (simplest, what the driver's docs recommend)
+lpadmin -p KM1590 -E \
+  -v "socket://192.168.8.50:9100" \
+  -P /usr/share/cups/model/km-pagepro1590mf.ppd
+
+# Native IPP transport on the printer's own port 631
+lpadmin -p KM1590 -E \
+  -v "ipp://192.168.8.50/ipp/port1" \
+  -P /usr/share/cups/model/km-pagepro1590mf.ppd
+
+# LPD
+lpadmin -p KM1590 -E \
+  -v "lpd://192.168.8.50/binary_p1" \
+  -P /usr/share/cups/model/km-pagepro1590mf.ppd
+```
+
+Then make it the default and check it:
+
+```sh
+lpadmin -d KM1590
+lpstat -t
+```
+
+The PPD files in `/usr/share/cups/model/` are:
+
+| PPD | Model |
+| :--- | :--- |
+| `km-pagepro1590mf.ppd` | pagepro 1590MF (flatbed + ADF, duplex) |
+| `km-pagepro1580mf.ppd` | pagepro 1580MF (flatbed, manual duplex) |
+| `km-bizhub16.ppd` | bizhub 16 (flatbed + ADF, duplex) |
+| `km-bizhub15.ppd` | bizhub 15 (flatbed, manual duplex) |
+
+### 3. Test
+
+```sh
+echo "hello from the router" > /tmp/t.txt
+lp -d KM1590 /tmp/t.txt
+lpstat -o
+```
+
+If nothing comes out, watch the filter chain:
+
+```sh
+tail -f /var/log/cups/error_log
+```
+
+### Sharing with phones and desktops
+
+CUPS can accept jobs from the LAN and render them itself, which is what makes
+the printer usable from iOS, Android and Windows without a driver on each
+client:
+
+```sh
+cupsctl --share-printers --remote-any
+lpadmin -p KM1590 -o printer-is-shared=true
+```
+
+Clients then add the queue by IPP URI:
+
+```
+ipp://192.168.8.1:631/printers/KM1590
+```
+
+> **No Bonjour advertisement.** This `cups` build is configured
+> `--disable-avahi`, so the router does **not** publish `_ipp._tcp`. iOS and
+> Android will not *auto-discover* the queue; add it by the URI above (iOS:
+> "IP address" printer, protocol IPP). The `km1590mf-escl` shim does its own
+> mDNS for **scanning**, so AirScan discovery works even though print discovery
+> does not.
+
+Do not point a phone at the printer's IP address directly. The printer has no
+rasterizer and will print blank or corrupted pages; the job must go through
+CUPS so `pdftoraster` + `rastertokm1590mf` run.
+
+## Firewall
+
+CUPS and the scan shim are reachable only if the firewall allows them. Add
+these rules (LuCI → Network → Firewall → Traffic Rules, or `/etc/config/firewall`):
+
+```sh
+# printing from the LAN
+uci add firewall rule
+uci set firewall.@rule[-1].name='Allow-CUPS'
+uci set firewall.@rule[-1].src='lan'
+uci set firewall.@rule[-1].proto='tcp'
+uci set firewall.@rule[-1].dest_port='631'
+uci set firewall.@rule[-1].target='ACCEPT'
+
+# eSCL scanning from the LAN
+uci add firewall rule
+uci set firewall.@rule[-1].name='Allow-eSCL'
+uci set firewall.@rule[-1].src='lan'
+uci set firewall.@rule[-1].proto='tcp'
+uci set firewall.@rule[-1].dest_port='8080'
+uci set firewall.@rule[-1].target='ACCEPT'
+
+uci commit firewall
+/etc/init.d/firewall reload
+```
+
+The router is the **client** for outbound connections to the printer, so no
+rule is needed for `socket://` / `ipp://` / port 54921 egress.
+
+## Spool space
+
+The spool lives in `/var/spool/cups`, which is on the overlay — flash, and on
+these units that is tight. A4 at 600 dpi is a few hundred KB per page in CUPS
+raster, so a normal job is fine, but a large queued job can fill the overlay.
+If you print a lot, move the spool to RAM:
+
+```sh
+# /etc/config/fstab
+config mount
+	option target   '/var/spool/cups'
+	option device   'tmpfs'
+	option fstype   'tmpfs'
+	option options  'size=16M,mode=1777'
+	option enabled  '1'
+```
+
+`/etc/init.d/cupsd` recreates the spool directory and fixes its ownership on
+start, so a fresh tmpfs is fine. Jobs do not survive a reboot.
+
+## Scanning
+
+### Command line (SANE)
+
+The backend reads `/etc/sane.d/km1590mf.conf`. Add one line per printer:
+
+```
+net 192.168.8.50
+# net KonicaPrinter:54921
+```
+
+The package's post-install appends `km1590mf` to `/etc/sane.d/dll.conf`, so the
+backend is loaded by the `dll` meta-backend automatically.
+
+```sh
+scanimage -L                                  # should list the device
+scanimage --format=png --resolution 300 > /tmp/scan.png
+scanimage --source ADF --batch=/tmp/page-%03d.pnm   # ADF, one file per sheet
+```
+
+`--source` accepts the flatbed and ADF sources the backend advertises; use
+`scanimage -A` (or `--help`) to list them for the connected model. ADF
+multi-sheet jobs work — the backend advances the feeder itself.
+
+### Phones and macOS (AirScan / eSCL)
+
+`escl_shim` exposes the scanner as an eSCL device and advertises it over mDNS,
+so iOS Notes, macOS Preview and any AirScan client find it without an app.
+
+```sh
+uci set escl_shim.main.enabled='1'
+uci set escl_shim.main.host='192.168.8.50'
+uci commit escl_shim
+/etc/init.d/escl_shim enable
+/etc/init.d/escl_shim start
+```
+
+| Option | Default | Meaning |
+| :--- | :--- | :--- |
+| `enabled` | `0` | must be `1`; with `0` the service exits silently |
+| `host` | — | printer address; the service refuses to start without it |
+| `port` | `54921` | the printer's brscan scan port |
+| `listen_port` | `8080` | the HTTP port the shim serves eSCL on |
+| `name` | `Konica Minolta pagepro 1590MF` | the mDNS instance name clients see |
+| `adf_batch` | `0` | `1` returns a whole ADF job as one multi-page PDF |
+
+`adf_batch=1` is off-spec but is the only way some clients keep every page of
+an ADF job; try `0` first.
+
+Check it:
+
+```sh
+logread -e escl_shim
+wget -qO- http://127.0.0.1:8080/eSCL/ScannerStatus | head
+```
+
+## Building the packages yourself
+
+CI builds and publishes these packages (see below); you only need this section
+if you change them.
+
+```sh
+./build.sh                 # one board: builds the image and the selected packages
+```
+
+A package is only turned into an `.apk` when it is selected in `.config`
+(`package-pack.mk` wraps the packaging target in
+`ifneq ($(CONFIG_PACKAGE_<name>),)`). To build the print stack as **feed-only**
+packages — built, but not installed into the image — select them as `=m` and
+let `defconfig` pull the dependency closure:
+
+```sh
+cd openwrt
+for p in cups-daemon cups-client ghostscript \
+         km1590mf km1590mf-sane km1590mf-escl; do
+    grep -q "^CONFIG_PACKAGE_$p=" .config || echo "CONFIG_PACKAGE_$p=m" >> .config
+done
+make defconfig
+make package/msm8916/cups/compile \
+     package/msm8916/ghostscript/compile \
+     package/msm8916/km1590mf/compile \
+     package/index V=s
+```
+
+The `.apk` files land in `openwrt/bin/packages/aarch64_generic/base/`.
+`scripts/openwrt-prepare.sh` copies `packages/*` into
+`openwrt/package/msm8916/`, so a new package only has to exist under
+`packages/` — but a package added *while* a tree is already configured needs a
+re-scan before `make package/<name>/compile` stops saying "Nothing to be done".
+
+To ship a rebuilt package to a unit without a reflash, use
+`publish-package.yml` (see [Shipping a package without a
+reflash](Custom%20Packages/README.md#shipping-a-package-without-a-reflash)).
+Remember to **push the branch before dispatching** — the runner checks out the
+remote ref, and a `PKG_RELEASE` bump that only exists locally is invisible to
+the build.
+
+## Troubleshooting
+
+| Symptom | Cause |
+| :--- | :--- |
+| Job stops at "Sending data to printer" and nothing prints | The printer got raw PDF. Check the queue's PPD is one of the `km-*.ppd` files and that `ghostscript` is installed — without `pdftoraster` CUPS has no raster producer and the job fails in the filter chain. |
+| `lp: Error - unable to access ... - No such file or directory` | `cupsd` is not running: `/etc/init.d/cupsd start`. |
+| `rastertokm1590mf` exits 1 in `error_log` | It was handed a non-raster stream. `application/vnd.cups-raster` must be produced first; verify `/usr/share/cups/mime/km1590mf.convs` exists and that `gs -h \| grep cups` lists the `cups` device. |
+| `scanimage -L` prints "No scanners were identified" | `net <ip>` missing from `/etc/sane.d/km1590mf.conf`, or the printer's scan port is unreachable (`nc -z <ip> 54921`). |
+| Blank pages from a phone | The phone bypassed CUPS and sent PWG/PDF straight to the printer. Add the queue by IPP URI instead. |
+| Printer appears twice on Android | Two queues for one device; set `printer-is-shared=false` on the one you do not want advertised. |
+| Overlay fills up | Move the spool to tmpfs (see [Spool space](#spool-space)). |
+
+## Limitations
+
+- **No USB printing or scanning.** Every board is a USB peripheral; there is no
+  host controller exposed. Network models only.
+- **No Bonjour print advertisement** — the `cups` package is built without
+  Avahi. Add queues by IPP URI. Scanning *is* discoverable via the eSCL shim's
+  own mDNS.
+- **No driverless printing.** The printer is host-based; every job must be
+  rendered on the router by `pdftoraster` + `rastertokm1590mf`.
+- **Scan resolution and page size** are whatever the backend negotiates with
+  the printer; the eSCL shim maps the standard eSCL profiles onto those.
