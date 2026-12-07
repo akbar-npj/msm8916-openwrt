@@ -1,0 +1,66 @@
+From: akbar-npj <akbar-npj@users.noreply.github.com>
+Subject: [PATCH] net: sched: act_mirred: also guard the L3 pull and key off skb layout
+
+876 fixed the push path for raw-IP ingress by asking the source device
+whether it has an L2 header. Two holes remain:
+
+ - the pull path (target expects data at the network header) is not
+   guarded at all, so a bogus mac_len still reaches skb_pull_rcsum(),
+   which BUGs in skb_pull() when len > skb->len;
+ - the device predicate is only consulted when at_ingress is true, so a
+   re-injected skb whose ->dev has since changed falls back to
+   skb->mac_len and gets the same wrapped value.
+
+Observed on an HM-MIFIB-V12 (6.12.112) with wwan0 as ARPHRD_RAWIP and an
+ingress matchall mirred redirect into an ifb: BUG at skb_pull_rcsum with
+len=73, i.e. the wrapped mac_len, in a bam-dmux softirq tasklet.
+
+Decide from the skb itself: if no MAC header was ever set, there is
+nothing to push or pull. Keep the device check as well. Finally refuse a
+pull larger than the skb, mirroring the existing headroom guard.
+
+--- a/net/sched/act_mirred.c
++++ b/net/sched/act_mirred.c
+@@ -296,15 +296,18 @@
+ 	expects_nh = want_ingress || !m_mac_header_xmit;
+ 	at_nh = skb->data == skb_network_header(skb);
+ 	if (at_nh != expects_nh) {
+-		if (at_ingress && !dev_is_mac_header_xmit(skb->dev)) {
+-			/*
+-			 * L3 ingress (raw-IP wwan, tunnels, PPP): there is no L2
+-			 * header in front of the network header, so skb->mac_len
+-			 * holds the offset of the data from the head of the
+-			 * buffer, not a header length. Pushing it moves the data
+-			 * pointer back to (or past) the head and the xmit path
+-			 * then panics in skb_push().
+-			 */
++		/*
++		 * An skb with no MAC header in front of the network header
++		 * (raw-IP wwan, tunnels, PPP) has no L2 header to add or
++		 * remove. skb->mac_len is then whatever skb_reset_mac_len()
++		 * computed from the never-set mac_header sentinel, which wraps
++		 * to a bogus small length; pushing or pulling that many bytes
++		 * walks off the buffer. Decide from the skb layout, not only
++		 * from the device kind, so a re-injected skb whose ->dev has
++		 * since changed is covered too.
++		 */
++		if (!skb_mac_header_was_set(skb) ||
++		    (at_ingress && !dev_is_mac_header_xmit(skb->dev))) {
+ 			mac_len = 0;
+ 		} else {
+ 			mac_len = at_ingress ? skb->mac_len :
+@@ -312,6 +315,14 @@
+ 		}
+ 		if (expects_nh) {
+ 			/* target device/action expect data at nh */
++			if (unlikely((unsigned int)mac_len > skb_to_send->len)) {
++				net_warn_ratelimited("%s: mac_len %d exceeds skb len %u, dropping\n",
++						     skb->dev->name, mac_len,
++						     skb_to_send->len);
++				if (skb_to_send != skb)
++					kfree_skb(skb_to_send);
++				goto err_cant_do;
++			}
+ 			skb_pull_rcsum(skb_to_send, mac_len);
+ 		} else {
+ 			/* target device/action expect data at mac */
