@@ -229,16 +229,19 @@ cp -af "$STAGE/." "$FW/" || { log "FAIL: install into $FW failed - NOT setting m
 [ -f "$FW/mcfg_sw.mbn" ] && ln -sf "$FW/mcfg_sw.mbn" "$FW/MCFG_SW.MBN" 2>/dev/null || true
 [ -f "$FW/MCFG_SW.MBN" ] && ln -sf "$FW/MCFG_SW.MBN" "$FW/mcfg_sw.mbn" 2>/dev/null || true
 
-# Record what was installed and where it came from.  Without this a firmware
-# mismatch is invisible after the fact: the marker only says "done".
+# Record what this run installed and where it came from.  Without this a
+# firmware mismatch is invisible after the fact: the marker only says "done".
+# Hash the staged set, not /lib/firmware -- that directory is a merge, so a
+# blob left behind by an earlier run must not appear here as if we installed
+# it.
 {
   echo "source_modem=${MODEM_DEV:-none}"
   echo "source_persist=${PERSIST_DEV:-none}"
   echo "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-  for f in "$FW"/mba.mbn "$FW"/modem.mdt "$FW"/wcnss.mdt \
-           "$FW"/wlan/prima/WCNSS_qcom_wlan_nv.bin \
-           "$FW"/wlan/prima/WCNSS_cfg.dat "$FW"/wlan/prima/WCNSS_qcom_cfg.ini; do
-    [ -f "$f" ] && echo "$(md5sum "$f" | cut -d' ' -f1)  ${f#"$FW"/}"
+  for f in "$STAGE"/mba.mbn "$STAGE"/modem.mdt "$STAGE"/wcnss.mdt \
+           "$STAGE"/wlan/prima/WCNSS_qcom_wlan_nv.bin \
+           "$STAGE"/wlan/prima/WCNSS_cfg.dat "$STAGE"/wlan/prima/WCNSS_qcom_cfg.ini; do
+    [ -f "$f" ] && echo "$(md5sum "$f" | cut -d' ' -f1)  ${f#"$STAGE"/}"
   done
   :
 } > "$FW/DUMPED.manifest" 2>/dev/null || log "WARN: could not write $FW/DUMPED.manifest"
