@@ -242,16 +242,36 @@ jobs:
 
       # The package feed is target-wide, not board-specific, so it is built once
       # here instead of in a separate job that would have to pay for a full
-      # prepare again.  CUPS is not in DEFAULT_PACKAGES, hence the explicit
-      # compile before the index is regenerated.
-      - name: Compile Extra Packages (CUPS Print Server & Drivers)
+      # prepare again.  None of these are in DEFAULT_PACKAGES.
+      #
+      # `make package/<name>/compile` only produces an .apk for a package that
+      # is selected in .config: package-pack.mk wraps the ipkg target in
+      # `ifneq ($(CONFIG_PACKAGE_<name>),)`.  So the stack is first selected as
+      # =m -- built into the feed, never installed into the image -- and
+      # `make defconfig` resolves the `select` closure (libcups, freetype,
+      # fontconfig, sane, ...).  Without this the step built the libraries into
+      # staging and published nothing.
+      #
+      # km1590mf is the pagepro 1590MF filter/PPDs plus the SANE backend and
+      # eSCL shim.  ghostscript is the PDF interpreter the CUPS raster path
+      # needs; it is a large build, so it happens once here and the tarball is
+      # kept in the dl/ cache.
+      - name: Compile Extra Packages (CUPS print stack)
         if: matrix.board == needs.setup.outputs.first
         run: |
           set -euo pipefail
           docker compose -f devenv/docker-compose.yml exec -T builder bash -c "
             umask 022
             cd /repo/openwrt
-            make package/msm8916/cups/compile package/index V=s
+            for p in cups-daemon cups-client ghostscript \
+                     km1590mf km1590mf-sane km1590mf-escl; do
+              grep -q \"^CONFIG_PACKAGE_\$p=\" .config || echo \"CONFIG_PACKAGE_\$p=m\" >> .config
+            done
+            make defconfig
+            make package/msm8916/cups/compile \
+                 package/msm8916/ghostscript/compile \
+                 package/msm8916/km1590mf/compile \
+                 package/index V=s
           "
 
       - name: Save OpenWrt Cache

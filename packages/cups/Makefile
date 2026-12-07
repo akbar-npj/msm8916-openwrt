@@ -32,7 +32,7 @@ define Package/cups-daemon
 $(call Package/cups/Default)
   SECTION:=net
   CATEGORY:=Network
-  DEPENDS:=+libcups +libpthread +zlib +libpng +libjpeg +libusb-1.0 +kmod-usb-printer
+  DEPENDS:=+cups-libs +libpthread +zlib +libpng +libjpeg +libusb-1.0
   TITLE:=Common UNIX Printing System - Server Daemon (cupsd)
 endef
 
@@ -50,16 +50,16 @@ define Package/cups-client
 $(call Package/cups/Default)
   SECTION:=utils
   CATEGORY:=Utilities
-  DEPENDS:=+libcups
+  DEPENDS:=+cups-libs
   TITLE:=Common UNIX Printing System - Client Utilities (lp, lpadmin, lpstat)
 endef
 
-define Package/libcups
+define Package/cups-libs
 $(call Package/cups/Default)
   SECTION:=libs
   CATEGORY:=Libraries
   DEPENDS:=+zlib +libpthread +libpng +libjpeg +libusb-1.0
-  TITLE:=Common UNIX Printing System - Core library
+  TITLE:=Common UNIX Printing System - shared libraries
 endef
 
 CONFIGURE_ARGS+= \
@@ -107,7 +107,7 @@ define Build/InstallDev
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib*/libcups*.so* $(1)/usr/lib/
 endef
 
-define Package/libcups/install
+define Package/cups-libs/install
 	$(INSTALL_DIR) $(1)/usr/lib
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib*/libcups*.so* $(1)/usr/lib/
 endef
@@ -142,6 +142,6 @@ define Package/cups-client/install
 	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/sbin/cupstestppd $(1)/usr/sbin/ 2>/dev/null || true
 endef
 
-$(eval $(call BuildPackage,libcups))
+$(eval $(call BuildPackage,cups-libs))
 $(eval $(call BuildPackage,cups-daemon))
 $(eval $(call BuildPackage,cups-client))
