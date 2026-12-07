@@ -16,7 +16,8 @@ reboots once; on later boots it exits immediately.  Started by procd
 (/etc/init.d/msm-firmware-dumper); takes no arguments.
 
 Environment overrides:
-  FLAG        marker file           (default /lib/firmware/DUMPED)
+  FW_DIR      install directory     (default /lib/firmware)
+  FLAG        marker file           (default $FW_DIR/DUMPED)
   MCFG_PATH   MCFG path inside the modem/persist image
                                     (default image/modem_pr/mcfg/configs/mcfg_sw/
                                      generic/common/row/gen_3gpp)
@@ -32,7 +33,8 @@ USAGE
 esac
 
 set -e
-DEFAULT_FLAG="/lib/firmware/DUMPED"
+FW="${FW_DIR:-/lib/firmware}"
+DEFAULT_FLAG="$FW/DUMPED"
 DEFAULT_MCFG_PATH="image/modem_pr/mcfg/configs/mcfg_sw/generic/common/row/gen_3gpp"
 DEFAULT_PARTLABEL_DIR="/dev/disk/by-partlabel"
 
@@ -43,7 +45,6 @@ log() { logger -t msm-fw-dumper "$*"; }
 
 MNT="/tmp/mnt/msmfw"
 STAGE="/tmp/msmfw-stage"
-FW="/lib/firmware"
 MCFG_REL="${MCFG_PATH:-$DEFAULT_MCFG_PATH}"
 PARTLABEL_DIR="${PARTLABEL_DIR:-$DEFAULT_PARTLABEL_DIR}"
 
