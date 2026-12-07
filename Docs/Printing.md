@@ -23,11 +23,12 @@ PPD declares:
 ```
 
 CUPS must hand the filter a **CUPS raster** page, and the filter compresses it
-into the Brother 1030 run-length format wrapped in PJL. CUPS 2.2 no longer ships
-`pdftoraster`, and `cups-filters` (which normally provides it) is not in this
-feed — it would drag in poppler, qpdf, glib and dbus. Ghostscript's own `cups`
-device emits the same raster stream, so the `ghostscript` package is the PDF
-interpreter and a small `pdftoraster` filter in front of it parses the CUPS
+into the Brother 1030 run-length format wrapped in PJL. The filter that produces
+that raster, `pdftoraster`, has not been part of CUPS since 1.6 (2012): it lives
+in `cups-filters`, which is not in this feed — it would drag in poppler, qpdf,
+glib and dbus. Ghostscript's own `cups` device emits the same raster stream (it
+is what `cups-filters`' `gstoraster` calls), so the `ghostscript` package is the
+PDF interpreter and a small `pdftoraster` filter in front of it parses the CUPS
 options.
 
 ```
@@ -192,25 +193,33 @@ uci commit firewall
 The router is the **client** for outbound connections to the printer, so no
 rule is needed for `socket://` / `ipp://` / port 54921 egress.
 
-## Spool space
+## Flash wear and the spool
 
-The spool lives in `/var/spool/cups`, which is on the overlay — flash, and on
-these units that is tight. A4 at 600 dpi is a few hundred KB per page in CUPS
-raster, so a normal job is fine, but a large queued job can fill the overlay.
-If you print a lot, move the spool to RAM:
+**Printing does not write to the flash.** `/var` is a symlink to `/tmp` on
+OpenWrt, so CUPS's spool (`/var/spool/cups`), logs (`/var/log/cups`), cache
+(`/var/cache/cups`) and state (`/var/run/cups`) all live in RAM. A job is
+buffered there and deleted when it finishes; the overlay is untouched.
 
-```sh
-# /etc/config/fstab
-config mount
-	option target   '/var/spool/cups'
-	option device   'tmpfs'
-	option fstype   'tmpfs'
-	option options  'size=16M,mode=1777'
-	option enabled  '1'
-```
+The only flash writes are `/etc/cups/printers.conf`, `classes.conf` and the
+PPD copies, and cupsd only saves them when you add or change a queue — the
+job-driven printer-state transitions call `cupsdSetPrinterState(..., update=0)`,
+so a normal print does not rewrite them.
 
-`/etc/init.d/cupsd` recreates the spool directory and fixes its ownership on
-start, so a fresh tmpfs is fine. Jobs do not survive a reboot.
+The trade-off is RAM, not flash:
+
+- A 600 dpi A4 CUPS raster page is about 4.3 MB (4960 × 7022 bits), so a long
+  job is buffered in `/tmp`, which is a fraction of RAM (these units have
+  512 MB–1 GB).
+- `PreserveJobHistory` defaults to `Yes` and keeps a small history file per
+  job in the spool. Set `PreserveJobHistory No` in `/etc/cups/cupsd.conf` if
+  you print often and want a hard cap. `PreserveJobFiles` is already `No`, so
+  the job data itself is removed as soon as it has been sent.
+
+Do **not** add a tmpfs mount for `/var/spool/cups`: it is already RAM, and the
+mount point would be hidden behind the `/var` symlink.
+
+If a single job is large enough to fill `/tmp`, the whole router notices, not
+just CUPS. Print long documents at 300 dpi, or send them in chunks.
 
 ## Scanning
 
@@ -319,7 +328,7 @@ the build.
 | `scanimage -L` prints "No scanners were identified" | `net <ip>` missing from `/etc/sane.d/km1590mf.conf`, or the printer's scan port is unreachable (`nc -z <ip> 54921`). |
 | Blank pages from a phone | The phone bypassed CUPS and sent PWG/PDF straight to the printer. Add the queue by IPP URI instead. |
 | Printer appears twice on Android | Two queues for one device; set `printer-is-shared=false` on the one you do not want advertised. |
-| Overlay fills up | Move the spool to tmpfs (see [Spool space](#spool-space)). |
+| `/tmp` (and the router) fills up | A job is buffered in RAM. Print at 300 dpi or in smaller chunks; see [Flash wear and the spool](#flash-wear-and-the-spool). |
 
 ## Limitations
 
@@ -332,3 +341,11 @@ the build.
   rendered on the router by `pdftoraster` + `rastertokm1590mf`.
 - **Scan resolution and page size** are whatever the backend negotiates with
   the printer; the eSCL shim maps the standard eSCL profiles onto those.
+- **CUPS is 2.2.12, not 2.4.x.** This tree pins the OpenWrt 25.12.6 package
+  feed, whose `libcups` recipe is 2.2.12 (2019); OpenWrt master is on 2.4.20.
+  The queue is meant to be reachable only from the LAN: keep port 631 off the
+  WAN. The shipped `cupsd.conf` trusts RFC1918 addresses and allows queue
+  administration from them without a password, so treat the LAN as trusted.
+  Moving to 2.4.20 is a separate change — same `libcups.so.2` /
+  `libcupsimage.so.2` sonames, Apache-2.0 instead of GPL-2.0, and fewer
+  dependencies.

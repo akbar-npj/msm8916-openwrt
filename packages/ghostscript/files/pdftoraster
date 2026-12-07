@@ -3,11 +3,12 @@
 #
 # pdftoraster -- CUPS filter: PDF -> CUPS raster, via Ghostscript.
 #
-# CUPS 2.2 no longer ships pdftoraster/pstoraster, and cups-filters (which
-# normally provides them) is not packaged in this feed: it would drag in
-# poppler, qpdf, glib and dbus.  Ghostscript's own "cups" device already
-# emits exactly the raster stream a PPD filter expects, so all that is
-# missing is the option parsing that gstoraster does.
+# CUPS has not shipped pdftoraster/pstoraster since 1.6; they live in
+# cups-filters, which is not packaged in this feed (it would drag in
+# poppler, qpdf, glib and dbus).  Ghostscript's own "cups" device already
+# emits exactly the raster stream a PPD filter expects -- it is what
+# cups-filters' gstoraster calls -- so all that is missing is the option
+# parsing that gstoraster does.
 #
 # CUPS calls a filter as:
 #   pdftoraster job-id user title copies options [file]
