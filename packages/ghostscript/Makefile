@@ -3,11 +3,12 @@
 # Ghostscript, built for the CUPS raster path.
 #
 # The pagepro 1590MF PPD declares a filter that consumes
-# application/vnd.cups-raster.  CUPS 2.2 no longer ships pdftoraster, and
-# cups-filters (which normally provides it) is not in this feed: it would
-# pull in poppler, qpdf, glib and dbus.  Ghostscript's own "cups" device
-# emits the same raster stream, so this package is the PDF interpreter and
-# files/pdftoraster is the thin option parser in front of it.
+# application/vnd.cups-raster.  CUPS has not shipped pdftoraster since 1.6;
+# it lives in cups-filters, which is not in this feed (it would pull in
+# poppler, qpdf, glib and dbus).  Ghostscript's own "cups" device emits the
+# same raster stream -- it is what cups-filters' gstoraster calls -- so this
+# package is the PDF interpreter and files/pdftoraster is the thin option
+# parser in front of it.
 #
 # Ghostscript's build runs its own echogs/genconf/genarch tools, so a host
 # build is required even when target and host are the same architecture.
