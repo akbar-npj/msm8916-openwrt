@@ -15,8 +15,8 @@
 #
 #   bash tests/msm-firmware-dumper/run.sh [--self-check]
 #
-# --self-check weakens the completeness check in a copy of the script and
-# requires the suite to notice.
+# --self-check requires the unmutated suite to pass, then weakens the
+# completeness check in a copy of the script and requires the suite to notice.
 
 set -u
 
@@ -55,6 +55,15 @@ if [ "${1:-}" = "--self-check" ]; then
     [ -f "$DUMPER" ] || { echo "self-check: dumper not found" >&2; exit 1; }
     TMPSC="$(mktemp -d /var/tmp/msm-dumper-sc.XXXXXX)"
     trap 'rm -rf "$TMPSC"' EXIT
+    # The unmutated suite must pass first.  Without this, a suite that fails
+    # for any reason at all -- a missing namespace, a broken fixture -- would
+    # "catch" every mutant and report green while asserting nothing.
+    if ! bash "$0" --no-self-check >"$TMPSC/base" 2>&1; then
+        echo "self-check: the unmutated suite does not pass" >&2
+        cat "$TMPSC/base" >&2
+        exit 1
+    fi
+    echo "self-check: baseline passes ($(tail -n 1 "$TMPSC/base"))"
     # Drop wcnss.mdt from the required set: the "incomplete set" case must then
     # stop failing, which is exactly what this suite is here to catch.
     sed 's/for f in mba.mbn modem.mdt wcnss.mdt; do/for f in mba.mbn modem.mdt; do/' \
