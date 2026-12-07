@@ -83,7 +83,7 @@ over Wi-Fi. Two shapes:
   client (`wifista`, see [`Docs/WiFi/AP_STA_AND_LUCI_APP.md`](WiFi/AP_STA_AND_LUCI_APP.md))
   and point CUPS at the printer's address. Nothing else is needed.
 - **The printer must sit where there is no cable.** Use a WT32-ETH01 running
-  the separate `esp32-printer-bridge` project (`~/Projects/esp32-printer-bridge`):
+  [esp32-printer-bridge](https://github.com/akbar-npj/esp32-printer-bridge):
   it joins the router's own access point as a station and bridges one wired
   device onto the LAN, so the printer gets a normal lease from `dnsmasq` and
   there is no second subnet.
