@@ -9,9 +9,11 @@
 # It cannot run without root, so the suite runs it inside a private mount
 # namespace (unshare -rm, or -m under sudo where CLONE_NEWUSER is restricted)
 # with:
-#   * /lib/firmware and /tmp bind-mounted to fixtures;
-#   * PARTLABEL_DIR pointed at a fixture directory, so the suite does not
-#     depend on the host having /dev/disk/by-partlabel at all;
+#   * /tmp bind-mounted to a fixture, so the staging tree and the mount points
+#     land in the temp directory;
+#   * FW_DIR and PARTLABEL_DIR pointed at fixtures, so the suite does not
+#     depend on the host having /lib/firmware or /dev/disk/by-partlabel --
+#     neither of which a CI runner is guaranteed to have;
 #   * a stub `mount` that "mounts" a partition by copying a fixture tree.
 # No device, no root, no block devices touched.
 #
@@ -153,10 +155,9 @@ run_dumper() {   # $1 = fixture, $2 = 1 if partition labels exist, $3 = pre-seed
         : > "$TMP/partlabel/persist"
     fi
     "${NS[@]}" --propagation private /bin/sh -c "
-        $MNT --bind '$TMP/fw' /lib/firmware || exit 90
         $MNT --bind '$TMP/tmp' /tmp || exit 90
         PATH=\"$TMP/bin:\$PATH\" STUB_FIXTURES='$TMP/fixtures/$1' \
-            PARTLABEL_DIR='$TMP/partlabel' sh '$DUMPER'
+            FW_DIR='$TMP/fw' PARTLABEL_DIR='$TMP/partlabel' sh '$DUMPER'
     "
     return $?
 }
