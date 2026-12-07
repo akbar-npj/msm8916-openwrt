@@ -73,6 +73,31 @@ The packages are built by CI (`.github/workflows/build-and-release.yml`, the
 signed feed as everything else, so `apk add` works on a released unit without
 a reflash.
 
+## Getting a wired printer onto the LAN
+
+None of these boards has an Ethernet port, so the printer has to be reachable
+over Wi-Fi. Two shapes:
+
+- **The printer is already on a network the router can reach** — plugged into
+  the home router or a switch. Put the router on that same network as a Wi-Fi
+  client (`wifista`, see [`Docs/WiFi/AP_STA_AND_LUCI_APP.md`](WiFi/AP_STA_AND_LUCI_APP.md))
+  and point CUPS at the printer's address. Nothing else is needed.
+- **The printer must sit where there is no cable.** Use a WT32-ETH01 running
+  the separate `esp32-printer-bridge` project (`~/Projects/esp32-printer-bridge`):
+  it joins the router's own access point as a station and bridges one wired
+  device onto the LAN, so the printer gets a normal lease from `dnsmasq` and
+  there is no second subnet.
+
+  That firmware is Espressif's `sta2eth` example, which is a **1-1** bridge,
+  and the constraints follow from that: exactly one device on the Ethernet
+  port, and that device must use **DHCP** — the bridge learns both MAC
+  addresses from DHCP packets, so a static-IP printer gets no traffic at all.
+  Pin the address with a static lease on the router instead. IPv4 and ARP
+  only; IPv6 is not translated.
+
+Either way give the printer a fixed address (`/etc/config/dhcp` static lease),
+because every command below needs one.
+
 ## Printing
 
 ### 1. Start CUPS
@@ -333,7 +358,9 @@ the build.
 ## Limitations
 
 - **No USB printing or scanning.** Every board is a USB peripheral; there is no
-  host controller exposed. Network models only.
+  host controller exposed. Network models only — see
+  [Getting a wired printer onto the LAN](#getting-a-wired-printer-onto-the-lan)
+  for the two ways to reach one over Wi-Fi.
 - **No Bonjour print advertisement** — the `cups` package is built with
   `--with-dnssd=no`. Add queues by IPP URI. Scanning *is* discoverable via the
   eSCL shim's own mDNS.
