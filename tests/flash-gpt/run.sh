@@ -39,11 +39,18 @@ setup() {
 echo "$*" >> "$EDL_CALLS"
 case "$1" in
     ws)       exit 0 ;;
+    r)        if [ -n "${FAKE_DEVICE:-}" ]; then
+                  cp "$FAKE_DEVICE/$2.bin" "$3" 2>/dev/null || exit 1
+              fi
+              exit 0 ;;
     printgpt) cat "$EDL_DUMP" ;;
     *)        exit 0 ;;
 esac
 EOF
     chmod +x "$TMP/bin/edl"
+
+    make_radio "$TMP/dev-a" dev-a
+    make_radio "$TMP/dev-b" dev-b
 }
 
 # A GPT image is only ever read for the backup-header LBA at byte 544, so the
@@ -203,6 +210,147 @@ t_flash_gpt_short() {
         || bad "a medium shorter than the table is caught" "rc=$rc $out"
 }
 
+# --- radio backup ownership --------------------------------------------------
+
+# A fake device: the 7 radio partitions, each tagged so a mismatch is visible.
+make_radio() { # <dir> <tag>
+    local d="$1" t="$2" n
+    mkdir -p "$d"
+    for n in fsc fsg modemst1 modemst2 modem persist sec; do
+        printf '%s-%s\n' "$t" "$n" > "$d/$n.bin"
+    done
+}
+
+# Run backup_radio in a subshell, with "edl r" serving <fake-device>/<part>.
+run_backup() { # <workdir> <fake-device-dir|""> [refresh] [device-name]
+    local dir="$1" dev="$2" refresh="${3:-false}" name="${4:-}"
+    (
+        cd "$dir" || exit 99
+        FLASH_LIB_ONLY=1 . "$FLASH"
+        export FAKE_DEVICE="$dev"
+        REFRESH_BACKUP="$refresh"
+        DEVICE_NAME="$name"
+        backup_radio
+    ) 2>&1
+}
+
+# A complete ./saved/ from unit A, and the work directory that holds it.
+seed_saved() { # <workdir>
+    mkdir -p "$1/saved"
+    cp "$TMP/dev-a/"*.bin "$1/saved/"
+}
+
+t_radio_same_unit() {
+    local w="$TMP/w-same" out want
+    seed_saved "$w"
+    out=$(run_backup "$w" "$TMP/dev-a")
+    want=$(cksum < "$w/saved/modemst1.bin" | awk '{printf "%08x", $1}')
+    grep -q 'matches' <<<"$out" \
+        && ok "a backup whose modemst1 matches is reused" \
+        || bad "a backup whose modemst1 matches is reused" "$out"
+    if ls -d "$w"/saved.other-unit-* >/dev/null 2>&1; then
+        bad "a matching backup is not moved aside" "$(ls -d "$w"/saved.other-unit-*)"
+    else
+        ok "a matching backup is not moved aside"
+    fi
+    grep -q "unit $want" <<<"$out" \
+        && ok "reuse names the unit it kept" \
+        || bad "reuse names the unit it kept" "$out"
+    grep -qx "modemst1=$want" "$w/saved/.unit" 2>/dev/null \
+        && ok "a backup without a marker is labelled on reuse" \
+        || bad "a backup without a marker is labelled on reuse" "$(cat "$w/saved/.unit" 2>/dev/null)"
+}
+
+t_radio_other_unit() {
+    local w="$TMP/w-other" out keep
+    seed_saved "$w"
+    out=$(run_backup "$w" "$TMP/dev-b")
+    grep -q 'DIFFERENT device' <<<"$out" \
+        && ok "another unit's backup is detected" \
+        || bad "another unit's backup is detected" "$out"
+    keep=$(ls -d "$w"/saved.other-unit-* 2>/dev/null | head -1)
+    [ -n "$keep" ] && grep -q 'dev-a-modemst1' "$keep/modemst1.bin" \
+        && ok "the other unit's backup is moved aside, not deleted" \
+        || bad "the other unit's backup is moved aside, not deleted" "$keep"
+    [[ "$(basename "$keep")" =~ ^saved\.other-unit-[0-9a-f]{8}\. ]] \
+        && ok "the moved directory is named after that unit" \
+        || bad "the moved directory is named after that unit" "$(basename "$keep")"
+    grep -q 'dev-b-modemst1' "$w/saved/modemst1.bin" 2>/dev/null \
+        && ok "the new backup is read from THIS device" \
+        || bad "the new backup is read from THIS device" "$(cat "$w/saved/modemst1.bin" 2>/dev/null)"
+    grep -q '^modemst1=[0-9a-f]\{8\}$' "$w/saved/.unit" 2>/dev/null \
+        && ok "the new backup is labelled with its unit id" \
+        || bad "the new backup is labelled with its unit id" "$(cat "$w/saved/.unit" 2>/dev/null)"
+}
+
+t_radio_interrupted() {
+    local w="$TMP/w-int" out
+    seed_saved "$w"
+    : > "$w/saved/.restore-in-progress"
+    # The device is half-restored, so its modemst1 no longer matches - the
+    # marker must win, or the only good copy is replaced by a corrupt state.
+    out=$(run_backup "$w" "$TMP/dev-b")
+    grep -q 'interrupted' <<<"$out" \
+        && ok "an interrupted restore keeps its backup" \
+        || bad "an interrupted restore keeps its backup" "$out"
+    grep -q 'dev-a-modemst1' "$w/saved/modemst1.bin" \
+        && ok "the interrupted backup is the one kept" \
+        || bad "the interrupted backup is the one kept" "$(cat "$w/saved/modemst1.bin")"
+}
+
+t_radio_refresh() {
+    local w="$TMP/w-ref" out
+    seed_saved "$w"
+    out=$(run_backup "$w" "$TMP/dev-a" true)
+    ls -d "$w"/saved.old.* >/dev/null 2>&1 \
+        && ok "--refresh-backup still moves the old backup aside" \
+        || bad "--refresh-backup still moves the old backup aside" "$out"
+    grep -q 'dev-a-modemst1' "$w/saved/modemst1.bin" \
+        && ok "--refresh-backup re-reads the device" \
+        || bad "--refresh-backup re-reads the device" "$(cat "$w/saved/modemst1.bin")"
+}
+
+t_radio_unreadable() {
+    local w="$TMP/w-unread" out
+    seed_saved "$w"
+    # The probe cannot be read (no FAKE_DEVICE -> edl creates no file): treat
+    # as a different unit, keep the old copy aside, and never write it.
+    out=$(run_backup "$w" "")
+    ls -d "$w"/saved.other-unit-* >/dev/null 2>&1 \
+        && ok "an unverifiable backup is preserved, not reused" \
+        || bad "an unverifiable backup is preserved, not reused" "$out"
+}
+
+t_radio_sec_mismatch() {
+    local w="$TMP/w-sec" clone="$TMP/dev-a-clone" out
+    seed_saved "$w"
+    # Same modemst1 as unit A (a cloned NV) but its own security partition.
+    mkdir -p "$clone"
+    cp "$TMP/dev-a/"*.bin "$clone/"
+    printf 'cloned-sec\n' > "$clone/sec.bin"
+    out=$(run_backup "$w" "$clone")
+    grep -q 'DIFFERENT device' <<<"$out" \
+        && ok "a cloned modemst1 with a different sec is not this unit" \
+        || bad "a cloned modemst1 with a different sec is not this unit" "$out"
+}
+
+t_radio_marker_name() {
+    local w="$TMP/w-name" w2="$TMP/w-noname" out
+    mkdir -p "$w" "$w2"
+    out=$(run_backup "$w" "$TMP/dev-a" false bench-x)
+    grep -qx 'name=bench-x' "$w/saved/.unit" 2>/dev/null \
+        && ok "the marker records the device name" \
+        || bad "the marker records the device name" "$(cat "$w/saved/.unit" 2>/dev/null)"
+    out=$(run_backup "$w" "$TMP/dev-a" false bench-x)
+    grep -q 'unit [0-9a-f]\{8\} (bench-x)' <<<"$out" \
+        && ok "reuse prints the device name" \
+        || bad "reuse prints the device name" "$out"
+    run_backup "$w2" "$TMP/dev-a" >/dev/null
+    grep -qx 'name=-' "$w2/saved/.unit" 2>/dev/null \
+        && ok "an unnamed run records name=-" \
+        || bad "an unnamed run records name=-" "$(cat "$w2/saved/.unit" 2>/dev/null)"
+}
+
 # --- the tree ----------------------------------------------------------------
 
 t_tree() {
@@ -251,6 +399,13 @@ run_suite() {
     t_flash_gpt_ok
     t_flash_gpt_no_rootfs
     t_flash_gpt_short
+    t_radio_same_unit
+    t_radio_other_unit
+    t_radio_interrupted
+    t_radio_refresh
+    t_radio_unreadable
+    t_radio_sec_mismatch
+    t_radio_marker_name
     t_tree
     echo
     printf '%d passed, %d failed\n' "$PASS" "$FAIL"
@@ -297,6 +452,33 @@ self_check() {
         failed=$((failed + 1))
     else
         echo "  ok   mutant 'a short medium is accepted' caught"
+    fi
+
+    cp "$FLASH" "$mutant"
+    sed -i 's/^        if \[\[ -e "\$RADIO_RESTORE_MARKER" \]\]; then$/        if false; then/' "$mutant"
+    if FLASH="$mutant" bash "$0" >/dev/null 2>&1; then
+        echo "  FAIL mutant 'an interrupted restore is overwritten' was not caught"
+        failed=$((failed + 1))
+    else
+        echo "  ok   mutant 'an interrupted restore is overwritten' caught"
+    fi
+
+    cp "$FLASH" "$mutant"
+    sed -i 's/^        elif backup_belongs_to_this_unit; then$/        elif true; then/' "$mutant"
+    if FLASH="$mutant" bash "$0" >/dev/null 2>&1; then
+        echo "  FAIL mutant 'another unit backup is reused' was not caught"
+        failed=$((failed + 1))
+    else
+        echo "  ok   mutant 'another unit backup is reused' caught"
+    fi
+
+    cp "$FLASH" "$mutant"
+    sed -i 's/^    for n in modemst1 sec; do$/    for n in modemst1; do/' "$mutant"
+    if FLASH="$mutant" bash "$0" >/dev/null 2>&1; then
+        echo "  FAIL mutant 'a cloned NV is accepted as this unit' was not caught"
+        failed=$((failed + 1))
+    else
+        echo "  ok   mutant 'a cloned NV is accepted as this unit' caught"
     fi
 
     cp "$MK" "$mutant"
