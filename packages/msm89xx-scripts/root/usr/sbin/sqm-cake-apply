@@ -55,18 +55,25 @@ command -v tc >/dev/null 2>&1 || exit 1
 DL=$(cfg download_kbit 1440)
 UL=$(cfg upload_kbit 2040)
 
-# Rebuild from scratch so a reapply is idempotent and a changed rate or
-# device name takes effect.
-teardown
+# Reapply in place.  A reapply happens on every modem ifup, so it must not
+# disturb a WAN that is already carrying traffic: deleting the root qdisc or
+# the ifb and rebuilding them is the one operation that would.  The qdiscs
+# are replaceable and a changed rate or mtu is picked up that way; only
+# "stop" tears anything down.
 
 tc qdisc replace dev "$WAN" root cake bandwidth "${UL}kbit" besteffort || exit 1
 
-ip link add "$IFB" type ifb 2>/dev/null
+ip link show "$IFB" >/dev/null 2>&1 || ip link add "$IFB" type ifb
 ip link set "$IFB" up
 mtu=$(cat "/sys/class/net/$WAN/mtu" 2>/dev/null)
 [ -n "$mtu" ] && ip link set "$IFB" mtu "$mtu" 2>/dev/null
 
 tc qdisc replace dev "$IFB" root cake bandwidth "${DL}kbit" besteffort || exit 1
 tc qdisc replace dev "$WAN" handle ffff: ingress
-tc filter replace dev "$WAN" parent ffff: protocol all matchall \
+# matchall has no replace: "tc filter replace" is a create-with-exclusive and
+# returns EEXIST once the filter is there.  Delete our pref and re-add it, so
+# a reapply keeps exactly one redirect and picks up a changed ifb name.  The
+# filter is dropped for microseconds; the qdiscs and the ifb are untouched.
+tc filter del dev "$WAN" parent ffff: pref 1 2>/dev/null
+tc filter add dev "$WAN" parent ffff: protocol all pref 1 matchall \
 	action mirred egress redirect dev "$IFB"
