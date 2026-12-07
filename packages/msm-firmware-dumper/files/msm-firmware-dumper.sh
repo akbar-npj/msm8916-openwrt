@@ -20,6 +20,7 @@ Environment overrides:
   MCFG_PATH   MCFG path inside the modem/persist image
                                     (default image/modem_pr/mcfg/configs/mcfg_sw/
                                      generic/common/row/gen_3gpp)
+  PARTLABEL_DIR  GPT/MBR label directory (default /dev/disk/by-partlabel)
 
 Options:
   -h, --help   Show this help and exit
@@ -33,6 +34,7 @@ esac
 set -e
 DEFAULT_FLAG="/lib/firmware/DUMPED"
 DEFAULT_MCFG_PATH="image/modem_pr/mcfg/configs/mcfg_sw/generic/common/row/gen_3gpp"
+DEFAULT_PARTLABEL_DIR="/dev/disk/by-partlabel"
 
 MARKER="${FLAG:-$DEFAULT_FLAG}"
 [ -f "$MARKER" ] && exit 0
@@ -43,6 +45,7 @@ MNT="/tmp/mnt/msmfw"
 STAGE="/tmp/msmfw-stage"
 FW="/lib/firmware"
 MCFG_REL="${MCFG_PATH:-$DEFAULT_MCFG_PATH}"
+PARTLABEL_DIR="${PARTLABEL_DIR:-$DEFAULT_PARTLABEL_DIR}"
 
 log "start (marker not present)"
 
@@ -61,8 +64,8 @@ mkdir -p "$STAGE/wlan/prima"
 # guessing is not.
 find_part() {
   local name="$1" dev pname
-  if [ -e "/dev/disk/by-partlabel/$name" ]; then
-    echo "/dev/disk/by-partlabel/$name"
+  if [ -e "$PARTLABEL_DIR/$name" ]; then
+    echo "$PARTLABEL_DIR/$name"
     return 0
   fi
   for dev in /dev/mmcblk[0-9]p[0-9]*; do

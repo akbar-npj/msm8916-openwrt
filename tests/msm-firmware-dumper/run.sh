@@ -9,7 +9,9 @@
 # It cannot run without root, so the suite runs it inside a private mount
 # namespace (unshare -rm, or -m under sudo where CLONE_NEWUSER is restricted)
 # with:
-#   * /lib/firmware, /tmp and /dev/disk/by-partlabel bind-mounted to fixtures;
+#   * /lib/firmware and /tmp bind-mounted to fixtures;
+#   * PARTLABEL_DIR pointed at a fixture directory, so the suite does not
+#     depend on the host having /dev/disk/by-partlabel at all;
 #   * a stub `mount` that "mounts" a partition by copying a fixture tree.
 # No device, no root, no block devices touched.
 #
@@ -153,9 +155,8 @@ run_dumper() {   # $1 = fixture, $2 = 1 if partition labels exist, $3 = pre-seed
     "${NS[@]}" --propagation private /bin/sh -c "
         $MNT --bind '$TMP/fw' /lib/firmware || exit 90
         $MNT --bind '$TMP/tmp' /tmp || exit 90
-        $MNT --bind '$TMP/partlabel' /dev/disk/by-partlabel || exit 90
         PATH=\"$TMP/bin:\$PATH\" STUB_FIXTURES='$TMP/fixtures/$1' \
-            sh '$DUMPER'
+            PARTLABEL_DIR='$TMP/partlabel' sh '$DUMPER'
     "
     return $?
 }
@@ -172,7 +173,7 @@ run_dumper complete 1; rc=$?
 if [ -f "$TMP/fw/DUMPED.manifest" ]; then
     n=$(grep -c '^[0-9a-f]\{32\}  ' "$TMP/fw/DUMPED.manifest")
     [ "$n" = 6 ] && ok "manifest lists 6 hashed files" || bad "manifest lists 6 hashed files" "found $n"
-    grep -q '^source_modem=/dev/disk/by-partlabel/modem$' "$TMP/fw/DUMPED.manifest" \
+    grep -q "^source_modem=$TMP/partlabel/modem\$" "$TMP/fw/DUMPED.manifest" \
         && ok "manifest records the source partition" || bad "manifest records the source partition"
 else
     bad "manifest written"
