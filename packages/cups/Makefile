@@ -1,30 +1,37 @@
-# SPDX-License-Identifier: GPL-2.0-only
+# SPDX-License-Identifier: Apache-2.0
 #
-# OpenWrt Package Makefile for CUPS Network Print Server
+# OpenWrt Package Makefile for the CUPS network print server.
 #
+# This is a fork of the feed's libcups recipe (feeds/packages/libs/libcups),
+# which is BUILDONLY and only produces the library.  It adds the scheduler
+# (cupsd) and the client tools, builds the full "all" component set, and ships
+# the runtime libraries as cups-libs.
+#
+# The version tracks OpenWrt master rather than the pinned feed: 2.2.12 was
+# from 2019 and missed years of security fixes, and cupsd listens on the LAN.
 
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=cups
-PKG_VERSION:=2.2.12
-PKG_RELEASE:=2
+PKG_VERSION:=2.4.20
+PKG_RELEASE:=1
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION)-source.tar.gz
-PKG_SOURCE_URL:=https://github.com/apple/cups/releases/download/v$(PKG_VERSION)/
-PKG_HASH:=0f61ab449e4748a24c6ab355b481ff7691247a140d327b2b7526fce34b7f9aa8
+PKG_SOURCE_URL:=https://github.com/OpenPrinting/cups/releases/download/v$(PKG_VERSION)/
+PKG_HASH:=ab4d9cd7f3e58060091d2b24972223d6401675f11c49b65abf4f6ef31dea22ff
 PKG_MAINTAINER:=Luiz Angelo Daros de Luca <luizluca@gmail.com>
-PKG_LICENSE:=GPL-2.0
-PKG_LICENSE_FILES:=LICENSE.txt
-PKG_CPE_ID:=cpe:/a:apple:cups
+PKG_LICENSE:=Apache-2.0
+PKG_LICENSE_FILES:=LICENSE NOTICE
+PKG_CPE_ID:=cpe:/a:openprinting:cups
 
 PKG_INSTALL:=1
 PKG_BUILD_PARALLEL:=1
-PKG_BUILD_DEPENDS:=zlib libpng libjpeg-turbo libusb
+PKG_BUILD_DEPENDS:=zlib
 
 include $(INCLUDE_DIR)/package.mk
 
 define Package/cups/Default
-  URL:=http://www.cups.org/
+  URL:=https://openprinting.github.io/cups/
   SUBMENU:=Printing
 endef
 
@@ -32,13 +39,13 @@ define Package/cups-daemon
 $(call Package/cups/Default)
   SECTION:=net
   CATEGORY:=Network
-  DEPENDS:=+cups-libs +libpthread +zlib +libpng +libjpeg +libusb-1.0
+  DEPENDS:=+cups-libs +libpthread +zlib
   TITLE:=Common UNIX Printing System - Server Daemon (cupsd)
 endef
 
 define Package/cups-daemon/description
   Common UNIX Printing System - Full Network Print Server Daemon (cupsd)
-  with IPP, AirPrint, raw socket, and web administration on port 631.
+  with IPP, raw socket and web administration on port 631.
 endef
 
 define Package/cups-daemon/conffiles
@@ -58,43 +65,32 @@ define Package/cups-libs
 $(call Package/cups/Default)
   SECTION:=libs
   CATEGORY:=Libraries
-  DEPENDS:=+zlib +libpthread +libpng +libjpeg +libusb-1.0
+  DEPENDS:=+zlib +libpthread
   TITLE:=Common UNIX Printing System - shared libraries
 endef
 
+# 2.4 renamed most of the old --disable-* switches: TLS and DNS-SD are
+# selected with --with-*, and libpng/libjpeg are no longer linked.  libusb is
+# off on purpose: every msm8916 board is a USB peripheral, so the usb backend
+# could never bind.
 CONFIGURE_ARGS+= \
 	--with-cups-user="nobody" \
 	--with-cups-group="nogroup" \
 	--with-components="all" \
-	--with-pdftops="none" \
-	--without-perl \
-	--without-python \
-	--without-php \
+	--with-dnssd=no \
+	--with-tls=no \
 	--enable-shared \
-	--enable-image \
-	--enable-libusb \
-	--disable-avahi \
-	--disable-dnssd \
 	--disable-acl \
 	--disable-dbus \
-	--disable-launchd \
-	--disable-ldap \
-	--disable-pam \
-	--disable-slp \
-	--disable-gnutls \
-	--disable-openssl \
-	--disable-cdsassl \
-	--disable-ssl \
 	--disable-gssapi \
-	--disable-tiff \
-	UNAME="Linux" \
-	LIBS="$(TARGET_LDFLAGS) -lz -lpng -ljpeg"
+	--disable-libusb \
+	--disable-pam \
+	UNAME="Linux"
 
+# CUPS' install honours BUILDROOT/DSTROOT rather than DESTDIR alone.
 MAKE_INSTALL_FLAGS += \
 	DSTROOT="$(PKG_INSTALL_DIR)" \
-	BUILDROOT="$(PKG_INSTALL_DIR)" \
-	INSTALL_USER="" \
-	INSTALL_GROUP=""
+	BUILDROOT="$(PKG_INSTALL_DIR)"
 
 define Build/InstallDev
 	$(INSTALL_DIR) $(1)/usr/bin

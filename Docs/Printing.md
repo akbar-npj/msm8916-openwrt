@@ -154,7 +154,7 @@ ipp://192.168.8.1:631/printers/KM1590
 ```
 
 > **No Bonjour advertisement.** This `cups` build is configured
-> `--disable-avahi`, so the router does **not** publish `_ipp._tcp`. iOS and
+> `--with-dnssd=no`, so the router does **not** publish `_ipp._tcp`. iOS and
 > Android will not *auto-discover* the queue; add it by the URI above (iOS:
 > "IP address" printer, protocol IPP). The `km1590mf-escl` shim does its own
 > mDNS for **scanning**, so AirScan discovery works even though print discovery
@@ -334,18 +334,16 @@ the build.
 
 - **No USB printing or scanning.** Every board is a USB peripheral; there is no
   host controller exposed. Network models only.
-- **No Bonjour print advertisement** — the `cups` package is built without
-  Avahi. Add queues by IPP URI. Scanning *is* discoverable via the eSCL shim's
-  own mDNS.
+- **No Bonjour print advertisement** — the `cups` package is built with
+  `--with-dnssd=no`. Add queues by IPP URI. Scanning *is* discoverable via the
+  eSCL shim's own mDNS.
 - **No driverless printing.** The printer is host-based; every job must be
   rendered on the router by `pdftoraster` + `rastertokm1590mf`.
 - **Scan resolution and page size** are whatever the backend negotiates with
   the printer; the eSCL shim maps the standard eSCL profiles onto those.
-- **CUPS is 2.2.12, not 2.4.x.** This tree pins the OpenWrt 25.12.6 package
-  feed, whose `libcups` recipe is 2.2.12 (2019); OpenWrt master is on 2.4.20.
-  The queue is meant to be reachable only from the LAN: keep port 631 off the
-  WAN. The shipped `cupsd.conf` trusts RFC1918 addresses and allows queue
+- **CUPS 2.4.20**, tracking OpenWrt master rather than the 25.12.6 feed (which
+  still carries 2.2.12 from 2019). It is Apache-2.0 and needs only zlib and
+  libpthread; TLS and DNS-SD are off, so there is no IPPS and no Bonjour. The
+  queue is meant to be reachable only from the LAN: keep port 631 off the WAN.
+  The shipped `cupsd.conf` trusts RFC1918 addresses and allows queue
   administration from them without a password, so treat the LAN as trusted.
-  Moving to 2.4.20 is a separate change — same `libcups.so.2` /
-  `libcupsimage.so.2` sonames, Apache-2.0 instead of GPL-2.0, and fewer
-  dependencies.

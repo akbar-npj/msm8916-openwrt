@@ -52,8 +52,9 @@ the Brother 1030 run-length format wrapped in PJL; the printer is a
 host-based GDI engine with no onboard rasterizer.
 
 ghostscript is a hard dependency: its pdftoraster filter is what turns a
-PDF into the CUPS raster this filter expects, and CUPS 2.2 has no other
-producer.  Install cups-daemon as well.
+PDF into the CUPS raster this filter expects, and CUPS has shipped no PDF
+filter of its own since 1.6 (that code lives in cups-filters, which this
+feed does not carry).  Install cups-daemon as well.
 endef
 
 define Package/km1590mf-sane

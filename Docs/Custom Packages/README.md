@@ -43,8 +43,8 @@ They fall into two groups:
 
 | Package | What it does |
 | :--- | :--- |
-| [`cups`](../../packages/cups/) | **CUPS** print server (`cupsd`) with IPP, raw socket and web administration on port 631. Built `--disable-avahi`, so it does not advertise Bonjour; clients add queues by IPP URI. |
-| [`ghostscript`](../../packages/ghostscript/) | Ghostscript with the **`cups` raster device**, plus a small `pdftoraster` filter and the `.convs` rule that routes `application/pdf` to it. CUPS 2.2 dropped `pdftoraster` and this feed has no `cups-filters`, so this is the PDF interpreter the host-based GDI printers need. Bundled lcms2mt/jbig2dec/openjpeg avoid missing feed packages. |
+| [`cups`](../../packages/cups/) | **CUPS 2.4.20** print server (`cupsd`) with IPP, raw socket and web administration on port 631. Built with DNS-SD and TLS off, so it does not advertise Bonjour and has no IPPS; clients add queues by IPP URI. |
+| [`ghostscript`](../../packages/ghostscript/) | Ghostscript with the **`cups` raster device**, plus a small `pdftoraster` filter and the `.convs` rule that routes `application/pdf` to it. CUPS dropped its own `pdftoraster` back in 1.6 (2012) — it lives in `cups-filters`, which this feed does not carry — so this is the PDF interpreter the host-based GDI printers need. Bundled lcms2mt/jbig2dec/openjpeg avoid missing feed packages. |
 | [`km1590mf`](../../packages/km1590mf/) | Open-source **Konica Minolta pagepro 1590MF / 1580MF / bizhub 15 / 16** driver: the `rastertokm1590mf` CUPS filter (CUPS raster → Brother 1030 + PJL) and four PPDs. Network printers only — every board is a USB peripheral. See [`Docs/Printing.md`](../Printing.md). |
 | [`km1590mf-sane`](../../packages/km1590mf-sane/) | SANE backend for the scanner half of the 1590MF series, over the network brscan protocol on TCP 54921. Post-install enables it in `dll.conf`. |
 | [`km1590mf-escl`](../../packages/km1590mf-escl/) | **eSCL / AirScan** shim: exposes the networked scanner to iOS, macOS and other AirScan clients, with its own mDNS responder (no Avahi needed). Configured in `/etc/config/escl_shim`. |
