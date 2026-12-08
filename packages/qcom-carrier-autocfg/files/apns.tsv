@@ -47,24 +47,33 @@
 405873	Reliance Jio	jionet	ipv4v6	4g	generic/apac/reliance/commerci/mcfg_sw.mbn
 405874	Reliance Jio	jionet	ipv4v6	4g	generic/apac/reliance/commerci/mcfg_sw.mbn
 
-40410	Bharti Airtel	airtelgprs.com	ipv4v6	3g|4g	generic/apac/airtel/commerci/mcfg_sw.mbn
-40431	Bharti Airtel	airtelgprs.com	ipv4v6	3g|4g	generic/apac/airtel/commerci/mcfg_sw.mbn
-40440	Bharti Airtel	airtelgprs.com	ipv4v6	3g|4g	generic/apac/airtel/commerci/mcfg_sw.mbn
-40445	Bharti Airtel	airtelgprs.com	ipv4v6	3g|4g	generic/apac/airtel/commerci/mcfg_sw.mbn
-40449	Bharti Airtel	airtelgprs.com	ipv4v6	3g|4g	generic/apac/airtel/commerci/mcfg_sw.mbn
-40470	Bharti Airtel	airtelgprs.com	ipv4v6	3g|4g	generic/apac/airtel/commerci/mcfg_sw.mbn
-40490	Bharti Airtel	airtelgprs.com	ipv4v6	3g|4g	generic/apac/airtel/commerci/mcfg_sw.mbn
-40492	Bharti Airtel	airtelgprs.com	ipv4v6	3g|4g	generic/apac/airtel/commerci/mcfg_sw.mbn
-40493	Bharti Airtel	airtelgprs.com	ipv4v6	3g|4g	generic/apac/airtel/commerci/mcfg_sw.mbn
-40494	Bharti Airtel	airtelgprs.com	ipv4v6	3g|4g	generic/apac/airtel/commerci/mcfg_sw.mbn
-40495	Bharti Airtel	airtelgprs.com	ipv4v6	3g|4g	generic/apac/airtel/commerci/mcfg_sw.mbn
-40496	Bharti Airtel	airtelgprs.com	ipv4v6	3g|4g	generic/apac/airtel/commerci/mcfg_sw.mbn
-40497	Bharti Airtel	airtelgprs.com	ipv4v6	3g|4g	generic/apac/airtel/commerci/mcfg_sw.mbn
-40498	Bharti Airtel	airtelgprs.com	ipv4v6	3g|4g	generic/apac/airtel/commerci/mcfg_sw.mbn
-405051	Bharti Airtel	airtelgprs.com	ipv4v6	3g|4g	generic/apac/airtel/commerci/mcfg_sw.mbn
-405052	Bharti Airtel	airtelgprs.com	ipv4v6	3g|4g	generic/apac/airtel/commerci/mcfg_sw.mbn
-405053	Bharti Airtel	airtelgprs.com	ipv4v6	3g|4g	generic/apac/airtel/commerci/mcfg_sw.mbn
-405054	Bharti Airtel	airtelgprs.com	ipv4v6	3g|4g	generic/apac/airtel/commerci/mcfg_sw.mbn
+#
+# Rows below use the IMS-capable profile: their per-carrier APAC profile is
+# data-only -- no IMS NV items and no IMS PDN APN -- so the modem never
+# publishes the IMS application service (qrtr service 33) and VoLTE cannot
+# register at all.  The profile used here carries the generic "ims" PDN APN,
+# which these operators' VoLTE also uses, while the data APN still comes from
+# this table.  Mode '4g' pins the modem to LTE so a call is VoLTE or it fails,
+# instead of a CS call that the voice path would route into the (unregistered)
+# VoLTE session and leave silent both ways.
+40410	Bharti Airtel	airtelgprs.com	ipv4v6	4g	generic/apac/reliance/commerci/mcfg_sw.mbn
+40431	Bharti Airtel	airtelgprs.com	ipv4v6	4g	generic/apac/reliance/commerci/mcfg_sw.mbn
+40440	Bharti Airtel	airtelgprs.com	ipv4v6	4g	generic/apac/reliance/commerci/mcfg_sw.mbn
+40445	Bharti Airtel	airtelgprs.com	ipv4v6	4g	generic/apac/reliance/commerci/mcfg_sw.mbn
+40449	Bharti Airtel	airtelgprs.com	ipv4v6	4g	generic/apac/reliance/commerci/mcfg_sw.mbn
+40470	Bharti Airtel	airtelgprs.com	ipv4v6	4g	generic/apac/reliance/commerci/mcfg_sw.mbn
+40490	Bharti Airtel	airtelgprs.com	ipv4v6	4g	generic/apac/reliance/commerci/mcfg_sw.mbn
+40492	Bharti Airtel	airtelgprs.com	ipv4v6	4g	generic/apac/reliance/commerci/mcfg_sw.mbn
+40493	Bharti Airtel	airtelgprs.com	ipv4v6	4g	generic/apac/reliance/commerci/mcfg_sw.mbn
+40494	Bharti Airtel	airtelgprs.com	ipv4v6	4g	generic/apac/reliance/commerci/mcfg_sw.mbn
+40495	Bharti Airtel	airtelgprs.com	ipv4v6	4g	generic/apac/reliance/commerci/mcfg_sw.mbn
+40496	Bharti Airtel	airtelgprs.com	ipv4v6	4g	generic/apac/reliance/commerci/mcfg_sw.mbn
+40497	Bharti Airtel	airtelgprs.com	ipv4v6	4g	generic/apac/reliance/commerci/mcfg_sw.mbn
+40498	Bharti Airtel	airtelgprs.com	ipv4v6	4g	generic/apac/reliance/commerci/mcfg_sw.mbn
+405051	Bharti Airtel	airtelgprs.com	ipv4v6	4g	generic/apac/reliance/commerci/mcfg_sw.mbn
+405052	Bharti Airtel	airtelgprs.com	ipv4v6	4g	generic/apac/reliance/commerci/mcfg_sw.mbn
+405053	Bharti Airtel	airtelgprs.com	ipv4v6	4g	generic/apac/reliance/commerci/mcfg_sw.mbn
+405054	Bharti Airtel	airtelgprs.com	ipv4v6	4g	generic/apac/reliance/commerci/mcfg_sw.mbn
 
 40404	Vodafone Idea (Vi)	portalnmms	ipv4v6	3g|4g	generic/common/row/gen_3gpp/mcfg_sw.mbn
 40411	Vodafone Idea (Vi)	portalnmms	ipv4v6	3g|4g	generic/common/row/gen_3gpp/mcfg_sw.mbn

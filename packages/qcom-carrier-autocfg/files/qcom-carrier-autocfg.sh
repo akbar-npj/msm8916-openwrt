@@ -130,7 +130,12 @@ lookup_carrier_profile() {
 		CARRIER_APN="airtelgprs.com"
 		CARRIER_IPTYPE="ipv4v6"
 		CARRIER_MODE="4g"
-		CARRIER_MBN="generic/apac/airtel/commerci/mcfg_sw.mbn"
+		# This carrier's APAC profile is data-only (no IMS NV items, no IMS
+		# APN), so the modem never starts its IMS stack and VoLTE cannot
+		# register.  The profile below carries the generic "ims" PDN APN that
+		# this carrier's VoLTE also uses; the data APN still comes from the
+		# table.
+		CARRIER_MBN="generic/apac/reliance/commerci/mcfg_sw.mbn"
 	elif echo "$op_name" | grep -qi -E "vi|vodafone|idea"; then
 		CARRIER_NAME="Vodafone Idea"
 		CARRIER_APN="portalnmms"
