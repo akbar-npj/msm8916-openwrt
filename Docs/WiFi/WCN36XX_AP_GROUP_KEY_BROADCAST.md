@@ -227,11 +227,14 @@ between `wcn36xx_platform_get_resources()` and `wcn36xx_probe()`, and 475
 rewrites the `wcn36xx_remove()` body that 477 anchors on. The rebased copies
 in the overlay are the ones that apply.
 
-Already covered by our own patches, with small extras we could fold in later:
+Also adopted: [15043936](https://patchwork.kernel.org/patch/15043936/) MFP v2
+**replaces** our original `451` in place — all four BIP ciphers
+(AES-CMAC, BIP-CMAC-256, BIP-GMAC-128, BIP-GMAC-256) are advertised and handed
+to mac80211 as software keys, and `SW_MGMT_TX` is set on every CCMP key rather
+than only pairwise ones. See §11.
 
-- [15043936](https://patchwork.kernel.org/patch/15043936/) MFP v2 supersedes
-  our `451` (adds the three 256-bit BIP ciphers and `SW_MGMT_TX` on every CCMP
-  key, not just pairwise).
+Still not taken:
+
 - [14884444](https://patchwork.kernel.org/patch/14884444/) and
   [14900474](https://patchwork.kernel.org/patch/14900474/) add frequency
   validation on top of our `461` / `459`.
@@ -239,7 +242,61 @@ Already covered by our own patches, with small extras we could fold in later:
 - [15043935](https://patchwork.kernel.org/patch/15043935/) is WoWLAN-only; our
   boards never suspend.
 
-## 11. References
+## 11. MFP / WPA3 (patch 451, upstream v2)
+
+`451` used to advertise only AES-CMAC and return `1` from `wcn36xx_set_key()`
+before taking `conf_mutex`. It now follows upstream `ath-next v2 3/3`:
+
+- the four BIP ciphers are handled by a `switch` case that returns
+  `-EOPNOTSUPP` (mac80211 treats `-EOPNOTSUPP` and `1` identically: keep the
+  key in software) and drops the error log;
+- `IEEE80211_KEY_FLAG_SW_MGMT_TX` is set on **every** CCMP key, not only
+  pairwise ones, so unicast *and* group robust management frames are
+  CCMP-protected in software — `wcn36xx_set_tx_mgmt()` always sets
+  `dpu_ne = 1`, so the firmware would otherwise send them in the clear;
+- `wcn36xx_init_ieee80211()` advertises the four BIP suites plus
+  `IEEE80211_HW_MFP_CAPABLE`.
+
+Data frames still use the hardware DPU. `WCN36XX_TXBD_SSN_FILL_DPU_NON_QOS`
+does not invalidate CCMP or BIP MICs: the 802.11 sequence number is masked out
+of the CCMP AAD and excluded from the BIP AAD.
+
+Without this, cfg80211 rejects the IGTK with `-EINVAL`, so WPA3-SAE, OWE and
+WPA2-PSK-SHA256 with MFPR cannot associate at all.
+
+### 11.1 Hardware result (2026-12-08)
+
+Tested on `hbl-mifib-v12` (WCN3620, r10 + the rebuilt `wcn36xx.ko`), with a
+USB `rtl8xxxu` dongle as the client:
+
+| Step | Result |
+|---|---|
+| AP `encryption=sae`, `ieee80211w=2`, `sae_require_mfp=1` | hostapd starts, BSS beacons |
+| Client scan | `MFP-Test` shows `WPA3`, RSN flags `pair_ccmp group_ccmp sae` |
+| Association + 4-way handshake | `WPA: pairwise key handshake completed (RSN)`, `EAPOL-4WAY-HS-COMPLETED` |
+| IGTK install | accepted — no `-EINVAL`, no `IGTK` error in dmesg |
+| `iw dev <ap> station dump` | `authorized: yes`, `authenticated: yes`, **`MFP: yes`** |
+| Client `iw dev wlu1 station dump` | `authorized: yes`, **`MFP: yes`** |
+| Data path | `ping -I <client-ip> 192.168.9.1` — 4/4, 1.6 ms |
+| Protected deauth (client disconnect) | accepted by the AP, no "unprotected" complaint |
+
+Notes from the run:
+
+- Two APs on one radio is the maximum (`#{ AP } <= 2` from patch 452), which is
+  what makes a side-by-side WPA2 + WPA3 test possible without touching the
+  production SSID.
+- `wpad-basic-wolfssl` does support SAE and 802.11w here: `hostapd` 2.12 no
+  longer has a `CONFIG_IEEE80211W` compile guard (the symbol appears nowhere in
+  the source), so the commented-out `#CONFIG_IEEE80211W=y` in the OpenWrt
+  config fragment is inert.
+- `wcn36xx: ERROR hal_remove_stakey response failed err=5` is logged on station
+  teardown. It is pre-existing (it also appears on the WPA2 SSID during
+  reconnect churn) and does not affect the handshake.
+- **Do not add a monitor interface to this radio.** `iw phy … interface add
+  mon0 type monitor` wedges the driver: beacons keep going out but no
+  authentication is ever answered, and only a reboot recovers it.
+
+## 12. References
 
 - msm8916-mainline/linux issue #459 — *wcn36xx: WCN3680 in AP mode: WPA2
   broadcast not delivered with the group key in firmware*
