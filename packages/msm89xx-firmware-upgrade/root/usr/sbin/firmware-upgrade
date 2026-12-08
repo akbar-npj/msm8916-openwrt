@@ -325,13 +325,20 @@ hotfix_install() {
 	# commit, so a device that reads the feed within a minute of it lands
 	# here -- measured 2026-11-04 on luci-app-update-notify 1.0-r14: the
 	# first press failed, a second one a minute later installed cleanly.
-	# Retry once with the cache ignored instead of making the user press
-	# Install again.
+	#
+	# Only `apk update` clears it.  `--cache-max-age 0` / `-U` are documented
+	# as an alias for it but do not refetch when the cached index is simply
+	# stale: measured on apk-tools 3.0.5, 2026-12-07, both retried into the
+	# same "breaks: world" error, while `apk update` followed by the same add
+	# resolved the new version.  Do not "simplify" this back to -U.
 	case "$out" in
 	*"breaks: world["*)
-		log "the feed index is older than the hotfix; retrying with a fresh index"
-		apk add --cache-max-age 0 "$@" "$spec"
-		return $?
+		log "the feed index is older than the hotfix; refreshing the index"
+		apk update >/dev/null 2>&1 || log "apk update reported an error; retrying anyway"
+		if out="$(apk add "$@" "$spec" 2>&1)"; then
+			[ -n "$out" ] && printf '%s\n' "$out" >&2
+			return 0
+		fi
 		;;
 	esac
 
