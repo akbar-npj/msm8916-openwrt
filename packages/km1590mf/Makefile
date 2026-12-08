@@ -17,7 +17,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=km1590mf
 PKG_VERSION:=1.0.0
-PKG_RELEASE:=2
+PKG_RELEASE:=3
 
 PKG_SOURCE_VERSION:=05a5909e868fb8841a272f76fe758da5ceb9d7fa
 PKG_SOURCE:=$(PKG_SOURCE_VERSION).tar.gz
@@ -41,7 +41,7 @@ define Package/km1590mf
   CATEGORY:=Utilities
   SUBMENU:=Printing
   TITLE:=Konica Minolta pagepro 1590MF CUPS filter and PPDs
-  DEPENDS:=+cups-libs +libstdcpp +ghostscript
+  DEPENDS:=+cups-libs +libstdcpp +libpng +zlib +ghostscript
   URL:=https://github.com/akbar-npj/KonicMinolta1590MF
 endef
 
@@ -51,10 +51,13 @@ CUPS filter (rastertokm1590mf) and PPDs for the Konica Minolta pagepro
 the Brother 1030 run-length format wrapped in PJL; the printer is a
 host-based GDI engine with no onboard rasterizer.
 
+km1590mf-topdf converts plain text, JPEG and PNG jobs to PDF so they reach
+the same chain; CUPS itself has no such filter on this feed (texttopdf and
+imagetoraster live in cups-filters) and ghostscript cannot read bitmaps.
+
 ghostscript is a hard dependency: its pdftoraster filter is what turns a
 PDF into the CUPS raster this filter expects, and CUPS has shipped no PDF
-filter of its own since 1.6 (that code lives in cups-filters, which this
-feed does not carry).  Install cups-daemon as well.
+filter of its own since 1.6.  Install cups-daemon as well.
 endef
 
 define Package/km1590mf-sane
@@ -101,7 +104,8 @@ iOS, macOS and any other eSCL client.  It links against libc and zlib only:
 it reaches the scanner over TCP 54921 and answers mDNS itself, so no
 libusb, SANE or Avahi is needed.
 
-Configure the printer address in /etc/config/escl_shim and set enabled=1.
+Configure the printer address in /etc/config/escl_shim; the service is
+enabled by default and starts as soon as a host is set.
 endef
 
 define Package/km1590mf-escl/conffiles
@@ -109,6 +113,11 @@ define Package/km1590mf-escl/conffiles
 endef
 
 define Build/Compile
+	$(TARGET_CC) $(TARGET_CFLAGS) $(TARGET_CPPFLAGS) -Wall \
+		-c -o $(PKG_BUILD_DIR)/km1590mf-topdf.o \
+		$(CURDIR)/src/km1590mf-topdf.c
+	$(TARGET_CC) $(TARGET_LDFLAGS) -o $(PKG_BUILD_DIR)/km1590mf-topdf \
+		$(PKG_BUILD_DIR)/km1590mf-topdf.o -lpng16 -lz
 	$(MAKE) -C $(PKG_BUILD_DIR)/printer \
 		CXX="$(TARGET_CXX)" \
 		CXXFLAGS="$(TARGET_CXXFLAGS) $(TARGET_CPPFLAGS) -std=gnu++11" \
@@ -130,6 +139,8 @@ define Package/km1590mf/install
 	$(INSTALL_DIR) $(1)/usr/lib/cups/filter
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/printer/rastertokm1590mf \
 		$(1)/usr/lib/cups/filter/rastertokm1590mf
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/km1590mf-topdf \
+		$(1)/usr/lib/cups/filter/km1590mf-topdf
 	$(INSTALL_DIR) $(1)/usr/share/cups/model
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/printer/ppd/*.ppd \
 		$(1)/usr/share/cups/model/
@@ -138,6 +149,9 @@ define Package/km1590mf/install
 	$(INSTALL_DIR) $(1)/usr/share/cups/mime
 	$(INSTALL_DATA) ./files/km1590mf-postscript.convs \
 		$(1)/usr/share/cups/mime/km1590mf-postscript.convs
+	# text/plain and bitmaps -> PDF, which the rule above then rasterises.
+	$(INSTALL_DATA) ./files/km1590mf-import.convs \
+		$(1)/usr/share/cups/mime/km1590mf-import.convs
 endef
 
 define Package/km1590mf-sane/install
