@@ -1,6 +1,7 @@
 {
-  "updated": "2026-12-07",
+  "updated": "2026-12-08",
   "packages": {
+    "cups-daemon": "2.4.20-r3",
     "uci-usb-gadget": "1.0.0-r6",
     "msm89xx-scripts": "1.0-r21",
     "luci-app-wifi-sta": "1.0-r12",
