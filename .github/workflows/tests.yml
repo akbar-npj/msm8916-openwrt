@@ -88,6 +88,13 @@ jobs:
       - name: flash-gpt
         run: bash tests/flash-gpt/run.sh --self-check
 
+      # Runs the first-boot firmware dumper inside a private mount namespace.
+      # No sudo here on purpose: the suite re-execs itself under sudo only when
+      # the host restricts CLONE_NEWUSER (Ubuntu 24.04 does), and a missing
+      # namespace is a hard failure under CI rather than a silent skip.
+      - name: msm-firmware-dumper
+        run: bash tests/msm-firmware-dumper/run.sh --self-check
+
       - name: sta-list
         run: bash tests/sta-list/run.sh --self-check
 

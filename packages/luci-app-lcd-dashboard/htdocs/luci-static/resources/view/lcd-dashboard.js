@@ -266,6 +266,10 @@ return view.extend({
 					{ value: '180', title: _('180 degrees upside down') },
 					{ value: '270', title: _('270 degrees clockwise') }
 				]),
+				selectField('lang', _('Display language'), [
+					{ value: 'en', title: 'English' },
+					{ value: 'ru', title: 'Русский' }
+				]),
 				E('h3', {}, _('Notifications')),
 				boolCheck('notification.enabled', _('Show new SMS / missed call popups'), ''),
 				numberField('notification.duration', _('Popup duration (seconds)'), '6')

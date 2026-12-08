@@ -196,6 +196,9 @@ mv "$TMP" "$RUN/state"
 	rot=$(cfg rotation)
 	case "$rot" in 0|90|180|270) ;; *) rot=0 ;; esac
 	echo "rotation=$rot"
+	lang=$(cfg lang)
+	case "$lang" in en|ru) ;; *) lang=en ;; esac
+	echo "lang=$lang"
 	for k in color_top_bg color_top_fg color_mid_bg color_bottom_bg \
 	         color_bottom_fg color_tile_on color_tile_off color_popup_bg \
 	         color_popup_fg; do
@@ -228,9 +231,17 @@ if [ "$notif_enabled" = 1 ]; then
 	# modem bring-up must never raise a phantom "0" popup.
 	if [ -n "$sms_prev" ] && [ "$sms_unread" -ge 0 ] && [ "$sms_prev" -ge 0 ] && \
 	   [ "$sms_unread" -gt "$sms_prev" ] 2>/dev/null; then
-		text="New SMS  ($sms_unread unread)"
+		if [ "$lang" = "ru" ]; then
+			text="Новое СМС ($sms_unread)"
+		else
+			text="New SMS  ($sms_unread unread)"
+		fi
 	elif [ "$call_prev" = 0 ] && [ "$call_active" = 1 ]; then
-		text="Incoming call"
+		if [ "$lang" = "ru" ]; then
+			text="Входящий звонок"
+		else
+			text="Incoming call"
+		fi
 	fi
 	if [ -n "$text" ]; then
 		expiry=$(( $(date +%s) + duration ))
