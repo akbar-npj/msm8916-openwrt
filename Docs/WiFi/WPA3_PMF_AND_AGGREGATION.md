@@ -5,6 +5,21 @@ firmware's *transmit* path for management frames to a keyed peer: not one of
 eight descriptor/channel variants gets an ADDBA Request onto the air. Two
 shippable mitigations remain (section 8).
 
+> **Update 2026-12-08 — WPA3 now works, the cost does not go away.**
+> Patch 451 was replaced with upstream MFP v2 (patchwork 15043936), and
+> WPA3-SAE now associates on hardware: 4-way handshake completes, the IGTK is
+> accepted, and `MFP: yes` on both ends (before this, cfg80211 rejected the
+> IGTK with `-EINVAL`, so WPA3 could not connect at all). The **aggregation
+> conflict in this document is unchanged** — PMF still forces
+> `SW_MGMT_TX`, so the ~4× downlink penalty in section 1 still applies. The
+> default stays `psk2`. Merged to `main` as `4c9bf5c3` (PRs #196, #197);
+> validation details in
+> [`WCN36XX_AP_GROUP_KEY_BROADCAST.md`](WCN36XX_AP_GROUP_KEY_BROADCAST.md) §11.
+>
+> Also new: **do not add a monitor interface to this radio** while testing.
+> `iw phy … interface add mon0 type monitor` wedges the driver — beacons keep
+> going out but no authentication is answered, and only a reboot recovers it.
+
 Related: patches 451 (`wcn36xx-mfp-wpa3`), 464/465/466 (RA and debugfs
 diagnostics), 468 (A-MPDU latch), 469 (generic cfg writer). Companion doc for
 the driver/AP+STA work: [`WCN36XX_AP_STA_RE.md`](WCN36XX_AP_STA_RE.md).
