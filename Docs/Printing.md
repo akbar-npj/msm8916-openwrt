@@ -39,6 +39,15 @@ application/pdf
                   └─ PJL + Brother 1030 raster  ──►  socket://printer:9100
 ```
 
+Text, JPEG and PNG join the same chain one step earlier: `km1590mf-topdf`
+converts them to PDF, and `pdftoraster` takes it from there.
+
+```
+text/plain, image/jpeg, image/png
+   └─ km1590mf-topdf       (km1590mf)
+        └─ application/pdf  ──► as above
+```
+
 ## Packages
 
 | Package | Installs | Pulls in |
@@ -150,19 +159,31 @@ The PPD files in `/usr/share/cups/model/` are:
 
 ### 3. Test
 
-**Accepted formats are PDF and PostScript.** Everything else has to be
-converted on the client:
+**Accepted formats are PDF, PostScript, plain text, JPEG and PNG.** The
+last three are converted on the router by `km1590mf-topdf`:
 
-| Format | Why |
+| Format | Path |
 | :--- | :--- |
 | PDF | `pdftoraster` (the ghostscript shim) produces the CUPS raster the PPD filter eats. |
 | PostScript | Same filter — ghostscript reads PS natively. `km1590mf-postscript.convs` adds the missing `application/postscript` → raster rule. |
-| Plain text | No `texttopdf`: that filter lives in cups-filters, which this feed does not carry. |
-| JPEG / PNG | No `imagetoraster` for the same reason, and ghostscript cannot read image files at all. |
+| Plain text | `km1590mf-topdf` lays the text out in Courier 10 pt on the job's page size and emits a PDF. |
+| JPEG | `km1590mf-topdf` passes the JPEG through as a `/DCTDecode` PDF image — no decode, no re-encode, so quality and memory are unaffected. |
+| PNG | `km1590mf-topdf` decodes with libpng (palette, 16-bit, alpha and interlaced files all handled) and re-deflates as an RGB PDF image. |
+
+CUPS has no filter for text or bitmaps of its own: `texttopdf`,
+`imagetoraster` and `psftoraster` all live in cups-filters, which this feed
+does not carry, and ghostscript cannot read JPEG or PNG at all. That is why
+the conversion is done by a small filter shipped with `km1590mf` rather
+than by a dependency.
+
+Anything else — Word documents, HTML, TIFF — still has to be converted on
+the client; `lp` will say `Unsupported document-format`.
 
 ```sh
 lp -d KM1590 /path/to/document.pdf
 lp -d KM1590 /path/to/document.ps
+lp -d KM1590 /path/to/notes.txt
+lp -d KM1590 /path/to/photo.jpg
 lpstat -o
 ```
 
@@ -318,19 +339,18 @@ about 17 s and is about 6.5 MB as PNM.
 
 `escl_shim` exposes the scanner as an eSCL device and advertises it over mDNS,
 so iOS Notes, macOS Preview and any AirScan client find it without an app.
+It is **enabled by default**; only the printer address has to be supplied.
 
 ```sh
-uci set escl_shim.main.enabled='1'
 uci set escl_shim.main.host='192.168.8.50'
 uci commit escl_shim
-/etc/init.d/escl_shim enable
-/etc/init.d/escl_shim start
+/etc/init.d/escl_shim restart
 ```
 
 | Option | Default | Meaning |
 | :--- | :--- | :--- |
-| `enabled` | `0` | must be `1`; with `0` the service exits silently |
-| `host` | — | printer address; the service refuses to start without it |
+| `enabled` | `1` | with `0` the service exits silently |
+| `host` | — | printer address; the service refuses to start (and logs why) without it |
 | `port` | `54921` | the printer's brscan scan port |
 | `listen_port` | `8080` | the HTTP port the shim serves eSCL on |
 | `name` | `Konica Minolta pagepro 1590MF` | the mDNS instance name clients see |
@@ -391,7 +411,7 @@ the build.
 
 | Symptom | Cause |
 | :--- | :--- |
-| `lp: Unsupported document-format "..."` | Only PDF and PostScript are accepted. Text, JPEG and PNG have no filter on the router (they live in cups-filters); convert on the client. |
+| `lp: Unsupported document-format "..."` | PDF, PostScript, plain text, JPEG and PNG are accepted. Anything else (Word, HTML, TIFF) must be converted on the client. |
 | Job stops at "Sending data to printer" and nothing prints | The printer got raw PDF. Check the queue's PPD is one of the `km-*.ppd` files and that `ghostscript` is installed — without `pdftoraster` CUPS has no raster producer and the job fails in the filter chain. |
 | `lp: Error - unable to access ... - No such file or directory` | `cupsd` is not running: `/etc/init.d/cupsd start`. |
 | `rastertokm1590mf` exits 1 in `error_log` | It was handed a non-raster stream. `application/vnd.cups-raster` must be produced first; verify `/usr/share/cups/mime/km1590mf.convs` exists and that `gs -h \| grep cups` lists the `cups` device. |
