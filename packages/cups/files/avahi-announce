@@ -23,6 +23,13 @@ rm -f "$SVCDIR/$PREFIX"*.service
 
 [ -f "$CONF" ] || exit 0
 
+# km1590mf ships a filter that turns text and bitmaps into PDF, so those
+# types are accepted too.  Advertise them only when that filter is present:
+# the list is a promise about what this queue will accept.
+PDL="application/pdf,application/postscript"
+[ -x /usr/lib/cups/filter/km1590mf-topdf ] &&
+	PDL="$PDL,text/plain,image/jpeg,image/png"
+
 xml_escape() {
 	printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'
 }
@@ -94,7 +101,7 @@ awk '
     <txt-record>rp=printers/${name}</txt-record>
     <txt-record>ty=${ty}</txt-record>
     <txt-record>note=${note}</txt-record>
-    <txt-record>pdl=application/pdf,application/postscript</txt-record>
+    <txt-record>pdl=${PDL}</txt-record>
     <txt-record>adminurl=http://%h:631/printers/${name}</txt-record>
     <txt-record>Color=F</txt-record>
     <txt-record>Copies=T</txt-record>
