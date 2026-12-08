@@ -233,19 +233,128 @@ static const uint8_t FONT[][7] = {
 	['~'] = {0,0,9,22,0,0,0},
 };
 
-/* unknown -> space; lower-case has its own glyphs */
-static const uint8_t *glyph(char c)
+/* 5x7 Cyrillic glyphs (bits 4..0 = left..right): U+0410..U+044F (64) + Ё, ё */
+static const uint8_t FONT_CYR[66][7] = {
+	/* А..Я (U+0410..U+042F) */
+	{4,10,17,17,31,17,17},   /* А */
+	{31,16,16,30,17,17,30},  /* Б */
+	{30,17,17,30,17,17,30},  /* В */
+	{31,16,16,16,16,16,16},  /* Г */
+	{6,10,10,10,10,31,17},   /* Д */
+	{31,16,16,30,16,16,31},  /* Е */
+	{21,21,14,4,14,21,21},   /* Ж */
+	{14,17,1,6,1,17,14},     /* З */
+	{17,17,19,21,25,17,17},  /* И */
+	{14,4,17,19,21,25,17},   /* Й */
+	{17,18,20,24,20,18,17},  /* К */
+	{7,9,9,9,9,9,17},        /* Л */
+	{17,27,21,21,17,17,17},  /* М */
+	{17,17,17,31,17,17,17},  /* Н */
+	{14,17,17,17,17,17,14},  /* О */
+	{31,17,17,17,17,17,17},  /* П */
+	{30,17,17,30,16,16,16},  /* Р */
+	{14,17,16,16,16,17,14},  /* С */
+	{31,4,4,4,4,4,4},        /* Т */
+	{17,17,17,15,1,2,12},    /* У */
+	{14,21,21,21,14,4,4},    /* Ф */
+	{17,17,10,4,10,17,17},   /* Х */
+	{18,18,18,18,18,31,1},   /* Ц */
+	{17,17,17,15,1,1,1},     /* Ч */
+	{21,21,21,21,21,21,31},  /* Ш */
+	{21,21,21,21,21,31,1},   /* Щ */
+	{24,8,8,14,9,9,14},      /* Ъ */
+	{17,17,17,29,19,19,29},  /* Ы */
+	{16,16,16,30,17,17,30},  /* Ь */
+	{14,17,1,7,1,17,14},     /* Э */
+	{18,21,21,29,21,21,18},  /* Ю */
+	{15,17,17,15,5,9,17},    /* Я */
+	/* а..я (U+0430..U+044F) */
+	{0,0,14,1,15,17,15},     /* а */
+	{2,4,14,16,30,17,14},    /* б */
+	{0,0,30,17,30,17,30},    /* в */
+	{0,0,31,16,16,16,16},    /* г */
+	{0,0,6,10,10,31,17},     /* д */
+	{0,0,14,17,31,16,14},    /* е */
+	{0,0,21,14,4,14,21},     /* ж */
+	{0,0,14,17,6,17,14},     /* з */
+	{0,0,17,19,21,25,17},    /* и */
+	{4,0,17,19,21,25,17},    /* й */
+	{0,0,17,18,28,18,17},    /* к */
+	{0,0,7,9,9,9,17},        /* л */
+	{0,0,17,27,21,17,17},    /* м */
+	{0,0,17,17,31,17,17},    /* н */
+	{0,0,14,17,17,17,14},    /* о */
+	{0,0,31,17,17,17,17},    /* п */
+	{0,0,30,17,17,30,16},    /* р */
+	{0,0,14,17,16,17,14},    /* с */
+	{0,0,31,4,4,4,4},        /* т */
+	{0,0,17,17,15,1,14},     /* у */
+	{0,4,14,21,14,4,4},      /* ф */
+	{0,0,17,10,4,10,17},     /* х */
+	{0,0,18,18,18,31,1},     /* ц */
+	{0,0,17,17,15,1,1},      /* ч */
+	{0,0,21,21,21,21,31},    /* ш */
+	{0,0,21,21,21,31,1},     /* щ */
+	{0,0,24,8,14,9,14},      /* ъ */
+	{0,0,17,17,29,19,29},    /* ы */
+	{0,0,16,16,30,17,30},    /* ь */
+	{0,0,14,17,7,17,14},     /* э */
+	{0,0,18,21,29,21,18},    /* ю */
+	{0,0,15,17,15,5,17},     /* я */
+	/* Ё, ё */
+	{10,0,31,16,30,16,31},   /* Ё */
+	{10,0,14,17,31,16,14},   /* ё */
+};
+
+static uint32_t next_utf8(const char **p)
 {
-	if ((size_t)(unsigned char)c < sizeof(FONT) / sizeof(FONT[0]))
-		return FONT[(unsigned char)c];
+	const unsigned char *s = (const unsigned char *)*p;
+	uint32_t cp;
+	if (!*s)
+		return 0;
+	if (s[0] < 0x80) {
+		*p += 1;
+		return s[0];
+	}
+	if ((s[0] & 0xE0) == 0xC0 && (s[1] & 0xC0) == 0x80) {
+		cp = ((uint32_t)(s[0] & 0x1F) << 6) | (s[1] & 0x3F);
+		*p += 2;
+		return cp;
+	}
+	if ((s[0] & 0xF0) == 0xE0 && (s[1] & 0xC0) == 0x80 && (s[2] & 0xC0) == 0x80) {
+		*p += 3;
+		return ' ';
+	}
+	if ((s[0] & 0xF8) == 0xF0 && (s[1] & 0xC0) == 0x80 &&
+	    (s[2] & 0xC0) == 0x80 && (s[3] & 0xC0) == 0x80) {
+		*p += 4;
+		return ' ';
+	}
+	*p += 1;
+	return ' ';
+}
+
+/* unknown -> space; lower-case and Cyrillic have their own glyphs */
+static const uint8_t *glyph_cp(uint32_t cp)
+{
+	if (cp < sizeof(FONT) / sizeof(FONT[0]))
+		return FONT[cp];
+	if (cp >= 0x0410 && cp <= 0x044F)
+		return FONT_CYR[cp - 0x0410];
+	if (cp == 0x0401)
+		return FONT_CYR[64];
+	if (cp == 0x0451)
+		return FONT_CYR[65];
 	return FONT[' '];
 }
 
 static int text_width(const char *s, int scale)
 {
 	int n = 0;
-	while (*s)
-		n += 6 * scale, s++;
+	while (*s) {
+		next_utf8(&s);
+		n += 6 * scale;
+	}
 	return n ? n - scale : 0;
 }
 
@@ -253,7 +362,8 @@ static int draw_text(int x, int y, const char *s, int scale, uint32_t c)
 {
 	int cx = x;
 	while (*s) {
-		const uint8_t *g = glyph(*s++);
+		uint32_t cp = next_utf8(&s);
+		const uint8_t *g = glyph_cp(cp);
 		int row, col;
 		for (row = 0; row < 7; row++)
 			for (col = 0; col < 5; col++)
@@ -428,12 +538,12 @@ static void icon_vpn(int x, int y, uint32_t c)
 
 /* One-shot boot splash.  The dashboard daemon repaints the same framebuffer
  * when it starts (S96), so no handshake or state file is needed. */
-static void draw_logo(void)
+static void draw_logo(int lang_ru)
 {
 	rect(0, 0, W, H, 0x101010);
 	rect(0, 0, W, 32, 0x3fb34f);
 	draw_text_centred(0, 8, W, "OpenWrt", 2, 0xffffff);
-	draw_text_centred(0, 52, W, "booting", 2, 0xffffff);
+	draw_text_centred(0, 52, W, lang_ru ? "загрузка" : "booting", 2, 0xffffff);
 	rect(16, 80, 96, 8, 0x1e6fe0);
 	rect(16, 98, 96, 1, 0x3fb34f);
 }
@@ -461,21 +571,21 @@ int main(int argc, char **argv)
 	uint32_t top_bg, top_fg, mid_bg, bot_bg, bot_fg;
 	uint32_t tile_on, tile_off, pop_bg, pop_fg;
 	const char *slot[8];
-	int i;
+	int i, lang_ru = 0;
 
 	/* Board gate: the renderer is harmless if fb0 is missing or not ours. */
 	if (fb_open() < 0)
 		return 0;
 
-	/* --logo <rotation> is the one-shot early-boot splash.  It reads no UCI
-	 * files, so the init script passes the configured rotation directly. */
+	/* --logo <rotation> [lang] is the one-shot early-boot splash. */
 	if (argc > 1 && !strcmp(argv[1], "--logo")) {
 		rotation = atoi_safe(argc > 2 ? argv[2] : "0", 0);
 		switch (rotation) {
 		case 0: case 90: case 180: case 270: break;
 		default: rotation = 0;
 		}
-		draw_logo();
+		lang_ru = (argc > 3 && !strcmp(argv[3], "ru"));
+		draw_logo(lang_ru);
 		ioctl(fb_fd, FBIOPAN_DISPLAY, &vinfo);
 		fb_close();
 		return 0;
@@ -486,6 +596,8 @@ int main(int argc, char **argv)
 
 #define V(k, d) kv_get(view, nv, (k), (d))
 #define S(k, d) kv_get(state, ns, (k), (d))
+
+	lang_ru = !strcmp(V("lang", "en"), "ru");
 
 	/* Panel orientation.  Anything outside the four legal angles falls back
 	 * to landscape so a bad UCI value can never rotate the dashboard away. */
@@ -542,6 +654,8 @@ int main(int argc, char **argv)
 		const char *t = S(r, "");
 		if (!strcmp(r, "operator")) {
 			const char *op = S("operator", "NO SIM");
+			if (lang_ru && !strcmp(op, "NO SIM"))
+				op = "НЕТ СИМ";
 			snprintf(buf, sizeof(buf), "%s", op);
 			t = buf;
 		}
@@ -563,7 +677,7 @@ int main(int argc, char **argv)
 			on = strcmp(S("sim", "absent"), "absent") != 0;
 			ic = on ? tile_on : tile_off;
 			icon_sim(tx + 9, 34, ic);
-			snprintf(label, sizeof(label), "SIM");
+			snprintf(label, sizeof(label), "%s", lang_ru ? "СИМ" : "SIM");
 		} else if (!strcmp(src, "wifi")) {
 			on = atoi_safe(S("clients", "0"), 0) > 0;
 			ic = on ? tile_on : tile_off;
@@ -575,7 +689,7 @@ int main(int argc, char **argv)
 			ic = (rx || tx_) ? tile_on : (top_bg >> 1) & 0x7f7f7f;
 			icon_arrow(tx + 5, 34, 1, rx ? tile_on : ic);
 			icon_arrow(tx + 17, 34, 0, tx_ ? tile_on : ic);
-			snprintf(label, sizeof(label), "DATA");
+			snprintf(label, sizeof(label), "%s", lang_ru ? "СЕТЬ" : "DATA");
 		} else if (!strcmp(src, "battery")) {
 			pct = atoi_safe(S("battery", "0"), 0);
 			on = atoi_safe(S("charging", "0"), 0);
@@ -586,31 +700,31 @@ int main(int argc, char **argv)
 			on = !strcmp(S("vpn", "off"), "on");
 			ic = on ? tile_on : tile_off;
 			icon_vpn(tx + 8, 30, ic);
-			snprintf(label, sizeof(label), on ? "VPN" : "OFF");
+			snprintf(label, sizeof(label), "%s", on ? "VPN" : (lang_ru ? "ВЫКЛ" : "OFF"));
 		} else if (!strcmp(src, "cpu_temp")) {
 			int t = atoi_safe(S("cpu_temp", "-1"), -1);
 			char val[16];
 			ic = (t >= 80) ? tile_off : tile_on;
 			if (t < 0)
-				snprintf(val, sizeof(val), "N/A");
+				snprintf(val, sizeof(val), "%s", lang_ru ? "Н/Д" : "N/A");
 			else
 				snprintf(val, sizeof(val), "%dC", t);
 			draw_text_centred(tx + 1, 40, 30, val, 1, ic);
-			snprintf(label, sizeof(label), "TEMP");
+			snprintf(label, sizeof(label), "%s", lang_ru ? "ТЕМП" : "TEMP");
 		} else if (!strcmp(src, "sms")) {
 			int n = atoi_safe(S("sms_unread", "-1"), -1);
 			ic = (n > 0) ? tile_on : tile_off;
 			icon_sms(tx + 9, 34, ic);
-			snprintf(label, sizeof(label), n < 0 ? "SMS" : "S%d", n);
+			snprintf(label, sizeof(label), n < 0 ? (lang_ru ? "СМС" : "SMS") : "S%d", n);
 		} else if (!strcmp(src, "missed")) {
 			int n = atoi_safe(S("missed_calls", "-1"), -1);
 			int ring = atoi_safe(S("call_active", "0"), 0);
 			ic = (ring || n > 0) ? tile_on : tile_off;
 			icon_phone(tx + 9, 34, ic);
 			if (ring)
-				snprintf(label, sizeof(label), "RING");
+				snprintf(label, sizeof(label), "%s", lang_ru ? "ЗВОН" : "RING");
 			else
-				snprintf(label, sizeof(label), n < 0 ? "CALL" : "M%d", n);
+				snprintf(label, sizeof(label), n < 0 ? (lang_ru ? "ВЫЗОВ" : "CALL") : "M%d", n);
 		} else {
 			ic = tile_on;
 			snprintf(label, sizeof(label), "%.12s", S(src, ""));
@@ -626,17 +740,17 @@ int main(int argc, char **argv)
 		char bufa[96], bufb[96];
 		const char *ta = S(a, ""), *tb = S(b, "");
 		if (!strcmp(a, "ssid")) {
-			snprintf(bufa, sizeof(bufa), "SSID:%s", S("ssid", ""));
+			snprintf(bufa, sizeof(bufa), "%s:%s", lang_ru ? "СЕТЬ" : "SSID", S("ssid", ""));
 			ta = bufa;
 		} else if (!strcmp(a, "key")) {
-			snprintf(bufa, sizeof(bufa), "KEY:%s", S("key", ""));
+			snprintf(bufa, sizeof(bufa), "%s:%s", lang_ru ? "КЛЮЧ" : "KEY", S("key", ""));
 			ta = bufa;
 		}
 		if (!strcmp(b, "ssid")) {
-			snprintf(bufb, sizeof(bufb), "SSID:%s", S("ssid", ""));
+			snprintf(bufb, sizeof(bufb), "%s:%s", lang_ru ? "СЕТЬ" : "SSID", S("ssid", ""));
 			tb = bufb;
 		} else if (!strcmp(b, "key")) {
-			snprintf(bufb, sizeof(bufb), "KEY:%s", S("key", ""));
+			snprintf(bufb, sizeof(bufb), "%s:%s", lang_ru ? "КЛЮЧ" : "KEY", S("key", ""));
 			tb = bufb;
 		}
 		draw_text_centred(0, 92, W, ta, 2, bot_fg);
@@ -661,9 +775,9 @@ int main(int argc, char **argv)
 						char tail[48];
 
 						*tab = 0;
-						snprintf(tail, sizeof(tail), "AUTO-HIDE %lds", left);
+						snprintf(tail, sizeof(tail), lang_ru ? "СКРЫТЬ %ldс" : "AUTO-HIDE %lds", left);
 						rect(0, 0, W, H, pop_bg);
-						draw_text_centred(0, 20, W, "NOTIFICATION", 2, pop_fg);
+						draw_text_centred(0, 20, W, lang_ru ? "УВЕДОМЛЕНИЕ" : "NOTIFICATION", 2, pop_fg);
 						draw_text_centred(0, 56, W, tab + 1, 2, pop_fg);
 						draw_text_centred(0, 100, W, tail, 1, pop_fg);
 					}
