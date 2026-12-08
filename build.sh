@@ -1062,6 +1062,43 @@ build_kernel() {
     report_new_artifacts "$start" "kernel modules" "*.ko"
 }
 
+# A package is only packaged when its CONFIG_PACKAGE_<name> symbol is set:
+# package-pack.mk guards the ipkg/apk target on it, so "make package/x/compile"
+# compiles the code and produces nothing else.  The board diffconfig selects
+# what ships in the image, and a hotfix target usually does not ship there
+# (cups, km1590mf are feed-only), so a single-package publish built nothing
+# and the workflow refused with "The build produced no cups-daemon .apk"
+# (measured 2026-12-09).
+#
+# Select every package the Makefile defines -- a directory such as cups or
+# km1590mf builds several -- and let `make defconfig` resolve the rest.
+select_package_symbols() {
+
+    local path="$1"
+    local mk="$OPENWRT_DIR/$path/Makefile"
+    local names name added=0
+
+    [ -f "$mk" ] || return 0
+
+    # Only the real definitions: "define Package/foo", not
+    # "define Package/foo/install" or "define Package/foo/Default".
+    names="$(sed -n 's/^define Package\/\([A-Za-z0-9._-]*\)$/\1/p' "$mk")"
+
+    [ -n "$names" ] || return 0
+
+    for name in $names; do
+
+        grep -qx "CONFIG_PACKAGE_$name=m" "$OPENWRT_DIR/.config" 2>/dev/null && continue
+
+        echo "CONFIG_PACKAGE_$name=m" >> "$OPENWRT_DIR/.config"
+        added=1
+    done
+
+    [ "$added" = "1" ] || return 0
+
+    run_openwrt_make "make defconfig V=sc"
+}
+
 # Build an already-resolved package path. Assumes ensure_prepared has run.
 build_package_path() {
 
@@ -1070,6 +1107,8 @@ build_package_path() {
     local start
 
     ensure_config "$board"
+
+    select_package_symbols "$path"
 
     start="$(date +%s)"
 
