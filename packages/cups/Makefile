@@ -116,6 +116,10 @@ define Package/cups-daemon/install
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/cups/backend/* $(1)/usr/lib/cups/backend/ 2>/dev/null || true
 	$(INSTALL_DIR) $(1)/usr/lib/cups/filter
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/cups/filter/* $(1)/usr/lib/cups/filter/ 2>/dev/null || true
+	# cups-exec is the privilege/limit helper the scheduler execs before every
+	# filter.  Without it no filter starts ("Unable to fork ... cups-exec").
+	$(INSTALL_DIR) $(1)/usr/lib/cups/daemon
+	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/lib/cups/daemon/cups-exec $(1)/usr/lib/cups/daemon/
 	$(INSTALL_DIR) $(1)/usr/share/cups/templates
 	$(CP) $(PKG_INSTALL_DIR)/usr/share/cups/templates/* $(1)/usr/share/cups/templates/ 2>/dev/null || true
 	$(INSTALL_DIR) $(1)/usr/share/cups/mime
