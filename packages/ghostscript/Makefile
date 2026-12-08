@@ -37,6 +37,14 @@ HOST_PATCH_DIR := ./patches-host
 include $(INCLUDE_DIR)/host-build.mk
 include $(INCLUDE_DIR)/package.mk
 
+# Ghostscript 10.04 is C17 code: base/stdpre.h does "typedef int bool", and
+# several declarations rely on bool being an int (gp.h declares
+# gp_fseekable_impl() returning int while gp_unifs.c defines it bool).  GCC 15
+# defaults to -std=gnu23, where bool is a one-byte keyword, so the host build
+# dies at the first of those mismatches.  Pin the host compiler to C17; the
+# target toolchain (gcc 14) already defaults to gnu17.
+HOST_CFLAGS += -std=gnu17
+
 define Package/ghostscript
   SECTION:=utils
   CATEGORY:=Utilities
@@ -82,7 +90,13 @@ endef
 define Build/Compile
 	$(SED) 's,OPENWRT_BASE_BUILD_PATH,$(HOST_BUILD_DIR),g' $(PKG_BUILD_DIR)/base/unix-aux.mak
 	$(SED) 's,OPENWRT_PGK_BUILD_PATH,$(PKG_BUILD_DIR),g' $(PKG_BUILD_DIR)/base/unix-aux.mak
-	$(call Build/Compile/Default)
+	# The target build still compiles its own build-time tools (echogs,
+	# genconf, genarch) with the BUILD host compiler, and hardcodes their
+	# flags as "-O2 -DNDEBUG" -- the C17 pin above does not reach them.  On a
+	# host whose gcc defaults to C23 (gcc 15) they then fail on
+	# "typedef int bool" in base/stdpre.h.  Point CCAUX at the host compiler
+	# with the same pin.
+	$(call Build/Compile/Default, CCAUX="$(HOSTCC) -std=gnu17")
 endef
 
 # The host build only provides the tools Ghostscript runs while building
