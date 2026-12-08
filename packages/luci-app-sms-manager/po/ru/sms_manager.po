@@ -76,14 +76,8 @@ msgstr "Удалить сообщение(-я)"
 msgid "Refresh"
 msgstr "Обновить"
 
-msgid ""
-msgstr ""
-
 msgid "Please specify the command to send"
 msgstr "Пожалуйста, укажите команду для отправки"
-
-msgid "Please set the modem for communication"
-msgstr "Пожалуйста, установите модем для связи"
 
 msgid "User interface for sending AT commands using ModemManager."
 msgstr "Пользовательский интерфейс для отправки AT-команд с использованием ModemManager."
@@ -109,17 +103,11 @@ msgstr "Отправить команду"
 msgid "Reply"
 msgstr "Ответ"
 
-msgid ""
-msgstr ""
-
 msgid "Please specify the phone number to which you want to send the message"
 msgstr "Пожалуйста, укажите номер телефона, на который хотите отправить сообщение"
 
 msgid "Please specify the message you want to send"
 msgstr "Пожалуйста, укажите сообщение, которое хотите отправить"
-
-msgid "Please set the modem for communication"
-msgstr "Пожалуйста, установите модем для связи"
 
 msgid "Please specify phone number"
 msgstr "Пожалуйста, укажите номер телефона"
@@ -141,9 +129,6 @@ msgstr "Номеру телефона должен предшествовать 
 
 msgid "User interface for sending messages using ModemManager."
 msgstr "Пользовательский интерфейс для отправки сообщений с использованием ModemManager."
-
-msgid "SMS Messages"
-msgstr "SMS-сообщения"
 
 msgid "User contacts"
 msgstr "Контакты пользователя"
@@ -181,9 +166,6 @@ msgstr "Осталось символов:"
 msgid "160"
 msgstr "160"
 
-msgid "Clear form"
-msgstr "Очистить форму"
-
 msgid "Send"
 msgstr "Отправить"
 
@@ -199,9 +181,6 @@ msgstr "Отправить на номер"
 msgid "Status"
 msgstr "Статус"
 
-msgid ""
-msgstr ""
-
 msgid "Error sending USSD code. Please check modem status."
 msgstr "Ошибка отправки USSD-кода. Проверьте состояние модема."
 
@@ -213,9 +192,6 @@ msgstr "Модем не найден. Проверьте ModemManager."
 
 msgid "Please specify the code to send"
 msgstr "Пожалуйста, укажите код для отправки"
-
-msgid "Please set the modem for communication"
-msgstr "Пожалуйста, установите модем для связи"
 
 msgid "User interface for sending USSD codes using ModemManager."
 msgstr "Пользовательский интерфейс для отправки USSD-кодов с использованием ModemManager."
@@ -244,17 +220,8 @@ msgstr "Показывать новый ответ сверху"
 msgid "Turn over the replies."
 msgstr "Перевернуть ответы."
 
-msgid "Clear form"
-msgstr "Очистить форму"
-
 msgid "Send code"
 msgstr "Отправить код"
-
-msgid "Reply"
-msgstr "Ответ"
-
-msgid ""
-msgstr ""
 
 msgid "The tab allows users to support the package."
 msgstr "Вкладка позволяет пользователям поддержать пакет."
@@ -307,9 +274,6 @@ msgstr "Автор (сопровождающий пакета)"
 msgid "Information about package author and available support options."
 msgstr "Информация об авторе пакета и доступных вариантах поддержки."
 
-msgid ""
-msgstr ""
-
 msgid "Configuration SMS Manager"
 msgstr "Конфигурация Менеджера SMS"
 
@@ -355,9 +319,6 @@ msgstr "Пожалуйста, сначала настройте модем дл�
 msgid "No SMS messages found on modem"
 msgstr "На модеме не найдено SMS-сообщений"
 
-msgid "No SMS messages found"
-msgstr "SMS-сообщения не найдены"
-
 msgid "Error saving file: "
 msgstr "Ошибка сохранения файла: "
 
@@ -381,9 +342,6 @@ msgstr "Удалить"
 
 msgid "All messages deleted successfully"
 msgstr "Все сообщения успешно удалены"
-
-msgid "Error deleting messages: "
-msgstr "Ошибка при удалении сообщений: "
 
 msgid "SMS sending modem"
 msgstr "Модем для отправки SMS"
@@ -409,9 +367,6 @@ msgstr "Включить групповые сообщения"
 msgid "This option allows you to send one message to all contacts in the user's contact list."
 msgstr "Эта опция позволяет отправить одно сообщение всем контактам из списка контактов пользователя."
 
-msgid "User contacts"
-msgstr "Контакты пользователя"
-
 msgid "Each line must have the following format: 'Contact name;phone number'. For user convenience, the file is saved to the location <code>/etc/modem/sms_manager_phonebook.user</code>."
 msgstr "Каждая строка должна иметь следующий формат: 'Имя контакта;номер телефона'. Для удобства пользователя файл сохраняется в расположении <code>/etc/modem/sms_manager_phonebook.user</code>."
 
@@ -420,9 +375,6 @@ msgstr "Настройки USSD-кодов"
 
 msgid "USSD sending modem"
 msgstr "Модем для отправки USSD"
-
-msgid "User USSD codes"
-msgstr "USSD-коды пользователя"
 
 msgid "Each line must have the following format: 'Code description;code'. For user convenience, the file is saved to the location <code>/etc/modem/sms_manager_ussdcodes.user</code>."
 msgstr "Каждая строка должна иметь следующий формат: 'Описание кода;код'. Для удобства пользователя файл сохраняется в расположении <code>/etc/modem/sms_manager_ussdcodes.user</code>."
@@ -435,9 +387,6 @@ msgstr "Модем для отправки AT-команд"
 
 msgid "Select one of the available modems from ModemManager. <br /><br /><b>Important</b> <br />Sending AT commands via ModemManager requires the AT command interface to be compiled in. This functionality is not available in the standard ModemManager package and requires custom compilation with AT command support enabled."
 msgstr "Выберите один из доступных модемов из ModemManager. <br /><br /><b>Важно</b> <br />Отправка AT-команд через ModemManager требует компиляции интерфейса AT-команд. Эта функциональность недоступна в стандартном пакете ModemManager и требует пользовательской компиляции с включенной поддержкой AT-команд."
-
-msgid "User AT commands"
-msgstr "AT-команды пользователя"
 
 msgid "Each line must have the following format: 'At command description;AT command'. For user convenience, the file is saved to the location <code>/etc/modem/sms_manager_atcmmds.user</code>."
 msgstr "Каждая строка должна иметь следующий формат: 'Описание AT-команды;AT-команда'. Для удобства пользователя файл сохраняется в расположении <code>/etc/modem/sms_manager_atcmmds.user</code>."
@@ -753,9 +702,6 @@ msgstr "Показать значок уведомления"
 
 msgid "Show the new message notification icon on the status overview page."
 msgstr "Показать значок уведомления о новых сообщениях на странице обзора статуса."
-
-msgid "Loading..."
-msgstr "Загрузка..."
 
 msgid "Modem"
 msgstr "Модем"
