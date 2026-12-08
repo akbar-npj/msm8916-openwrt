@@ -296,6 +296,33 @@ Notes from the run:
   mon0 type monitor` wedges the driver: beacons keep going out but no
   authentication is ever answered, and only a reboot recovers it.
 
+### 11.2 What WPA3 costs — PMF vs aggregation
+
+Making WPA3 *work* is not the same as making it *fast*. PMF and A-MPDU
+aggregation are mutually exclusive in this firmware, and WPA3 cannot run
+without PMF, so enabling WPA3 always pays the cost:
+
+| AP config | downlink | uplink | A-MPDU | AP TX rate |
+|---|---|---|---|---|
+| `sae-mixed`, `ieee80211w=1` (PMF) | 8–13 Mbit/s | 14.9 | none | MCS 0–1 |
+| `psk2`, `ieee80211w=0` | 39.7 Mbit/s | 34.3 | `TX=1 RX=1` | MCS 6–7 |
+
+Chain: PMF forces `IEEE80211_KEY_FLAG_SW_MGMT_TX`, because the firmware has no
+management-frame encryption path; mac80211 then builds the ADDBA Request
+already encrypted, and the firmware never puts an AP Action frame to a keyed
+peer on air. No Block Ack ⇒ no A-MPDU *and* no rate ramp (the firmware's own
+RA has no per-frame feedback), hence the ~4× loss rather than a few percent.
+
+This is a firmware limitation, not a driver bug: eight descriptor/channel
+variants, including a full peer-DPU path behind a module parameter, all
+produce zero Action frames. The firmware is PIL-signed, so it cannot be
+patched like the modem. The shipped mitigation is `ra_start_rate=135` (MCS 7
+start), worth ~40 % under PMF and neutral under WPA2, plus defaulting to
+`psk2` with a LuCI warning when WPA3 is selected.
+
+Full analysis, dead ends and the exact A/B numbers:
+[`WPA3_PMF_AND_AGGREGATION.md`](WPA3_PMF_AND_AGGREGATION.md).
+
 ## 12. References
 
 - msm8916-mainline/linux issue #459 — *wcn36xx: WCN3680 in AP mode: WPA2
