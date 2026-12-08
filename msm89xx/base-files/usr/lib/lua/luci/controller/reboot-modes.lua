@@ -8,6 +8,14 @@
 -- remounts the filesystems read-only and only then hands the reboot reason to
 -- the bootloader.  That teardown is why the command has to run last and why
 -- the page is rendered before it starts.
+--
+-- BOARDS: all - the entries appear wherever the reboot tool or the recovery
+-- partition exists; the check is at runtime, so no board list is needed.
+--
+-- The strings below are wrapped in _() only to mark them for build/i18n-scan.pl
+-- (luci.dispatcher._ is a stub that returns its argument).  The page is
+-- translated at render time with translate(), so the catalogs must carry these
+-- msgids before the pages actually change language.
 
 module("luci.controller.reboot-modes", package.seeall)
 
@@ -15,13 +23,13 @@ local fs = require "nixio.fs"
 
 local MODES = {
     edl = {
-        title = "Reboot to EDL",
-        what  = "Qualcomm EDL (9008) download mode",
+        title = _("Reboot to EDL"),
+        what  = _("Qualcomm EDL (9008) download mode"),
         tool  = "/sbin/reboot-edl",
     },
     recovery = {
-        title = "Reboot to Recovery",
-        what  = "the recovery system",
+        title = _("Reboot to Recovery"),
+        what  = _("the recovery system"),
         tool  = "/sbin/reboot-recovery",
         -- Only meaningful where the 16-partition layout was actually written.
         needs_recovery_partition = true,
@@ -81,15 +89,15 @@ function action_reboot_mode(mode)
     -- offers to reboot into nothing.
     local reason
     if not fs.access(m.tool) then
-        reason = "The reboot tool is not installed on this device."
+        reason = _("The reboot tool is not installed on this device.")
     elseif m.needs_recovery_partition and not has_recovery_partition() then
-        reason = "This device has no recovery partition, so there is nothing to boot into."
+        reason = _("This device has no recovery partition, so there is nothing to boot into.")
     end
 
     local available = (reason == nil)
 
     if available and http.formvalue("confirm") == "1" then
-        luci.template.render("reboot_mode_go", { title = _(m.title) })
+        luci.template.render("reboot_mode_go", { title = translate(m.title) })
         -- Detach: reboot-mode kills this CGI along with everything else, and
         -- the two second delay lets the response reach the browser first.
         sys.call("(sleep 2; " .. m.tool .. ") >/dev/null 2>&1 &")
@@ -97,10 +105,10 @@ function action_reboot_mode(mode)
     end
 
     luci.template.render("reboot_mode", {
-        title     = _(m.title),
-        what      = _(m.what),
+        title     = translate(m.title),
+        what      = translate(m.what),
         tool      = m.tool,
         available = available,
-        reason    = reason and _(reason),
+        reason    = reason and translate(reason),
     })
 end
