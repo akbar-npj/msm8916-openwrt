@@ -9,9 +9,11 @@ STOP=90
 start() {
 	[ -c /dev/fb0 ] || return 0
 
-	local rot
+	local rot lang
 	rot=$(uci -q get lcd-dashboard.main.rotation 2>/dev/null)
 	case "$rot" in 0|90|180|270) ;; *) rot=0 ;; esac
+	lang=$(uci -q get lcd-dashboard.main.lang 2>/dev/null)
+	case "$lang" in en|ru) ;; *) lang=en ;; esac
 
-	/usr/sbin/lcd-dashboard --logo "$rot" >/dev/null 2>&1
+	/usr/sbin/lcd-dashboard --logo "$rot" "$lang" >/dev/null 2>&1
 }
