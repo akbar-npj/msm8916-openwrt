@@ -1,0 +1,74 @@
+From: Wei Fang <fuwh1120@163.com>
+Subject: [PATCH v2 2/2] wifi: wcn36xx: drop SMEM state references on
+ registration failure
+
+Upstream: https://patchwork.kernel.org/patch/15040535/ (not yet merged)
+
+wcn36xx_probe() leaks the two qcom smem state references when
+ieee80211_register_hw() fails, and wcn36xx_remove() open-codes the same
+teardown.  Factor the release into wcn36xx_platform_release_resources()
+and call it from both places.
+
+The new helper is placed after wcn36xx_platform_get_resources(); note that
+this tree has a thermal-mitigation block between the two functions, so the
+context differs from the upstream patch.
+
+---
+ drivers/net/wireless/ath/wcn36xx/main.c | 26 +++++++++++++-------------
+ 1 file changed, 13 insertions(+), 13 deletions(-)
+
+--- a/drivers/net/wireless/ath/wcn36xx/main.c
++++ b/drivers/net/wireless/ath/wcn36xx/main.c
+@@ -1699,7 +1699,15 @@ put_enable_handle:
+ 	qcom_smem_state_put(wcn->tx_enable_state);
+ 	return ret;
+ }
+ 
++static void wcn36xx_platform_release_resources(struct wcn36xx *wcn)
++{
++	iounmap(wcn->dxe_base);
++	iounmap(wcn->ccu_base);
++	qcom_smem_state_put(wcn->tx_rings_empty_state);
++	qcom_smem_state_put(wcn->tx_enable_state);
++}
++
+ /* ---- Thermal mitigation ---- */
+ 
+ /*
+@@ -1864,7 +1872,7 @@ static int wcn36xx_probe(struct platform_device *pdev)
+ 	wcn36xx_init_ieee80211(wcn);
+ 	ret = ieee80211_register_hw(wcn->hw);
+ 	if (ret)
+-		goto out_unmap;
++		goto out_free_res;
+ 
+ 	wcn->thermal_cdev = thermal_of_cooling_device_register(
+ 			wcn->dev->of_node, "wcn36xx", wcn,
+@@ -1877,9 +1885,8 @@ static int wcn36xx_probe(struct platform_device *pdev)
+ 
+ 	return 0;
+ 
+-out_unmap:
+-	iounmap(wcn->ccu_base);
+-	iounmap(wcn->dxe_base);
++out_free_res:
++	wcn36xx_platform_release_resources(wcn);
+ out_destroy_ept:
+ 	rpmsg_destroy_ept(wcn->smd_channel);
+ out_wq:
+@@ -1906,14 +1914,10 @@ static void wcn36xx_remove(struct platform_device *pdev)
+ 
+ 	ieee80211_unregister_hw(hw);
+ 
+-	qcom_smem_state_put(wcn->tx_enable_state);
+-	qcom_smem_state_put(wcn->tx_rings_empty_state);
++	wcn36xx_platform_release_resources(wcn);
+ 
+ 	rpmsg_destroy_ept(wcn->smd_channel);
+ 
+-	iounmap(wcn->dxe_base);
+-	iounmap(wcn->ccu_base);
+-
+ 	__skb_queue_purge(&wcn->amsdu);
+ 
+ 	mutex_destroy(&wcn->hal_mutex);
