@@ -162,6 +162,23 @@ If nothing comes out, watch the filter chain:
 tail -f /var/log/cups/error_log
 ```
 
+### The web interface
+
+`http://<router>:631/` serves the standard CUPS UI: queues, jobs, and an
+administration tab that can add a printer and upload a PPD from a browser.
+`cups-daemon` ships the CGI programs in `/usr/lib/cups/cgi-bin` and the static
+pages in `/usr/share/doc/cups` (the compile-time `DocumentRoot`). If either is
+missing every page fails with
+
+```
+File "/usr/lib/cups/cgi-bin/printers.cgi" not available
+```
+
+The default `/etc/cups/cupsd.conf` allows the RFC 1918 ranges on `<Location />`
+and `/admin`. `/admin/conf` (editing `cupsd.conf` itself) still asks for the
+`@SYSTEM` password, i.e. the root account. Do not expose port 631 to the
+internet: CUPS 2.4 has no authentication on the queue-management operations.
+
 ### Sharing with phones and desktops
 
 CUPS can accept jobs from the LAN and render them itself, which is what makes

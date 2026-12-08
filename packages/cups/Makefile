@@ -14,7 +14,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=cups
 PKG_VERSION:=2.4.20
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION)-source.tar.gz
 PKG_SOURCE_URL:=https://github.com/OpenPrinting/cups/releases/download/v$(PKG_VERSION)/
@@ -120,6 +120,18 @@ define Package/cups-daemon/install
 	# filter.  Without it no filter starts ("Unable to fork ... cups-exec").
 	$(INSTALL_DIR) $(1)/usr/lib/cups/daemon
 	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/lib/cups/daemon/cups-exec $(1)/usr/lib/cups/daemon/
+	# The web interface is served by these CGIs (ServerBin/cgi-bin) plus the
+	# static tree under DocumentRoot, which configure sets to
+	# /usr/share/doc/cups.  Without either, every page 404s:
+	#   /usr/lib/cups/cgi-bin/printers.cgi not available
+	$(INSTALL_DIR) $(1)/usr/lib/cups/cgi-bin
+	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/lib/cups/cgi-bin/*.cgi $(1)/usr/lib/cups/cgi-bin/
+	$(INSTALL_DIR) $(1)/usr/share/doc/cups
+	$(CP) $(PKG_INSTALL_DIR)/usr/share/doc/cups/* $(1)/usr/share/doc/cups/
+	# cupsd 2.4 calls cupsdLoadBanners() even though the banner templates are
+	# no longer shipped, and logs an error at every start when the directory
+	# is absent.  An empty directory is enough to keep the log clean.
+	$(INSTALL_DIR) $(1)/usr/share/cups/banners
 	$(INSTALL_DIR) $(1)/usr/share/cups/templates
 	$(CP) $(PKG_INSTALL_DIR)/usr/share/cups/templates/* $(1)/usr/share/cups/templates/ 2>/dev/null || true
 	$(INSTALL_DIR) $(1)/usr/share/cups/mime
