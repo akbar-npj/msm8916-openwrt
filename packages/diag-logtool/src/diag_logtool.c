@@ -80,6 +80,7 @@
 #include <errno.h>
 #include <time.h>
 #include <sys/select.h>
+#include <sys/stat.h>
 #include <stdint.h>
 
 #define DEV_PATH  "/dev/rpmsg0"
@@ -499,6 +500,90 @@ static int cmd_capture_send(int seconds, const char *path, const char *hex) {
     return 0;
 }
 
+/*
+ * cmd_capture_rotate - capture the F3 stream continuously, rotating the OUTPUT
+ * file every `secs_per_file` seconds WITHOUT ever closing the DIAG device fd.
+ *
+ * WHY THIS EXISTS (2026-12-06): every `capture` invocation opens and then CLOSES
+ * /dev/rpmsg0; closing frees the rpmsg_char endpoint while the SMD DIAG
+ * interrupt can still deliver an F3 message to it -- a use-after-free that
+ * PANICS the kernel ("Oops ... rpmsg_ept_cb -> __alloc_skb -> kmalloc_reserve").
+ * A rolling capture implemented as a loop of short `capture` calls therefore
+ * panics the AP.  This mode opens the device ONCE (in main, before dispatch) and
+ * keeps it open for the whole run, rotating only the OUTPUT files, so the rpmsg
+ * endpoint is never torn down while F3 is streaming.  The device fd is closed
+ * only when this process exits (on a read error / SSR, or when killed), which is
+ * exactly when the wrapper re-binds and restarts it.
+ *
+ * On-disk format is identical to `capture`: length-prefixed records
+ * (u32 LE len + bytes).  A file is created LAZILY on the first record of a
+ * window, so an idle modem (silent F3) produces no empty files.
+ *
+ * total_secs <= 0 => run until a read error (device gone) or SIGTERM/kill.
+ * Returns 0 on a clean end (read error or total reached), 1 on a write/open
+ * error, 2 on bad arguments.
+ */
+static int cmd_capture_rotate(int secs_per_file, const char *dir, int total_secs) {
+    unsigned char buf[BUFSZ];
+    char path[512];
+    double t_start = now_s(), t_file = t_start;
+    long total = 0, msgs = 0, files = 0;
+    int fd = -1;
+
+    if (secs_per_file <= 0) {
+        fprintf(stderr, "capture-rotate: secs_per_file must be > 0\n");
+        return 2;
+    }
+    if (mkdir(dir, 0755) < 0 && errno != EEXIST) {
+        fprintf(stderr, "mkdir(%s): %s\n", dir, strerror(errno));
+        return 1;
+    }
+    printf("Rotating capture: %d s/file -> %s/ (%s)\n", secs_per_file, dir,
+           total_secs > 0 ? "bounded" : "until killed/SSR");
+    fflush(stdout);
+
+    for (;;) {
+        int r = read_msg(buf, sizeof(buf), 500);
+        if (r < 0) break;                 /* device gone (EPIPE after an SSR) */
+        if (r == 0) {                     /* timeout: honour total_secs */
+            if (total_secs > 0 && (now_s() - t_start) >= total_secs) break;
+            continue;
+        }
+
+        /* A record arrived.  Rotate the OUTPUT file if the window elapsed.
+         * The DEVICE fd (g_fd) is never touched here -- that is the whole point. */
+        if (fd < 0 || (now_s() - t_file) >= secs_per_file) {
+            if (fd >= 0) close(fd);
+            snprintf(path, sizeof(path), "%s/f3-%ld.bin", dir, (long)time(NULL));
+            fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+            if (fd < 0) {
+                fprintf(stderr, "open(%s): %s\n", path, strerror(errno));
+                return 1;
+            }
+            t_file = now_s();
+            files++;
+            printf("-> %s\n", path);
+            fflush(stdout);
+        }
+
+        unsigned char hdr[4] = {
+            (unsigned char)(r & 0xFF), (unsigned char)((r >> 8) & 0xFF),
+            (unsigned char)((r >> 16) & 0xFF), (unsigned char)((r >> 24) & 0xFF)
+        };
+        if (write(fd, hdr, 4) != 4 || write(fd, buf, r) != r) {
+            fprintf(stderr, "write(%s): %s\n", path, strerror(errno));
+            break;
+        }
+        total += r;
+        msgs++;
+        if (total_secs > 0 && (now_s() - t_start) >= total_secs) break;
+    }
+
+    if (fd >= 0) close(fd);
+    printf("--- %ld messages, %ld bytes, %ld file(s) (rotating) ---\n", msgs, total, files);
+    return 0;
+}
+
 static int cmd_selftest(void) {
     unsigned char req[1] = { DIAG_VERNO_F };
     unsigned char resp[BUFSZ];
@@ -760,6 +845,9 @@ int main(int argc, char **argv) {
 "  capture <seconds> <file>     Capture the F3 stream to <file>\n"
 "  capture-send <seconds> <file> <hex>\n"
 "                               Send <hex> first, then capture\n"
+"  capture-rotate <secs> <dir> [total]\n"
+"                               Roll <dir>/f3-<epoch>.bin every <secs> WITHOUT\n"
+"                               closing the device (safe for a long capture)\n"
 "  log-config <op>              Read/apply the modem log configuration\n"
 "  log-enable | log-disable     Turn the log stream on/off\n"
 "  set-mask <equip> <nitems> <maskhex>\n"
@@ -787,6 +875,7 @@ int main(int argc, char **argv) {
             "  %s listen <seconds>\n"
             "  %s capture <seconds> <file>\n"
             "  %s capture-send <seconds> <file> <hex>   (TX first, then capture)\n"
+            "  %s capture-rotate <secs> <dir> [total]   (rotate files, keep dev open)\n"
             "  %s log-config <op>\n"
             "  %s log-disable\n"
             "  %s log-enable\n"
@@ -798,7 +887,7 @@ int main(int argc, char **argv) {
             "  %s cntl-dump [dev]\n",
             argv[0], argv[0], argv[0], argv[0], argv[0], argv[0],
             argv[0], argv[0], argv[0], argv[0], argv[0], argv[0], argv[0],
-            argv[0], argv[0], argv[0]);
+            argv[0], argv[0], argv[0], argv[0]);
         return 2;
     }
 
@@ -835,6 +924,8 @@ int main(int argc, char **argv) {
         rc = cmd_capture(atoi(argv[2]), argv[3]);
     } else if (!strcmp(argv[1], "capture-send") && argc >= 5) {
         rc = cmd_capture_send(atoi(argv[2]), argv[3], argv[4]);
+    } else if (!strcmp(argv[1], "capture-rotate") && argc >= 4) {
+        rc = cmd_capture_rotate(atoi(argv[2]), argv[3], argc >= 5 ? atoi(argv[4]) : 0);
     } else if (!strcmp(argv[1], "selftest")) {
         rc = cmd_selftest();
     } else if (!strcmp(argv[1], "log-config") && argc >= 3) {
