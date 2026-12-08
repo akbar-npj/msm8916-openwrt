@@ -89,11 +89,12 @@ over Wi-Fi. Two shapes:
   there is no second subnet.
 
   That firmware is Espressif's `sta2eth` example, which is a **1-1** bridge,
-  and the constraints follow from that: exactly one device on the Ethernet
-  port, and that device must use **DHCP** — the bridge learns both MAC
-  addresses from DHCP packets, so a static-IP printer gets no traffic at all.
-  Pin the address with a static lease on the router instead. IPv4 and ARP
-  only; IPv6 is not translated.
+  so exactly one device may sit on the Ethernet port. The printer can use
+  DHCP or a static address: the bridge learns the wired MAC from the first
+  unicast frame the printer sends and, until it has learned it, broadcasts
+  everything destined for that port, so a printer that never speaks first
+  (most are servers and stay silent) is still reachable after a reboot.
+  IPv4 and ARP only; IPv6 is not translated.
 
 Either way give the printer a fixed address (`/etc/config/dhcp` static lease),
 because every command below needs one.
@@ -270,6 +271,13 @@ scanimage --source ADF --batch=/tmp/page-%03d.pnm   # ADF, one file per sheet
 `scanimage -A` (or `--help`) to list them for the connected model. ADF
 multi-sheet jobs work — the backend advances the feeder itself.
 
+These boards have no USB host controller, so `/dev/bus/usb` does not exist and
+`libusb_init()` always fails. Since `km1590mf-sane` r2 the backend treats that
+as "USB unavailable" instead of a fatal `sane_init()` error, so the `net`
+targets are listed and scanning works with no USB stack installed. Set
+`SANE_DEBUG_KM1590MF=1` to see the message. A 150 dpi colour A4 page takes
+about 17 s and is about 6.5 MB as PNM.
+
 ### Phones and macOS (AirScan / eSCL)
 
 `escl_shim` exposes the scanner as an eSCL device and advertises it over mDNS,
@@ -350,7 +358,8 @@ the build.
 | Job stops at "Sending data to printer" and nothing prints | The printer got raw PDF. Check the queue's PPD is one of the `km-*.ppd` files and that `ghostscript` is installed — without `pdftoraster` CUPS has no raster producer and the job fails in the filter chain. |
 | `lp: Error - unable to access ... - No such file or directory` | `cupsd` is not running: `/etc/init.d/cupsd start`. |
 | `rastertokm1590mf` exits 1 in `error_log` | It was handed a non-raster stream. `application/vnd.cups-raster` must be produced first; verify `/usr/share/cups/mime/km1590mf.convs` exists and that `gs -h \| grep cups` lists the `cups` device. |
-| `scanimage -L` prints "No scanners were identified" | `net <ip>` missing from `/etc/sane.d/km1590mf.conf`, or the printer's scan port is unreachable (`nc -z <ip> 54921`). |
+| `scanimage -L` prints "No scanners were identified" | `net <ip>` missing from `/etc/sane.d/km1590mf.conf`, or the printer's scan port is unreachable (`nc -z <ip> 54921`). On `km1590mf-sane` r1 the cause is instead the fatal `libusb_init()` — upgrade to r2. |
+| `scanimage: setting of option --resolution failed` | Only 100/150/200/300/600 dpi exist; `--resolution 75` is rejected. |
 | Blank pages from a phone | The phone bypassed CUPS and sent PWG/PDF straight to the printer. Add the queue by IPP URI instead. |
 | Printer appears twice on Android | Two queues for one device; set `printer-is-shared=false` on the one you do not want advertised. |
 | `/tmp` (and the router) fills up | A job is buffered in RAM. Print at 300 dpi or in smaller chunks; see [Flash wear and the spool](#flash-wear-and-the-spool). |
