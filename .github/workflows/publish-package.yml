@@ -41,6 +41,11 @@ on:
         required: false
         default: ""
         type: string
+      subpackage:
+        description: "Optional. The package NAME to publish when it differs from the directory, e.g. directory cups but name cups-daemon, or directory km1590mf but name km1590mf-sane. One publish carries one hotfix.json entry, so run once per name."
+        required: false
+        default: ""
+        type: string
       base:
         description: "Feed base to publish into (releases/<base>). Empty = derive from ./version"
         required: false
@@ -115,6 +120,7 @@ jobs:
 
     env:
       PKG: ${{ inputs.package }}
+      NAME: ${{ inputs.subpackage || inputs.package }}
       BOARD: ${{ inputs.board }}
       GH_REPO: ${{ github.repository }}
 
@@ -138,6 +144,18 @@ jobs:
             BASE="$(sed 's/-r[0-9]*$//' version)"
           fi
           echo "base=${BASE}" >> $GITHUB_OUTPUT
+          echo "name=${NAME}" >> $GITHUB_OUTPUT
+          # A directory can build several packages (cups -> cups-libs,
+          # cups-daemon, cups-client; km1590mf -> km1590mf, -sane, -escl).
+          # The name is what the feed index, hotfix.json and the version
+          # lookup use; the directory is only what gets compiled.
+          if [ -n "$NAME" ] && [ "$NAME" != "$PKG" ]; then
+            if ! grep -q "^define Package/${NAME}\$" "packages/${PKG}/Makefile"; then
+              echo "::error::packages/${PKG}/Makefile defines no package ${NAME}."
+              grep -o '^define Package/[a-z0-9-]*' "packages/${PKG}/Makefile" || true
+              exit 1
+            fi
+          fi
           if [ "${{ inputs.target_package }}" = "true" ] && [ -z "${{ inputs.pkg_release }}" ]; then
             echo "::error::target_package=true needs pkg_release (e.g. 1722, above the floor in openwrt-patches/812-*.patch): base-files derives PKG_RELEASE from COMMITCOUNT, so it cannot be bumped automatically."
             exit 1
@@ -149,7 +167,7 @@ jobs:
           # refused by the pin.  The rule lives in scripts/hotfix-scope.sh so
           # that tests/hotfix-scope can hold it to account.
           scripts/hotfix-scope.sh check \
-            "$PKG" "${{ inputs.scope }}" "${{ inputs.target_package }}"
+            "$NAME" "${{ inputs.scope }}" "${{ inputs.target_package }}"
           if [ -n "$PKG" ] && [ "${{ inputs.target_package }}" != "true" ] && [ ! -f "packages/${PKG}/Makefile" ]; then
             echo "::error::packages/${PKG}/Makefile does not exist."
             echo "Known packages:"
@@ -167,7 +185,7 @@ jobs:
             exit 1
           fi
           echo "Feed base: ${BASE}"
-          echo "Package : ${PKG} (board ${BOARD})"
+          echo "Package : ${PKG}${NAME:+ -> ${NAME}} (board ${BOARD})"
 
       - name: Bump PKG_RELEASE
         if: inputs.bump && inputs.package != '' && !inputs.target_package
@@ -457,8 +475,8 @@ jobs:
           fi
 
           # The rebuilt package must actually have produced a file.
-          if [ -n "$PKG" ] && ! grep -qx -- "$PKG" /tmp/feed-after-names.txt; then
-            echo "::error::The build produced no $PKG .apk - refusing to publish."
+          if [ -n "$NAME" ] && ! grep -qx -- "$NAME" /tmp/feed-after-names.txt; then
+            echo "::error::The build produced no $NAME .apk - refusing to publish."
             exit 1
           fi
 
@@ -507,12 +525,12 @@ jobs:
           # never "the first file find returns".  Used by hotfix.json and by
           # the high-water mark below.
           VER=""
-          if [ -n "$PKG" ]; then
+          if [ -n "$NAME" ]; then
             VER="$(find openwrt/bin/packages openwrt/bin/targets/msm89xx/msm8916/packages \
-                     -name "${PKG}-*.apk" -printf '%f\n' 2>/dev/null \
-                   | sed -e "s|^${PKG}-||" -e 's|\.apk$||' \
+                     -name "${NAME}-[0-9]*.apk" -printf '%f\n' 2>/dev/null \
+                   | sed -e "s|^${NAME}-||" -e 's|\.apk$||' \
                    | sort -V | tail -1)"
-            [ -n "$VER" ] || { echo "::error::cannot work out the built version of ${PKG}"; exit 1; }
+            [ -n "$VER" ] || { echo "::error::cannot work out the built version of ${NAME}"; exit 1; }
           fi
 
           # The copy loop above only writes releases/<base> for scope=all, and
@@ -523,28 +541,28 @@ jobs:
           # msm89xx-scripts r20 and luci-app-led-setup r6 sat in
           # releases/25.12.6-r9 while every device read releases/25.12.6 and
           # `apk upgrade` printed "1 error" with no version named.
-          if [ -n "$PKG" ] && [ -n "$VER" ]; then
-            if scripts/hotfix-scope.sh feed-local-only "$PKG" "${{ inputs.target_package }}"; then
-              echo "OK: ${PKG} is revision-only by design (world-pinned)"
+          if [ -n "$NAME" ] && [ -n "$VER" ]; then
+            if scripts/hotfix-scope.sh feed-local-only "$NAME" "${{ inputs.target_package }}"; then
+              echo "OK: ${NAME} is revision-only by design (world-pinned)"
             else
               HIT="$(find "/tmp/gh-pages/releases/${BASE}/packages/aarch64_generic" \
-                       -name "${PKG}-${VER}.apk" 2>/dev/null | head -1)"
+                       -name "${NAME}-${VER}.apk" 2>/dev/null | head -1)"
               if [ -z "$HIT" ]; then
-                echo "::error::${PKG}-${VER}.apk is not in releases/${BASE}, so no device could install it. Publish with scope=all."
+                echo "::error::${NAME}-${VER}.apk is not in releases/${BASE}, so no device could install it. Publish with scope=all."
                 exit 1
               fi
-              echo "OK: ${PKG}-${VER}.apk is in releases/${BASE}"
+              echo "OK: ${NAME}-${VER}.apk is in releases/${BASE}"
             fi
           fi
 
           # hotfix.json for this exact build.  Devices fetch only their own
           # release directory, so the URL is the applies-to tag: a fix
           # published here can never reach a different image.
-          if [ -n "${{ inputs.hotfix_title }}" ] && [ -n "$PKG" ]; then
+          if [ -n "${{ inputs.hotfix_title }}" ] && [ -n "$NAME" ]; then
             DEST="/tmp/gh-pages/releases/${FULL}"
             mkdir -p "$DEST"
-            ID="$(date -u +%F)-${PKG}"
-            ENTRY="$(jq -n --arg id "$ID" --arg pkg "$PKG" --arg ver "$VER" \
+            ID="$(date -u +%F)-${NAME}"
+            ENTRY="$(jq -n --arg id "$ID" --arg pkg "$NAME" --arg ver "$VER" \
               --arg title "${{ inputs.hotfix_title }}" \
               --arg restart "${{ inputs.hotfix_restart }}" --arg date "$(date -u +%F)" \
               '{id: $id, package: $pkg, version: $ver, title: $title,
@@ -584,7 +602,7 @@ jobs:
           # Rebuilt from scratch every run: every hotfix.json already on
           # gh-pages, then the existing file, then this build.  Highest wins,
           # so it self-seeds on the first run and can never go backwards.
-          if [ -n "$PKG" ] && [ -n "$VER" ]; then
+          if [ -n "$NAME" ] && [ -n "$VER" ]; then
             HIGH="/tmp/gh-pages/releases/${BASE}/published-versions.json"
             mkdir -p "$(dirname "$HIGH")"
             {
@@ -592,7 +610,7 @@ jobs:
               if [ -f "$HIGH" ]; then
                 jq -r '(.packages // {}) | to_entries[] | "\(.key) \(.value)"' "$HIGH" 2>/dev/null || true
               fi
-              printf '%s %s\n' "$PKG" "$VER"
+              printf '%s %s\n' "$NAME" "$VER"
             } | sort -k1,1 -k2,2V \
               | awk 'NF==2 {m[$1]=$2} END {for (p in m) print p, m[p]}' \
               | jq -Rn --arg d "$(date -u +%F)" \
@@ -622,7 +640,7 @@ jobs:
             exit 0
           fi
           if [ -n "$PKG" ]; then
-            MSG="feed: publish ${PKG} into releases/${BASE} (${FULL})"
+            MSG="feed: publish ${NAME} into releases/${BASE} (${FULL})"
           else
             MSG="feed: maintain releases/${BASE} (${FULL})"
           fi
@@ -635,13 +653,13 @@ jobs:
           set -euo pipefail
           BASE="${{ steps.vars.outputs.base }}"
           {
-            echo "### Published \`${PKG}\`"
+            echo "### Published \`${NAME}\`"
             echo
             echo "Feed: https://akbar-npj.github.io/msm8916-openwrt/releases/${BASE}/packages/aarch64_generic/"
             echo
             echo "Built:"
             find openwrt/bin/packages openwrt/bin/targets/msm89xx/msm8916/packages \
-              -name "${PKG}-*.apk" -printf '  %f\n' 2>/dev/null || true
+              -name "${NAME}-*.apk" -printf '  %f\n' 2>/dev/null || true
             if [ -s /tmp/feed-deleted.txt ]; then
               echo
               echo "Removed from the feed:"
@@ -651,7 +669,7 @@ jobs:
             echo "On the device:"
             echo '```'
             echo "apk update"
-            echo "apk upgrade ${PKG}"
+            echo "apk upgrade ${NAME}"
             echo '```'
             echo
             if [ "${{ inputs.target_package }}" = "true" ]; then
