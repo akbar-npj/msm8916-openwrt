@@ -323,6 +323,25 @@ ensure_openwrt() {
 }
 
 
+# Project packages live in packages/ and are COPIED into the OpenWrt tree by
+# openwrt-prepare.sh.  The copy is not covered by the prepared-state
+# fingerprint, which only watches openwrt-patches/ and openwrt-overlay/, so a
+# tree prepared on an older branch keeps building the older code.  Measured
+# 2026-12-09: openwrt/package/msm8916/cups still held cups 2.2.12, and
+# "make package/cups/compile" rebuilt 2019 code while the repository said
+# 2.4.20 -- the only clue was the .apk filename.
+sync_project_packages() {
+
+    [ -d "$REPO_DIR/packages" ] || return 0
+
+    rm -rf "$OPENWRT_DIR/package/msm8916"
+
+    mkdir -p "$OPENWRT_DIR/package"
+
+    cp -a "$REPO_DIR/packages" "$OPENWRT_DIR/package/msm8916"
+}
+
+
 prepared_version() {
 
     [ -f "$OPENWRT_DIR/.builder-state" ] || return
@@ -538,6 +557,15 @@ ensure_prepared() {
     version="$("$OPENWRT_VERSION_SCRIPT" --current)"
 
     ensure_openwrt
+
+    # The project packages are copied into the tree, and that copy is not
+    # covered by the prepared-state fingerprint (which only watches
+    # openwrt-patches/ and openwrt-overlay/).  Re-sync it on every build: a
+    # leftover copy silently builds the old version.  Measured 2026-12-09:
+    # openwrt/package/msm8916/cups still held cups 2.2.12 from an earlier
+    # branch, so "make package/cups/compile" rebuilt 2019 code while the
+    # repository said 2.4.20, and the only clue was the .apk filename.
+    sync_project_packages
 
     prepared="$(prepared_version || true)"
 
