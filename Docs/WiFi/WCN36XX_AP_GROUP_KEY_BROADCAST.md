@@ -210,16 +210,22 @@ each patch to the build tree):
 | `b5e6f21` | OOB read from short trigger-BA response | yes |
 | `d9be5e7` | use-after-free in TX ack timer teardown | yes |
 
-Still pending on linux-wireless, all apply cleanly to our tree, none merged
-yet:
+Pending on linux-wireless at the time of writing; **all five are now backported**
+and apply cleanly on top of 471/472:
 
-| Patch | Why it matters |
-|---|---|
-| [15043934](https://patchwork.kernel.org/patch/15043934/) RX decryption flags | **adopted as 472**, required by 471 |
-| [14710918](https://patchwork.kernel.org/patch/14710918/) validate HAL message length in rx callback | firmware-controlled length read before the header check |
-| [15040554](https://patchwork.kernel.org/patch/15040554/) + [15040535](https://patchwork.kernel.org/patch/15040535/) platform_get_resources leaks | probe error paths leak smem-state refs; remove duplicated |
-| [15037964](https://patchwork.kernel.org/patch/15037964/) do not force `IRQF_TRIGGER_HIGH` | trigger type should come from DT |
-| [15037963](https://patchwork.kernel.org/patch/15037963/) stop waiting on a dead firmware during remove | avoids a 10 s stall per teardown command after a WCNSS crash |
+| Patch | Local | Why it matters |
+|---|---|---|
+| [15043934](https://patchwork.kernel.org/patch/15043934/) RX decryption flags | **472** | required by 471 |
+| [14710918](https://patchwork.kernel.org/patch/14710918/) validate HAL message length in rx callback | **473** | firmware-controlled length read before the header check |
+| [15040554](https://patchwork.kernel.org/patch/15040554/) fix reference leaks in platform_get_resources | **474** | probe error paths leak smem-state refs |
+| [15040535](https://patchwork.kernel.org/patch/15040535/) drop SMEM refs on registration failure | **475** | same teardown, shared with remove |
+| [15037964](https://patchwork.kernel.org/patch/15037964/) do not force `IRQF_TRIGGER_HIGH` | **476** | trigger type comes from DT (`GIC_SPI 145/146 LEVEL_HIGH`, so a no-op here) |
+| [15037963](https://patchwork.kernel.org/patch/15037963/) stop waiting on a dead firmware during remove | **477** | avoids a 10 s stall per teardown command after a WCNSS crash |
+
+475 and 477 needed local context: our thermal-mitigation patch (453) sits
+between `wcn36xx_platform_get_resources()` and `wcn36xx_probe()`, and 475
+rewrites the `wcn36xx_remove()` body that 477 anchors on. The rebased copies
+in the overlay are the ones that apply.
 
 Already covered by our own patches, with small extras we could fold in later:
 
@@ -238,7 +244,7 @@ Already covered by our own patches, with small extras we could fold in later:
 - msm8916-mainline/linux issue #459 — *wcn36xx: WCN3680 in AP mode: WPA2
   broadcast not delivered with the group key in firmware*
 - `openwrt-overlay/package/kernel/mac80211/patches/ath/` — wcn36xx patches
-  450–472
+  450–477
 - `build_dir/.../backports-6.18.55/drivers/net/wireless/ath/wcn36xx/{main.c,txrx.c}`
 - `build_dir/.../backports-6.18.55/net/mac80211/key.c` — `set_key` return-value
   handling
