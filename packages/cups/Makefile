@@ -14,7 +14,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=cups
 PKG_VERSION:=2.4.20
-PKG_RELEASE:=2
+PKG_RELEASE:=3
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION)-source.tar.gz
 PKG_SOURCE_URL:=https://github.com/OpenPrinting/cups/releases/download/v$(PKG_VERSION)/
@@ -39,7 +39,10 @@ define Package/cups-daemon
 $(call Package/cups/Default)
   SECTION:=net
   CATEGORY:=Network
-  DEPENDS:=+cups-libs +libpthread +zlib
+  # avahi publishes the queues over mDNS: this CUPS is built --with-dnssd=no,
+  # so without it nothing advertises _ipp._tcp and phones only find the
+  # printer's own service, which prints blank pages.
+  DEPENDS:=+cups-libs +libpthread +zlib +avahi-dbus-daemon
   TITLE:=Common UNIX Printing System - Server Daemon (cupsd)
 endef
 
@@ -132,6 +135,9 @@ define Package/cups-daemon/install
 	# no longer shipped, and logs an error at every start when the directory
 	# is absent.  An empty directory is enough to keep the log clean.
 	$(INSTALL_DIR) $(1)/usr/share/cups/banners
+	# _ipp._tcp publication for the local queues (CUPS has no DNS-SD).
+	$(INSTALL_DIR) $(1)/usr/lib/cups
+	$(INSTALL_BIN) ./files/avahi-announce $(1)/usr/lib/cups/avahi-announce
 	$(INSTALL_DIR) $(1)/usr/share/cups/templates
 	$(CP) $(PKG_INSTALL_DIR)/usr/share/cups/templates/* $(1)/usr/share/cups/templates/ 2>/dev/null || true
 	$(INSTALL_DIR) $(1)/usr/share/cups/mime
