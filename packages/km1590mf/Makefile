@@ -133,6 +133,11 @@ define Package/km1590mf/install
 	$(INSTALL_DIR) $(1)/usr/share/cups/model
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/printer/ppd/*.ppd \
 		$(1)/usr/share/cups/model/
+	# application/postscript -> CUPS raster.  Ghostscript's pdftoraster
+	# reads PostScript as well as PDF, so this is the only missing piece.
+	$(INSTALL_DIR) $(1)/usr/share/cups/mime
+	$(INSTALL_DATA) ./files/km1590mf-postscript.convs \
+		$(1)/usr/share/cups/mime/km1590mf-postscript.convs
 endef
 
 define Package/km1590mf-sane/install

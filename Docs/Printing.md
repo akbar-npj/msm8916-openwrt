@@ -150,12 +150,19 @@ The PPD files in `/usr/share/cups/model/` are:
 
 ### 3. Test
 
-Send a PDF. There is no text→PDF filter on the router (`texttopdf` lives in
-cups-filters, which this feed does not carry), so `lp file.txt` fails with
-`Unsupported document-format "text/plain"`; convert on the client first.
+**Accepted formats are PDF and PostScript.** Everything else has to be
+converted on the client:
+
+| Format | Why |
+| :--- | :--- |
+| PDF | `pdftoraster` (the ghostscript shim) produces the CUPS raster the PPD filter eats. |
+| PostScript | Same filter — ghostscript reads PS natively. `km1590mf-postscript.convs` adds the missing `application/postscript` → raster rule. |
+| Plain text | No `texttopdf`: that filter lives in cups-filters, which this feed does not carry. |
+| JPEG / PNG | No `imagetoraster` for the same reason, and ghostscript cannot read image files at all. |
 
 ```sh
 lp -d KM1590 /path/to/document.pdf
+lp -d KM1590 /path/to/document.ps
 lpstat -o
 ```
 
@@ -375,7 +382,7 @@ the build.
 
 | Symptom | Cause |
 | :--- | :--- |
-| `lp: Unsupported document-format "text/plain"` | No text→PDF filter is installed (`texttopdf` is part of cups-filters). Print a PDF, or convert on the client. |
+| `lp: Unsupported document-format "..."` | Only PDF and PostScript are accepted. Text, JPEG and PNG have no filter on the router (they live in cups-filters); convert on the client. |
 | Job stops at "Sending data to printer" and nothing prints | The printer got raw PDF. Check the queue's PPD is one of the `km-*.ppd` files and that `ghostscript` is installed — without `pdftoraster` CUPS has no raster producer and the job fails in the filter chain. |
 | `lp: Error - unable to access ... - No such file or directory` | `cupsd` is not running: `/etc/init.d/cupsd start`. |
 | `rastertokm1590mf` exits 1 in `error_log` | It was handed a non-raster stream. `application/vnd.cups-raster` must be produced first; verify `/usr/share/cups/mime/km1590mf.convs` exists and that `gs -h \| grep cups` lists the `cups` device. |
