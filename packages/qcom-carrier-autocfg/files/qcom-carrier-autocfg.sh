@@ -1049,13 +1049,17 @@ connect_bearer() {
 	# optional, HMUF02-V5-only extra.
 
 	(
-		flock -x 200
+		# fd 9, not 200: dash (and therefore the test harness's `sh`) only
+		# parses single-digit fds in a redirection.  flock contends on the
+		# open file, not the fd number, so this still excludes the watchdog
+		# and sim-hotplug, which lock the same path.
+		flock -x 9
 		# The profile must be right before the bearer starts; it is what the
 		# modem starts the PDN from.
 		provision_modem_profile "$apn" "$iptype"
 		log "Triggering netifd interface bring-up for modem (APN: '$apn', IP-Type: '$iptype')..."
 		ifup modem 2>/dev/null || true
-	) 200>/var/lock/modem-bearer.lock
+	) 9>/var/lock/modem-bearer.lock
 
 	if [ -n "$imsi" ]; then
 		mkdir -p /etc/qcom-carrier-autocfg 2>/dev/null || true
