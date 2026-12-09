@@ -26,9 +26,17 @@ rm -f "$SVCDIR/$PREFIX"*.service
 # km1590mf ships a filter that turns text and bitmaps into PDF, so those
 # types are accepted too.  Advertise them only when that filter is present:
 # the list is a promise about what this queue will accept.
+#
+# image/urf is a promise of a different kind: iOS only treats an _ipp._tcp
+# service as AirPrint when "image/urf" appears in pdl (the URF TXT key on
+# its own is not enough - the client drops the printer and the print
+# dialog reports "No AirPrint Printers Found").  CUPS cannot decode URF,
+# but it never has to: whenever application/pdf is advertised alongside
+# image/urf, iOS sends PDF, which this queue renders.
 PDL="application/pdf,application/postscript"
 [ -x /usr/lib/cups/filter/km1590mf-topdf ] &&
 	PDL="$PDL,text/plain,image/jpeg,image/png"
+PDL="$PDL,image/urf"
 
 xml_escape() {
 	printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'
@@ -42,16 +50,23 @@ xml_escape() {
 #     Location text
 #     Shared Yes|No
 #   </Printer>
+# cupsd writes "<DefaultPrinter name>" instead of "<Printer name>" when the
+# queue is the system default, and closes it with </DefaultPrinter>.  Match
+# both, or the default queue - the one every client should use - is the only
+# one that never gets advertised.
 # "Shared No" is a queue CUPS would not advertise either, so skip it.  The
 # queue's own UUID is reused: clients cache the record by it, and a hash of
 # the name would change if the queue were renamed.
 awk '
-	/^<Printer / {
-		name = substr($0, 10); sub(/>$/, "", name)
+	/^<Printer / || /^<DefaultPrinter / {
+		name = $0
+		sub(/^<DefaultPrinter /, "", name)
+		sub(/^<Printer /, "", name)
+		sub(/>$/, "", name)
 		info = ""; model = ""; loc = ""; uuid = ""; shared = "Yes"
 		next
 	}
-	/^<\/Printer>/ {
+	/^<\/Printer>/ || /^<\/DefaultPrinter>/ {
 		if (name != "" && shared != "No") {
 			gsub(/\|/, "/", info); gsub(/\|/, "/", model)
 			gsub(/\|/, "/", loc); gsub(/\|/, "/", uuid)
@@ -78,6 +93,30 @@ awk '
 
 	ty="$(xml_escape "${model:-${info:-CUPS queue}}")"
 
+	# AirPrint needs a valid absolute adminurl.  avahi expands %h only in
+	# <name>, so a "%h" inside a TXT record is published verbatim - expand
+	# it here instead.  BusyBox on this target has no "hostname" applet,
+	# so take the name OpenWrt configured (which is also what avahi
+	# publishes) and fall back to the kernel value.
+	host="$(uci -q get system.@system[0].hostname)"
+	[ -n "$host" ] || host="$(cat /proc/sys/kernel/hostname 2>/dev/null)"
+	host="${host%%.*}"
+	[ -n "$host" ] || host=localhost
+
+	# usb_MFG/usb_MDL/product come from the PPD, which is where the real
+	# make and model live; "ty" is the PPD nickname and is too long to use
+	# as a model string.
+	ppd="/etc/cups/ppd/$name.ppd"
+	mfg=""; mdl=""
+	if [ -r "$ppd" ]; then
+		mfg="$(sed -n 's/^\*Manufacturer:[[:space:]]*"\(.*\)"[[:space:]]*$/\1/p' "$ppd" | head -n 1)"
+		mdl="$(sed -n 's/^\*ModelName:[[:space:]]*"\(.*\)"[[:space:]]*$/\1/p' "$ppd" | head -n 1)"
+	fi
+	[ -n "$mfg" ] || mfg="${model%% *}"
+	[ -n "$mdl" ] || mdl="$model"
+	mfg="$(xml_escape "$mfg")"
+	mdl="$(xml_escape "$mdl")"
+
 	# Location is the field a person sets on purpose; Info is usually just
 	# the queue name repeated, so do not put that in "note".
 	if [ -n "$loc" ]; then
@@ -95,6 +134,11 @@ awk '
   <name replace-wildcards="yes">${name} on %h</name>
   <service>
     <type>_ipp._tcp</type>
+    <!-- AirPrint is browsed by subtype.  iOS (17/18) asks only for
+         _universal._sub._ipp._tcp and ignores a plain _ipp._tcp record,
+         so without this line the queue is invisible to an iPhone while
+         every Linux client still sees it. -->
+    <subtype>_universal._sub._ipp._tcp</subtype>
     <port>631</port>
     <txt-record>txtvers=1</txt-record>
     <txt-record>qtotal=1</txt-record>
@@ -102,8 +146,24 @@ awk '
     <txt-record>ty=${ty}</txt-record>
     <txt-record>note=${note}</txt-record>
     <txt-record>pdl=${PDL}</txt-record>
-    <txt-record>adminurl=http://%h:631/printers/${name}</txt-record>
+    <!-- AirPrint discovery is gated on the TXT record, not on the service
+         type: iOS drops a resolved service that has no URF key (Apple's
+         Bonjour Printing Specification lists URF, product, Color, Duplex,
+         usb_MFG and usb_MDL as required for an AirPrint printer).  Without
+         them the queue resolves fine and is still invisible in the print
+         dialog.  URF describes raster support; iOS only uses it to accept
+         the printer, because "pdl" advertises application/pdf, which it
+         prefers over URF raster. -->
+    <txt-record>URF=W8,CP1,IS1,MT1-2-3-4-5-6-7-8-9-10-11,PQ3-4-5,OB10,RS300-600,DM1,FN3,V1.4</txt-record>
+    <txt-record>product=(${mdl})</txt-record>
+    <txt-record>usb_MFG=${mfg}</txt-record>
+    <txt-record>usb_MDL=${mdl}</txt-record>
+    <txt-record>kind=document,envelope,photo</txt-record>
+    <txt-record>PaperCustom=T</txt-record>
+    <txt-record>printer-state=3</txt-record>
+    <txt-record>adminurl=http://${host}:631/printers/${name}</txt-record>
     <txt-record>Color=F</txt-record>
+    <txt-record>Duplex=F</txt-record>
     <txt-record>Copies=T</txt-record>
     <txt-record>UUID=${uuid}</txt-record>
   </service>
