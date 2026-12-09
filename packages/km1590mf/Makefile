@@ -17,7 +17,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=km1590mf
 PKG_VERSION:=1.0.0
-PKG_RELEASE:=3
+PKG_RELEASE:=4
 
 PKG_SOURCE_VERSION:=05a5909e868fb8841a272f76fe758da5ceb9d7fa
 PKG_SOURCE:=$(PKG_SOURCE_VERSION).tar.gz
@@ -94,15 +94,20 @@ define Package/km1590mf-escl
   CATEGORY:=Utilities
   SUBMENU:=Printing
   TITLE:=Konica Minolta pagepro 1590MF eSCL/AirScan shim
-  DEPENDS:=+zlib
+  DEPENDS:=+zlib +libmbedtls
   URL:=https://github.com/akbar-npj/KonicMinolta1590MF
 endef
 
 define Package/km1590mf-escl/description
 Small eSCL (AirScan) daemon that exposes the pagepro 1590MF scanner to
-iOS, macOS and any other eSCL client.  It links against libc and zlib only:
-it reaches the scanner over TCP 54921 and answers mDNS itself, so no
-libusb, SANE or Avahi is needed.
+iOS, macOS and any other eSCL client.  It reaches the scanner over TCP
+54921 and answers mDNS itself, so no libusb, SANE or Avahi is needed.
+
+It speaks plain HTTP and TLS on the same port and advertises both
+_uscan._tcp and _uscans._tcp, because some clients (iOS OpenAirScan among
+them) browse only for the HTTPS variant.  The certificate is self-signed
+and generated on first start; such clients accept an untrusted chain for a
+local device.
 
 Configure the printer address in /etc/config/escl_shim; the service is
 enabled by default and starts as soon as a host is set.
@@ -128,6 +133,8 @@ define Build/Compile
 		LDFLAGS="$(TARGET_LDFLAGS)" \
 		LIBUSB_CFLAGS="-I$(STAGING_DIR)/usr/include/libusb-1.0" \
 		LIBUSB_LIBS="-lusb-1.0"
+	$(CP) $(CURDIR)/src/escl_tls.c $(CURDIR)/src/escl_tls.h \
+		$(PKG_BUILD_DIR)/escl/
 	$(MAKE) -C $(PKG_BUILD_DIR)/escl \
 		CC="$(TARGET_CC)" \
 		CFLAGS="$(TARGET_CFLAGS) $(TARGET_CPPFLAGS)" \
