@@ -68,8 +68,8 @@
     {
       "id": "2026-12-09-cups-daemon",
       "package": "cups-daemon",
-      "version": "2.4.20-r5",
-      "title": "cups: register the AirPrint _universal subtype so iOS lists the queue",
+      "version": "2.4.20-r6",
+      "title": "cups: advertise the default queue and the AirPrint _universal subtype",
       "restart": [
         "cupsd"
       ],
