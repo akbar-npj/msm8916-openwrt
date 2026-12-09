@@ -140,6 +140,12 @@ rewrite_contact=yes
 ; line stays busy. Measured from the last packet received, and it does not
 ; start until the channel is answered. Hold is exempt (rtp_timeout_hold=0).
 rtp_timeout=$rtp_timeout
+; No SIP session timer. The phones are reached over a tunnel with a ~140 ms
+; RTT and frequent 300 ms spikes, where one lost UPDATE at the refresh
+; interval tears down a live call, and the re-INVITE can renegotiate SDP and
+; move the RTP port mid-call. rtp_timeout above already reaps a dead call, so
+; the session timer buys nothing here.
+timers=no
 
 [aor](!)
 type=aor
