@@ -17,6 +17,20 @@ start_service() {
     # CUPS has no DNS-SD support compiled in; publish the queues through
     # avahi instead (no-op when avahi is not installed).
     [ -x /usr/lib/cups/avahi-announce ] && /usr/lib/cups/avahi-announce
+
+    # cupsd validates the Host: header of every request and answers 400 to a
+    # name it does not know.  The ".local" exception lives inside
+    # "#ifdef HAVE_DNSSD", which this build does not define, so an AirPrint
+    # client - it always connects to <host>.local - is refused the moment it
+    # is selected in the print dialog, and iOS then drops it from the list.
+    # Teach cupsd the name; the guard keeps repeated starts from stacking
+    # duplicates in the file.
+    host="$(uci -q get system.@system[0].hostname)"
+    [ -n "$host" ] || host="$(cat /proc/sys/kernel/hostname 2>/dev/null)"
+    host="${host%%.*}"
+    if [ -n "$host" ] && ! grep -qx "ServerAlias ${host}.local" "$CONF"; then
+        printf 'ServerAlias %s\nServerAlias %s.local\n' "$host" "$host" >> "$CONF"
+    fi
     
     procd_open_instance
     procd_set_param command "$PROG" -F
