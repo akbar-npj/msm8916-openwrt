@@ -85,6 +85,30 @@ awk '
 
 	ty="$(xml_escape "${model:-${info:-CUPS queue}}")"
 
+	# AirPrint needs a valid absolute adminurl.  avahi expands %h only in
+	# <name>, so a "%h" inside a TXT record is published verbatim - expand
+	# it here instead.  BusyBox on this target has no "hostname" applet,
+	# so take the name OpenWrt configured (which is also what avahi
+	# publishes) and fall back to the kernel value.
+	host="$(uci -q get system.@system[0].hostname)"
+	[ -n "$host" ] || host="$(cat /proc/sys/kernel/hostname 2>/dev/null)"
+	host="${host%%.*}"
+	[ -n "$host" ] || host=localhost
+
+	# usb_MFG/usb_MDL/product come from the PPD, which is where the real
+	# make and model live; "ty" is the PPD nickname and is too long to use
+	# as a model string.
+	ppd="/etc/cups/ppd/$name.ppd"
+	mfg=""; mdl=""
+	if [ -r "$ppd" ]; then
+		mfg="$(sed -n 's/^\*Manufacturer:[[:space:]]*"\(.*\)"[[:space:]]*$/\1/p' "$ppd" | head -n 1)"
+		mdl="$(sed -n 's/^\*ModelName:[[:space:]]*"\(.*\)"[[:space:]]*$/\1/p' "$ppd" | head -n 1)"
+	fi
+	[ -n "$mfg" ] || mfg="${model%% *}"
+	[ -n "$mdl" ] || mdl="$model"
+	mfg="$(xml_escape "$mfg")"
+	mdl="$(xml_escape "$mdl")"
+
 	# Location is the field a person sets on purpose; Info is usually just
 	# the queue name repeated, so do not put that in "note".
 	if [ -n "$loc" ]; then
@@ -114,8 +138,24 @@ awk '
     <txt-record>ty=${ty}</txt-record>
     <txt-record>note=${note}</txt-record>
     <txt-record>pdl=${PDL}</txt-record>
-    <txt-record>adminurl=http://%h:631/printers/${name}</txt-record>
+    <!-- AirPrint discovery is gated on the TXT record, not on the service
+         type: iOS drops a resolved service that has no URF key (Apple's
+         Bonjour Printing Specification lists URF, product, Color, Duplex,
+         usb_MFG and usb_MDL as required for an AirPrint printer).  Without
+         them the queue resolves fine and is still invisible in the print
+         dialog.  URF describes raster support; iOS only uses it to accept
+         the printer, because "pdl" advertises application/pdf, which it
+         prefers over URF raster. -->
+    <txt-record>URF=W8,CP1,IS1,MT1-2-3-4-5-6-7-8-9-10-11,PQ3-4-5,OB10,RS300-600,DM1,FN3,V1.4</txt-record>
+    <txt-record>product=(${mdl})</txt-record>
+    <txt-record>usb_MFG=${mfg}</txt-record>
+    <txt-record>usb_MDL=${mdl}</txt-record>
+    <txt-record>kind=document,envelope</txt-record>
+    <txt-record>PaperCustom=T</txt-record>
+    <txt-record>printer-state=3</txt-record>
+    <txt-record>adminurl=http://${host}:631/printers/${name}</txt-record>
     <txt-record>Color=F</txt-record>
+    <txt-record>Duplex=F</txt-record>
     <txt-record>Copies=T</txt-record>
     <txt-record>UUID=${uuid}</txt-record>
   </service>
