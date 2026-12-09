@@ -1,0 +1,87 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# pdftoraster -- CUPS filter: PDF -> CUPS raster, via Ghostscript.
+#
+# CUPS has not shipped pdftoraster/pstoraster since 1.6; they live in
+# cups-filters, which is not packaged in this feed (it would drag in
+# poppler, qpdf, glib and dbus).  Ghostscript's own "cups" device already
+# emits exactly the raster stream a PPD filter expects -- it is what
+# cups-filters' gstoraster calls -- so all that is missing is the option
+# parsing that gstoraster does.
+#
+# CUPS calls a filter as:
+#   pdftoraster job-id user title copies options [file]
+#
+# The PPD for the pagepro 1590MF declares
+#   *cupsFilter: "application/vnd.cups-raster 33 rastertokm1590mf"
+# so this filter's output feeds rastertokm1590mf unchanged.
+
+set -eu
+
+GS=${GS:-/usr/bin/gs}
+if [ ! -x "$GS" ]; then
+	echo "ERROR: pdftoraster: $GS not found" >&2
+	exit 1
+fi
+
+copies=${4:-1}
+opts=${5:-}
+file=${6:--}
+
+page=A4
+res=600
+duplex=false
+mediapos=0
+mediatype=PLAIN
+economode=0
+
+for o in $opts; do
+	case "$o" in
+	PageSize=*)             page=${o#PageSize=} ;;
+	Resolution=*dpi)        res=${o#Resolution=}; res=${res%dpi} ;;
+	Duplex=None)            duplex=false ;;
+	Duplex=DuplexNoTumble)  duplex=true ;;
+	Duplex=DuplexTumble)    duplex=true ;;
+	InputSlot=Auto)         mediapos=0 ;;
+	InputSlot=Tray1)        mediapos=1 ;;
+	InputSlot=MPTray)       mediapos=4 ;;
+	MediaType=*)            mediatype=${o#MediaType=} ;;
+	brlaserEconomode=True)  economode=1 ;;
+	brlaserEconomode=False) economode=0 ;;
+	esac
+done
+
+# Page geometry in points, exactly as the PPD declares it.  Using the same
+# numbers keeps the raster header consistent with what the PPD promises.
+case "$page" in
+	A4)         w=595; h=842 ;;
+	A5)         w=420; h=595 ;;
+	A6)         w=297; h=420 ;;
+	B5)         w=516; h=729 ;;
+	B6)         w=363; h=516 ;;
+	Executive)  w=522; h=756 ;;
+	Legal)      w=612; h=1008 ;;
+	Letter)     w=612; h=792 ;;
+	EnvC5)      w=459; h=649 ;;
+	EnvDL)      w=312; h=624 ;;
+	EnvMonarch) w=279; h=540 ;;
+	Env10)      w=297; h=684 ;;
+	*)          page=A4; w=595; h=842 ;;
+esac
+
+# cupsColorSpace=3 is CUPS_CSPACE_K (black), which together with
+# cupsBitsPerColor=1 is the 1-bit mono raster the PPD filter requires.
+exec "$GS" -q -dNOPAUSE -dBATCH -dSAFER \
+	-sDEVICE=cups -sOutputFile=- \
+	-r"$res" -dFIXEDMEDIA \
+	-dDEVICEWIDTHPOINTS="$w" -dDEVICEHEIGHTPOINTS="$h" \
+	-scupsPageSizeName="$page" \
+	-dcupsBitsPerColor=1 -dcupsColorSpace=3 \
+	-dcupsRowStep=0 -dcupsRowCount=0 -dcupsRowFeed=0 \
+	-dcupsInteger10="$economode" \
+	-dMediaPosition="$mediapos" \
+	-dDuplex="$duplex" \
+	-sMediaType="$mediatype" \
+	-dNumCopies="$copies" \
+	"$file"
