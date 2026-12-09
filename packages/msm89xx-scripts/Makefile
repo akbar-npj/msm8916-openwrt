@@ -4,7 +4,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=msm89xx-scripts
 PKG_VERSION:=1.0
-PKG_RELEASE:=27
+PKG_RELEASE:=28
 
 PKG_LICENSE:=GPL-2.0-only
 PKG_MAINTAINER:=akbar-npj
@@ -33,7 +33,8 @@ define Package/$(PKG_NAME)/description
 
 	voip-qos keeps cake + outer DSCP marks on the live uplink so a call keeps
 	the Voice tin while bulk traffic shares the Tailscale tunnel; it is
-	opt-in (voip-qos.general.enabled).
+	opt-in (voip-qos.general.enabled).  tailscale-guard restarts tailscaled
+	when its data plane desyncs while the control plane still looks healthy.
 
 	Boot-critical pieces deliberately stay in base-files: /etc/diag.sh, the
 	/lib/preinit hooks and /lib/batteryless.sh, because they must exist before
@@ -52,6 +53,7 @@ define Package/$(PKG_NAME)/conffiles
 /etc/config/leds
 /etc/config/uplink
 /etc/config/voip-qos
+/etc/config/tailscale-guard
 endef
 
 define Package/$(PKG_NAME)/install
