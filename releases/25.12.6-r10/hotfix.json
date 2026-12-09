@@ -56,22 +56,22 @@
       "published": "2026-12-09"
     },
     {
-      "id": "2026-12-09-cups-daemon",
-      "package": "cups-daemon",
-      "version": "2.4.20-r4",
-      "title": "CUPS: advertise text and bitmap support in the queue's pdl",
-      "restart": [
-        "cupsd"
-      ],
-      "published": "2026-12-09"
-    },
-    {
       "id": "2026-12-09-km1590mf-escl",
       "package": "km1590mf-escl",
       "version": "1.0.0-r5",
       "title": "escl: keep rs=eSCL so HTTPS clients request the right path",
       "restart": [
         "escl_shim"
+      ],
+      "published": "2026-12-09"
+    },
+    {
+      "id": "2026-12-09-cups-daemon",
+      "package": "cups-daemon",
+      "version": "2.4.20-r5",
+      "title": "cups: register the AirPrint _universal subtype so iOS lists the queue",
+      "restart": [
+        "cupsd"
       ],
       "published": "2026-12-09"
     }
