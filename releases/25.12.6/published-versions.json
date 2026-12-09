@@ -2,7 +2,7 @@
   "updated": "2026-12-09",
   "packages": {
     "km1590mf-sane": "1.0.0-r2",
-    "cups-daemon": "2.4.20-r3",
+    "cups-daemon": "2.4.20-r4",
     "uci-usb-gadget": "1.0.0-r6",
     "msm89xx-scripts": "1.0-r21",
     "luci-app-wifi-sta": "1.0-r12",

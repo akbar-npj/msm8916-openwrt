@@ -38,16 +38,6 @@
       "published": "2026-12-07"
     },
     {
-      "id": "2026-12-08-cups-daemon",
-      "package": "cups-daemon",
-      "version": "2.4.20-r3",
-      "title": "CUPS: web interface, and publish queues over mDNS",
-      "restart": [
-        "cupsd"
-      ],
-      "published": "2026-12-08"
-    },
-    {
       "id": "2026-12-08-km1590mf-sane",
       "package": "km1590mf-sane",
       "version": "1.0.0-r2",
@@ -72,6 +62,16 @@
       "title": "km1590mf-escl: TLS and _uscans._tcp for OpenAirScan",
       "restart": [
         "escl_shim"
+      ],
+      "published": "2026-12-09"
+    },
+    {
+      "id": "2026-12-09-cups-daemon",
+      "package": "cups-daemon",
+      "version": "2.4.20-r4",
+      "title": "CUPS: advertise text and bitmap support in the queue's pdl",
+      "restart": [
+        "cupsd"
       ],
       "published": "2026-12-09"
     }
