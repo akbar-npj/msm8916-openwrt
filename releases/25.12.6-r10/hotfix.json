@@ -54,6 +54,16 @@
       "title": "km1590mf: SANE backend works on hosts with no USB bus",
       "restart": [],
       "published": "2026-12-08"
+    },
+    {
+      "id": "2026-12-09-km1590mf",
+      "package": "km1590mf",
+      "version": "1.0.0-r3",
+      "title": "km1590mf: print plain text, JPEG and PNG",
+      "restart": [
+        "cupsd"
+      ],
+      "published": "2026-12-09"
     }
   ]
 }
