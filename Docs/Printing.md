@@ -366,6 +366,11 @@ user for a URL. iOS **OpenAirScan** is one: it is built on SwiftESCL, which
 tries `_uscans._tcp` first and only falls back to `_uscan._tcp` when nothing
 answers.
 
+Both records carry the same TXT key `rs=eSCL`. `rs` is the resource *path*, not
+the scheme — clients build `<scheme>://<host>:<port>/<rs>/…` and take the scheme
+from the service type, so an `rs=eSCLs` would send them to `/eSCLs/…`, a path
+that does not exist.
+
 The certificate is self-signed, generated on first start and kept in
 `/etc/escl_shim/cert.pem` and `key.pem` (EC P-256, ten years). This is what the
 clients expect: they cannot validate a certificate for a device that only has a
