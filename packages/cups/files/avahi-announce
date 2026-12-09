@@ -26,9 +26,17 @@ rm -f "$SVCDIR/$PREFIX"*.service
 # km1590mf ships a filter that turns text and bitmaps into PDF, so those
 # types are accepted too.  Advertise them only when that filter is present:
 # the list is a promise about what this queue will accept.
+#
+# image/urf is a promise of a different kind: iOS only treats an _ipp._tcp
+# service as AirPrint when "image/urf" appears in pdl (the URF TXT key on
+# its own is not enough - the client drops the printer and the print
+# dialog reports "No AirPrint Printers Found").  CUPS cannot decode URF,
+# but it never has to: whenever application/pdf is advertised alongside
+# image/urf, iOS sends PDF, which this queue renders.
 PDL="application/pdf,application/postscript"
 [ -x /usr/lib/cups/filter/km1590mf-topdf ] &&
 	PDL="$PDL,text/plain,image/jpeg,image/png"
+PDL="$PDL,image/urf"
 
 xml_escape() {
 	printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'
@@ -150,7 +158,7 @@ awk '
     <txt-record>product=(${mdl})</txt-record>
     <txt-record>usb_MFG=${mfg}</txt-record>
     <txt-record>usb_MDL=${mdl}</txt-record>
-    <txt-record>kind=document,envelope</txt-record>
+    <txt-record>kind=document,envelope,photo</txt-record>
     <txt-record>PaperCustom=T</txt-record>
     <txt-record>printer-state=3</txt-record>
     <txt-record>adminurl=http://${host}:631/printers/${name}</txt-record>

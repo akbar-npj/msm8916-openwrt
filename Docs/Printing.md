@@ -245,9 +245,13 @@ ipp://192.168.8.1:631/printers/KM1590
 > * the AirPrint TXT keys. Discovery resolves the service first and then
 >   discards it if the TXT record has no `URF` key; `product`, `usb_MFG`,
 >   `usb_MDL`, `Color`, `Duplex` and `kind` are part of the same required
->   set (Apple's *Bonjour Printing Specification*). `URF` describes raster
->   support only — `pdl` still advertises `application/pdf`, which iOS
->   prefers, so the raster formats in `URF` are never actually sent.
+>   set (Apple's *Bonjour Printing Specification*).
+> * **`image/urf` in `pdl`.** The `URF` key alone is not enough: iOS also
+>   checks that `pdl` lists `image/urf`, and with only `application/pdf`
+>   there it drops the printer and the dialog says *No AirPrint Printers
+>   Found*. CUPS cannot decode URF, but it never has to — when
+>   `application/pdf` is advertised alongside it, iOS sends PDF, which the
+>   queue renders.
 >
 > The announcer also expands the host name itself: avahi substitutes `%h`
 > in `<name>` only, so a `%h` inside a TXT record is published literally
