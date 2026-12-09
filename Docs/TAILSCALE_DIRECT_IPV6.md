@@ -118,6 +118,36 @@ should not need a static address at all, the real fix is to make the AP deliver
 IPv6 multicast so the RA arrives — that is an open bug on the local unit, not a
 Tailscale problem.
 
+## Trap: the data plane desyncs while the control plane looks healthy
+
+`tailscaled` can keep its control-plane connection — `tailscale status` lists
+every peer as Online, the netmap is current, `tailscale ping` answers — while
+the data plane is gone: `tailscale0` has no `100.x/32` address and table 52
+(the accepted subnet routes) is empty.  The interface still exists and is UP,
+so nothing looks wrong until traffic is sent:
+
+```
+$ ip route get 192.168.8.1
+192.168.8.1 via 100.72.206.49 dev wwan1      # the carrier, not the tunnel
+$ ip -4 addr show tailscale0                 # only fe80::..., no 100.x
+$ ip route show table 52                     # empty
+```
+
+Seen on 2026-12-09 on `hbl-mifib-v12`, right after the peer reconnected (its
+discokey changed and `wgengine` reconfigured).  A peer's LAN became unreachable
+with no error anywhere; the local host's own route sent the packet to the unit,
+which then forwarded it to the carrier.
+
+Fix: `/etc/init.d/tailscale restart`.  The address takes ~20–30 s to reappear,
+so a check a few seconds after the restart is not evidence of failure.
+
+`tailscale-guard` (in `msm89xx-scripts`, enabled by default) watches for exactly
+this signature — tailscaled running, logged in, and either no `100.x` address
+on `tailscale0` or an empty table 52 — restarts tailscaled, and waits up to 90 s
+for recovery.  It leaves a deliberate logout alone (`tailscale status` fails
+there) and rate-limits restarts to one per 300 s.  Verified by deleting the
+address and flushing table 52 on the bench unit: recovery in 3 s.
+
 ## Scope
 
 - Host ↔ unit is the documented case; the local board can also join the
