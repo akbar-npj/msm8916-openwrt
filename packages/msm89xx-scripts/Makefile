@@ -4,7 +4,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=msm89xx-scripts
 PKG_VERSION:=1.0
-PKG_RELEASE:=26
+PKG_RELEASE:=28
 
 PKG_LICENSE:=GPL-2.0-only
 PKG_MAINTAINER:=akbar-npj
@@ -15,7 +15,7 @@ define Package/$(PKG_NAME)
 	SECTION:=utils
 	CATEGORY:=Utilities
 	TITLE:=LED monitors, clock/timezone and station-mode helpers for the msm89xx boards
-	DEPENDS:=+procd +dbus-utils
+	DEPENDS:=+procd +dbus-utils +tc-tiny
 	PKGARCH:=all
 endef
 
@@ -30,6 +30,11 @@ define Package/$(PKG_NAME)/description
 	unreachable without a full firmware flash.  As a package they can be
 	rebuilt and pushed through the signed package feed (PKG_RELEASE bump), so
 	an LED or station fix no longer costs a sysupgrade.
+
+	voip-qos keeps cake + outer DSCP marks on the live uplink so a call keeps
+	the Voice tin while bulk traffic shares the Tailscale tunnel; it is
+	opt-in (voip-qos.general.enabled).  tailscale-guard restarts tailscaled
+	when its data plane desyncs while the control plane still looks healthy.
 
 	Boot-critical pieces deliberately stay in base-files: /etc/diag.sh, the
 	/lib/preinit hooks and /lib/batteryless.sh, because they must exist before
@@ -47,6 +52,8 @@ endef
 define Package/$(PKG_NAME)/conffiles
 /etc/config/leds
 /etc/config/uplink
+/etc/config/voip-qos
+/etc/config/tailscale-guard
 endef
 
 define Package/$(PKG_NAME)/install

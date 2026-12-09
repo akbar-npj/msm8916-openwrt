@@ -445,21 +445,65 @@ class Bridge:
         self.proc = p
         threading.Thread(target=self.reader, args=(p,), daemon=True).start()
 
+    def _send_frame(self, frame):
+        leg = self.leg
+        if leg:
+            leg.send(0x10, frame)
+
     def reader(self, p):
+        """Forward the downlink as one 20 ms frame every 20 ms.
+
+        The DSP delivers the capture in 10 ms periods, and this thread shares
+        one core with Asterisk, the modem poll and every AudioSocket leg, so
+        it is regularly descheduled for tens of milliseconds. Forwarding
+        whatever had accumulated turned each stall into a burst of RTP, and
+        the phone's jitter buffer then had to drop the tail of it - which is
+        the loss seen at the start of a call. Hold a small buffer instead and
+        release exactly one frame per 20 ms; on overrun drop down to the
+        target depth, the same policy the uplink buffer uses, so the delay
+        stays bounded and cannot grow.
+        """
         fd, buf = p.stdout.fileno(), b''
+        pace = uci('pace_downlink', '1') == '1'
+        target = max(1, int(uci('jitter_ms', '40')) // 20)   # 20 ms frames
+        limit = target + 3                                   # +60 ms
+        pending, due = [], None
         while True:
+            timeout = 1.0
+            if pace and pending and due is not None:
+                timeout = max(0.0, due - time.monotonic())
             try:
-                d = os.read(fd, 4096)
+                r, _, _ = select.select([fd], [], [], timeout)
             except (OSError, ValueError):
-                d = b''
-            if not d:
                 break
-            buf += d
-            while len(buf) >= FRAME:
-                leg = self.leg
-                if leg:
-                    leg.send(0x10, buf[:FRAME])
-                buf = buf[FRAME:]
+            if r:
+                try:
+                    d = os.read(fd, 4096)
+                except (OSError, ValueError):
+                    d = b''
+                if not d:
+                    break
+                buf += d
+                while len(buf) >= FRAME:
+                    pending.append(buf[:FRAME])
+                    buf = buf[FRAME:]
+                if pace and len(pending) > limit:
+                    del pending[:len(pending) - target]
+            if not pending:
+                continue
+            now = time.monotonic()
+            if not pace:
+                while pending:
+                    self._send_frame(pending.pop(0))
+                due = None
+                continue
+            if due is None:
+                due = now
+            if now >= due:
+                self._send_frame(pending.pop(0))
+                due += 0.02
+                if due <= now:      # late: restart the schedule, never burst
+                    due = now + 0.02
         rc = p.wait()
         if p is self.proc:          # not stopped by us
             log('voicebridge exited', rc)
