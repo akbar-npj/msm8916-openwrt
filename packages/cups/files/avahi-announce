@@ -42,16 +42,23 @@ xml_escape() {
 #     Location text
 #     Shared Yes|No
 #   </Printer>
+# cupsd writes "<DefaultPrinter name>" instead of "<Printer name>" when the
+# queue is the system default, and closes it with </DefaultPrinter>.  Match
+# both, or the default queue - the one every client should use - is the only
+# one that never gets advertised.
 # "Shared No" is a queue CUPS would not advertise either, so skip it.  The
 # queue's own UUID is reused: clients cache the record by it, and a hash of
 # the name would change if the queue were renamed.
 awk '
-	/^<Printer / {
-		name = substr($0, 10); sub(/>$/, "", name)
+	/^<Printer / || /^<DefaultPrinter / {
+		name = $0
+		sub(/^<DefaultPrinter /, "", name)
+		sub(/^<Printer /, "", name)
+		sub(/>$/, "", name)
 		info = ""; model = ""; loc = ""; uuid = ""; shared = "Yes"
 		next
 	}
-	/^<\/Printer>/ {
+	/^<\/Printer>/ || /^<\/DefaultPrinter>/ {
 		if (name != "" && shared != "No") {
 			gsub(/\|/, "/", info); gsub(/\|/, "/", model)
 			gsub(/\|/, "/", loc); gsub(/\|/, "/", uuid)
