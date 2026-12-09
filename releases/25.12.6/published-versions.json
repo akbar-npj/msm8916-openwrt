@@ -9,6 +9,7 @@
     "luci-app-led-setup": "1.0-r6",
     "luci-app-firmware-upgrade": "1.0-r6",
     "lcd-dashboard": "1.0-r6",
+    "km1590mf-escl": "1.0.0-r4",
     "km1590mf": "1.0.0-r3",
     "base-files": "1722~981c978eff",
     "qcom-carrier-autocfg": "1.0.0-r7",

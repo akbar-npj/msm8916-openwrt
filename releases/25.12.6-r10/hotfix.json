@@ -64,6 +64,16 @@
         "cupsd"
       ],
       "published": "2026-12-09"
+    },
+    {
+      "id": "2026-12-09-km1590mf-escl",
+      "package": "km1590mf-escl",
+      "version": "1.0.0-r4",
+      "title": "km1590mf-escl: TLS and _uscans._tcp for OpenAirScan",
+      "restart": [
+        "escl_shim"
+      ],
+      "published": "2026-12-09"
     }
   ]
 }
