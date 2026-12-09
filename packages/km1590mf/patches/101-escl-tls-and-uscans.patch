@@ -251,7 +251,7 @@ Signed-off-by: the KonicMinolta1590MF contributors <noreply@example.invalid>
      char keys[16][256];
      char adminurl[192];
      int nkeys = 0;
-@@ -167,13 +171,14 @@
+@@ -167,12 +171,18 @@
       * clients key off them even though the spec marks them optional.  Give
       * adminurl as a literal address: Android apps that follow it cannot
       * resolve a .local name through the system resolver. */
@@ -263,12 +263,15 @@ Signed-off-by: the KonicMinolta1590MF contributors <noreply@example.invalid>
  
      snprintf(keys[nkeys++], sizeof(keys[0]), "txtvers=1");
      snprintf(keys[nkeys++], sizeof(keys[0]), "vers=2.0");
--    snprintf(keys[nkeys++], sizeof(keys[0]), "rs=eSCL");
-+    snprintf(keys[nkeys++], sizeof(keys[0]), "rs=%s", tls ? "eSCLs" : "eSCL");
++    /* "rs" is the resource PATH, not the scheme: clients build
++     * "<scheme>://<host>:<port>/<rs>/..." and take the scheme from the
++     * service type (_uscan = http, _uscans = https).  Keeping it "eSCL" for
++     * both is what makes SwiftESCL request /eSCL/ScannerCapabilities over
++     * https instead of a /eSCLs path that does not exist. */
+     snprintf(keys[nkeys++], sizeof(keys[0]), "rs=eSCL");
      snprintf(keys[nkeys++], sizeof(keys[0]), "ty=KONICA MINOLTA pagepro 1590MF");
      snprintf(keys[nkeys++], sizeof(keys[0]), "mdl=pagepro 1590MF");
-     snprintf(keys[nkeys++], sizeof(keys[0]), "mfg=KONICA MINOLTA");
-@@ -188,7 +193,7 @@
+@@ -188,7 +198,7 @@
               "representation=/eSCL/ScannerCapabilities");
      snprintf(keys[nkeys++], sizeof(keys[0]), "note=Open Source eSCL shim");
  
@@ -277,7 +280,7 @@ Signed-off-by: the KonicMinolta1590MF contributors <noreply@example.invalid>
      if (off == 0) {
          return 0;
      }
-@@ -213,7 +218,10 @@
+@@ -213,7 +223,10 @@
      SET_SRV    = 1u << 1,
      SET_TXT    = 1u << 2,
      SET_A      = 1u << 3,
@@ -289,7 +292,7 @@ Signed-off-by: the KonicMinolta1590MF contributors <noreply@example.invalid>
  };
  
  /* Emit one record set into whichever section the caller is filling. */
-@@ -227,6 +235,13 @@
+@@ -227,6 +240,13 @@
              return 0;
          }
          (*count)++;
@@ -303,7 +306,7 @@ Signed-off-by: the KonicMinolta1590MF contributors <noreply@example.invalid>
      }
      if (set & SET_PTR) {
          off = emit_ptr(p, cap, off, "_uscan._tcp.local", g_service);
-@@ -236,14 +251,35 @@
+@@ -236,14 +256,35 @@
          (*count)++;
      }
      if (set & SET_SRV) {
@@ -341,7 +344,7 @@ Signed-off-by: the KonicMinolta1590MF contributors <noreply@example.invalid>
          if (off == 0) {
              return 0;
          }
-@@ -413,6 +449,34 @@
+@@ -413,6 +454,34 @@
              if (strcasecmp(qname, g_enum) == 0) {
                  aset = SET_ENUM;
                  addset = SET_PTR | SET_SRV | SET_TXT | SET_A;
@@ -376,7 +379,7 @@ Signed-off-by: the KonicMinolta1590MF contributors <noreply@example.invalid>
              } else if (strcasecmp(qname, "_uscan._tcp.local") == 0) {
                  if (qtype == T_ANY) {
                      aset = SET_PTR | SET_SRV | SET_TXT | SET_A;
-@@ -461,6 +525,10 @@
+@@ -461,6 +530,10 @@
  
  void mdns_announce(int fd) {
      send_packet(fd, SET_PTR | SET_SRV | SET_TXT | SET_A, 0, NULL);
@@ -387,7 +390,7 @@ Signed-off-by: the KonicMinolta1590MF contributors <noreply@example.invalid>
  }
  
  /* Withdraw the service: same records, TTL 0.  Sent on shutdown so a stopped
-@@ -468,11 +536,19 @@
+@@ -468,11 +541,19 @@
  void mdns_bye(int fd) {
      g_goodbye = 1;
      send_packet(fd, SET_PTR | SET_SRV | SET_TXT | SET_A, 0, NULL);
@@ -407,7 +410,7 @@ Signed-off-by: the KonicMinolta1590MF contributors <noreply@example.invalid>
  int mdns_start(const char *instance, const char *host, uint16_t port,
                 uint32_t addr, const char *uuid) {
      int fd;
-@@ -482,6 +558,8 @@
+@@ -482,6 +563,8 @@
  
      snprintf(g_instance, sizeof(g_instance), "%s", instance);
      snprintf(g_service, sizeof(g_service), "%s._uscan._tcp.local", instance);
