@@ -211,6 +211,13 @@ int escl_tls_init(const char *cert_path, const char *key_path, const char *cn)
 		fprintf(stderr, "escl: TLS: cannot parse %s\n", cert_path);
 		return -1;
 	}
+
+	/* Generation left the private key in this context, and
+	 * mbedtls_pk_parse_key() refuses a context that already holds a key.
+	 * Start from an empty one so the file we just wrote is what gets
+	 * loaded -- which also proves the file is readable. */
+	mbedtls_pk_free(&g_key);
+	mbedtls_pk_init(&g_key);
 	if (mbedtls_pk_parse_keyfile(&g_key, key_path, "",
 				     mbedtls_ctr_drbg_random, &g_drbg) != 0) {
 		fprintf(stderr, "escl: TLS: cannot parse %s\n", key_path);
