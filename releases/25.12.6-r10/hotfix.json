@@ -74,6 +74,14 @@
         "cupsd"
       ],
       "published": "2026-12-09"
+    },
+    {
+      "id": "2026-12-09-msm89xx-scripts",
+      "package": "msm89xx-scripts",
+      "version": "1.0-r28",
+      "title": "voip-qos + tailscale-guard",
+      "restart": [],
+      "published": "2026-12-09"
     }
   ]
 }

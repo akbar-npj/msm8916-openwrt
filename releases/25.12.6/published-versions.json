@@ -4,7 +4,7 @@
     "km1590mf-sane": "1.0.0-r2",
     "cups-daemon": "2.4.20-r10",
     "uci-usb-gadget": "1.0.0-r6",
-    "msm89xx-scripts": "1.0-r21",
+    "msm89xx-scripts": "1.0-r28",
     "luci-app-wifi-sta": "1.0-r12",
     "luci-app-led-setup": "1.0-r6",
     "luci-app-firmware-upgrade": "1.0-r6",
