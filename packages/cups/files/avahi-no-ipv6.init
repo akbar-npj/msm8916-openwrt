@@ -1,0 +1,9 @@
+#!/bin/sh /etc/rc.common
+# Apply the IPv4-only mDNS setting before avahi-daemon starts (S61).
+# See /usr/lib/cups/avahi-no-ipv6 for why.
+
+START=19
+
+start() {
+	[ -x /usr/lib/cups/avahi-no-ipv6 ] && /usr/lib/cups/avahi-no-ipv6
+}
