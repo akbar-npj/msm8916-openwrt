@@ -82,6 +82,14 @@
       "title": "voip-qos + tailscale-guard",
       "restart": [],
       "published": "2026-12-09"
+    },
+    {
+      "id": "2026-12-09-ufi-voice-asterisk",
+      "package": "ufi-voice-asterisk",
+      "version": "1.0-r29",
+      "title": "ufi-voice-asterisk: rtp_timeout=60 and no SIP session timer on the phone endpoints",
+      "restart": [],
+      "published": "2026-12-09"
     }
   ]
 }

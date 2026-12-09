@@ -1,6 +1,7 @@
 {
   "updated": "2026-12-09",
   "packages": {
+    "ufi-voice-asterisk": "1.0-r29",
     "km1590mf-sane": "1.0.0-r2",
     "cups-daemon": "2.4.20-r10",
     "uci-usb-gadget": "1.0.0-r6",
