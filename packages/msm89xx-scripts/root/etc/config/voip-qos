@@ -1,0 +1,20 @@
+# Voice prioritisation over the Tailscale tunnel.  Off by default: it shapes
+# the whole uplink, so it is only worth enabling when a call shares the link
+# with bulk traffic.  See Docs/VOIP_OVER_TAILSCALE_QOS.md.
+
+config voip-qos 'general'
+	option enabled '0'
+
+	# Egress rate for cake, in kbit/s.  Set it to ~90-95% of the uplink's
+	# real capacity; the carrier, not this queue, is the bottleneck above it.
+	option bandwidth '1100'
+
+	# diffserv4 gives the Voice tin ~25% of the rate.  Do not use besteffort:
+	# it has a single tin and ignores the DSCP mark.
+	option tin 'diffserv4'
+
+	# Mark the outer (encrypted) packets EF by size.  The inner DSCP is
+	# invisible to the qdisc; the tunnel is one UDP 5-tuple.
+	option mark '1'
+	option mark_size '400'
+	option dscp 'ef'
