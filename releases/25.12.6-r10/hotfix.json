@@ -68,8 +68,8 @@
     {
       "id": "2026-12-09-cups-daemon",
       "package": "cups-daemon",
-      "version": "2.4.20-r6",
-      "title": "cups: advertise the default queue and the AirPrint _universal subtype",
+      "version": "2.4.20-r10",
+      "title": "cups-daemon r10: iOS AirPrint job submission (media-ready A4 + image/urf in IPP)",
       "restart": [
         "cupsd"
       ],
