@@ -281,6 +281,251 @@ t_lookup_mode_with_pipe() {
         || bad "a '3g|4g' mode survives the lookup" "$last"
 }
 
+# --- carrier MCFG fixtures (issue #206) --------------------------------------
+
+# Stubs for provision_carrier_mbn(): a QMI device, a PDC list, the NV item and
+# the IMS service.  The test rewrites $LISTFILE to describe the store.
+setup_mcfg() {
+    setup
+    export LISTFILE="$TMP/pdc" NVDIR="$TMP/nv"
+    export MCFG_DIR="$TMP/mcfg" MCFG_ATTEMPTS="$TMP/attempts" MCFG_OWNED="$TMP/owned"
+    mkdir -p "$NVDIR" "$MCFG_DIR/mcfg_sw/generic/china/cu/csfb/ss/commerci"
+    echo 05 > "$NVDIR/val"
+    : > "$LISTFILE"
+    : > "$LOG"
+    # The packaged MBN: 19132 bytes, as on the reporting unit.
+    dd if=/dev/zero of="$MCFG_DIR/mcfg_sw/generic/china/cu/csfb/ss/commerci/mcfg_sw.mbn" \
+        bs=19132 count=1 2>/dev/null
+
+    cat > "$TMP/bin/ls" <<'EOF'
+#!/bin/sh
+printf '/dev/wwan0qmi0\n'
+EOF
+    cat > "$TMP/bin/qmicli" <<'EOF'
+#!/bin/sh
+for a in "$@"; do
+    case "$a" in
+        --pdc-list-configs=software) cat "$LISTFILE"; exit 0 ;;
+        --pdc-load-config=*)
+            echo "LOAD" >> "$LOG"
+            printf '\tDescription: Commercial-CSFB-SS-CU\n\tSize:        19132\n\tStatus:      Inactive\n\tVersion:     0x2011555\n\tID:          33:33\n' >> "$LISTFILE"
+            ;;
+        --pdc-activate-config=*) echo "ACTIVATE ${a#*=}" >> "$LOG" ;;
+    esac
+done
+exit 0
+EOF
+    cat > "$TMP/bin/diag_efs" <<'EOF'
+#!/bin/sh
+case "$1" in
+    get) echo "value == $(cat "$NVDIR/val")" ;;
+    put)
+        # The written byte is the new value: 0x05 restores, 0x00 disables.
+        if [ "$(od -An -tu1 "$2" 2>/dev/null | tr -d ' ')" = 5 ]; then
+            printf '05' > "$NVDIR/val"
+        else
+            printf '00' > "$NVDIR/val"
+        fi
+        echo "PUT" >> "$LOG"
+        ;;
+esac
+exit 0
+EOF
+    cat > "$TMP/bin/diag_logtool" <<'EOF'
+#!/bin/sh
+exit 0
+EOF
+    cat > "$TMP/bin/qrtr-lookup" <<'EOF'
+#!/bin/sh
+[ "${IMS:-0}" = 1 ] && echo "33 0 0 0 ims"
+exit 0
+EOF
+    chmod +x "$TMP/bin/ls" "$TMP/bin/qmicli" "$TMP/bin/diag_efs" \
+        "$TMP/bin/diag_logtool" "$TMP/bin/qrtr-lookup"
+}
+
+run_mcfg() {
+    ( load_script; provision_carrier_mbn "$1" ) >/dev/null 2>&1
+}
+
+# Issue #206: the board already runs a factory config for this carrier, at a
+# different size.  It must be left alone -- no upload, no activation, no NV
+# write.  Before the fix the size mismatch uploaded a second, higher-version
+# entry and the modem then ran a profile that baseband could not drive.
+t_mcfg_factory_carrier_left_alone() {
+    setup_mcfg
+    cat > "$LISTFILE" <<'EOF'
+	Description: ROW_Generic_3GPP
+	Size:        8984
+	Status:      Inactive
+	Version:     0x2010801
+	ID:          11:11
+	Description: Commercial-CSFB-SS-CU
+	Size:        19024
+	Status:      Active
+	Version:     0x2011550
+	ID:          22:22
+EOF
+    run_mcfg generic/china/cu/csfb/ss/commerci/mcfg_sw.mbn
+    lacks "$LOG" "LOAD" "no upload when the carrier config is already active"
+    lacks "$LOG" "ACTIVATE" "no activation when the carrier config is already active"
+    [ "$(cat "$NVDIR/val")" = 05 ] \
+        && ok "auto-selection is left alone" || bad "auto-selection is left alone" "$(cat "$NVDIR/val")"
+    has "$LOG" "already serves this carrier" "the decision is logged"
+}
+
+# A carrier config exists but is not Active: activate it, never upload.
+t_mcfg_activates_existing_without_upload() {
+    setup_mcfg
+    cat > "$LISTFILE" <<'EOF'
+	Description: ROW_Generic_3GPP
+	Size:        8984
+	Status:      Active
+	Version:     0x2010801
+	ID:          11:11
+	Description: Commercial-CSFB-SS-CU
+	Size:        19024
+	Status:      Inactive
+	Version:     0x2011550
+	ID:          22:22
+EOF
+    run_mcfg generic/china/cu/csfb/ss/commerci/mcfg_sw.mbn
+    lacks "$LOG" "LOAD" "no upload when the carrier config exists"
+    has "$LOG" "ACTIVATE software,22:22" "the existing config is activated"
+}
+
+# Two entries for the carrier (an older build's duplicate): the factory one,
+# which is the lower version, is the one that gets activated.
+t_mcfg_prefers_factory_config() {
+    setup_mcfg
+    cat > "$LISTFILE" <<'EOF'
+	Description: ROW_Generic_3GPP
+	Size:        8984
+	Status:      Active
+	Version:     0x2010801
+	ID:          11:11
+	Description: Commercial-CSFB-SS-CU
+	Size:        19024
+	Status:      Inactive
+	Version:     0x2011550
+	ID:          22:22
+	Description: Commercial-CSFB-SS-CU
+	Size:        19132
+	Status:      Inactive
+	Version:     0x2011555
+	ID:          33:33
+EOF
+    run_mcfg generic/china/cu/csfb/ss/commerci/mcfg_sw.mbn
+    lacks "$LOG" "LOAD" "no upload when any carrier config exists"
+    has "$LOG" "ACTIVATE software,22:22" "the lower (factory) version is activated"
+    lacks "$LOG" "ACTIVATE software,33:33" "the higher (uploaded) version is not"
+}
+
+# No config for the carrier at all: upload the packaged MBN and activate it.
+t_mcfg_uploads_when_absent() {
+    setup_mcfg
+    cat > "$LISTFILE" <<'EOF'
+	Description: ROW_Generic_3GPP
+	Size:        8984
+	Status:      Active
+	Version:     0x2010801
+	ID:          11:11
+EOF
+    run_mcfg generic/china/cu/csfb/ss/commerci/mcfg_sw.mbn
+    has "$LOG" "LOAD" "the packaged MBN is uploaded"
+    has "$LOG" "ACTIVATE software,33:33" "the uploaded config is activated"
+    [ "$(cat "$NVDIR/val")" = 00 ] \
+        && ok "auto-selection is cleared for the activation" || bad "auto-selection is cleared for the activation" "$(cat "$NVDIR/val")"
+    [ -f "$MCFG_OWNED" ] \
+        && ok "the cleared NV item is recorded as ours" || bad "the cleared NV item is recorded as ours"
+}
+
+# mcfg_profile=off is the r9 behaviour: the store is never touched.
+t_mcfg_off_is_noop() {
+    setup_mcfg
+    printf 'qcom-carrier-autocfg.main.mcfg_profile=off\n' >> "$UCI_FILE"
+    cat > "$LISTFILE" <<'EOF'
+	Description: ROW_Generic_3GPP
+	Size:        8984
+	Status:      Active
+	Version:     0x2010801
+	ID:          11:11
+EOF
+    run_mcfg generic/china/cu/csfb/ss/commerci/mcfg_sw.mbn
+    lacks "$LOG" "LOAD" "mcfg_profile=off never uploads"
+    lacks "$LOG" "ACTIVATE" "mcfg_profile=off never activates"
+    [ "$(cat "$NVDIR/val")" = 05 ] \
+        && ok "mcfg_profile=off leaves auto-selection alone" || bad "mcfg_profile=off leaves auto-selection alone"
+}
+
+# With IMS already running there is nothing to do.
+t_mcfg_ims_present_skips() {
+    setup_mcfg
+    export IMS=1
+    cat > "$LISTFILE" <<'EOF'
+	Description: ROW_Generic_3GPP
+	Size:        8984
+	Status:      Active
+	Version:     0x2010801
+	ID:          11:11
+EOF
+    run_mcfg generic/china/cu/csfb/ss/commerci/mcfg_sw.mbn
+    lacks "$LOG" "LOAD" "IMS present means no upload"
+    has "$LOG" "already runs its IMS stack" "the skip is logged"
+    unset IMS
+}
+
+# The NV item is only restored when this package is the one that cleared it.
+t_mcfg_restore_only_when_owned() {
+    setup_mcfg
+    echo 00 > "$NVDIR/val"
+    ( load_script; restore_mcfg_autoselect ) >/dev/null 2>&1
+    [ "$(cat "$NVDIR/val")" = 00 ] \
+        && ok "a factory 00 is not rewritten" || bad "a factory 00 is not rewritten" "$(cat "$NVDIR/val")"
+
+    : > "$MCFG_OWNED"
+    ( load_script; restore_mcfg_autoselect ) >/dev/null 2>&1
+    [ "$(cat "$NVDIR/val")" = 05 ] \
+        && ok "an owned 00 is restored to 05" || bad "an owned 00 is restored to 05" "$(cat "$NVDIR/val")"
+    [ ! -f "$MCFG_OWNED" ] \
+        && ok "the ownership marker is dropped" || bad "the ownership marker is dropped"
+
+    # stop_service passes "keep": 05 is written but the marker stays, so the
+    # next start re-clears 00 and a restart cannot lose the pin.
+    : > "$MCFG_OWNED"
+    echo 00 > "$NVDIR/val"
+    ( load_script; restore_mcfg_autoselect keep ) >/dev/null 2>&1
+    [ "$(cat "$NVDIR/val")" = 05 ] && [ -f "$MCFG_OWNED" ] \
+        && ok "a stop restores 05 and keeps the marker" \
+        || bad "a stop restores 05 and keeps the marker" "nv=$(cat "$NVDIR/val") marker=$([ -f "$MCFG_OWNED" ] && echo yes || echo no)"
+}
+
+# The recovery command names the duplicate and puts the factory NV back.
+t_mcfg_restore_command() {
+    setup_mcfg
+    : > "$MCFG_OWNED"
+    echo 00 > "$NVDIR/val"
+    cat > "$LISTFILE" <<'EOF'
+	Description: Commercial-CSFB-SS-CU
+	Size:        19024
+	Status:      Active
+	Version:     0x2011550
+	ID:          22:22
+	Description: Commercial-CSFB-SS-CU
+	Size:        19132
+	Status:      Inactive
+	Version:     0x2011555
+	ID:          33:33
+EOF
+    out=$(sh "$SCRIPT" --restore-mcfg 2>&1)
+    printf '%s' "$out" | grep -q "duplicate: Commercial-CSFB-SS-CU 0x2011555" \
+        && ok "the duplicate is reported" || bad "the duplicate is reported" "$out"
+    [ "$(cat "$NVDIR/val")" = 05 ] \
+        && ok "--restore-mcfg restores 05" || bad "--restore-mcfg restores 05" "$(cat "$NVDIR/val")"
+    [ ! -f "$MCFG_OWNED" ] \
+        && ok "--restore-mcfg drops the marker" || bad "--restore-mcfg drops the marker"
+}
+
 # --- runner ------------------------------------------------------------------
 
 run_suite() {
@@ -297,6 +542,14 @@ run_suite() {
     t_uci_auto_uses_table
     t_bad_preferred_dropped
     t_lookup_mode_with_pipe
+    t_mcfg_factory_carrier_left_alone
+    t_mcfg_activates_existing_without_upload
+    t_mcfg_prefers_factory_config
+    t_mcfg_uploads_when_absent
+    t_mcfg_off_is_noop
+    t_mcfg_ims_present_skips
+    t_mcfg_restore_only_when_owned
+    t_mcfg_restore_command
     echo
     printf '%d passed, %d failed\n' "$PASS" "$FAIL"
     [ "$FAIL" -eq 0 ]

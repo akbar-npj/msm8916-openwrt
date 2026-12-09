@@ -9,14 +9,14 @@
 case "${1:-}" in
 	-h|--help)
 		cat <<'USAGE'
-Usage: qcom-carrier-autocfg [--help]
+Usage: qcom-carrier-autocfg [--help] [--restore-mcfg [--delete]]
 
 Carrier auto-provisioning daemon.  Polls ModemManager for the SIM's operator
 and IMSI, looks the carrier up in /usr/share/qcom-carrier-autocfg/apns.tsv
 (overridable per operator in /etc/qcom-carrier-autocfg/custom-apns.tsv), then
 sets the APN / IP type / allowed mode / bands in /etc/config/network and brings
 the modem interface up.  Re-runs on a SIM swap.  Started by procd
-(/etc/init.d/qcom-carrier-autocfg); takes no arguments.
+(/etc/init.d/qcom-carrier-autocfg); takes no arguments in normal operation.
 
 Files:
   /usr/share/qcom-carrier-autocfg/apns.tsv        shipped carrier table
@@ -24,7 +24,12 @@ Files:
   /etc/qcom-carrier-autocfg/stored-imsi           last provisioned IMSI
 
 Options:
-  -h, --help   Show this help and exit
+  -h, --help          Show this help and exit
+  --restore-mcfg      List duplicate PDC configs and restore the factory
+                      mcfg_autoselect_by_uim value; add --delete to remove
+                      the duplicates (an older build could add a second,
+                      higher-version config for a carrier that already had
+                      one -- issue #206)
 
 Log:  logread -e carrier-autocfg
 USAGE
@@ -201,14 +206,24 @@ lookup_carrier_profile() {
 #    (a2_power.c:1189).  So act only when the active profile is not the wanted
 #    one, wait the restart out, and give up after a few consecutive failures.
 #
-# Identity is the config SIZE: the PDC store reports each uploaded config's
-# byte size, and it equals the MBN file size exactly.  Names are not usable --
-# the PDC description ("Commercial-Reliance") differs from the name inside the
-# MBN ("Reliance").
+# Size alone cannot decide whether to upload.  A board may already carry a
+# factory config for the same carrier at a different size -- issue #206: a
+# China Telecom baseband had a 19024-byte CU config against a 19132-byte
+# packaged one, so the size test uploaded a second, higher-version entry and
+# the modem then ran a profile that board could not drive.  The carrier is
+# therefore identified first: if the Active config already belongs to this
+# carrier it is left alone, and if the store has one that is not Active, that
+# one is activated instead of uploading.  The PDC description
+# ("Commercial-CSFB-SS-CU") is not the MBN name ("CU"), but it does contain
+# the carrier segment of the MBN path, which is what the match uses.
+#
+# The whole path can be turned off with uci mcfg_profile=off, which restores
+# the r9 behaviour exactly.
 # ---------------------------------------------------------------------------
 
-MCFG_DIR=/lib/firmware/modem_pr/mcfg/configs
-MCFG_ATTEMPTS=/etc/qcom-carrier-autocfg/mbn-attempts
+MCFG_DIR="${MCFG_DIR:-/lib/firmware/modem_pr/mcfg/configs}"
+MCFG_ATTEMPTS="${MCFG_ATTEMPTS:-/etc/qcom-carrier-autocfg/mbn-attempts}"
+MCFG_OWNED="${MCFG_OWNED:-/etc/qcom-carrier-autocfg/mcfg-owned}"
 MCFG_MAX_ATTEMPTS=3
 
 mbn_file() {
@@ -242,6 +257,71 @@ pdc_id_for_size() {
 		awk -v want="$2" '$1 == want { print $2; exit }'
 }
 
+# Description of the Active software config ("" if none).
+pdc_active_desc() {
+	qmi_retry qmicli -p -d "$1" --pdc-list-configs=software 2>/dev/null | awk '
+		/^[[:space:]]*Description:/ {
+			d = $0
+			sub(/^[[:space:]]*Description:[[:space:]]*/, "", d)
+			sub(/[[:space:]]+$/, "", d)
+		}
+		/^[[:space:]]*Status:/ { if ($2 == "Active") { print d; exit } }'
+}
+
+# The carrier segment of an MBN path: generic/<region>/<carrier>/.../mcfg_sw.mbn
+pdc_carrier_token() {
+	printf '%s\n' "$1" | awk -F/ '{ print $3 }'
+}
+
+# 0 = the PDC description names the carrier of this MBN path.  The
+# description is "Commercial-CSFB-SS-CU" while the path says "cu", so the
+# comparison is on hyphen-delimited words, case-insensitively.
+pdc_desc_matches() {
+	local desc="$1" rel="$2" token
+
+	[ -n "$desc" ] && [ -n "$rel" ] || return 1
+	token=$(pdc_carrier_token "$rel")
+	[ -n "$token" ] || return 1
+	printf '%s\n' "$desc" | tr 'A-Z' 'a-z' |
+		grep -qw -- "$(printf '%s' "$token" | tr 'A-Z' 'a-z')"
+}
+
+# Config ID of the lowest-version config whose description names this
+# carrier ("" if none).  A duplicate left by an older build is always the
+# higher version, so the lowest is the factory one.
+pdc_id_for_carrier() {
+	local qmi="$1" rel="$2" token
+
+	token=$(pdc_carrier_token "$rel")
+	[ -n "$token" ] || return 1
+
+	qmi_retry qmicli -p -d "$qmi" --pdc-list-configs=software 2>/dev/null |
+	awk -v tok="$(printf '%s' "$token" | tr 'A-Z' 'a-z')" '
+		function has_token(desc, t,   n, a, i) {
+			n = split(tolower(desc), a, /[^a-z0-9]+/)
+			for (i = 1; i <= n; i++)
+				if (a[i] == t)
+					return 1
+			return 0
+		}
+		/^[[:space:]]*Description:/ {
+			d = $0
+			sub(/^[[:space:]]*Description:[[:space:]]*/, "", d)
+			sub(/[[:space:]]+$/, "", d)
+		}
+		/^[[:space:]]*Version:/ { v = $2 }
+		/^[[:space:]]*ID:/ {
+			if (has_token(d, tok)) {
+				if (best == "" || length(v) < length(bv) ||
+				    (length(v) == length(bv) && v < bv)) {
+					best = $2
+					bv = v
+				}
+			}
+		}
+		END { if (best != "") print best }'
+}
+
 # 0 = the modem is publishing the IMS application service.
 ims_stack_present() {
 	qrtr-lookup 2>/dev/null | awk '$1 == 33 { found = 1 } END { exit found ? 0 : 1 }'
@@ -261,7 +341,34 @@ set_mcfg_autoselect_off() {
 	sleep 3
 
 	cur=$(diag_efs get "$p" 2>/dev/null | tail -n 1 | sed 's/.*== //' | tr -d ' \r')
-	[ "$cur" = "00" ]
+	[ "$cur" = "00" ] || return 1
+
+	# Remember that this package cleared it, so stop/--restore-mcfg can put
+	# the factory value back.  A unit that already had 00 is not ours to
+	# restore and is deliberately not marked.
+	: > "$MCFG_OWNED"
+	return 0
+}
+
+# Put SIM-based auto-selection back (05) if this package is the one that
+# cleared it.  Only the marker decides: a factory 00 is left untouched.
+# "keep" leaves the marker in place, so a following start re-clears 00 and a
+# service restart does not silently lose the pin.
+restore_mcfg_autoselect() {
+	local keep_marker="${1:-}" p=/nv/item_files/mcfg/mcfg_autoselect_by_uim cur
+
+	[ -f "$MCFG_OWNED" ] || return 0
+
+	cur=$(diag_efs get "$p" 2>/dev/null | tail -n 1 | sed 's/.*== //' | tr -d ' \r')
+	if [ "$cur" != "05" ]; then
+		printf '\005' > /tmp/mcfg-autoselect.bin
+		diag_efs put /tmp/mcfg-autoselect.bin "$p" --force >/dev/null 2>&1
+		rm -f /tmp/mcfg-autoselect.bin
+		diag_logtool req 4b13300001002f00 0x4b >/dev/null 2>&1
+		sleep 3
+	fi
+	[ "$keep_marker" = "keep" ] || rm -f "$MCFG_OWNED"
+	log "MCFG auto-selection by SIM restored to the factory value (05)."
 }
 
 # The activation resets the modem; the caller touches the bearer right after.
@@ -278,9 +385,17 @@ wait_modem_back() {
 
 # 0 = the wanted MBN is active, 1 = left alone or failed.
 provision_carrier_mbn() {
-	local rel="$1" qmi file want active id attempts
+	local rel="$1" qmi file want active id attempts profile active_desc
 
 	[ -n "$rel" ] || return 1
+
+	profile=$(uci -q get qcom-carrier-autocfg.main.mcfg_profile 2>/dev/null)
+	[ -n "$profile" ] || profile=auto
+	if [ "$profile" = "off" ]; then
+		log "Carrier MCFG dynamic loading is disabled; the modem uses the MCFG config that is already Active (requested: $rel)."
+		return 1
+	fi
+
 	file=$(mbn_file "$rel") || {
 		log "Carrier MCFG $rel is not in the firmware; leaving the active profile alone."
 		return 1
@@ -292,6 +407,9 @@ provision_carrier_mbn() {
 	active=$(pdc_active_size "$qmi")
 
 	if [ "$active" = "$want" ]; then
+		# A service restart restores 05 in stop_service, so re-assert the
+		# pin when this package is the one that cleared it.
+		[ -f "$MCFG_OWNED" ] && set_mcfg_autoselect_off
 		log "Carrier MCFG $rel is already active ($want bytes)."
 		rm -f "$MCFG_ATTEMPTS"
 		return 0
@@ -318,6 +436,17 @@ provision_carrier_mbn() {
 		return 0
 	fi
 
+	# Issue #206: the board may already carry a factory config for this
+	# carrier at a different size.  That one is calibrated for the board;
+	# uploading a second, higher-version entry makes the modem run a profile
+	# it may not be able to drive at all.  Leave the working one alone.
+	active_desc=$(pdc_active_desc "$qmi")
+	if pdc_desc_matches "$active_desc" "$rel"; then
+		log "PDC config '$active_desc' already serves this carrier; leaving it active."
+		rm -f "$MCFG_ATTEMPTS"
+		return 0
+	fi
+
 	# Each attempt costs a modem restart, so do not loop over boots forever.
 	attempts=$(cat "$MCFG_ATTEMPTS" 2>/dev/null || echo 0)
 	case "$attempts" in ''|*[!0-9]*) attempts=0 ;; esac
@@ -331,8 +460,13 @@ provision_carrier_mbn() {
 	set_mcfg_autoselect_off ||
 		log "WARNING: could not disable MCFG auto-selection by SIM; the activation may revert."
 
-	id=$(pdc_id_for_size "$qmi" "$want")
-	if [ -z "$id" ]; then
+	# Prefer a config the board already has for this carrier over uploading
+	# another one.  pdc_id_for_carrier picks the lowest version, which is the
+	# factory entry (an upload is always a higher version).
+	id=$(pdc_id_for_carrier "$qmi" "$rel")
+	if [ -n "$id" ]; then
+		log "Using the existing PDC config $id for this carrier (no upload)."
+	else
 		log "Uploading $rel to the PDC store..."
 		qmi_retry qmicli -p -d "$qmi" --pdc-load-config="$file" >/dev/null 2>&1
 		id=$(pdc_id_for_size "$qmi" "$want")
@@ -349,12 +483,13 @@ provision_carrier_mbn() {
 		log "WARNING: the modem did not answer after the MCFG activation."
 
 	active=$(pdc_active_size "$qmi")
-	if [ "$active" = "$want" ]; then
+	active_desc=$(pdc_active_desc "$qmi")
+	if [ "$active" = "$want" ] || pdc_desc_matches "$active_desc" "$rel"; then
 		rm -f "$MCFG_ATTEMPTS"
 		if ims_stack_present; then
-			log "Carrier MCFG $rel is active; the IMS stack is running."
+			log "Carrier MCFG for $rel is active; the IMS stack is running."
 		else
-			log "Carrier MCFG $rel is active but no IMS service appeared."
+			log "Carrier MCFG for $rel is active but no IMS service appeared."
 		fi
 		return 0
 	fi
@@ -933,6 +1068,92 @@ connect_bearer() {
 if [ "${QCOM_CARRIER_AUTOCFG_LIB_ONLY:-0}" = "1" ]; then
 	return 0 2>/dev/null || exit 0
 fi
+
+# Undo what an older build did to a carrier that already had a config: delete
+# the duplicate PDC entries (same description, higher version) and put the
+# factory SIM-based auto-selection back.  Deletion needs --delete because a
+# PDC entry cannot be restored once it is gone.
+restore_mcfg() {
+	local qmi="$1" do_delete="$2" rows dup
+
+	qmi=$(ls /dev/wwan*qmi* 2>/dev/null | head -n 1)
+	[ -n "$qmi" ] || {
+		echo "no QMI device" >&2
+		return 1
+	}
+
+	rows=$(qmi_retry qmicli -p -d "$qmi" --pdc-list-configs=software 2>/dev/null | awk '
+		/^[[:space:]]*Description:/ { d = $0; sub(/^[[:space:]]*Description:[[:space:]]*/, "", d); sub(/[[:space:]]+$/, "", d) }
+		/^[[:space:]]*Status:/      { st = $2 }
+		/^[[:space:]]*Version:/     { v = $2 }
+		/^[[:space:]]*ID:/          { print d "|" v "|" st "|" $2 }')
+
+	dup=$(printf '%s\n' "$rows" | awk -F'|' '
+		$1 == "" { next }
+		{ n[$1]++; row[NR] = $0 }
+		END {
+			for (i = 1; i <= NR; i++) {
+				split(row[i], f, "|")
+				if (n[f[1]] < 2)
+					continue
+				min = ""
+				for (j = 1; j <= NR; j++) {
+					split(row[j], g, "|")
+					if (g[1] != f[1])
+						continue
+					if (min == "" || length(g[2]) < length(min) ||
+					    (length(g[2]) == length(min) && g[2] < min))
+						min = g[2]
+				}
+				if (f[2] != min)
+					print f[1] "|" f[2] "|" f[3] "|" f[4]
+			}
+		}')
+
+	if [ -z "$dup" ]; then
+		echo "No duplicate PDC configs."
+	else
+		printf '%s\n' "$dup" | while IFS='|' read -r desc ver st id; do
+			if [ "$do_delete" = "delete" ]; then
+				[ "$st" = "Active" ] &&
+					qmi_retry qmicli -p -d "$qmi" --pdc-deactivate-config="software,$id" >/dev/null 2>&1
+				if qmi_retry qmicli -p -d "$qmi" --pdc-delete-config="software,$id" >/dev/null 2>&1; then
+					echo "deleted: $desc $ver ($id)"
+				else
+					echo "FAILED to delete: $desc $ver ($id)" >&2
+				fi
+			else
+				echo "duplicate: $desc $ver ($id)"
+				[ "$st" = "Active" ] &&
+					echo "  qmicli -p -d $qmi --pdc-deactivate-config=software,$id"
+				echo "  qmicli -p -d $qmi --pdc-delete-config=software,$id"
+			fi
+		done
+		[ "$do_delete" = "delete" ] && wait_modem_back "$qmi"
+	fi
+
+	restore_mcfg_autoselect
+
+	echo "PDC store now:"
+	qmi_retry qmicli -p -d "$qmi" --pdc-list-configs=software 2>/dev/null |
+		sed -n '/Description:/,/ID:/p'
+}
+
+case "${1:-}" in
+	--restore-mcfg)
+		shift
+		delete=""
+		[ "${1:-}" = "--delete" ] && delete=delete
+		restore_mcfg "" "$delete"
+		exit $?
+		;;
+	--stop)
+		# Only restores the NV item if this package cleared it.  The marker
+		# stays, so a following start re-clears 00.
+		restore_mcfg_autoselect keep
+		exit 0
+		;;
+esac
 
 log "Started MSM8916 SIM Carrier Auto-Provisioning Engine"
 
