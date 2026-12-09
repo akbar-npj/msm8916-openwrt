@@ -4,10 +4,11 @@
 # Hardware-free tests for packages/cups/files/cupsd.conf.
 #
 # The file is parsed, not executed: every case extracts one <Location> block
-# and checks its Allow/Order lines.  The behaviour under test: a Tailscale
-# client (source address inside 100.64.0.0/10) must reach the web interface
-# and be able to submit print jobs, exactly like a LAN client, without the
-# admin configuration pages becoming open to the tailnet.
+# and checks its Allow/Order/AuthType lines.  The behaviour under test: a
+# Tailscale client (source address inside 100.64.0.0/10) must reach the web
+# interface and be able to submit print jobs, exactly like a LAN client.  The
+# admin pages may be reached from the tailnet as well, but only behind a
+# password - reachability is not trust.
 #
 #   bash tests/cups-tailscale/run.sh [--self-check]
 #
@@ -62,16 +63,22 @@ suite() {
 			|| bad "@LOCAL is still allowed on /"
 	fi
 
-	# --- the admin configuration pages stay gated ------------------------
+	# --- the admin pages are reachable from the tailnet, but password-gated
 	if [ -z "$admin" ]; then
 		bad "the <Location /admin> block exists"
 	else
 		ok "the <Location /admin> block exists"
-		if allowed "$admin" "100.64.0.0/10"; then
-			bad "the tailnet is NOT allowed on /admin (config pages stay local-only)"
-		else
-			ok "the tailnet is NOT allowed on /admin (config pages stay local-only)"
-		fi
+		allowed "$admin" "100.64.0.0/10" \
+			&& ok "the tailnet is allowed on /admin" \
+			|| bad "the tailnet is allowed on /admin"
+		# Reachability is not trust: the block must ask for a password, and
+		# the authenticated user must be a CUPS system user (@SYSTEM).
+		grep -qxF "  AuthType Default" <<<"$admin" \
+			&& ok "/admin requires authentication (AuthType Default)" \
+			|| bad "/admin requires authentication (AuthType Default)"
+		grep -qxF "  Require user @SYSTEM" <<<"$admin" \
+			&& ok "/admin requires a system user (@SYSTEM)" \
+			|| bad "/admin requires a system user (@SYSTEM)"
 	fi
 
 	# --- the server listens on a TCP port, not only the unix socket ------
@@ -150,10 +157,14 @@ if [ "$SELF_CHECK" -eq 1 ]; then
 	mutant "tailnet range removed from /" \
 		'\#^  Allow 100.64.0.0/10$#d'
 
-	# The tailnet range leaking into the admin pages: a mutant that adds it
-	# must be caught by the "tailnet is NOT allowed on /admin" check.
-	mutant "tailnet range leaked into /admin" \
-		's#^\(  Allow 127.0.0.1\)$#\1\n  Allow 100.64.0.0/10#'
+	# Admin reachable from the tailnet but no longer password-gated: the
+	# block must lose either half of the authentication requirement.
+	mutant "authentication removed from /admin" \
+		'/^<Location \/admin>$/,/^<\/Location>$/ { /^  AuthType Default$/d }'
+	mutant "system-user requirement removed from /admin" \
+		'/^<Location \/admin>$/,/^<\/Location>$/ { /^  Require user @SYSTEM$/d }'
+	mutant "tailnet removed from /admin" \
+		'/^<Location \/admin>$/,/^<\/Location>$/ { /^  Allow 100\.64\.0\.0\/10$/d }'
 
 	# Listening on the socket only: remote clients cannot reach cupsd.
 	mutant "TCP port removed" 's#^Port 631$##'
