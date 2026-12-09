@@ -116,6 +116,12 @@ jobs:
       - name: km1590mf
         run: bash tests/km1590mf/run.sh --self-check
 
+      - name: cups-tailscale
+        run: bash tests/cups-tailscale/run.sh --self-check
+
+      - name: cups-avahi-ipv6
+        run: bash tests/cups-avahi-ipv6/run.sh --self-check
+
       # The board scaffolder needs dtc for its .dts input path, and the runner
       # does not ship it.  The tool writes five files at once, so a silent
       # mistake there produces a board that builds and does not boot.

@@ -14,7 +14,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=cups
 PKG_VERSION:=2.4.20
-PKG_RELEASE:=10
+PKG_RELEASE:=11
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION)-source.tar.gz
 PKG_SOURCE_URL:=https://github.com/OpenPrinting/cups/releases/download/v$(PKG_VERSION)/
@@ -138,6 +138,16 @@ define Package/cups-daemon/install
 	# _ipp._tcp publication for the local queues (CUPS has no DNS-SD).
 	$(INSTALL_DIR) $(1)/usr/lib/cups
 	$(INSTALL_BIN) ./files/avahi-announce $(1)/usr/lib/cups/avahi-announce
+	# avahi publishes the LAN IPv6 GUA, but the mobile bearer hands out a new
+	# prefix on every reconnect.  Clients that cached the old address keep
+	# sending print jobs into the void, so announce IPv4 only.
+	$(INSTALL_BIN) ./files/avahi-no-ipv6 $(1)/usr/lib/cups/avahi-no-ipv6
+	$(INSTALL_BIN) ./files/avahi-no-ipv6.init $(1)/etc/init.d/avahi-no-ipv6
+	# Ship the rc.d symlink in the package: it has to run before avahi-daemon
+	# (S61), and an enable done only at build time does not survive a
+	# sysupgrade - uci-defaults and postinst do not re-run on the overlay.
+	$(INSTALL_DIR) $(1)/etc/rc.d
+	$(LN) ../init.d/avahi-no-ipv6 $(1)/etc/rc.d/S19avahi-no-ipv6
 	$(INSTALL_DIR) $(1)/usr/share/cups/templates
 	$(CP) $(PKG_INSTALL_DIR)/usr/share/cups/templates/* $(1)/usr/share/cups/templates/ 2>/dev/null || true
 	$(INSTALL_DIR) $(1)/usr/share/cups/mime
