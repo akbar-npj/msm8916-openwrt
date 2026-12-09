@@ -246,12 +246,19 @@ ipp://192.168.8.1:631/printers/KM1590
 >   discards it if the TXT record has no `URF` key; `product`, `usb_MFG`,
 >   `usb_MDL`, `Color`, `Duplex` and `kind` are part of the same required
 >   set (Apple's *Bonjour Printing Specification*).
-> * **`image/urf` in `pdl`.** The `URF` key alone is not enough: iOS also
->   checks that `pdl` lists `image/urf`, and with only `application/pdf`
->   there it drops the printer and the dialog says *No AirPrint Printers
->   Found*. CUPS cannot decode URF, but it never has to — when
->   `application/pdf` is advertised alongside it, iOS sends PDF, which the
->   queue renders.
+> * **`image/urf` in `pdl` *and* in `document-format-supported`.** The
+>   `URF` key alone is not enough: iOS checks `pdl` and, with only
+>   `application/pdf` there, drops the printer (*No AirPrint Printers
+>   Found*). It checks the IPP format list too, and with `image/urf` in
+>   `pdl` but not in `document-format-supported` the printer is listed and
+>   selectable but **Print silently does nothing** — no `Create-Job` ever
+>   arrives (the log shows only `Get-Printer-Attributes` polling). CUPS
+>   lists a format only when it has a conversion path, and this build has
+>   no URF decoder, so `cups-daemon` ships a placeholder filter
+>   (`/usr/lib/cups/filter/urf-placeholder` + `mime/airprint-urf.convs`)
+>   whose sole job is to make CUPS advertise `image/urf`. It never runs:
+>   `application/pdf` is advertised too and `document-format-preferred` is
+>   `application/pdf`, so iOS sends PDF, which the queue renders.
 >
 > The announcer also expands the host name itself: avahi substitutes `%h`
 > in `<name>` only, so a `%h` inside a TXT record is published literally
@@ -266,6 +273,16 @@ ipp://192.168.8.1:631/printers/KM1590
 > the moment it is selected (`error_log`: *using invalid Host: field*).
 > `/etc/init.d/cupsd` appends `ServerAlias <host>` and
 > `ServerAlias <host>.local` to `cupsd.conf` on start.
+>
+> **`media-default` must appear in `media-ready`.** cupsd builds the
+> "ready" paper list from `DefaultPaperSize`, which for the C/POSIX locale
+> this image runs in defaults to *Letter* — while the PPD defaults to *A4*.
+> The queue then advertises `media-default=A4` with a `media-ready` of only
+> Letter/Legal/Env10. iOS validates the job's media against `media-ready`
+> and, finding its default not ready, silently refuses to submit (again:
+> listed, selectable, Print does nothing). `cupsd.conf` therefore sets
+> `DefaultPaperSize A4`, so A4 (and A5/A6/DL) are ready. The `image/urf`
+> and `media-ready` faults produce the *same* symptom, so fix both together.
 >
 > Do **not** print to the printer's own `_ipp._tcp` record (`1590mDNS`):
 > it advertises `pdl=application/vnd.brother-hbp` and expects the host-based

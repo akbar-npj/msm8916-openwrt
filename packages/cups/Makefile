@@ -14,7 +14,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=cups
 PKG_VERSION:=2.4.20
-PKG_RELEASE:=9
+PKG_RELEASE:=10
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION)-source.tar.gz
 PKG_SOURCE_URL:=https://github.com/OpenPrinting/cups/releases/download/v$(PKG_VERSION)/
@@ -142,6 +142,12 @@ define Package/cups-daemon/install
 	$(CP) $(PKG_INSTALL_DIR)/usr/share/cups/templates/* $(1)/usr/share/cups/templates/ 2>/dev/null || true
 	$(INSTALL_DIR) $(1)/usr/share/cups/mime
 	$(CP) $(PKG_INSTALL_DIR)/usr/share/cups/mime/* $(1)/usr/share/cups/mime/ 2>/dev/null || true
+	# AirPrint clients require image/urf in document-format-supported, but
+	# CUPS only lists a format it has a conversion path for and this build has
+	# no URF decoder.  urf-placeholder supplies the (never-taken) path so the
+	# IPP format list matches the DNS-SD pdl list; iOS still sends PDF.
+	$(INSTALL_BIN) ./files/urf-placeholder $(1)/usr/lib/cups/filter/urf-placeholder
+	$(INSTALL_CONF) ./files/airprint-urf.convs $(1)/usr/share/cups/mime/airprint-urf.convs
 	$(INSTALL_DIR) $(1)/etc/cups
 	$(CP) $(PKG_INSTALL_DIR)/etc/cups/* $(1)/etc/cups/ 2>/dev/null || true
 	$(INSTALL_CONF) ./files/cupsd.conf $(1)/etc/cups/cupsd.conf
