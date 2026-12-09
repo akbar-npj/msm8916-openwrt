@@ -257,6 +257,16 @@ ipp://192.168.8.1:631/printers/KM1590
 > in `<name>` only, so a `%h` inside a TXT record is published literally
 > and `adminurl` would be an unusable URL.
 >
+> **`ServerAlias` is required for AirPrint to work at all.** cupsd
+> validates the `Host:` header of every request and answers `400 Bad
+> Request` to a name it does not know; the special case for `*.local`
+> host names sits inside `#ifdef HAVE_DNSSD`, which this build does not
+> define. An AirPrint client always connects to `<hostname>.local`, so
+> without the alias the printer appears in the dialog and then vanishes
+> the moment it is selected (`error_log`: *using invalid Host: field*).
+> `/etc/init.d/cupsd` appends `ServerAlias <host>` and
+> `ServerAlias <host>.local` to `cupsd.conf` on start.
+>
 > Do **not** print to the printer's own `_ipp._tcp` record (`1590mDNS`):
 > it advertises `pdl=application/vnd.brother-hbp` and expects the host-based
 > GDI stream, so a PDF sent there comes out blank.
