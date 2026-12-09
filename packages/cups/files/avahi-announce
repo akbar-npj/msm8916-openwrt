@@ -95,6 +95,11 @@ awk '
   <name replace-wildcards="yes">${name} on %h</name>
   <service>
     <type>_ipp._tcp</type>
+    <!-- AirPrint is browsed by subtype.  iOS (17/18) asks only for
+         _universal._sub._ipp._tcp and ignores a plain _ipp._tcp record,
+         so without this line the queue is invisible to an iPhone while
+         every Linux client still sees it. -->
+    <subtype>_universal._sub._ipp._tcp</subtype>
     <port>631</port>
     <txt-record>txtvers=1</txt-record>
     <txt-record>qtotal=1</txt-record>
