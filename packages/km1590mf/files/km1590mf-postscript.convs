@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# PostScript -> CUPS raster, through the same pdftoraster shim the PDF rule
+# uses: Ghostscript reads PostScript natively, so no separate filter is
+# needed.  Without this line a .ps job is rejected at submission with
+#   lp: Unsupported document-format "application/postscript"
+# because CUPS finds no chain from application/postscript to the
+# application/vnd.cups-raster the PPD asks for (pstops only gets as far as
+# application/vnd.cups-postscript, and psftoraster lives in cups-filters).
+#
+# Shipped here rather than in the ghostscript package so that adding it does
+# not republish that 21 MB package.  Images (JPEG/PNG) are still not covered:
+# Ghostscript has no image input, so those must be converted on the client.
+
+application/postscript	application/vnd.cups-raster	0	pdftoraster

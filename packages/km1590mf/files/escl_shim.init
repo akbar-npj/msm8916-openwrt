@@ -1,0 +1,38 @@
+#!/bin/sh /etc/rc.common
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# eSCL/AirScan shim for the Konica Minolta pagepro 1590MF series.
+# It reaches the scanner over the network (TCP 54921), so it works on a
+# router with no USB host.  Set the printer address in /etc/config/escl_shim.
+
+START=95
+STOP=10
+USE_PROCD=1
+
+start_service() {
+	config_load escl_shim
+
+	local enabled host port lport name batch
+	config_get_bool enabled main enabled 0
+	[ "$enabled" = 1 ] || return 0
+
+	config_get host main host ""
+	if [ -z "$host" ]; then
+		logger -t escl_shim "no scanner host configured, not starting"
+		return 0
+	fi
+
+	config_get port main port 54921
+	config_get lport main listen_port 8080
+	config_get name main name "Konica Minolta pagepro 1590MF"
+	config_get_bool batch main adf_batch 0
+
+	procd_open_instance
+	procd_set_param command /usr/bin/escl_shim \
+		-H "$host" -P "$port" -p "$lport" -n "$name"
+	[ "$batch" = 1 ] && procd_append_param command -b
+	procd_set_param respawn
+	procd_set_param stdout 1
+	procd_set_param stderr 1
+	procd_close_instance
+}

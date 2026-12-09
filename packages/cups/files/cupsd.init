@@ -13,6 +13,10 @@ start_service() {
     mkdir -p /var/spool/cups /var/log/cups /var/cache/cups /var/run/cups /etc/cups/ppd
     chown -R nobody:nogroup /var/spool/cups /var/log/cups /var/cache/cups /var/run/cups 2>/dev/null || true
     sed -i 's/^SystemGroup .*/SystemGroup root/' /etc/cups/cups-files.conf 2>/dev/null || true
+
+    # CUPS has no DNS-SD support compiled in; publish the queues through
+    # avahi instead (no-op when avahi is not installed).
+    [ -x /usr/lib/cups/avahi-announce ] && /usr/lib/cups/avahi-announce
     
     procd_open_instance
     procd_set_param command "$PROG" -F
@@ -22,4 +26,7 @@ start_service() {
 
 stop_service() {
     killall cupsd 2>/dev/null || true
+    # Withdraw the _ipp._tcp records this queue set published.
+    rm -f /etc/avahi/services/cups-*.service
+    killall -HUP avahi-daemon 2>/dev/null || true
 }
