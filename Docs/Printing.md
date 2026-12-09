@@ -57,7 +57,7 @@ text/plain, image/jpeg, image/png
 | `ghostscript` | `gs` with the `cups` device, `pdftoraster`, the `.convs` rule | `cups-libs`, freetype, fontconfig, tiff, jpeg, png, expat, zlib |
 | `km1590mf` | `rastertokm1590mf`, the four PPDs in `/usr/share/cups/model/` | `cups-libs`, `libstdcpp`, `ghostscript` |
 | `km1590mf-sane` | SANE backend, `/etc/sane.d/km1590mf.conf`, udev rule | `libsane`, `libusb-1.0`, `libjpeg` |
-| `km1590mf-escl` | `escl_shim` (AirScan), init script, UCI config | `zlib` |
+| `km1590mf-escl` | `escl_shim` (AirScan, HTTP and TLS), init script, UCI config | `zlib`, `libmbedtls` |
 | `sane-frontends` | `scanimage` (from the feed) | `libsane`, `libjpeg`, `libpng` |
 
 ## Install
@@ -358,6 +358,22 @@ uci commit escl_shim
 
 `adf_batch=1` is off-spec but is the only way some clients keep every page of
 an ADF job; try `0` first.
+
+**HTTPS.** The shim answers plain HTTP and TLS on the same port and advertises
+two mDNS records: `_uscan._tcp` (HTTP) and `_uscans._tcp` (HTTPS). That is not
+decoration — some clients browse only for `_uscans._tcp` and otherwise ask the
+user for a URL. iOS **OpenAirScan** is one: it is built on SwiftESCL, which
+tries `_uscans._tcp` first and only falls back to `_uscan._tcp` when nothing
+answers.
+
+The certificate is self-signed, generated on first start and kept in
+`/etc/escl_shim/cert.pem` and `key.pem` (EC P-256, ten years). This is what the
+clients expect: they cannot validate a certificate for a device that only has a
+private address, and the ones that support HTTPS accept an untrusted chain.
+`curl` will still warn unless you pass `-k`, and a browser will too.
+
+To regenerate the certificate (for example after renaming the device), delete
+both files and restart the service.
 
 Check it:
 
