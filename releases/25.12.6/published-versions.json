@@ -3,6 +3,7 @@
   "packages": {
     "ufi-voice-asterisk": "1.0-r29",
     "km1590mf-sane": "1.0.0-r2",
+    "luci-app-ufi-voice": "1.0-r5",
     "cups-daemon": "2.4.20-r10",
     "uci-usb-gadget": "1.0.0-r6",
     "msm89xx-scripts": "1.0-r28",

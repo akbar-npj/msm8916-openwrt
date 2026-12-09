@@ -90,6 +90,14 @@
       "title": "ufi-voice-asterisk: rtp_timeout=60 and no SIP session timer on the phone endpoints",
       "restart": [],
       "published": "2026-12-09"
+    },
+    {
+      "id": "2026-12-09-luci-app-ufi-voice",
+      "package": "luci-app-ufi-voice",
+      "version": "1.0-r5",
+      "title": "luci-app-ufi-voice: expose the RTP inactivity timeout on the phone page",
+      "restart": [],
+      "published": "2026-12-09"
     }
   ]
 }
