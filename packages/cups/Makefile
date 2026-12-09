@@ -1,30 +1,37 @@
-# SPDX-License-Identifier: GPL-2.0-only
+# SPDX-License-Identifier: Apache-2.0
 #
-# OpenWrt Package Makefile for CUPS Network Print Server
+# OpenWrt Package Makefile for the CUPS network print server.
 #
+# This is a fork of the feed's libcups recipe (feeds/packages/libs/libcups),
+# which is BUILDONLY and only produces the library.  It adds the scheduler
+# (cupsd) and the client tools, builds the full "all" component set, and ships
+# the runtime libraries as cups-libs.
+#
+# The version tracks OpenWrt master rather than the pinned feed: 2.2.12 was
+# from 2019 and missed years of security fixes, and cupsd listens on the LAN.
 
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=cups
-PKG_VERSION:=2.2.12
-PKG_RELEASE:=2
+PKG_VERSION:=2.4.20
+PKG_RELEASE:=4
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION)-source.tar.gz
-PKG_SOURCE_URL:=https://github.com/apple/cups/releases/download/v$(PKG_VERSION)/
-PKG_HASH:=0f61ab449e4748a24c6ab355b481ff7691247a140d327b2b7526fce34b7f9aa8
+PKG_SOURCE_URL:=https://github.com/OpenPrinting/cups/releases/download/v$(PKG_VERSION)/
+PKG_HASH:=ab4d9cd7f3e58060091d2b24972223d6401675f11c49b65abf4f6ef31dea22ff
 PKG_MAINTAINER:=Luiz Angelo Daros de Luca <luizluca@gmail.com>
-PKG_LICENSE:=GPL-2.0
-PKG_LICENSE_FILES:=LICENSE.txt
-PKG_CPE_ID:=cpe:/a:apple:cups
+PKG_LICENSE:=Apache-2.0
+PKG_LICENSE_FILES:=LICENSE NOTICE
+PKG_CPE_ID:=cpe:/a:openprinting:cups
 
 PKG_INSTALL:=1
 PKG_BUILD_PARALLEL:=1
-PKG_BUILD_DEPENDS:=zlib libpng libjpeg-turbo libusb
+PKG_BUILD_DEPENDS:=zlib
 
 include $(INCLUDE_DIR)/package.mk
 
 define Package/cups/Default
-  URL:=http://www.cups.org/
+  URL:=https://openprinting.github.io/cups/
   SUBMENU:=Printing
 endef
 
@@ -32,13 +39,16 @@ define Package/cups-daemon
 $(call Package/cups/Default)
   SECTION:=net
   CATEGORY:=Network
-  DEPENDS:=+libcups +libpthread +zlib +libpng +libjpeg +libusb-1.0 +kmod-usb-printer
+  # avahi publishes the queues over mDNS: this CUPS is built --with-dnssd=no,
+  # so without it nothing advertises _ipp._tcp and phones only find the
+  # printer's own service, which prints blank pages.
+  DEPENDS:=+cups-libs +libpthread +zlib +avahi-dbus-daemon
   TITLE:=Common UNIX Printing System - Server Daemon (cupsd)
 endef
 
 define Package/cups-daemon/description
   Common UNIX Printing System - Full Network Print Server Daemon (cupsd)
-  with IPP, AirPrint, raw socket, and web administration on port 631.
+  with IPP, raw socket and web administration on port 631.
 endef
 
 define Package/cups-daemon/conffiles
@@ -50,51 +60,40 @@ define Package/cups-client
 $(call Package/cups/Default)
   SECTION:=utils
   CATEGORY:=Utilities
-  DEPENDS:=+libcups
+  DEPENDS:=+cups-libs
   TITLE:=Common UNIX Printing System - Client Utilities (lp, lpadmin, lpstat)
 endef
 
-define Package/libcups
+define Package/cups-libs
 $(call Package/cups/Default)
   SECTION:=libs
   CATEGORY:=Libraries
-  DEPENDS:=+zlib +libpthread +libpng +libjpeg +libusb-1.0
-  TITLE:=Common UNIX Printing System - Core library
+  DEPENDS:=+zlib +libpthread
+  TITLE:=Common UNIX Printing System - shared libraries
 endef
 
+# 2.4 renamed most of the old --disable-* switches: TLS and DNS-SD are
+# selected with --with-*, and libpng/libjpeg are no longer linked.  libusb is
+# off on purpose: every msm8916 board is a USB peripheral, so the usb backend
+# could never bind.
 CONFIGURE_ARGS+= \
 	--with-cups-user="nobody" \
 	--with-cups-group="nogroup" \
 	--with-components="all" \
-	--with-pdftops="none" \
-	--without-perl \
-	--without-python \
-	--without-php \
+	--with-dnssd=no \
+	--with-tls=no \
 	--enable-shared \
-	--enable-image \
-	--enable-libusb \
-	--disable-avahi \
-	--disable-dnssd \
 	--disable-acl \
 	--disable-dbus \
-	--disable-launchd \
-	--disable-ldap \
-	--disable-pam \
-	--disable-slp \
-	--disable-gnutls \
-	--disable-openssl \
-	--disable-cdsassl \
-	--disable-ssl \
 	--disable-gssapi \
-	--disable-tiff \
-	UNAME="Linux" \
-	LIBS="$(TARGET_LDFLAGS) -lz -lpng -ljpeg"
+	--disable-libusb \
+	--disable-pam \
+	UNAME="Linux"
 
+# CUPS' install honours BUILDROOT/DSTROOT rather than DESTDIR alone.
 MAKE_INSTALL_FLAGS += \
 	DSTROOT="$(PKG_INSTALL_DIR)" \
-	BUILDROOT="$(PKG_INSTALL_DIR)" \
-	INSTALL_USER="" \
-	INSTALL_GROUP=""
+	BUILDROOT="$(PKG_INSTALL_DIR)"
 
 define Build/InstallDev
 	$(INSTALL_DIR) $(1)/usr/bin
@@ -107,7 +106,7 @@ define Build/InstallDev
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib*/libcups*.so* $(1)/usr/lib/
 endef
 
-define Package/libcups/install
+define Package/cups-libs/install
 	$(INSTALL_DIR) $(1)/usr/lib
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib*/libcups*.so* $(1)/usr/lib/
 endef
@@ -120,6 +119,25 @@ define Package/cups-daemon/install
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/cups/backend/* $(1)/usr/lib/cups/backend/ 2>/dev/null || true
 	$(INSTALL_DIR) $(1)/usr/lib/cups/filter
 	$(CP) $(PKG_INSTALL_DIR)/usr/lib/cups/filter/* $(1)/usr/lib/cups/filter/ 2>/dev/null || true
+	# cups-exec is the privilege/limit helper the scheduler execs before every
+	# filter.  Without it no filter starts ("Unable to fork ... cups-exec").
+	$(INSTALL_DIR) $(1)/usr/lib/cups/daemon
+	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/lib/cups/daemon/cups-exec $(1)/usr/lib/cups/daemon/
+	# The web interface is served by these CGIs (ServerBin/cgi-bin) plus the
+	# static tree under DocumentRoot, which configure sets to
+	# /usr/share/doc/cups.  Without either, every page 404s:
+	#   /usr/lib/cups/cgi-bin/printers.cgi not available
+	$(INSTALL_DIR) $(1)/usr/lib/cups/cgi-bin
+	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/lib/cups/cgi-bin/*.cgi $(1)/usr/lib/cups/cgi-bin/
+	$(INSTALL_DIR) $(1)/usr/share/doc/cups
+	$(CP) $(PKG_INSTALL_DIR)/usr/share/doc/cups/* $(1)/usr/share/doc/cups/
+	# cupsd 2.4 calls cupsdLoadBanners() even though the banner templates are
+	# no longer shipped, and logs an error at every start when the directory
+	# is absent.  An empty directory is enough to keep the log clean.
+	$(INSTALL_DIR) $(1)/usr/share/cups/banners
+	# _ipp._tcp publication for the local queues (CUPS has no DNS-SD).
+	$(INSTALL_DIR) $(1)/usr/lib/cups
+	$(INSTALL_BIN) ./files/avahi-announce $(1)/usr/lib/cups/avahi-announce
 	$(INSTALL_DIR) $(1)/usr/share/cups/templates
 	$(CP) $(PKG_INSTALL_DIR)/usr/share/cups/templates/* $(1)/usr/share/cups/templates/ 2>/dev/null || true
 	$(INSTALL_DIR) $(1)/usr/share/cups/mime
@@ -142,6 +160,6 @@ define Package/cups-client/install
 	$(INSTALL_BIN) $(PKG_INSTALL_DIR)/usr/sbin/cupstestppd $(1)/usr/sbin/ 2>/dev/null || true
 endef
 
-$(eval $(call BuildPackage,libcups))
+$(eval $(call BuildPackage,cups-libs))
 $(eval $(call BuildPackage,cups-daemon))
 $(eval $(call BuildPackage,cups-client))
