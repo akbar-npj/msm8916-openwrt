@@ -1,8 +1,8 @@
 # VoIP over a Tailscale tunnel: why DSCP is lost, and how to prioritise voice anyway
 
-**Status:** mechanism confirmed and measured on hardware; the workaround was
-validated (Voice tin receives traffic, 0 drops there) but is **not yet
-persisted** — see [Making it survive a reboot](#11-making-it-survive-a-reboot).
+**Status:** mechanism confirmed and measured on hardware; the workaround is
+**persisted** as the opt-in `voip-qos` service in `msm89xx-scripts` — see
+[Keeping it applied](#11-keeping-it-applied).
 **Applies to:** any board running `tailscaled` (userspace `wireguard-go`) that
 carries a voice service — Asterisk/PJSIP, a softphone, anything RTP — reached
 over the tailnet.
@@ -29,7 +29,8 @@ stack).
   single UDP 5-tuple flow.
 - **Workaround that works with Tailscale:** mark the **outer** packet after
   encapsulation, by size (voice packets are ~320 B on the wire, bulk is
-  ~1560 B). Cake then sees EF and the Voice tin fills.
+  ~1560 B). Cake then sees EF and the Voice tin fills. Shipped as the opt-in
+  `voip-qos` service — see [§11](#11-keeping-it-applied).
 - **Idle calls need no shaping at all.** On a ~1.1–1.2 Mbit/s LTE uplink a
   G.711 stream measured **0 % loss, 4.8 ms jitter**. Shaping only matters when
   bulk traffic shares the link — and then the *carrier*, not the queue, is the
@@ -282,13 +283,59 @@ voice, the practical rule is:
 - **Bulk expected during calls** → `cake` at ~1100 kbit/s plus the outer size
   marking, and accept that a carrier collapse still wins.
 
-## 11. Making it survive a reboot
+## 11. Keeping it applied
 
-The `tc` qdisc and the `nft` table above are **runtime-only**. On a reboot the
-interface returns to `fq_codel` and the marks are gone. To persist, re-apply them
-from a hotplug/`ifup` hook on `wwan0` (or an `init.d` script that waits for the
-bearer), with the same commands. This has not been wired into the tree yet
-because the final rate still needs a clean under-load run on a stable uplink.
+The `tc` and `nft` commands above are now shipped as `voip-qos` in
+`msm89xx-scripts`, **off by default** (it shapes the whole uplink, which is only
+worth it when a call shares the link with bulk traffic):
+
+```
+uci set voip-qos.general.enabled=1
+uci set voip-qos.general.bandwidth=1050     # ~90% of the measured uplink
+uci commit voip-qos
+/etc/init.d/voip-qos enable
+/etc/init.d/voip-qos start
+```
+
+`voip-qos status` prints the resolved uplink, the live qdisc with its per-tin
+counters, and the nft table; `voip-qos clear` removes both.
+
+**The uplink is resolved, never hardcoded.** bam-dmux hands out its data
+channels dynamically, so the bearer is `wwan0` on one boot and `wwan1` on the
+next (and the two can swap after a modem restart). The first, manual version of
+this experiment hardcoded `wwan0`; by the time it was revisited the default
+route was `dev wwan1`, so the qdisc was pacing an idle interface while the real
+uplink ran unshaped — silently, with no error. The script therefore takes the
+device from `ip route get 1.1.1.1` on every apply, and a small watch loop
+(`voip-qos watch`, 20 s) re-applies when the device changes or when the qdisc
+disappears (ifdown, modem restart). The nft table is rebuilt only when the
+device or the threshold changes, so the rules are not flushed every cycle.
+
+Measured on the bench unit 2026-12-09 (bearer on `wwan1`, `cake 1050kbit
+diffserv4`), 500 synthetic G.711 packets sent at 20 ms while a 64 KB upload ran
+in a loop:
+
+| Tin | Packets | Drops | Avg delay |
+| :--- | ---: | ---: | ---: |
+| Voice | 874 | **0** | 1.28 ms |
+| Best Effort | 3836 | 71 (CoDel) | 11.3 ms |
+
+Deleting the qdisc by hand and waiting one watch cycle restored it
+(`fq_codel` → `cake 1050Kbit diffserv4` within 20 s), which is the behaviour a
+modem restart needs.
+
+**Choosing the rate.** Measure the uplink, then shape a little below it —
+90–95 % is the usual range, because cake must be the queue that drops, not the
+carrier. On this bearer six 64 KB uploads sustained ~1.15 Mbit/s, so the shipped
+default is 1050 kbit/s. `diffserv4` gives the Voice tin 25 % of that (~262
+kbit), enough for two or three G.711 calls; raise `bandwidth` if the link is
+better, but remember [§10](#10-the-link-capacity-is-not-constant) — a rate tuned
+for the good case is above the link when the carrier degrades.
+
+**Do not run it next to SQM.** `clear` removes the root qdisc on the current
+uplink; if another shaper owns that qdisc the two will fight. There is no SQM on
+this image (it cannot be installed on 25.12.6 without iptables), so `voip-qos` is
+the only owner.
 
 ## References
 
