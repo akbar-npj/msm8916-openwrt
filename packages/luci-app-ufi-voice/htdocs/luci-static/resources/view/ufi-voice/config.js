@@ -143,6 +143,14 @@ return view.extend({
 			_('Stops the ModemManager auto-answer service while this daemon runs, ' +
 			  'so the two cannot both answer a call.'));
 
+		o = s.option(form.Value, 'rtp_timeout', _('Hang up after no audio for (seconds)'),
+			_('A call whose audio path has died keeps its channel, and the mobile ' +
+			  'line stays busy. The timer runs from the last audio packet received ' +
+			  'and does not start until the call is answered; a call on hold is ' +
+			  'exempt. 0 never hangs up.'));
+		o.datatype = 'range(0,600)';
+		o.placeholder = '60';
+
 		/* ---------------------------------------------------------------- */
 		/* Notifications                                                    */
 		/* ---------------------------------------------------------------- */
