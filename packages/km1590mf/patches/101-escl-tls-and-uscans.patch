@@ -1,0 +1,417 @@
+From: the KonicMinolta1590MF contributors
+Subject: [PATCH] escl: answer TLS as well as HTTP, and advertise _uscans._tcp
+
+iOS OpenAirScan (and SwiftESCL, the library behind it) browse _uscans._tcp
+first and only fall back to _uscan._tcp when nothing answers:
+"All scanners must discoverable via uscan, but most require the use of
+HTTPS for all operations."  With only _uscan._tcp published, the app finds
+nothing and asks the user for a URL, which is where the "SSL" prompt comes
+from.
+
+Answer both on the same port.  A TLS ClientHello starts with 0x16 and an
+HTTP request starts with a method name, so one peek on the accepted socket
+decides.  The certificate is self-signed and generated on first use; the
+clients that speak HTTPS to a scanner accept an untrusted chain by design
+(they cannot validate a certificate for a link-local address).
+
+Signed-off-by: the KonicMinolta1590MF contributors <noreply@example.invalid>
+---
+--- a/escl/Makefile
++++ b/escl/Makefile
+@@ -1,8 +1,7 @@
+ # eSCL (AirScan) shim for the Konica Minolta pagepro 1590MF series.
+ #
+-# Dependency-free by default: the shim links against libc only, so the same
+-# source builds for a desktop and for an OpenWrt router without libusb,
+-# libjpeg, SANE or Avahi.
++# The shim needs libc, zlib (optional) and mbedtls (TLS, so clients that only
++# browse _uscans._tcp can use it).  No libusb, libjpeg, SANE or Avahi.
+ #
+ # If zlib is present it is used to compress 8-bit grayscale PDF pages with
+ # /FlateDecode; without it those pages fall back to RunLengthDecode.  Force a
+@@ -35,6 +34,8 @@
+ LDLIBS   += -lz
+ endif
+ 
++LDLIBS += -lmbedtls -lmbedx509 -lmbedcrypto
++
+ ifeq ($(DEBUG),1)
+ CFLAGS += -g -O0 -fsanitize=address,undefined
+ endif
+@@ -43,7 +44,7 @@
+ # into a local object so a cross build never touches scanner/.
+ PROTO_SRC = ../scanner/km1590mf_proto.c
+ 
+-SRC = escl_shim.c km_net.c escl_pdf.c escl_mdns.c
++SRC = escl_shim.c km_net.c escl_pdf.c escl_mdns.c escl_tls.c
+ OBJ = $(SRC:.c=.o) km1590mf_proto.o
+ 
+ all: escl_shim
+--- a/escl/escl_shim.c
++++ b/escl/escl_shim.c
+@@ -34,6 +34,7 @@
+ 
+ #include "escl_mdns.h"
+ #include "escl_pdf.h"
++#include "escl_tls.h"
+ #include "km_net.h"
+ 
+ #define SHIM_VERSION   "1.0.0"
+@@ -60,6 +61,9 @@
+ static int cfg_force_mode = -1;    /* -1 honour request, else km_mode */
+ static int cfg_addr_pinned;        /* -a was given; do not follow the route */
+ static int cfg_batch;              /* ADF job -> one multi-page PDF */
++static int cfg_tls = 1;            /* answer TLS as well as plain HTTP */
++static const char *cfg_tls_cert = "/etc/escl_shim/cert.pem";
++static const char *cfg_tls_key = "/etc/escl_shim/key.pem";
+ static char cfg_uuid[40];
+ 
+ #define MAX_BATCH_PAGES  20
+@@ -199,10 +203,22 @@
+ 
+ static char io_buf[REQ_MAX + 8192];
+ 
++/* Read from the client, TLS or plain.  The shim serves one connection at a
++ * time from a single thread, so the session is implicit. */
++static ssize_t conn_recv(int fd, void *p, size_t n) {
++    if (escl_tls_on()) {
++        return escl_tls_read(p, n);
++    }
++    return recv(fd, p, n, 0);
++}
++
+ static int send_all(int fd, const void *p, size_t n) {
+     const uint8_t *b = p;
+     size_t sent = 0;
+ 
++    if (escl_tls_on()) {
++        return escl_tls_write(p, n);
++    }
+     while (sent < n) {
+         ssize_t w = send(fd, b + sent, n - sent, MSG_NOSIGNAL);
+         if (w < 0) {
+@@ -261,7 +277,7 @@
+         if (have >= sizeof(io_buf)) {
+             return -1;
+         }
+-        ssize_t n = recv(fd, io_buf + have, sizeof(io_buf) - have, 0);
++        ssize_t n = conn_recv(fd, io_buf + have, sizeof(io_buf) - have);
+         if (n <= 0) {
+             if (n < 0 && errno == EINTR) {
+                 continue;
+@@ -372,7 +388,7 @@
+                 if (have >= sizeof(io_buf)) {
+                     return -1;
+                 }
+-                ssize_t n = recv(fd, io_buf + have, sizeof(io_buf) - have, 0);
++                ssize_t n = conn_recv(fd, io_buf + have, sizeof(io_buf) - have);
+                 if (n <= 0) {
+                     return -1;
+                 }
+@@ -389,7 +405,7 @@
+                 if (have >= sizeof(io_buf)) {
+                     return -1;
+                 }
+-                ssize_t n = recv(fd, io_buf + have, sizeof(io_buf) - have, 0);
++                ssize_t n = conn_recv(fd, io_buf + have, sizeof(io_buf) - have);
+                 if (n <= 0) {
+                     return -1;
+                 }
+@@ -414,7 +430,7 @@
+             if (have >= sizeof(io_buf)) {
+                 return -1;
+             }
+-            ssize_t n = recv(fd, io_buf + have, sizeof(io_buf) - have, 0);
++            ssize_t n = conn_recv(fd, io_buf + have, sizeof(io_buf) - have);
+             if (n <= 0) {
+                 if (n < 0 && errno == EINTR) {
+                     continue;
+@@ -1499,13 +1515,16 @@
+     signal(SIGTERM, on_stop);
+     signal(SIGINT, on_stop);
+ 
+-    while ((opt = getopt(argc, argv, "H:P:p:a:n:h:vjbs:m:")) != -1) {
++    while ((opt = getopt(argc, argv, "H:P:p:a:n:h:vjbs:m:C:K:T")) != -1) {
+         switch (opt) {
+         case 'H': cfg_scanner_host = optarg; break;
+         case 'P': cfg_scanner_port = atoi(optarg); break;
+         case 'p': cfg_listen_port = atoi(optarg); break;
+         case 'n': cfg_instance = optarg; break;
+         case 'h': cfg_hostname = optarg; break;
++        case 'C': cfg_tls_cert = optarg; break;
++        case 'K': cfg_tls_key = optarg; break;
++        case 'T': cfg_tls = 0; break;
+         case 'v': cfg_verbose = 1; break;
+         case 'j': cfg_jpeg_color = 1; break;
+         case 'b': cfg_batch = 1; break;
+@@ -1571,6 +1590,15 @@
+         cfg_addr = local_ipv4_default();
+     }
+ 
++    if (cfg_tls) {
++        if (escl_tls_init(cfg_tls_cert, cfg_tls_key, cfg_hostname) != 0) {
++            fprintf(stderr, "escl: TLS unavailable; serving plain HTTP only\n");
++            cfg_tls = 0;
++        } else {
++            mdns_enable_tls(1);
++        }
++    }
++
+     listen_fd = socket(AF_INET, SOCK_STREAM, 0);
+     if (listen_fd < 0) {
+         perror("socket");
+@@ -1603,8 +1631,11 @@
+ 
+     fprintf(stderr,
+             "escl: listening on http://0.0.0.0:%d/eSCL/ScannerCapabilities\n"
++            "%s"
+             "escl: scanner %s:%d, advertising %s (%u.%u.%u.%u)\n",
+-            cfg_listen_port, cfg_scanner_host, cfg_scanner_port, cfg_hostname,
++            cfg_listen_port,
++            cfg_tls ? "escl: TLS on the same port (_uscans._tcp)\n" : "",
++            cfg_scanner_host, cfg_scanner_port, cfg_hostname,
+             (cfg_addr >> 24) & 0xFF, (cfg_addr >> 16) & 0xFF,
+             (cfg_addr >> 8) & 0xFF, cfg_addr & 0xFF);
+ 
+@@ -1667,7 +1698,28 @@
+                 setsockopt(cfd, SOL_SOCKET, SO_SNDTIMEO, &st, sizeof(st));
+                 setsockopt(cfd, IPPROTO_TCP, TCP_NODELAY, &nd, sizeof(nd));
+ 
++                /* TLS and HTTP share the port: a TLS ClientHello starts with
++                 * 0x16, an HTTP request with a method name.  Clients that
++                 * only speak one or the other never notice. */
++                if (cfg_tls) {
++                    uint8_t peek = 0;
++
++                    if (recv(cfd, &peek, 1, MSG_PEEK) == 1 &&
++                        peek == 0x16 &&
++                        escl_tls_start(cfd) != 0) {
++                        if (cfg_verbose) {
++                            fprintf(stderr,
++                                    "escl: TLS handshake failed, closing\n");
++                        }
++                        close(cfd);
++                        continue;
++                    }
++                }
++
+                 handle_conn(cfd);
++                if (escl_tls_on()) {
++                    escl_tls_stop();
++                }
+                 close(cfd);
+             }
+         }
+--- a/escl/escl_mdns.c
++++ b/escl/escl_mdns.c
+@@ -39,6 +39,8 @@
+ 
+ static char g_instance[128];   /* "KONICA MINOLTA pagepro 1590MF" */
+ static char g_service[192];    /* "<instance>._uscan._tcp.local" */
++static char g_service_tls[192];/* "<instance>._uscans._tcp.local" */
++static int g_tls;              /* also answer TLS (_uscans._tcp) */
+ static char g_host[128];       /* "km1590mf.local" */
+ static char g_enum[64];        /* "_services._dns-sd._udp.local" */
+ static char g_uuid[40];
+@@ -127,10 +129,11 @@
+     return off;
+ }
+ 
+-static size_t emit_srv(uint8_t *p, size_t cap, size_t off) {
++static size_t emit_srv(uint8_t *p, size_t cap, size_t off,
++                       const char *service) {
+     size_t l;
+ 
+-    off = rr_head(p, cap, off, g_service, T_SRV, C_IN_FLUSH, MDNS_TTL_HST, &l);
++    off = rr_head(p, cap, off, service, T_SRV, C_IN_FLUSH, MDNS_TTL_HST, &l);
+     if (off == 0) {
+         return 0;
+     }
+@@ -157,7 +160,8 @@
+     return off;
+ }
+ 
+-static size_t emit_txt(uint8_t *p, size_t cap, size_t off) {
++static size_t emit_txt(uint8_t *p, size_t cap, size_t off,
++                       const char *service, int tls) {
+     char keys[16][256];
+     char adminurl[192];
+     int nkeys = 0;
+@@ -167,13 +171,14 @@
+      * clients key off them even though the spec marks them optional.  Give
+      * adminurl as a literal address: Android apps that follow it cannot
+      * resolve a .local name through the system resolver. */
+-    snprintf(adminurl, sizeof(adminurl), "adminurl=http://%u.%u.%u.%u:%u/",
++    snprintf(adminurl, sizeof(adminurl), "adminurl=%s://%u.%u.%u.%u:%u/",
++             tls ? "https" : "http",
+              (g_addr >> 24) & 0xFF, (g_addr >> 16) & 0xFF,
+              (g_addr >> 8) & 0xFF, g_addr & 0xFF, (unsigned)g_port);
+ 
+     snprintf(keys[nkeys++], sizeof(keys[0]), "txtvers=1");
+     snprintf(keys[nkeys++], sizeof(keys[0]), "vers=2.0");
+-    snprintf(keys[nkeys++], sizeof(keys[0]), "rs=eSCL");
++    snprintf(keys[nkeys++], sizeof(keys[0]), "rs=%s", tls ? "eSCLs" : "eSCL");
+     snprintf(keys[nkeys++], sizeof(keys[0]), "ty=KONICA MINOLTA pagepro 1590MF");
+     snprintf(keys[nkeys++], sizeof(keys[0]), "mdl=pagepro 1590MF");
+     snprintf(keys[nkeys++], sizeof(keys[0]), "mfg=KONICA MINOLTA");
+@@ -188,7 +193,7 @@
+              "representation=/eSCL/ScannerCapabilities");
+     snprintf(keys[nkeys++], sizeof(keys[0]), "note=Open Source eSCL shim");
+ 
+-    off = rr_head(p, cap, off, g_service, T_TXT, C_IN_FLUSH, MDNS_TTL, &l);
++    off = rr_head(p, cap, off, service, T_TXT, C_IN_FLUSH, MDNS_TTL, &l);
+     if (off == 0) {
+         return 0;
+     }
+@@ -213,7 +218,10 @@
+     SET_SRV    = 1u << 1,
+     SET_TXT    = 1u << 2,
+     SET_A      = 1u << 3,
+-    SET_ENUM   = 1u << 4
++    SET_ENUM   = 1u << 4,
++    SET_TLS_PTR = 1u << 5,
++    SET_TLS_SRV = 1u << 6,
++    SET_TLS_TXT = 1u << 7
+ };
+ 
+ /* Emit one record set into whichever section the caller is filling. */
+@@ -227,6 +235,13 @@
+             return 0;
+         }
+         (*count)++;
++        if (g_tls) {
++            off = emit_ptr(p, cap, off, g_enum, "_uscans._tcp.local");
++            if (off == 0) {
++                return 0;
++            }
++            (*count)++;
++        }
+     }
+     if (set & SET_PTR) {
+         off = emit_ptr(p, cap, off, "_uscan._tcp.local", g_service);
+@@ -236,14 +251,35 @@
+         (*count)++;
+     }
+     if (set & SET_SRV) {
+-        off = emit_srv(p, cap, off);
++        off = emit_srv(p, cap, off, g_service);
+         if (off == 0) {
+             return 0;
+         }
+         (*count)++;
+     }
+     if (set & SET_TXT) {
+-        off = emit_txt(p, cap, off);
++        off = emit_txt(p, cap, off, g_service, 0);
++        if (off == 0) {
++            return 0;
++        }
++        (*count)++;
++    }
++    if (set & SET_TLS_PTR) {
++        off = emit_ptr(p, cap, off, "_uscans._tcp.local", g_service_tls);
++        if (off == 0) {
++            return 0;
++        }
++        (*count)++;
++    }
++    if (set & SET_TLS_SRV) {
++        off = emit_srv(p, cap, off, g_service_tls);
++        if (off == 0) {
++            return 0;
++        }
++        (*count)++;
++    }
++    if (set & SET_TLS_TXT) {
++        off = emit_txt(p, cap, off, g_service_tls, 1);
+         if (off == 0) {
+             return 0;
+         }
+@@ -413,6 +449,34 @@
+             if (strcasecmp(qname, g_enum) == 0) {
+                 aset = SET_ENUM;
+                 addset = SET_PTR | SET_SRV | SET_TXT | SET_A;
++            } else if (g_tls &&
++                       strcasecmp(qname, "_uscans._tcp.local") == 0) {
++                if (qtype == T_ANY) {
++                    aset = SET_TLS_PTR | SET_TLS_SRV | SET_TLS_TXT | SET_A;
++                } else if (qtype == T_PTR) {
++                    aset = SET_TLS_PTR;
++                    addset = SET_TLS_SRV | SET_TLS_TXT | SET_A;
++                } else if (qtype == T_SRV) {
++                    aset = SET_TLS_SRV;
++                    addset = SET_A;
++                } else if (qtype == T_TXT) {
++                    aset = SET_TLS_TXT;
++                    addset = SET_A;
++                } else if (qtype == T_A) {
++                    aset = SET_A;
++                }
++            } else if (g_tls && strcasecmp(qname, g_service_tls) == 0) {
++                if (qtype == T_ANY) {
++                    aset = SET_TLS_SRV | SET_TLS_TXT | SET_A;
++                } else if (qtype == T_SRV) {
++                    aset = SET_TLS_SRV;
++                    addset = SET_A;
++                } else if (qtype == T_TXT) {
++                    aset = SET_TLS_TXT;
++                    addset = SET_A;
++                } else if (qtype == T_A) {
++                    aset = SET_A;
++                }
+             } else if (strcasecmp(qname, "_uscan._tcp.local") == 0) {
+                 if (qtype == T_ANY) {
+                     aset = SET_PTR | SET_SRV | SET_TXT | SET_A;
+@@ -461,6 +525,10 @@
+ 
+ void mdns_announce(int fd) {
+     send_packet(fd, SET_PTR | SET_SRV | SET_TXT | SET_A, 0, NULL);
++    if (g_tls) {
++        send_packet(fd, SET_TLS_PTR | SET_TLS_SRV | SET_TLS_TXT | SET_A,
++                    0, NULL);
++    }
+ }
+ 
+ /* Withdraw the service: same records, TTL 0.  Sent on shutdown so a stopped
+@@ -468,11 +536,19 @@
+ void mdns_bye(int fd) {
+     g_goodbye = 1;
+     send_packet(fd, SET_PTR | SET_SRV | SET_TXT | SET_A, 0, NULL);
++    if (g_tls) {
++        send_packet(fd, SET_TLS_PTR | SET_TLS_SRV | SET_TLS_TXT | SET_A,
++                    0, NULL);
++    }
+     g_goodbye = 0;
+ }
+ 
+ /* ---- setup ------------------------------------------------------------ */
+ 
++void mdns_enable_tls(int on) {
++    g_tls = on ? 1 : 0;
++}
++
+ int mdns_start(const char *instance, const char *host, uint16_t port,
+                uint32_t addr, const char *uuid) {
+     int fd;
+@@ -482,6 +558,8 @@
+ 
+     snprintf(g_instance, sizeof(g_instance), "%s", instance);
+     snprintf(g_service, sizeof(g_service), "%s._uscan._tcp.local", instance);
++    snprintf(g_service_tls, sizeof(g_service_tls), "%s._uscans._tcp.local",
++             instance);
+     snprintf(g_host, sizeof(g_host), "%s", host);
+     snprintf(g_enum, sizeof(g_enum), "_services._dns-sd._udp.local");
+     snprintf(g_uuid, sizeof(g_uuid), "%s", uuid ? uuid : "");
+--- a/escl/escl_mdns.h
++++ b/escl/escl_mdns.h
+@@ -12,6 +12,10 @@
+ 
+ #include <stdint.h>
+ 
++/* Also advertise _uscans._tcp (the same instance over HTTPS) on the same
++ * port.  Call before mdns_start; off by default. */
++void mdns_enable_tls(int on);
++
+ /* Start the responder.  `instance` is the human-readable service name,
+  * `host` the DNS name to publish (e.g. "km1590mf.local"), `port` the HTTP
+  * port the shim listens on, `addr` the IPv4 address to publish in host byte
