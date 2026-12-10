@@ -1,0 +1,26 @@
+#!/bin/sh /etc/rc.common
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Apply the cake shaper to the LTE WAN.
+#
+# This is a one-shot apply, not a daemon: the shaping state lives in the
+# kernel, so the service only has to install it at boot and tear it down at
+# stop.  At boot the modem device usually does not exist yet, so the real
+# trigger is /etc/hotplug.d/iface/50-sqm-cake, which reapplies on every modem
+# ifup (a new bearer gets a fresh device with no qdisc).
+
+START=99
+STOP=10
+
+start() {
+	/usr/sbin/sqm-cake-apply
+}
+
+stop() {
+	/usr/sbin/sqm-cake-apply stop
+}
+
+reload() {
+	stop
+	start
+}
