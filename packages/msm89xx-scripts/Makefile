@@ -4,18 +4,22 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=msm89xx-scripts
 PKG_VERSION:=1.0
-PKG_RELEASE:=28
+PKG_RELEASE:=29
 
 PKG_LICENSE:=GPL-2.0-only
 PKG_MAINTAINER:=akbar-npj
 
 include $(INCLUDE_DIR)/package.mk
 
+# tc-tiny is named explicitly rather than the virtual "tc": tc-full needs
+# libxtables12, which this nftables-only feed does not carry, so the virtual
+# name resolves to a package that cannot be installed.  tc-tiny drives cake
+# (a kernel module) just as well.
 define Package/$(PKG_NAME)
 	SECTION:=utils
 	CATEGORY:=Utilities
 	TITLE:=LED monitors, clock/timezone and station-mode helpers for the msm89xx boards
-	DEPENDS:=+procd +dbus-utils +tc-tiny
+	DEPENDS:=+procd +dbus-utils +tc-tiny +kmod-ifb +kmod-sched-cake
 	PKGARCH:=all
 endef
 
@@ -23,8 +27,9 @@ define Package/$(PKG_NAME)/description
 	The userspace half of the msm89xx board support: the modem and Wi-Fi LED
 	monitors with their procd services, the boot blink, time-sync (clock
 	restore from the last saved time plus NITZ/geo timezone detection, since
-	these boards have no usable RTC), and the Wi-Fi station (repeater)
-	helpers that luci-app-wifi-sta drives.
+	these boards have no usable RTC), the Wi-Fi station (repeater)
+	helpers that luci-app-wifi-sta drives, and the optional cake shaper for
+	the LTE WAN.
 
 	These used to be shipped inside the target's base-files, which made them
 	unreachable without a full firmware flash.  As a package they can be
@@ -54,6 +59,7 @@ define Package/$(PKG_NAME)/conffiles
 /etc/config/uplink
 /etc/config/voip-qos
 /etc/config/tailscale-guard
+/etc/config/sqm-cake
 endef
 
 define Package/$(PKG_NAME)/install

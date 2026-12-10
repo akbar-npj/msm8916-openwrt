@@ -1,0 +1,9 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Enable the cake shaper service.  It does nothing until /etc/config/sqm-cake
+# has option enabled '1', so enabling it unconditionally is safe.
+
+[ -x /etc/init.d/sqm-cake ] && /etc/init.d/sqm-cake enable
+
+exit 0
