@@ -10,6 +10,13 @@
 | Raw dump | [`dumps/2026-12-10-hbl-mifib-v12-icc-kmalloc-panic.txt`](dumps/2026-12-10-hbl-mifib-v12-icc-kmalloc-panic.txt) |
 | Status | **OPEN** — one occurrence, not reproduced |
 
+> The dump above is the pstore `console-ramoops` region, ASCII-sanitised
+> (NUL bytes → spaces, control bytes stripped) so it renders in the browser.
+> The region itself is ECC-damaged — its own trailer reads
+> `ECC: 609 Corrected bytes, 99 unrecoverable blocks` — so expect scattered
+> single-byte garbage in the log text (e.g. `Internal erpkr: O/ps`). The panic
+> trace is intact. Original raw file md5 `115523cce984be8238dafdd512618298`.
+
 ## What the user saw
 
 Nothing directly: the unit was being driven over SSH after a deliberate reboot.
