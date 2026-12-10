@@ -9,7 +9,7 @@
 # application/vnd.cups-postscript, and psftoraster lives in cups-filters).
 #
 # Shipped here rather than in the ghostscript package so that adding it does
-# not republish that 21 MB package.  Images (JPEG/PNG) are still not covered:
-# Ghostscript has no image input, so those must be converted on the client.
+# not republish that 21 MB package.  Images (JPEG/PNG) are covered by
+# km1590mf-import.convs instead.
 
 application/postscript	application/vnd.cups-raster	0	pdftoraster
