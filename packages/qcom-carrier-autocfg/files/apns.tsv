@@ -19,8 +19,17 @@
 # use the ePDG.  Verified working on Ncell 42902 (voice-ip on lte, audio both
 # ways).  NTC and Smart are left on the generic profile until someone can test
 # them -- BSNL's IMS APN in particular is not necessarily "ims".
+#
+# 42902 asks for ipv4v6 and the network answers with an *IPv6-only* attach
+# (measured 2026-12-07: IP support type ipv6, a /64 on the bearer, no IPv4
+# address).  IPv4 still works: the network runs NAT64 on 64:ff9b::/96 with
+# DNS64, and 40-clat brings up 464XLAT whenever the bearer has no IPv4.
+# Asking for ipv4 instead keeps the old native-IPv4 bearer but leaves the LAN
+# with no IPv6 at all; ipv4v6 gives both families, the same way a phone on
+# this network behaves.  The IMS PDN is unaffected -- it is its own bearer on
+# the ims APN and still receives IPv4.
 42901	Nepal Telecom (NTC / Namaste)	ntnet	ipv4v6	3g|4g	generic/common/row/gen_3gpp/mcfg_sw.mbn
-42902	Ncell (Axiata)	web	ipv4	4g	generic/apac/reliance/commerci/mcfg_sw.mbn
+42902	Ncell (Axiata)	web	ipv4v6	4g	generic/apac/reliance/commerci/mcfg_sw.mbn
 42904	Smart Telecom	smart	ipv4v6	3g|4g	generic/common/row/gen_3gpp/mcfg_sw.mbn
 
 # India (MCC 404 / 405)
