@@ -22,14 +22,15 @@ Files:
   /usr/share/qcom-carrier-autocfg/apns.tsv        shipped carrier table
   /etc/qcom-carrier-autocfg/custom-apns.tsv       local overrides
   /etc/qcom-carrier-autocfg/stored-imsi           last provisioned IMSI
+  /etc/qcom-carrier-autocfg/mcfg-uploaded         PDC entries this package
+                                                  uploaded (id version size)
 
 Options:
   -h, --help          Show this help and exit
-  --restore-mcfg      List duplicate PDC configs and restore the factory
-                      mcfg_autoselect_by_uim value; add --delete to remove
-                      the duplicates (an older build could add a second,
-                      higher-version config for a carrier that already had
-                      one -- issue #206)
+  --restore-mcfg      List the PDC entries this package uploaded (or, on a
+                      unit with no record, duplicate configs from an older
+                      build) and restore the factory mcfg_autoselect_by_uim
+                      value; add --delete to remove them
 
 Log:  logread -e carrier-autocfg
 USAGE
@@ -217,6 +218,14 @@ lookup_carrier_profile() {
 # ("Commercial-CSFB-SS-CU") is not the MBN name ("CU"), but it does contain
 # the carrier segment of the MBN path, which is what the match uses.
 #
+# Version is not a safe tie-break either.  The #206 follow-up found a board
+# where the upload carries the *lower* version (factory v0x2011389, uploaded
+# v0x2011360), so "lowest version is the factory one" picked the upload and
+# would have made --restore-mcfg delete the factory entry.  Provenance is the
+# only rule that holds on both: every upload is recorded in $MCFG_UPLOADED
+# with its version and size, and an entry on that list is never preferred
+# over one that is not, nor deleted while a non-recorded entry exists.
+#
 # The whole path can be turned off with uci mcfg_profile=off, which restores
 # the r9 behaviour exactly.
 # ---------------------------------------------------------------------------
@@ -224,7 +233,44 @@ lookup_carrier_profile() {
 MCFG_DIR="${MCFG_DIR:-/lib/firmware/modem_pr/mcfg/configs}"
 MCFG_ATTEMPTS="${MCFG_ATTEMPTS:-/etc/qcom-carrier-autocfg/mbn-attempts}"
 MCFG_OWNED="${MCFG_OWNED:-/etc/qcom-carrier-autocfg/mcfg-owned}"
+MCFG_UPLOADED="${MCFG_UPLOADED:-/etc/qcom-carrier-autocfg/mcfg-uploaded}"
 MCFG_MAX_ATTEMPTS=3
+
+# Config IDs this package uploaded, one "id version size" record per line.
+# The version and size are stored with the ID so a recycled ID (a PDC store
+# that was reset, or an entry deleted and re-created) cannot be mistaken for
+# one of ours.  Empty when no upload has happened on this unit -- a unit that
+# ran r10 has no record, which is why restore_mcfg keeps its old heuristic as
+# the fallback.
+mcfg_uploaded_ids() {
+	[ -f "$MCFG_UPLOADED" ] || return 0
+	awk '{ print $1 }' "$MCFG_UPLOADED"
+}
+
+mcfg_record_upload() {
+	local id="$1" ver="$2" size="$3"
+
+	[ -n "$id" ] || return 0
+	mkdir -p "${MCFG_UPLOADED%/*}" 2>/dev/null
+	# Rewrite the record rather than append, so a re-upload of the same ID
+	# (after a delete) cannot leave a stale version behind.
+	if [ -f "$MCFG_UPLOADED" ]; then
+		awk -v id="$id" '$1 != id' "$MCFG_UPLOADED" > "$MCFG_UPLOADED.tmp" &&
+			printf '%s %s %s\n' "$id" "${ver:--}" "${size:--}" >> "$MCFG_UPLOADED.tmp" &&
+			mv "$MCFG_UPLOADED.tmp" "$MCFG_UPLOADED"
+	else
+		printf '%s %s %s\n' "$id" "${ver:--}" "${size:--}" > "$MCFG_UPLOADED"
+	fi
+}
+
+mcfg_forget_upload() {
+	local id="$1"
+
+	[ -f "$MCFG_UPLOADED" ] && [ -n "$id" ] || return 0
+	awk -v id="$id" '$1 != id' "$MCFG_UPLOADED" > "$MCFG_UPLOADED.tmp" &&
+		mv "$MCFG_UPLOADED.tmp" "$MCFG_UPLOADED"
+	[ -s "$MCFG_UPLOADED" ] || rm -f "$MCFG_UPLOADED"
+}
 
 mbn_file() {
 	local rel="$1"
@@ -257,6 +303,14 @@ pdc_id_for_size() {
 		awk -v want="$2" '$1 == want { print $2; exit }'
 }
 
+# "version size" of a config ID ("" if absent).
+pdc_info_for_id() {
+	qmi_retry qmicli -p -d "$1" --pdc-list-configs=software 2>/dev/null | awk -v want="$2" '
+		/^[[:space:]]*Size:/    { s = $2 }
+		/^[[:space:]]*Version:/ { v = $2 }
+		/^[[:space:]]*ID:/      { if ($2 == want) { print v " " s; exit } }'
+}
+
 # Description of the Active software config ("" if none).
 pdc_active_desc() {
 	qmi_retry qmicli -p -d "$1" --pdc-list-configs=software 2>/dev/null | awk '
@@ -286,23 +340,46 @@ pdc_desc_matches() {
 		grep -qw -- "$(printf '%s' "$token" | tr 'A-Z' 'a-z')"
 }
 
-# Config ID of the lowest-version config whose description names this
-# carrier ("" if none).  A duplicate left by an older build is always the
-# higher version, so the lowest is the factory one.
+# Config ID of the config to activate for this carrier ("" if none).
+#
+# Prefer one this package did not upload, then the lowest version among
+# those: a config the board already had is the calibrated one, and a
+# duplicate left by an older build is normally the higher version.  That
+# ordering does not hold on every board, though -- issue #206 follow-up: a
+# China Telecom baseband has the factory config at v0x2011389 and the entry
+# r10 uploaded at v0x2011360, so "lowest version" picked the upload.  The
+# provenance file is the only rule that survives both: anything we uploaded
+# is skipped while a non-uploaded entry exists.  When every match is ours
+# (we uploaded because nothing existed), fall back to the lowest of ours --
+# re-uploading would only add another duplicate.
 pdc_id_for_carrier() {
-	local qmi="$1" rel="$2" token
+	local qmi="$1" rel="$2" token own
 
 	token=$(pdc_carrier_token "$rel")
 	[ -n "$token" ] || return 1
+	own=$(mcfg_uploaded_ids | tr '\n' ' ')
 
 	qmi_retry qmicli -p -d "$qmi" --pdc-list-configs=software 2>/dev/null |
-	awk -v tok="$(printf '%s' "$token" | tr 'A-Z' 'a-z')" '
+	awk -v tok="$(printf '%s' "$token" | tr 'A-Z' 'a-z')" -v own="$own" '
 		function has_token(desc, t,   n, a, i) {
 			n = split(tolower(desc), a, /[^a-z0-9]+/)
 			for (i = 1; i <= n; i++)
 				if (a[i] == t)
 					return 1
 			return 0
+		}
+		function is_ours(id,   n, a, i) {
+			if (own == "")
+				return 0
+			n = split(own, a, " ")
+			for (i = 1; i <= n; i++)
+				if (a[i] == id)
+					return 1
+			return 0
+		}
+		function lower(v, bv) {
+			return bv == "" || length(v) < length(bv) ||
+			       (length(v) == length(bv) && v < bv)
 		}
 		/^[[:space:]]*Description:/ {
 			d = $0
@@ -312,14 +389,17 @@ pdc_id_for_carrier() {
 		/^[[:space:]]*Version:/ { v = $2 }
 		/^[[:space:]]*ID:/ {
 			if (has_token(d, tok)) {
-				if (best == "" || length(v) < length(bv) ||
-				    (length(v) == length(bv) && v < bv)) {
-					best = $2
-					bv = v
+				if (is_ours($2)) {
+					if (lower(v, own_v)) { own_id = $2; own_v = v }
+				} else if (lower(v, best_v)) {
+					best = $2; best_v = v
 				}
 			}
 		}
-		END { if (best != "") print best }'
+		END {
+			if (best != "")      print best
+			else if (own_id != "") print own_id
+		}'
 }
 
 # 0 = the modem is publishing the IMS application service.
@@ -461,8 +541,9 @@ provision_carrier_mbn() {
 		log "WARNING: could not disable MCFG auto-selection by SIM; the activation may revert."
 
 	# Prefer a config the board already has for this carrier over uploading
-	# another one.  pdc_id_for_carrier picks the lowest version, which is the
-	# factory entry (an upload is always a higher version).
+	# another one.  pdc_id_for_carrier skips anything this package uploaded
+	# (see the provenance file), so a factory entry wins even when its
+	# version is the lower of the two -- issue #206 follow-up.
 	id=$(pdc_id_for_carrier "$qmi" "$rel")
 	if [ -n "$id" ]; then
 		log "Using the existing PDC config $id for this carrier (no upload)."
@@ -470,6 +551,9 @@ provision_carrier_mbn() {
 		log "Uploading $rel to the PDC store..."
 		qmi_retry qmicli -p -d "$qmi" --pdc-load-config="$file" >/dev/null 2>&1
 		id=$(pdc_id_for_size "$qmi" "$want")
+		# Record it before activating: if the activation fails the entry is
+		# still in the store, and the next boot must not treat it as factory.
+		[ -n "$id" ] && mcfg_record_upload "$id" "$(pdc_info_for_id "$qmi" "$id" | cut -d' ' -f1)" "$want"
 	fi
 	if [ -z "$id" ]; then
 		log "WARNING: the PDC store did not accept $rel."
@@ -1074,11 +1158,19 @@ if [ "${QCOM_CARRIER_AUTOCFG_LIB_ONLY:-0}" = "1" ]; then
 fi
 
 # Undo what an older build did to a carrier that already had a config: delete
-# the duplicate PDC entries (same description, higher version) and put the
-# factory SIM-based auto-selection back.  Deletion needs --delete because a
-# PDC entry cannot be restored once it is gone.
+# the entries this package uploaded and put the factory SIM-based
+# auto-selection back.  Deletion needs --delete because a PDC entry cannot be
+# restored once it is gone.
+#
+# Provenance decides what to delete when the upload file exists.  A unit that
+# ran r10 has no such file, so the old heuristic -- within one description,
+# every entry above the lowest version is a duplicate -- stays as the
+# fallback.  The heuristic is wrong on a board whose upload carries the lower
+# version (issue #206 follow-up, China Telecom), which is exactly why the
+# provenance file exists; never let it delete a config it cannot prove it
+# wrote when it has the record.
 restore_mcfg() {
-	local qmi="$1" do_delete="$2" rows dup
+	local qmi="$1" do_delete="$2" rows dup own
 
 	qmi=$(ls /dev/wwan*qmi* 2>/dev/null | head -n 1)
 	[ -n "$qmi" ] || {
@@ -1092,42 +1184,63 @@ restore_mcfg() {
 		/^[[:space:]]*Version:/     { v = $2 }
 		/^[[:space:]]*ID:/          { print d "|" v "|" st "|" $2 }')
 
-	dup=$(printf '%s\n' "$rows" | awk -F'|' '
+	own=$(mcfg_uploaded_ids | tr '\n' ' ')
+	dup=$(printf '%s\n' "$rows" | awk -F'|' -v own="$own" '
+		function is_ours(id,   n, a, i) {
+			if (own == "")
+				return 0
+			n = split(own, a, " ")
+			for (i = 1; i <= n; i++)
+				if (a[i] == id)
+					return 1
+			return 0
+		}
+		function lower(v, bv) {
+			return bv == "" || length(v) < length(bv) ||
+			       (length(v) == length(bv) && v < bv)
+		}
 		$1 == "" { next }
 		{ n[$1]++; row[NR] = $0 }
 		END {
 			for (i = 1; i <= NR; i++) {
 				split(row[i], f, "|")
-				if (n[f[1]] < 2)
+				if (f[1] == "")
 					continue
 				min = ""
+				group_has_ours = 0
 				for (j = 1; j <= NR; j++) {
 					split(row[j], g, "|")
 					if (g[1] != f[1])
 						continue
-					if (min == "" || length(g[2]) < length(min) ||
-					    (length(g[2]) == length(min) && g[2] < min))
+					if (is_ours(g[4]))
+						group_has_ours = 1
+					if (lower(g[2], min))
 						min = g[2]
 				}
-				if (f[2] != min)
-					print f[1] "|" f[2] "|" f[3] "|" f[4]
+				if (group_has_ours) {
+					if (is_ours(f[4]))
+						print "uploaded|" f[1] "|" f[2] "|" f[3] "|" f[4]
+				} else if (n[f[1]] > 1 && f[2] != min) {
+					print "duplicate|" f[1] "|" f[2] "|" f[3] "|" f[4]
+				}
 			}
 		}')
 
 	if [ -z "$dup" ]; then
-		echo "No duplicate PDC configs."
+		echo "No duplicate or uploaded PDC configs."
 	else
-		printf '%s\n' "$dup" | while IFS='|' read -r desc ver st id; do
+		printf '%s\n' "$dup" | while IFS='|' read -r kind desc ver st id; do
 			if [ "$do_delete" = "delete" ]; then
 				[ "$st" = "Active" ] &&
 					qmi_retry qmicli -p -d "$qmi" --pdc-deactivate-config="software,$id" >/dev/null 2>&1
 				if qmi_retry qmicli -p -d "$qmi" --pdc-delete-config="software,$id" >/dev/null 2>&1; then
-					echo "deleted: $desc $ver ($id)"
+					echo "deleted ($kind): $desc $ver ($id)"
+					mcfg_forget_upload "$id"
 				else
-					echo "FAILED to delete: $desc $ver ($id)" >&2
+					echo "FAILED to delete ($kind): $desc $ver ($id)" >&2
 				fi
 			else
-				echo "duplicate: $desc $ver ($id)"
+				echo "$kind: $desc $ver ($id)"
 				[ "$st" = "Active" ] &&
 					echo "  qmicli -p -d $qmi --pdc-deactivate-config=software,$id"
 				echo "  qmicli -p -d $qmi --pdc-delete-config=software,$id"
