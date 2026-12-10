@@ -17,12 +17,12 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=km1590mf
 PKG_VERSION:=1.0.0
-PKG_RELEASE:=5
+PKG_RELEASE:=6
 
-PKG_SOURCE_VERSION:=05a5909e868fb8841a272f76fe758da5ceb9d7fa
+PKG_SOURCE_VERSION:=faaa7fd6311b46375723149a403c5ef64e8872ec
 PKG_SOURCE:=$(PKG_SOURCE_VERSION).tar.gz
 PKG_SOURCE_URL:=https://github.com/akbar-npj/KonicMinolta1590MF/archive/
-PKG_HASH:=57258e8f26ba0e9919e45236a471eb2c3cf2c6c2ab4ca6d00704bc113ec3ca58
+PKG_HASH:=99950a1678726671059b595e94c5a7fdaaf1db62e7a8dde8ce82f6e8cba63074
 PKG_BUILD_DIR:=$(BUILD_DIR)/KonicMinolta1590MF-$(PKG_SOURCE_VERSION)
 
 PKG_LICENSE:=GPL-2.0-only
@@ -58,6 +58,14 @@ imagetoraster live in cups-filters) and ghostscript cannot read bitmaps.
 ghostscript is a hard dependency: its pdftoraster filter is what turns a
 PDF into the CUPS raster this filter expects, and CUPS has shipped no PDF
 filter of its own since 1.6.  Install cups-daemon as well.
+
+The package also installs a km1590mf:// backend.  Point the queue at
+km1590mf://<printer>:9100 instead of socket:// to get the engine's state
+reported: it reads @PJL USTATUS blocks during the job and turns them into
+printer-state-reasons (media-jam-error, cover-open-error, media-empty-error,
+offline-report), so a jam is visible in lpstat and to IPP clients instead of
+silently stalling the queue.  socket:// still works, it just cannot see the
+engine.
 endef
 
 define Package/km1590mf-sane
@@ -120,10 +128,16 @@ endef
 define Build/Compile
 	$(TARGET_CC) $(TARGET_CFLAGS) $(TARGET_CPPFLAGS) -Wall \
 		-c -o $(PKG_BUILD_DIR)/km1590mf-topdf.o \
-		$(CURDIR)/src/km1590mf-topdf.c
+		$(PKG_BUILD_DIR)/printer/src/km1590mf-topdf.c
 	$(TARGET_CC) $(TARGET_LDFLAGS) -o $(PKG_BUILD_DIR)/km1590mf-topdf \
 		$(PKG_BUILD_DIR)/km1590mf-topdf.o -lpng16 -lz
-	$(MAKE) -C $(PKG_BUILD_DIR)/printer \
+	$(TARGET_CC) $(TARGET_CFLAGS) $(TARGET_CPPFLAGS) $(TARGET_LDFLAGS) -Wall \
+		-o $(PKG_BUILD_DIR)/km1590mf \
+		$(PKG_BUILD_DIR)/printer/backend/km1590mf.c
+	# Name the filter explicitly: the upstream Makefile's default target also
+	# builds the topdf helper and the backend, and those would be compiled
+	# with the host compiler.
+	$(MAKE) -C $(PKG_BUILD_DIR)/printer rastertokm1590mf \
 		CXX="$(TARGET_CXX)" \
 		CXXFLAGS="$(TARGET_CXXFLAGS) $(TARGET_CPPFLAGS) -std=gnu++11" \
 		LIB_CUPS="$(TARGET_LDFLAGS) -lcupsimage -lcups"
@@ -152,13 +166,23 @@ define Package/km1590mf/install
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/printer/ppd/*.ppd \
 		$(1)/usr/share/cups/model/
 	# application/postscript -> CUPS raster.  Ghostscript's pdftoraster
-	# reads PostScript as well as PDF, so this is the only missing piece.
+	# reads PostScript too, and cups-filters' psftoraster is not on this
+	# feed.
 	$(INSTALL_DIR) $(1)/usr/share/cups/mime
 	$(INSTALL_DATA) ./files/km1590mf-postscript.convs \
 		$(1)/usr/share/cups/mime/km1590mf-postscript.convs
+	# application/pdf -> CUPS raster.  ghostscript's pdftoraster does the
+	# work, but nothing on this feed declares the conversion, so a PDF job
+	# would reach cupsd with no filter able to produce CUPS raster.
+	$(INSTALL_DATA) ./files/km1590mf.convs \
+		$(1)/usr/share/cups/mime/km1590mf.convs
 	# text/plain and bitmaps -> PDF, which the rule above then rasterises.
 	$(INSTALL_DATA) ./files/km1590mf-import.convs \
 		$(1)/usr/share/cups/mime/km1590mf-import.convs
+	# km1590mf:// backend: same transport as socket://, plus PJL status.
+	$(INSTALL_DIR) $(1)/usr/lib/cups/backend
+	$(INSTALL_BIN) $(PKG_BUILD_DIR)/km1590mf \
+		$(1)/usr/lib/cups/backend/km1590mf
 endef
 
 define Package/km1590mf-sane/install
