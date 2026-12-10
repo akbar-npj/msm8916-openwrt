@@ -289,6 +289,7 @@ setup_mcfg() {
     setup
     export LISTFILE="$TMP/pdc" NVDIR="$TMP/nv"
     export MCFG_DIR="$TMP/mcfg" MCFG_ATTEMPTS="$TMP/attempts" MCFG_OWNED="$TMP/owned"
+    export MCFG_UPLOADED="$TMP/uploaded"
     mkdir -p "$NVDIR" "$MCFG_DIR/mcfg_sw/generic/china/cu/csfb/ss/commerci"
     echo 05 > "$NVDIR/val"
     : > "$LISTFILE"
@@ -311,6 +312,16 @@ for a in "$@"; do
             printf '\tDescription: Commercial-CSFB-SS-CU\n\tSize:        19132\n\tStatus:      Inactive\n\tVersion:     0x2011555\n\tID:          33:33\n' >> "$LISTFILE"
             ;;
         --pdc-activate-config=*) echo "ACTIVATE ${a#*=}" >> "$LOG" ;;
+        --pdc-deactivate-config=*) echo "DEACTIVATE ${a#*=}" >> "$LOG" ;;
+        --pdc-delete-config=*)
+            id="${a#*=}"; id="${id#software,}"
+            awk -v id="$id" '
+                /^[[:space:]]*Description:/ { blk = ""; keep = 1 }
+                { blk = blk $0 "\n" }
+                /^[[:space:]]*ID:/ { if ($2 == id) keep = 0; if (keep) printf "%s", blk }
+            ' "$LISTFILE" > "$LISTFILE.new" && mv "$LISTFILE.new" "$LISTFILE"
+            echo "DELETE software,$id" >> "$LOG"
+            ;;
     esac
 done
 exit 0
@@ -419,6 +430,138 @@ EOF
     lacks "$LOG" "LOAD" "no upload when any carrier config exists"
     has "$LOG" "ACTIVATE software,22:22" "the lower (factory) version is activated"
     lacks "$LOG" "ACTIVATE software,33:33" "the higher (uploaded) version is not"
+}
+
+# Issue #206 follow-up: on the China Telecom board the entry r10 uploaded
+# carries the *lower* version (factory 0x2011389, upload 0x2011360), so
+# "lowest version" picks the upload.  Provenance must win instead.
+t_mcfg_provenance_beats_version() {
+    setup_mcfg
+    mkdir -p "$MCFG_DIR/mcfg_sw/generic/china/ct/srlte/ss/commerci"
+    dd if=/dev/zero of="$MCFG_DIR/mcfg_sw/generic/china/ct/srlte/ss/commerci/mcfg_sw.mbn" \
+        bs=24952 count=1 2>/dev/null
+    printf '55:55 0x2011360 24952\n' > "$MCFG_UPLOADED"
+    cat > "$LISTFILE" <<'EOF'
+	Description: ROW_Generic_3GPP
+	Size:        8984
+	Status:      Active
+	Version:     0x2010801
+	ID:          11:11
+	Description: Commercial-SRLTE-SS-CT
+	Size:        25008
+	Status:      Inactive
+	Version:     0x2011389
+	ID:          44:44
+	Description: Commercial-SRLTE-SS-CT
+	Size:        24952
+	Status:      Inactive
+	Version:     0x2011360
+	ID:          55:55
+EOF
+    run_mcfg generic/china/ct/srlte/ss/commerci/mcfg_sw.mbn
+    lacks "$LOG" "LOAD" "no upload when the carrier config exists"
+    has "$LOG" "ACTIVATE software,44:44" "the factory config wins over the recorded upload"
+    lacks "$LOG" "ACTIVATE software,55:55" "the recorded upload is not activated"
+}
+
+# With every matching entry uploaded by this package there is nothing to
+# prefer: activate the lowest of ours instead of uploading a duplicate.
+t_mcfg_all_ours_activates_ours() {
+    setup_mcfg
+    printf '33:33 0x2011555 19132\n' > "$MCFG_UPLOADED"
+    cat > "$LISTFILE" <<'EOF'
+	Description: ROW_Generic_3GPP
+	Size:        8984
+	Status:      Active
+	Version:     0x2010801
+	ID:          11:11
+	Description: Commercial-CSFB-SS-CU
+	Size:        19132
+	Status:      Inactive
+	Version:     0x2011555
+	ID:          33:33
+EOF
+    run_mcfg generic/china/cu/csfb/ss/commerci/mcfg_sw.mbn
+    lacks "$LOG" "LOAD" "an uploaded entry is reused, not uploaded again"
+    has "$LOG" "ACTIVATE software,33:33" "the recorded upload is activated"
+}
+
+# The upload is recorded with its version and size, so a recycled ID cannot
+# be mistaken for ours later.
+t_mcfg_records_upload() {
+    setup_mcfg
+    cat > "$LISTFILE" <<'EOF'
+	Description: ROW_Generic_3GPP
+	Size:        8984
+	Status:      Active
+	Version:     0x2010801
+	ID:          11:11
+EOF
+    run_mcfg generic/china/cu/csfb/ss/commerci/mcfg_sw.mbn
+    [ "$(cat "$MCFG_UPLOADED" 2>/dev/null)" = "33:33 0x2011555 19132" ] \
+        && ok "the upload is recorded with version and size" \
+        || bad "the upload is recorded with version and size" "$(cat "$MCFG_UPLOADED" 2>/dev/null)"
+}
+
+# --restore-mcfg must delete what this package uploaded, never the factory
+# entry, even when the factory one is the higher version.
+t_mcfg_restore_names_only_uploaded() {
+    setup_mcfg
+    : > "$MCFG_OWNED"
+    echo 00 > "$NVDIR/val"
+    printf '55:55 0x2011360 24952\n' > "$MCFG_UPLOADED"
+    cat > "$LISTFILE" <<'EOF'
+	Description: Commercial-SRLTE-SS-CT
+	Size:        25008
+	Status:      Inactive
+	Version:     0x2011389
+	ID:          44:44
+	Description: Commercial-SRLTE-SS-CT
+	Size:        24952
+	Status:      Active
+	Version:     0x2011360
+	ID:          55:55
+EOF
+    out=$(sh "$SCRIPT" --restore-mcfg 2>&1)
+    printf '%s' "$out" | grep -q "uploaded: Commercial-SRLTE-SS-CT 0x2011360 (55:55)" \
+        && ok "the recorded upload is reported" || bad "the recorded upload is reported" "$out"
+    printf '%s' "$out" | grep -Eq '^(duplicate|uploaded):.*44:44' \
+        && bad "the factory entry is not a deletion candidate" "$out" \
+        || ok "the factory entry is not a deletion candidate"
+}
+
+# --restore-mcfg --delete removes only what this package uploaded: the
+# factory entry survives, the record is dropped and the NV item goes back.
+t_mcfg_restore_deletes_only_uploaded() {
+    setup_mcfg
+    : > "$MCFG_OWNED"
+    echo 00 > "$NVDIR/val"
+    printf '55:55 0x2011360 24952\n' > "$MCFG_UPLOADED"
+    cat > "$LISTFILE" <<'EOF'
+	Description: Commercial-SRLTE-SS-CT
+	Size:        25008
+	Status:      Inactive
+	Version:     0x2011389
+	ID:          44:44
+	Description: Commercial-SRLTE-SS-CT
+	Size:        24952
+	Status:      Active
+	Version:     0x2011360
+	ID:          55:55
+EOF
+    out=$(sh "$SCRIPT" --restore-mcfg --delete 2>&1)
+    grep -q "deleted (uploaded): Commercial-SRLTE-SS-CT 0x2011360 (55:55)" <<EOF2 \
+        && ok "the recorded upload is deleted" || bad "the recorded upload is deleted" "$out"
+$out
+EOF2
+    grep -q "44:44" "$LISTFILE" \
+        && ok "the factory entry survives" || bad "the factory entry survives"
+    grep -q "55:55" "$LISTFILE" \
+        && bad "the deleted entry is gone from the store" || ok "the deleted entry is gone from the store"
+    [ ! -f "$MCFG_UPLOADED" ] \
+        && ok "the record is dropped with the entry" || bad "the record is dropped with the entry"
+    [ "$(cat "$NVDIR/val")" = 05 ] \
+        && ok "auto-selection is restored" || bad "auto-selection is restored" "$(cat "$NVDIR/val")"
 }
 
 # No config for the carrier at all: upload the packaged MBN and activate it.
@@ -545,11 +688,16 @@ run_suite() {
     t_mcfg_factory_carrier_left_alone
     t_mcfg_activates_existing_without_upload
     t_mcfg_prefers_factory_config
+    t_mcfg_provenance_beats_version
+    t_mcfg_all_ours_activates_ours
+    t_mcfg_records_upload
     t_mcfg_uploads_when_absent
     t_mcfg_off_is_noop
     t_mcfg_ims_present_skips
     t_mcfg_restore_only_when_owned
     t_mcfg_restore_command
+    t_mcfg_restore_names_only_uploaded
+    t_mcfg_restore_deletes_only_uploaded
     echo
     printf '%d passed, %d failed\n' "$PASS" "$FAIL"
     [ "$FAIL" -eq 0 ]
