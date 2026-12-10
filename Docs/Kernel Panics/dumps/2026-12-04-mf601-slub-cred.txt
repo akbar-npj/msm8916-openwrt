@@ -1,0 +1,101 @@
+1,289,14654755,-;Unable to handle kernel paging request at virtual address cccccccccccccd54
+
+1,290,14656271,-;Mem abort info:
+
+1,291,14662189,-;  ESR = 0x0000000096000004
+
+1,292,14665075,-;  EC = 0x25: DABT (current EL), IL = 32 bits
+
+1,293,14669106,-;  SET = 0, FnV = 0
+
+1,294,14674491,-;  EA = 0, S1PTW = 0
+
+1,295,14677115,-;  FSC = 0x04: level 0 translation fault
+
+1,296,14680455,-;Data abort info:
+
+1,297,14684931,-;  ISV = 0, ISS = 0x00000004, ISS2 = 0x00000000
+
+1,298,14688498,-;  CM = 0, WnR = 0, TnD = 0, TagAccess = 0
+
+1,299,14693665,-;  GCS = 0, Overlay = 0, DirtyBit = 0, Xs = 0
+
+1,300,14698866,-;[cccccccccccccd54] address between user and kernel address ranges
+
+0,301,14704480,-;Internal error: Oops: 0000000096000004 [#1] PREEMPT SMP
+
+4,302,14711477,-;Modules linked in: gpio_button_hotplug(O)
+
+4,303,14717289,-;CPU: 3 UID: 0 PID: 118 Comm: head Tainted: G           O       6.12.112 #0
+
+4,304,14722987,-;Tainted: [O]=OOT_MODULE
+
+4,305,14730073,-;Hardware name: HM-MIFIB-V18-3000 (DT)
+
+4,306,14733670,-;pstate: 60000005 (nZCv daif -PAN -UAO -TCO -DIT -SSBS BTYPE=--)
+
+4,307,14738898,-;pc : set_cred_ucounts+0x10/0x80
+
+4,308,14745136,-;lr : begin_new_exec+0x5a4/0xa00
+
+4,309,14749339,-;sp : ffff800080f63ba0
+
+4,310,14753433,-;x29: ffff800080f63ba0 x28: ffff1b2b02ee2240 x27: 0000000000000076
+
+4,311,14757423,-;x26: ffff1b2b046096d8 x25: ffff1b2b04545440 x24: ffff1b2b04609608
+
+4,312,14764482,-;x23: ffff1b2b046096d8 x22: ffff1b2b024f8069 x21: 0000000000000000
+
+4,313,14771662,-;x20: ffff1b2b0400b200 x19: cccccccccccccccc x18: ffff800080f63ab8
+
+4,314,14778855,-;x17: 0000000000000001 x16: ffffffffffffffff x15: 0000ffff9b944000
+
+4,315,14785834,-;x14: ffffb25730cfb3e8 x13: 0000ffff9b943fff x12: 0000000000000000
+
+4,316,14792995,-;x11: 1fffe365608b5821 x10: ffff1b2b045ad01e x9 : 0000000000000000
+
+4,317,14800108,-;x8 : ffff1b2b04609617 x7 : 0000000000000000 x6 : ffff1b2b04609608
+
+4,318,14807165,-;x5 : 6b00000064616568 x4 : 0000000000000000 x3 : 0000000064616568
+
+4,319,14814350,-;x2 : ffff1b2b02ccc5a0 x1 : 0000000000000000 x0 : cccccccccccccccc
+
+4,320,14821397,-;Call trace:
+
+4,321,14827986,-; set_cred_ucounts+0x10/0x80
+
+4,322,14830334,-; begin_new_exec+0x5a4/0xa00
+
+4,323,14834151,-; load_elf_binary+0x2e4/0x1358
+
+4,324,14838073,-; bprm_execve+0x1d4/0x4b8
+
+4,325,14842141,-; do_execveat_common.isra.0+0x1a8/0x1e0
+
+4,326,14845985,-; __arm64_sys_execve+0x3c/0x4c
+
+4,327,14850449,-; invoke_syscall+0x50/0xf0
+
+4,328,14854463,-; el0_svc_common.constprop.0+0x44/0xdc
+
+4,329,14858460,-; do_el0_svc+0x18/0x20
+
+4,330,14862788,-; el0_svc+0x18/0x60
+
+4,331,14866080,-; el0t_64_sync_handler+0xc0/0xe0
+
+4,332,14869051,-; el0t_64_sync+0x14c/0x150
+
+0,333,14873189,-;Code: a9be7bfd 910003fd a90153f3 aa0003f3 (a948d000) 
+
+4,334,14877364,-;---[ end trace 0000000000000000 ]---
+
+12,335,14901059,-;MIFID-DBG: hook-end do_sysinfo_generic rc=0
+
+12,336,14903126,-;MIFID-DBG: hook-begin fs_window_led
+
+12,337,14916751,-;MIFID-DBG: hook-end fs_window_led rc=0
+
+12,338,14918923,-;MIFID-DBG: hook-begin preinit_ip
+
+12,339,15274887,-;MIFID-DBG: hook-end preinit_ip rc=1
