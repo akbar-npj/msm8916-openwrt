@@ -142,6 +142,7 @@ define Package/cups-daemon/install
 	# prefix on every reconnect.  Clients that cached the old address keep
 	# sending print jobs into the void, so announce IPv4 only.
 	$(INSTALL_BIN) ./files/avahi-no-ipv6 $(1)/usr/lib/cups/avahi-no-ipv6
+	$(INSTALL_DIR) $(1)/etc/init.d
 	$(INSTALL_BIN) ./files/avahi-no-ipv6.init $(1)/etc/init.d/avahi-no-ipv6
 	# Ship the rc.d symlink in the package: it has to run before avahi-daemon
 	# (S61), and an enable done only at build time does not survive a
@@ -161,7 +162,6 @@ define Package/cups-daemon/install
 	$(INSTALL_DIR) $(1)/etc/cups
 	$(CP) $(PKG_INSTALL_DIR)/etc/cups/* $(1)/etc/cups/ 2>/dev/null || true
 	$(INSTALL_CONF) ./files/cupsd.conf $(1)/etc/cups/cupsd.conf
-	$(INSTALL_DIR) $(1)/etc/init.d
 	$(INSTALL_BIN) ./files/cupsd.init $(1)/etc/init.d/cupsd
 endef
 
