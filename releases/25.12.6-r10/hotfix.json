@@ -46,16 +46,6 @@
       "published": "2026-12-08"
     },
     {
-      "id": "2026-12-09-km1590mf",
-      "package": "km1590mf",
-      "version": "1.0.0-r3",
-      "title": "km1590mf: print plain text, JPEG and PNG",
-      "restart": [
-        "cupsd"
-      ],
-      "published": "2026-12-09"
-    },
-    {
       "id": "2026-12-09-km1590mf-escl",
       "package": "km1590mf-escl",
       "version": "1.0.0-r5",
@@ -98,6 +88,16 @@
       "title": "luci-app-ufi-voice: expose the RTP inactivity timeout on the phone page",
       "restart": [],
       "published": "2026-12-09"
+    },
+    {
+      "id": "2026-12-11-km1590mf",
+      "package": "km1590mf",
+      "version": "1.0.0-r7",
+      "title": "km1590mf r7: confirm the USTATUS-off command, report a printer that cannot sleep",
+      "restart": [
+        "cupsd"
+      ],
+      "published": "2026-12-11"
     }
   ]
 }
