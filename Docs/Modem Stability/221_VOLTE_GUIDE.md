@@ -242,7 +242,7 @@ qmicli -d qrtr://0 --imsa-get-ims-registration-status
 
 # place a call (numbers are ASCII hex, not BCD!)
 QMI_HOLD_SECS=30 qmi-raw /dev/wwan0qmi0 0x09 0x0020 \
-    0x01=38343331323235313636 0x02=38343331323235313636
+    0x01=38343331303030303030 0x02=38343331303030303030
 
 # what the modem thinks is happening
 qmi-raw /dev/wwan0qmi0 0x09 0x002f
