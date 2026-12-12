@@ -1,0 +1,18 @@
+#!/bin/sh
+#
+# BOARDS: jz08c-v50 - its okaya,rh128128t panel is RGB-wired, unlike the
+# BGR-wired ST7735S modules on the other LCD boards, so the dashboard must
+# write colours through instead of swapping red and blue.
+#
+# The option defaults to bgr, which keeps every other board unchanged; this
+# only raises it on the one board that needs the other order.  uci-defaults
+# run on a fresh flash, which is when a new board is set up.
+#
+
+BOARD="$(cut -d, -f1 /tmp/sysinfo/board_name 2>/dev/null)"
+[ "$BOARD" = "jz08c-v50" ] || exit 0
+
+uci set lcd-dashboard.main.colour_order=rgb
+uci commit lcd-dashboard
+
+exit 0
