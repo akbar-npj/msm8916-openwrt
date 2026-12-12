@@ -9,13 +9,18 @@
 # uci-defaults run before the WCNSS firmware is dumped, so /sbin/wifi config
 # cannot see the radio yet and the config it generates later has no defaults.
 #
-# Only touches radios without an explicit txpower and APs that already have a
-# key.  A factory AP has no key and stays open -- psk2 without a key would
-# refuse every client, and no default password is invented.  A keyed AP is
-# normalised to WPA2 with PMF off: on the WCN3620, PMF stops the firmware
-# transmitting AP Action frames, so ADDBA never completes and downlink drops
-# from ~31.8 to ~6.6 Mbit/s (Docs/WiFi/WPA3_PMF_AND_AGGREGATION.md).
-# WPA3 stays available as a deliberate opt-in.
+# Only touches radios without an explicit txpower; every AP gets
+# multicast_to_unicast (below).  An AP that already has a key is normalised to
+# WPA2 with PMF off: on the WCN3620, PMF stops the firmware transmitting AP
+# Action frames, so ADDBA never completes and downlink drops from ~31.8 to
+# ~6.6 Mbit/s (Docs/WiFi/WPA3_PMF_AND_AGGREGATION.md).  A factory AP has no
+# key and stays open -- psk2 without a key would refuse every client, and no
+# default password is invented.  WPA3 stays available as a deliberate opt-in.
+#
+# BOARDS: all - multicast_to_unicast makes mac80211 send ARP/IP/IPv6 group
+# frames to each associated station as unicast, which the firmware buffers for
+# a dozing one.  Without it a phone or the ESP32 printer bridge misses them and
+# drops off the LAN as soon as its neighbour entry expires.
 #
 
 for _radio in $(uci show wireless 2>/dev/null | sed -n 's/^\(wireless\.[^.]*\)=wifi-device$/\1/p'); do
@@ -25,6 +30,7 @@ done
 
 for _iface in $(uci show wireless 2>/dev/null | sed -n 's/^\(wireless\.[^.]*\)=wifi-iface$/\1/p'); do
 	[ "$(uci -q get "$_iface.mode")" = "ap" ] || continue
+	uci set "$_iface.multicast_to_unicast=1"
 	[ -n "$(uci -q get "$_iface.key")" ] || continue
 	uci set "$_iface.encryption=psk2"
 	uci set "$_iface.ieee80211w=0"
