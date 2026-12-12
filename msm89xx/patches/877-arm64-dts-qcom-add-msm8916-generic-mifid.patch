@@ -1,6 +1,6 @@
 --- /dev/null
 +++ b/arch/arm64/boot/dts/qcom/msm8916-generic-mifid.dts
-@@ -0,0 +1,302 @@
+@@ -0,0 +1,303 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * HM-MIFIB-V18 - Generic MSM8916 board.
@@ -212,8 +212,9 @@
 +/*
 + * LCD: 1.44" 128x128 ST7735S on BLSP SPI5 (spi@78b9000), 16 MHz, native CS.
 + * reset = TLMM 11, dc = TLMM 30 (both active-high).  Driven by the mainline
-+ * tinydrm st7735r driver; "sitronix,st7735s-128128" is added by patch 878
-+ * with no row offset (mainline MX|MY|RGB maps GRAM rows 0..127 to the glass).
++ * tinydrm st7735r driver; "sitronix,st7735s-128128" is added by patch 878.
++ * Offsets are per module, measured against the glass: 2/1 here, 2/3 for the
++ * JZ08C V50's "okaya,rh128128t" (patch 882).  Do not copy one to the other.
 + *
 + * Supplies: VDD 2.85 V (8916_l17), VDDIO 1.8 V (8916_l6).  The DRM panel
 + * driver does not consume regulators, so both rails are held always-on.
