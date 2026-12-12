@@ -1,0 +1,28 @@
+#!/bin/sh
+#
+# BOARDS: all - enable multicast-to-unicast on the AP interfaces.
+#
+# One-shot migration for units that keep /etc/config/wireless across a
+# sysupgrade.  wifi-defaults only runs on first boot and when the firmware
+# dumper regenerates the config, so an upgraded unit would otherwise keep
+# handing group frames to the firmware the moment they arrive and a dozing
+# client (a phone, or the ESP32 printer bridge) would miss them.
+#
+# Only fills in the option.  An explicit value is left alone, and nothing else
+# is touched -- calling wifi-defaults here would re-apply encryption=psk2 and
+# undo a deliberate WPA3 opt-in.
+#
+
+command -v uci >/dev/null 2>&1 || exit 0
+
+_changed=0
+for _iface in $(uci show wireless 2>/dev/null | sed -n 's/^\(wireless\.[^.]*\)=wifi-iface$/\1/p'); do
+	[ "$(uci -q get "$_iface.mode")" = "ap" ] || continue
+	[ -n "$(uci -q get "$_iface.multicast_to_unicast")" ] && continue
+	uci set "$_iface.multicast_to_unicast=1"
+	_changed=1
+done
+
+[ "$_changed" = 1 ] && uci commit wireless
+
+exit 0
