@@ -196,6 +196,10 @@ mv "$TMP" "$RUN/state"
 	rot=$(cfg rotation)
 	case "$rot" in 0|90|180|270) ;; *) rot=0 ;; esac
 	echo "rotation=$rot"
+	# Anything but "rgb" keeps the BGR swap, so a missing option is harmless.
+	co=$(cfg colour_order)
+	case "$co" in rgb) ;; *) co=bgr ;; esac
+	echo "colour_order=$co"
 	lang=$(cfg lang)
 	case "$lang" in en|ru) ;; *) lang=en ;; esac
 	echo "lang=$lang"

@@ -35,6 +35,8 @@ set_one() {
 			case "$val" in ''|*[!0-9]*) echo "bad value for $key" >&2; return 1 ;; esac ;;
 		rotation)
 			case "$val" in 0|90|180|270) ;; *) echo "bad rotation for $key (want 0|90|180|270)" >&2; return 1 ;; esac ;;
+		colour_order)
+			case "$val" in bgr|rgb) ;; *) echo "bad colour order for $key (want bgr|rgb)" >&2; return 1 ;; esac ;;
 		lang)
 			case "$val" in en|ru) ;; *) echo "bad language for $key (want en|ru)" >&2; return 1 ;; esac ;;
 		color_*)
@@ -61,7 +63,7 @@ set_one() {
 case "$cmd" in
 	--show)
 		# One tab-separated "key<TAB>value" line per setting.
-		for k in enabled refresh rotation lang color_top_bg color_top_fg color_mid_bg \
+		for k in enabled refresh rotation colour_order lang color_top_bg color_top_fg color_mid_bg \
 		         color_bottom_bg color_bottom_fg color_tile_on color_tile_off \
 		         color_popup_bg color_popup_fg top_left top_right tile1 tile2 \
 		         tile3 tile4 bottom1 bottom2 custom1 custom2 \
