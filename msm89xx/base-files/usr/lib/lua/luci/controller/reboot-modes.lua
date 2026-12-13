@@ -9,17 +9,31 @@
 -- the bootloader.  That teardown is why the command has to run last and why
 -- the page is rendered before it starts.
 --
--- BOARDS: all - the entries appear wherever the reboot tool or the recovery
--- partition exists; the check is at runtime, so no board list is needed.
+-- BOARDS: all - both entries appear wherever the reboot tool or the recovery
+-- partition exists; the check is at runtime, so no board list is needed, and
+-- the controller is loaded by the same dispatcher on every board.
 --
 -- The strings below are wrapped in _() only to mark them for build/i18n-scan.pl
--- (luci.dispatcher._ is a stub that returns its argument).  The page is
--- translated at render time with translate(), so the catalogs must carry these
--- msgids before the pages actually change language.
+-- (it is a pass-through that returns its argument).  The page is translated at
+-- render time with translate(), so the catalogs must carry these msgids before
+-- the pages actually change language.
+--
+-- Neither _() nor translate() can be taken from luci.dispatcher here.  The
+-- ucode dispatcher loads a controller with a plain require() and installs the
+-- luci.dispatcher environment on index() alone (process_lua_controller does
+-- setfenv(idx, ...)); everything else, including the module body above and
+-- every action function, runs with the module environment, where those two
+-- names do not exist.  Using them unqualified there is what produced
+-- "attempt to call global '_' (a nil value)" on the menu build, i.e. a LuCI
+-- that answered every page with a runtime error.
 
 module("luci.controller.reboot-modes", package.seeall)
 
 local fs = require "nixio.fs"
+local i18n = require "luci.i18n"
+
+local function _(s) return s end
+local translate = i18n.translate
 
 local MODES = {
     edl = {
