@@ -98,6 +98,14 @@
         "cupsd"
       ],
       "published": "2026-12-11"
+    },
+    {
+      "id": "2026-12-13-base-files",
+      "package": "base-files",
+      "version": "1724~981c978eff",
+      "title": "LuCI: repair the reboot pages (menu failed with a runtime error)",
+      "restart": [],
+      "published": "2026-12-13"
     }
   ]
 }
