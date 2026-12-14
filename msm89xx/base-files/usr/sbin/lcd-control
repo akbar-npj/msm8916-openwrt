@@ -1,7 +1,6 @@
 #!/bin/sh
 # BOARDS: mifid mf800b-lcd
-# lcd-control - LCD idle blanking and power-button toggle for boards with a
-# backlight-lcd node (mifid PMIC sink, mf800b-lcd gpio-backlight).
+# lcd-control - LCD idle blanking and power-button toggle.
 #
 # Sole writer of /sys/class/backlight/backlight-lcd/brightness.  That sysfs
 # value is a LEVEL INDEX (0..8), not milliamps: 0 switches the PM8916 MPP4
@@ -37,9 +36,6 @@ enabled() {
 
 write_brightness() {
 	local v=$1 max
-	# The mifid sink takes 0..8; this board's gpio-backlight takes 0..1.
-	# Writing 8 to a max_brightness=1 node returns EINVAL and the restore
-	# silently does nothing, so clamp to what the node actually accepts.
 	max=$(cat "$MAXBL" 2>/dev/null)
 	case "$max" in
 		''|*[!0-9]*) ;;

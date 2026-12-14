@@ -1,16 +1,16 @@
 diff --git a/drivers/gpu/drm/tiny/st7735r.c b/drivers/gpu/drm/tiny/st7735r.c
-index 90d3543..1e35283 100644
+index 90d3543..61fc9e6 100644
 --- a/drivers/gpu/drm/tiny/st7735r.c
 +++ b/drivers/gpu/drm/tiny/st7735r.c
 @@ -48,6 +48,7 @@ struct st7735r_cfg {
  	unsigned int top_offset;
  	unsigned int write_only:1;
  	unsigned int rgb:1;		/* RGB (vs. BGR) */
-+	unsigned int vendor_init:1;	/* run the vendor jspider init sequence */
++	unsigned int vendor_init:1;
  };
  
  struct st7735r_priv {
-@@ -80,18 +81,35 @@ static void st7735r_pipe_enable(struct drm_simple_display_pipe *pipe,
+@@ -80,18 +81,32 @@ static void st7735r_pipe_enable(struct drm_simple_display_pipe *pipe,
  	mipi_dbi_command(dbi, MIPI_DCS_EXIT_SLEEP_MODE);
  	msleep(500);
  
@@ -27,9 +27,6 @@ index 90d3543..1e35283 100644
 -	mipi_dbi_command(dbi, ST7735R_VMCTR1, 0x0e);
 -	mipi_dbi_command(dbi, MIPI_DCS_EXIT_INVERT_MODE);
 +	if (priv->cfg->vendor_init) {
-+		/* MF800B-LCD: the module needs the vendor's own power and
-+		 * frame-rate values (stock DTB node "jspider"), not the
-+		 * generic ST7735R defaults. */
 +		mipi_dbi_command(dbi, ST7735R_FRMCTR1, 0x05, 0x3c, 0x3c);
 +		mipi_dbi_command(dbi, ST7735R_FRMCTR2, 0x05, 0x3c, 0x3c);
 +		mipi_dbi_command(dbi, ST7735R_FRMCTR3, 0x05, 0x3c, 0x3c, 0x05,
@@ -58,7 +55,7 @@ index 90d3543..1e35283 100644
  	switch (dbidev->rotation) {
  	default:
  		addr_mode = ST7735R_MX | ST7735R_MY;
-@@ -113,12 +131,22 @@ static void st7735r_pipe_enable(struct drm_simple_display_pipe *pipe,
+@@ -113,12 +128,22 @@ static void st7735r_pipe_enable(struct drm_simple_display_pipe *pipe,
  	mipi_dbi_command(dbi, MIPI_DCS_SET_ADDRESS_MODE, addr_mode);
  	mipi_dbi_command(dbi, MIPI_DCS_SET_PIXEL_FORMAT,
  			 MIPI_DCS_PIXEL_FMT_16BIT);
@@ -87,7 +84,7 @@ index 90d3543..1e35283 100644
  	/* Clear full 132x162 GRAM to black so border pixels never show noise */
  	{
  		size_t gram_sz = 132 * 162 * 2;
-@@ -182,6 +210,7 @@ static const struct st7735r_cfg st7735s_128128_o32_cfg = {
+@@ -182,6 +207,7 @@ static const struct st7735r_cfg st7735s_128128_o32_cfg = {
  	.left_offset	= 0,
  	.top_offset	= 32,
  	.rgb		= true,

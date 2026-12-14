@@ -1,16 +1,10 @@
 --- a/drivers/power/supply/power_supply_core.c
 +++ b/drivers/power/supply/power_supply_core.c
-@@ -1095,13 +1095,19 @@
+@@ -1095,13 +1095,13 @@
  		if (ocv > table[i].ocv)
  			break;
  
 -	/* The library function will deal with high == low */
-+	/*
-+	 * Out-of-range readings must clamp to the table edges.  Interpolating
-+	 * between the same point (ocv above the top entry or below the bottom
-+	 * one) divides by zero and returns 0, which reports a full pack as
-+	 * empty when its gauge reads slightly above the table maximum.
-+	 */
  	if (i == 0)
 -		high = low = i;
 -	else if (i == table_len)

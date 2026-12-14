@@ -508,9 +508,6 @@ static void icon_battery(int x, int y, int pct, uint32_t c)
 static void icon_arrow(int x, int y, int up, uint32_t c)
 {
 	int i;
-	/* Both arrows occupy the same 14-row box (y .. y+13) so the pair
-	 * lines up on the tile; the old code put the up arrow one row
-	 * lower than the down arrow. */
 	if (up) {
 		for (i = 0; i < 5; i++)
 			hline(x + 3 - i, y + i, 1 + i * 2, c);

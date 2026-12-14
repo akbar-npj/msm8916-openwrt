@@ -1,29 +1,7 @@
 --- /dev/null
 +++ b/arch/arm64/boot/dts/qcom/msm8916-generic-mf800b-lcd.dts
-@@ -0,0 +1,234 @@
+@@ -0,0 +1,177 @@
 +// SPDX-License-Identifier: GPL-2.0-only
-+/*
-+ * MF800B-LCD 4G MiFi - Generic MSM8916 board.
-+ *
-+ * An MF800B / H807 Pro variant ("MF800B-E") built on the HM-MIFIB-V18 PCB
-+ * with a 128x128 SPI LCD instead of discrete status LEDs.  It differs from
-+ * the existing `mifid` profile in the panel wiring, measured from the stock
-+ * Android device tree (MF800-V4.3.7, panel node "jspider"):
-+ *
-+ *   LCD          BLSP SPI5 (spi@78b9000), CS pad GPIO18 driven as a GPIO
-+ *   D/C          TLMM 24 (active high)
-+ *   RESET        TLMM 25 (active low)
-+ *   Backlight    TLMM 36 (active high, plain GPIO enable)
-+ *   Panel power  PMIC MPP2 (active low)
-+ *   Battery      2100 mAh, 4.35 V (stock profile qrd_skui_4v35_2100mah)
-+ *
-+ * There are no discrete LEDs: the stock gpio-leds node is disabled on this
-+ * variant, and GPIO24/25 are the panel D/C and RESET lines, not bat_red /
-+ * bat_green.
-+ *
-+ * Review every TODO and verify the GPIOs on hardware before calling the
-+ * board supported.
-+ */
 +
 +/dts-v1/;
 +
@@ -36,18 +14,10 @@
 +	model = "MF800B-LCD 4G MiFi";
 +	compatible = "mf800b-lcd,generic", "qcom,msm8916";
 +
-+	/*
-+	 * Values taken from the stock profile 'qrd_skui_4v35_2100mah'.  Check
-+	 * them against the pack label: vendors ship a reference profile that
-+	 * often does not match the fitted cell.
-+	 */
 +	battery: battery {
 +		compatible = "simple-battery";
 +		device-chemistry = "lithium-ion-polymer";
 +
-+		/* Pack label: DC3650, 3.7 V nominal, 3650 mAh (13.505 Wh).
-+		 * Charge limit is 4.2 V, not the 4.35 V of the generic qrd
-+		 * profile the stock firmware ships with. */
 +		voltage-min-design-microvolt = <3350000>;
 +		voltage-max-design-microvolt = <4200000>;
 +		charge-full-design-microamp-hours = <3650000>;
@@ -103,7 +73,6 @@
 +			<3370000 2>, <3360000 1>, <3350000 0>;
 +	};
 +
-+	/* Backlight enable is a plain TLMM GPIO on this board, not PMIC MPP4. */
 +	lcd_backlight: backlight-lcd {
 +		compatible = "gpio-backlight";
 +		gpios = <&tlmm 36 GPIO_ACTIVE_HIGH>;
@@ -122,44 +91,30 @@
 +	};
 +};
 +
-+/*
-+ * No discrete LEDs: the stock gpio-leds node is status = "disabled", and
-+ * GPIO24/25 are used as the panel D/C and RESET lines on this variant.
-+ */
 +&{/leds} {
 +	/delete-node/ led-r;
 +	/delete-node/ led-g;
 +	/delete-node/ led-b;
 +};
 +
-+/*
-+ * The stock DTB exposes a "key_reset" line on GPIO23 (active low); reuse it
-+ * for the OpenWrt restart/failsafe button.
-+ */
 +&button_restart {
 +	gpios = <&tlmm 23 GPIO_ACTIVE_LOW>;
 +};
 +
-+/* TODO verify the reset pin's bias on the board. */
 +&button_default {
 +	pins = "gpio23";
 +	bias-pull-up;
 +};
 +
-+/* pm8916_usbin and pm8916_charger both claim SPMI 0x1300 and
-+ * the VBUS interrupt. Bind the charger: it also supplies the
-+ * extcon the MSM HS PHY needs to enumerate the gadget. */
++/* Shares SPMI 0x1300 with pm8916_charger; bind the charger. */
 +&pm8916_usbin {
 +	status = "disabled";
 +};
 +
 +&pm8916_charger {
 +	monitored-battery = <&battery>;
-+
-+	/* TODO verify these limits against the fitted cell. */
 +	qcom,fast-charge-safe-voltage = <4200000>;
 +	qcom,fast-charge-safe-current = <1000000>;
-+
 +	status = "okay";
 +};
 +
@@ -179,21 +134,8 @@
 +};
 +
 +/*
-+ * LCD: 1.44" 128x128 ST7735S-class panel on BLSP SPI5 (spi@78b9000).
-+ *
-+ * The SoC dtsi muxes SPI5's chip-select pad (GPIO18) as a GPIO held high,
-+ * so the QUP's internal CS never reaches the pad; drive it explicitly.
-+ *
-+ * The stock Android init programs CASET 0..127 and RASET 32..159, i.e. the
-+ * visible window sits 32 GRAM rows below the top of the controller memory;
-+ * that is why this board needs the -o32 panel variant (patch 884) instead
-+ * of the generic "sitronix,st7735s-128128" (offsets 2/1).
-+ *
-+ * Panel supplies: VDD 2.85 V on pm8916_l17 and VDDIO 1.8 V on pm8916_l6.
-+ * The DRM panel driver does not consume regulators, so both are held
-+ * always-on.  Without the l17 rail the panel keeps the bootloader image
-+ * until late init and then goes white.  MPP2 is the stock "external-gpio"
-+ * enable (active low).
++ * CS pad is muxed as GPIO; drive it explicitly. Offsets 0/32 match the stock
++ * CASET 0..127 and RASET 32..159. l17/l6 are the panel rails; keep them on.
 + */
 +&blsp_spi5 {
 +	status = "okay";
@@ -204,6 +146,7 @@
 +		compatible = "sitronix,st7735s-128128-o32";
 +		reg = <0>;
 +		spi-max-frequency = <16000000>;
++		/* Active-high: mipi_dbi_hw_reset() ends at logical 1. */
 +		reset-gpios = <&tlmm 25 GPIO_ACTIVE_HIGH>;
 +		dc-gpios = <&tlmm 24 GPIO_ACTIVE_HIGH>;
 +		rotation = <0>;
