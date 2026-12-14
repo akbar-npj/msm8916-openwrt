@@ -1287,6 +1287,22 @@ run_builds() {
 
         timed build_target "$BOARD" "$clean"
 
+        # Build the rescue image too, when the board has one.  The migrate
+        # flasher needs recovery-<board>.img next to the other images; without
+        # it the recovery partition is left empty.  Missing blobs must not fail
+        # the main build, so this is best-effort.
+        if ./build-recovery.sh --help 2>/dev/null | grep -qw "$BOARD"; then
+            if ./build-recovery.sh "$BOARD" >/dev/null 2>&1; then
+                if [ -f "$REPO_DIR/msm89xx/recovery/$BOARD.img" ]; then
+                    cp -f "$REPO_DIR/msm89xx/recovery/$BOARD.img" \
+                          "$OPENWRT_DIR/bin/targets/msm89xx/msm8916/recovery-$BOARD.img"
+                    ok "Recovery image: recovery-$BOARD.img"
+                fi
+            else
+                echo "    recovery: skipped (run msm89xx/recovery/fetch-device-blobs.sh $BOARD root@<device> first)"
+            fi
+        fi
+
     done
 }
 

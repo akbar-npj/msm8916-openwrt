@@ -94,11 +94,13 @@ Booted and verified on the live unit (2026-12-14, OpenWrt 25.12.6-r10, kernel
 
 Open before this leaves draft:
 
-- **Recovery image.** The local build has no `recovery-<board>.img`, so the
-  migrate flasher stops after writing GPT, bootloader, boot and system and
-  never fills the recovery partition. The unit still boots because boot and
-  system are complete, but a failed-boot fallback is missing. Build or borrow
-  a recovery image before calling the migrate path finished.
+- **Recovery image.** `./build.sh build <board>` now also runs
+  `build-recovery.sh` and drops `recovery-<board>.img` next to the other
+  images. The board's WiFi blobs must be fetched once beforehand:
+  `./msm89xx/recovery/fetch-device-blobs.sh mf800b-lcd root@192.168.8.1`.
+  Flash it with `edl w recovery recovery-mf800b-lcd.img`; no repartition
+  needed. The image is built from the production kernel plus a recovery
+  initramfs (USB ACM console and `ssh root@192.168.10.1`).
 - long-run modem stability (the board leaves out the A2 pin hold used on
   `mifid`; the stall watchdog re-drives a stuck bearer)
 - restart button / failsafe window
