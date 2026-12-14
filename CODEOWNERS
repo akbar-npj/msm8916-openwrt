@@ -40,3 +40,7 @@ diffconfigs/uz801  @isprogrammer @giraygokirmak @akbar-npj
 # --- mifid (maintained by @akbar-npj) ---
 877-arm64-dts-qcom-add-msm8916-generic-mifid.patch  @akbar-npj
 diffconfigs/mifid                                                      @akbar-npj
+
+# --- mf800b-lcd (maintained by @leonid-dalin) ---
+883-arm64-dts-qcom-add-msm8916-generic-mf800b-lcd.patch  @leonid-dalin @akbar-npj
+diffconfigs/mf800b-lcd                                                 @leonid-dalin @akbar-npj

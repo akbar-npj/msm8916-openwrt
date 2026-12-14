@@ -1,0 +1,216 @@
+--- /dev/null
++++ b/arch/arm64/boot/dts/qcom/msm8916-generic-mf800b-lcd.dts
+@@ -0,0 +1,213 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * MF800B-LCD 4G MiFi - Generic MSM8916 board.
++ *
++ * An MF800B / H807 Pro variant ("MF800B-E") built on the HM-MIFIB-V18 PCB
++ * with a 128x128 SPI LCD instead of discrete status LEDs.  It differs from
++ * the existing `mifid` profile in the panel wiring, measured from the stock
++ * Android device tree (MF800-V4.3.7, panel node "jspider"):
++ *
++ *   LCD          BLSP SPI5 (spi@78b9000), CS pad GPIO18 driven as a GPIO
++ *   D/C          TLMM 24 (active high)
++ *   RESET        TLMM 25 (active high)
++ *   Backlight    TLMM 36 (active high, plain GPIO enable)
++ *   Panel power  PMIC MPP2 (active low)
++ *   Battery      2100 mAh, 4.35 V (stock profile qrd_skui_4v35_2100mah)
++ *
++ * There are no discrete LEDs: the stock gpio-leds node is disabled on this
++ * variant, and GPIO24/25 are the panel D/C and RESET lines, not bat_red /
++ * bat_green.
++ *
++ * Review every TODO and verify the GPIOs on hardware before calling the
++ * board supported.
++ */
++
++/dts-v1/;
++
++#include "msm8916-ufi.dtsi"
++
++#include <dt-bindings/gpio/gpio.h>
++#include <dt-bindings/input/linux-event-codes.h>
++
++/ {
++	model = "MF800B-LCD 4G MiFi";
++	compatible = "mf800b-lcd,generic", "qcom,msm8916";
++
++	/*
++	 * Values taken from the stock profile 'qrd_skui_4v35_2100mah'.  Check
++	 * them against the pack label: vendors ship a reference profile that
++	 * often does not match the fitted cell.
++	 */
++	battery: battery {
++		compatible = "simple-battery";
++		voltage-min-design-microvolt = <3400000>;
++		voltage-max-design-microvolt = <4350000>;
++		charge-full-design-microamp-hours = <2100000>;
++		charge-term-current-microamp = <100000>;
++		constant-charge-voltage-max-microvolt = <4350000>;
++		ocv-capacity-celsius = <(-20) 0 25 40 60>;
++		ocv-capacity-table-0 =
++			<4320000 100>, <4242000 95>, <4179000 90>, <4121000 85>,
++			<4064000 80>, <4001000 75>, <3937000 70>, <3904000 65>,
++			<3871000 60>, <3841000 55>, <3814000 50>, <3791000 45>,
++			<3775000 40>, <3762000 35>, <3750000 30>, <3738000 25>,
++			<3724000 20>, <3707000 15>, <3681000 10>, <3672000 9>,
++			<3661000 8>, <3646000 7>, <3626000 6>, <3601000 5>,
++			<3564000 4>, <3512000 3>, <3433000 2>, <3301000 1>,
++			<3000000 0>;
++		ocv-capacity-table-1 =
++			<4320000 100>, <4249000 95>, <4191000 90>, <4136000 85>,
++			<4085000 80>, <4035000 75>, <3969000 70>, <3927000 65>,
++			<3889000 60>, <3857000 55>, <3831000 50>, <3809000 45>,
++			<3792000 40>, <3778000 35>, <3769000 30>, <3757000 25>,
++			<3736000 20>, <3709000 15>, <3693000 10>, <3691000 9>,
++			<3688000 8>, <3682000 7>, <3670000 6>, <3641000 5>,
++			<3593000 4>, <3525000 3>, <3429000 2>, <3288000 1>,
++			<3000000 0>;
++		ocv-capacity-table-2 =
++			<4320000 100>, <4250000 95>, <4192000 90>, <4138000 85>,
++			<4086000 80>, <4039000 75>, <3991000 70>, <3953000 65>,
++			<3912000 60>, <3865000 55>, <3832000 50>, <3810000 45>,
++			<3793000 40>, <3778000 35>, <3768000 30>, <3756000 25>,
++			<3733000 20>, <3700000 15>, <3682000 10>, <3680000 9>,
++			<3678000 8>, <3671000 7>, <3647000 6>, <3602000 5>,
++			<3541000 4>, <3458000 3>, <3342000 2>, <3199000 1>,
++			<3000000 0>;
++		ocv-capacity-table-3 =
++			<4320000 100>, <4248000 95>, <4191000 90>, <4137000 85>,
++			<4086000 80>, <4038000 75>, <3993000 70>, <3955000 65>,
++			<3918000 60>, <3874000 55>, <3835000 50>, <3812000 45>,
++			<3795000 40>, <3780000 35>, <3766000 30>, <3749000 25>,
++			<3727000 20>, <3696000 15>, <3675000 10>, <3673000 9>,
++			<3672000 8>, <3668000 7>, <3655000 6>, <3622000 5>,
++			<3571000 4>, <3505000 3>, <3415000 2>, <3284000 1>,
++			<3000000 0>;
++		ocv-capacity-table-4 =
++			<4320000 100>, <4244000 95>, <4187000 90>, <4133000 85>,
++			<4082000 80>, <4035000 75>, <3991000 70>, <3952000 65>,
++			<3916000 60>, <3873000 55>, <3834000 50>, <3812000 45>,
++			<3794000 40>, <3778000 35>, <3762000 30>, <3737000 25>,
++			<3714000 20>, <3682000 15>, <3663000 10>, <3662000 9>,
++			<3660000 8>, <3655000 7>, <3637000 6>, <3600000 5>,
++			<3548000 4>, <3481000 3>, <3393000 2>, <3262000 1>,
++			<3000000 0>;
++	};
++
++	/* Backlight enable is a plain TLMM GPIO on this board, not PMIC MPP4. */
++	lcd_backlight: backlight-lcd {
++		compatible = "gpio-backlight";
++		gpios = <&tlmm 36 GPIO_ACTIVE_HIGH>;
++		default-on;
++	};
++};
++
++&reserved_memory {
++	ramoops@8db00000 {
++		compatible = "ramoops";
++		reg = <0x0 0x8db00000 0x0 0x00100000>;
++		record-size = <0x00040000>;
++		console-size = <0x00040000>;
++		pmsg-size = <0x00040000>;
++		ecc-size = <16>;
++	};
++};
++
++/*
++ * No discrete LEDs: the stock gpio-leds node is status = "disabled", and
++ * GPIO24/25 are used as the panel D/C and RESET lines on this variant.
++ */
++&{/leds} {
++	/delete-node/ led-r;
++	/delete-node/ led-g;
++	/delete-node/ led-b;
++};
++
++/*
++ * The stock DTB exposes a "key_reset" line on GPIO23 (active low); reuse it
++ * for the OpenWrt restart/failsafe button.
++ */
++&button_restart {
++	gpios = <&tlmm 23 GPIO_ACTIVE_LOW>;
++};
++
++/* TODO verify the reset pin's bias on the board. */
++&button_default {
++	pins = "gpio23";
++	bias-pull-up;
++};
++
++/* pm8916_usbin and pm8916_charger both claim SPMI 0x1300 and
++ * the VBUS interrupt. Bind the charger: it also supplies the
++ * extcon the MSM HS PHY needs to enumerate the gadget. */
++&pm8916_usbin {
++	status = "disabled";
++};
++
++&pm8916_charger {
++	monitored-battery = <&battery>;
++
++	/* TODO verify these limits against the fitted cell. */
++	qcom,fast-charge-safe-voltage = <4350000>;
++	qcom,fast-charge-safe-current = <1000000>;
++
++	status = "okay";
++};
++
++&usb {
++	dr_mode = "peripheral";
++	extcon = <&pm8916_charger>;
++};
++
++&usb_hs_phy {
++	extcon = <&pm8916_charger>;
++};
++
++&pm8916_bms {
++	monitored-battery = <&battery>;
++	power-supplies = <&pm8916_charger>;
++	status = "okay";
++};
++
++/*
++ * LCD: 1.44" 128x128 ST7735S-class panel on BLSP SPI5 (spi@78b9000).
++ *
++ * The SoC dtsi muxes SPI5's chip-select pad (GPIO18) as a GPIO held high,
++ * so the QUP's internal CS never reaches the pad; drive it explicitly.
++ *
++ * The stock Android init programs CASET 0..127 and RASET 32..159, i.e. the
++ * visible window sits 32 GRAM rows below the top of the controller memory;
++ * that is why this board needs the -o32 panel variant (patch 884) instead
++ * of the generic "sitronix,st7735s-128128" (offsets 2/1).
++ *
++ * Panel supplies are assumed to come from always-on rails, as on the
++ * HM-MIFIB-V18 reference design; MPP2 is the stock "external-gpio" enable
++ * (active low).
++ */
++&blsp_spi5 {
++	status = "okay";
++
++	cs-gpios = <&tlmm 18 GPIO_ACTIVE_LOW>;
++
++	panel@0 {
++		compatible = "sitronix,st7735s-128128-o32";
++		reg = <0>;
++		spi-max-frequency = <16000000>;
++		reset-gpios = <&tlmm 25 GPIO_ACTIVE_HIGH>;
++		dc-gpios = <&tlmm 24 GPIO_ACTIVE_HIGH>;
++		rotation = <0>;
++		backlight = <&lcd_backlight>;
++
++		pinctrl-names = "default";
++		pinctrl-0 = <&pm8916_mpp2_en>;
++	};
++};
++
++&pm8916_mpps {
++	pm8916_mpp2_en: mpp2-en-state {
++		pins = "mpp2";
++		function = "normal";
++		output-low;
++		power-source = <1>;
++		bias-disable;
++	};
++};

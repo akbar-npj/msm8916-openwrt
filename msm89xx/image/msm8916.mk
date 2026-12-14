@@ -288,4 +288,24 @@ define Device/generic-jz08c-v50
 endef
 TARGET_DEVICES += generic-jz08c-v50
 
+define Device/generic-mf800b-lcd
+	$(Device/msm8916)
+	DEVICE_VENDOR := Generic
+	DEVICE_MODEL := MF800B-LCD 4G MiFi
+	DEVICE_DTS := msm8916-generic-mf800b-lcd
+	SUPPORTED_DEVICES := mf800b-lcd,generic
+	FILESYSTEMS := squashfs
+	# No EDL push-button: needs the recovery + misc partitions.
+	# Slightly larger eMMC than the sticks (cat /sys/block/mmcblk0/size).
+	GPT_TOT_SECTORS := 7634944
+	GPT_RECOVERY := 1
+	DEVICE_PACKAGES := msm89xx-scripts wpad-basic-wolfssl rmtfs uci-usb-gadget \
+		block-mount f2fs-tools tar \
+		msm-firmware-dumper reboot-edl qcom-carrier-autocfg \
+		464xlat kmod-nat46 \
+		diag-efs diag-logtool msm89xx-firmware-upgrade luci-app-update-notify luci-app-led-setup luci-app-battery \
+		lcd-dashboard luci-app-lcd-dashboard
+endef
+TARGET_DEVICES += generic-mf800b-lcd
+
 endif
