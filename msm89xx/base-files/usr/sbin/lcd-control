@@ -1,6 +1,7 @@
 #!/bin/sh
-# BOARDS: mifid
-# lcd-control - LCD idle blanking and power-button toggle for the mifid board.
+# BOARDS: mifid mf800b-lcd
+# lcd-control - LCD idle blanking and power-button toggle for boards with a
+# backlight-lcd node (mifid PMIC sink, mf800b-lcd gpio-backlight).
 #
 # Sole writer of /sys/class/backlight/backlight-lcd/brightness.  That sysfs
 # value is a LEVEL INDEX (0..8), not milliamps: 0 switches the PM8916 MPP4
