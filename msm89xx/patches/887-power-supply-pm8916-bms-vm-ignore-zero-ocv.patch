@@ -1,0 +1,18 @@
+--- a/drivers/power/supply/pm8916_bms_vm.c
++++ b/drivers/power/supply/pm8916_bms_vm.c
+@@ -120,7 +120,14 @@
+  */
+ static int pm8916_bms_vm_get_ocv(struct pm8916_bms_vm_battery *bat)
+ {
+-	if (ktime_get_seconds() - bat->last_ocv_time <= PM8916_BMS_VM_OCV_TIMEOUT_S)
++	/*
++	 * A zero stored OCV means the gauge has not captured a real open
++	 * circuit sample yet (common right after power-on).  Using it makes
++	 * ocv2cap report 0 % and bypasses the charge limit for the whole
++	 * timeout window, so fall back to the live voltage instead.
++	 */
++	if (bat->last_ocv > 0 &&
++	    ktime_get_seconds() - bat->last_ocv_time <= PM8916_BMS_VM_OCV_TIMEOUT_S)
+ 		return bat->last_ocv;
+ 
+ 	return bat->vbat_now;

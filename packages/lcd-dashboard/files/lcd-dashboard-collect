@@ -74,6 +74,8 @@ operator='NO SIM'
 if [ "$modem_ok" -eq 1 ]; then
 	op=$(safe $M | sed -n 's/.*operator name: *//p' | head -1)
 	[ -n "$op" ] && operator="$op"
+	# 128 px tile clips past 12 chars; drop a leading ISO country code.
+	operator=$(echo "$operator" | sed 's/^[A-Z][A-Z] //')
 fi
 
 # SMS unread: count SMS rows MM reports as received/unread.

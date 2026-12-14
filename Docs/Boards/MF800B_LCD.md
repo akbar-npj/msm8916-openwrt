@@ -16,7 +16,8 @@ and no discrete status LEDs.
 ## How the pins were established
 
 Taken from the stock Android device tree (`boot.img` DTB, firmware
-MF800-V4.3.7, panel node `jspider`), not guessed:
+MF800-V4.3.7, panel node `jspider`) and confirmed on the live unit through
+`/sys/kernel/debug/gpio` and a working stock status screen:
 
 | Signal | Stock DT | Mainline node |
 | --- | --- | --- |
@@ -37,31 +38,68 @@ from the `jz08c-v50` board (offsets 2/3), hence the dedicated
 
 ## Battery
 
-- Stock profile: `qrd_skui_4v35_2100mah`
-- 2100 mAh, 4.35 V maximum charge voltage
-- PM8916 linear charger + voltage-mode fuel gauge, 85 % charge limit from
-  `luci-app-battery`
+- **Fitted pack: DC3650, 3.7 V nominal, 3650 mAh (13.505 Wh).**
+- The stock firmware ships the generic `qrd_skui_4v35_2100mah` profile and
+  charges to about 4.34 V. That profile does not match this cell; the DTS sets
+  the charger to **4.2 V** and 3650 mAh instead.
+- PM8916 linear charger, 1 A constant-charge current, 85 % charge limit from
+  `luci-app-battery`.
+- The gauge reports a stored OCV of 0 right after power-on. Patch 887 ignores
+  a zero sample and uses the live voltage, so capacity no longer reads 0 % for
+  the first three minutes and the charge limit engages immediately.
+- The OCV table tops out at 4.15 V while a charged cell reads higher. Patch
+  886 clamps out-of-range OCV readings to the table endpoints; the generic
+  helper interpolated between one point and itself and returned 0 %.
+- A pack left over-charged by stock firmware (4.3 V or more) will read
+  `Over voltage`; the charge limit keeps it off charge until the voltage
+  falls below the 4.2 V design maximum. Charge voltage is 4.2 V, not 4.35 V.
 
 ## Notes
 
 - **No LEDs.** The stock `gpio-leds` node is `status = "disabled"`; GPIO24/25
   (stock `bat_red`/`bat_green`) are the panel D/C and RESET lines on this
   variant.
+- **Panel supplies.** VDD 2.85 V on `pm8916_l17` and VDDIO 1.8 V on
+  `pm8916_l6`, both held always-on in the DTS. This was the white-screen
+  cause on the first live boot: the bootloader left `l17` on, the kernel then
+  disabled the unclaimed rail, and the panel kept the boot text until the
+  frame memory was lost.
+- **Reset polarity.** The mainline `mipi_dbi_hw_reset()` ends with
+  `gpiod_set_value(reset, 1)`. The DT therefore declares GPIO25
+  `GPIO_ACTIVE_HIGH` so the pin ends physically high; with `GPIO_ACTIVE_LOW`
+  it ends physically low and the panel stays in reset.
+- **Panel init.** The module needs the vendor `jspider` frame-rate, power,
+  VCOM and gamma values, not the generic ST7735R defaults; patch 885 selects
+  them for the `-o32` variant.
+- **Backlight levels.** GPIO36 is a 0/1 gpio-backlight, not the mifid board's
+  0..8 PMIC sink. `lcd-control` now clamps its restore level to
+  `max_brightness`, otherwise a restore writes 8, gets `EINVAL` and leaves
+  the panel dark.
 - Restart/failsafe button reuses the stock `key_reset` line (GPIO23, active
   low). Bias is unverified; a single tap in the first 7 s should enter failsafe
   at `192.168.10.1`.
 - Single micro-SIM slot. The stock DT exposes no `sim*_en` lines; if the modem
   reports `sim-missing` after a flash, probe GPIO119 / GPIO112 as on `mifid`.
-- Panel supplies are assumed to come from always-on rails, as on the
-  HM-MIFIB-V18 reference design.
 
 ## Sign-off status
 
-Draft. Verified from stock firmware: SoC (MSM8916), eMMC size, battery profile,
-keys, panel and bus wiring. **Not yet booted on hardware.** Open before it
-leaves draft:
+Booted and verified on the live unit (2026-12-14, OpenWrt 25.12.6-r10, kernel
+6.12.112):
 
-- boot + USB console, LTE attach and Wi-Fi AP on a real unit
-- panel bring-up: offsets, colour order, backlight, MPP2 enable polarity
+- boot, USB NCM network and `/dev/ttyACM0` console
+- Wi-Fi AP with WPA2 and client traffic
+- LTE attach on a test SIM, IPv4 bearer, ping and HTTP through the router
+- 128x128 panel: vendor init, offsets, colour order, backlight, MPP2 enable
+- battery gauge, 85 % charge limit, 4.2 V charge voltage
+
+Open before this leaves draft:
+
+- **Recovery image.** The local build has no `recovery-<board>.img`, so the
+  migrate flasher stops after writing GPT, bootloader, boot and system and
+  never fills the recovery partition. The unit still boots because boot and
+  system are complete, but a failed-boot fallback is missing. Build or borrow
+  a recovery image before calling the migrate path finished.
+- long-run modem stability (the board leaves out the A2 pin hold used on
+  `mifid`; the stall watchdog re-drives a stuck bearer)
 - restart button / failsafe window
-- SIM detection without `sim*_en` hogs
+- SIM detection without `sim*_en` hogs (works on this unit with no hogs)

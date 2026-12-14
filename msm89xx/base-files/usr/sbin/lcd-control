@@ -15,6 +15,7 @@
 # shared /etc/rc.button/power handler can call this unconditionally.
 
 BL=/sys/class/backlight/backlight-lcd/brightness
+MAXBL=/sys/class/backlight/backlight-lcd/max_brightness
 RUN=/var/run/lcdctl
 STATE_FILE=$RUN/state
 LEVEL_FILE=$RUN/level
@@ -33,7 +34,18 @@ enabled() {
 	esac
 }
 
-write_brightness() { echo "$1" > "$BL" 2>/dev/null; }
+write_brightness() {
+	local v=$1 max
+	# The mifid sink takes 0..8; this board's gpio-backlight takes 0..1.
+	# Writing 8 to a max_brightness=1 node returns EINVAL and the restore
+	# silently does nothing, so clamp to what the node actually accepts.
+	max=$(cat "$MAXBL" 2>/dev/null)
+	case "$max" in
+		''|*[!0-9]*) ;;
+		*) [ "$v" -gt "$max" ] && v=$max ;;
+	esac
+	echo "$v" > "$BL" 2>/dev/null
+}
 
 do_blank() {
 	write_brightness 0
