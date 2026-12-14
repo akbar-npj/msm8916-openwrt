@@ -45,6 +45,12 @@ static struct fb_fix_screeninfo finfo;
  * logical 128x128 landscape frame; pixel() maps that onto the panel. */
 static int rotation;
 
+/* Panel colour order.  "bgr" is the default and swaps red and blue, which is
+ * what the BGR-wired ST7735S modules need; "rgb" passes the colour through
+ * unchanged (the JZ08C V50's okaya,rh128128t).  Set from the UCI
+ * "colour_order" option via the collector's view file. */
+static int colour_order_rgb;
+
 static int fb_open(void)
 {
 	fb_fd = open(FB_PATH, O_RDWR);
@@ -76,15 +82,19 @@ static void fb_close(void)
 		close(fb_fd);
 }
 
-/* These ST7735R panels are physically wired BGR, so a value written as
+/* These ST7735R panels are usually wired BGR, so a value written as
  * 0x00RRGGBB appears with red and blue exchanged on the panel (green is the
  * middle byte and is unaffected -- this is exactly the reporter's symptom in
  * issue #77).  Every colour in this file is authored as RRGGBB: UCI values via
  * parse_colour(), the tile colours, and derived dim shades of top_bg.  Convert
  * here, at the single point all pixels pass through, so all of them are fixed.
+ * A module that is genuinely RGB-wired (JZ08C V50) sets colour_order=rgb and
+ * the value is written through unchanged.
  */
 static inline uint32_t rgb_to_panel(uint32_t c)
 {
+	if (colour_order_rgb)
+		return c;
 	return ((c & 0x0000ffu) << 16) | (c & 0x00ff00u) | ((c & 0xff0000u) >> 16);
 }
 
@@ -577,7 +587,7 @@ int main(int argc, char **argv)
 	if (fb_open() < 0)
 		return 0;
 
-	/* --logo <rotation> [lang] is the one-shot early-boot splash. */
+	/* --logo <rotation> [lang] [order] is the one-shot early-boot splash. */
 	if (argc > 1 && !strcmp(argv[1], "--logo")) {
 		rotation = atoi_safe(argc > 2 ? argv[2] : "0", 0);
 		switch (rotation) {
@@ -585,6 +595,7 @@ int main(int argc, char **argv)
 		default: rotation = 0;
 		}
 		lang_ru = (argc > 3 && !strcmp(argv[3], "ru"));
+		colour_order_rgb = (argc > 4 && !strcmp(argv[4], "rgb"));
 		draw_logo(lang_ru);
 		ioctl(fb_fd, FBIOPAN_DISPLAY, &vinfo);
 		fb_close();
@@ -611,6 +622,9 @@ int main(int argc, char **argv)
 	default:
 		rotation = 0;
 	}
+
+	/* Colour order: "bgr" (the default) swaps red and blue, "rgb" does not. */
+	colour_order_rgb = !strcmp(V("colour_order", "bgr"), "rgb");
 
 	top_bg   = parse_colour(V("color_top_bg",   "#3fb34f"), 0x3fb34f);
 	top_fg   = parse_colour(V("color_top_fg",   "#ffffff"), 0xffffff);
