@@ -43,4 +43,9 @@ diffconfigs/mifid                                                      @akbar-np
 
 # --- mf800b-lcd (maintained by @leonid-dalin) ---
 883-arm64-dts-qcom-add-msm8916-generic-mf800b-lcd.patch  @leonid-dalin @akbar-npj
+884-drm-tiny-st7735r-add-128x128-o32-variant.patch        @leonid-dalin @akbar-npj
+885-drm-st7735r-add-mf800b-lcd-vendor-init.patch          @leonid-dalin @akbar-npj
+886-power-supply-ocv2cap-clamp-out-of-range.patch         @leonid-dalin @akbar-npj
+887-power-supply-pm8916-bms-vm-ignore-zero-ocv.patch      @leonid-dalin @akbar-npj
+Docs/Boards/MF800B_LCD.md                                 @leonid-dalin @akbar-npj
 diffconfigs/mf800b-lcd                                                 @leonid-dalin @akbar-npj
