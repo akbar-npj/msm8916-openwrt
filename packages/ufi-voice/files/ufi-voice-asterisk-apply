@@ -42,7 +42,11 @@ old_pw() {
 
 # --- accounts ------------------------------------------------------------
 
+# Default accounts offered by Asterisk: 100 through 110 inclusive.
+DEFAULT_SIP_NUMBERS="100 101 102 103 104 105 106 107 108 109 110"
+
 n_phone=0
+have_numbers=""
 
 fill_password() {
 	local num pw
@@ -54,36 +58,72 @@ fill_password() {
 		[ -n "$pw" ] || pw="$DEFAULT_SIP_PASSWORD"
 		uci -q set "ufivoice.$1.password=$pw"
 	fi
+	have_numbers="$have_numbers $num"
+	n_phone=$((n_phone + 1))
+}
+
+next_phone_section() {
+	local i=1
+	while uci -q get "ufivoice.p$i" >/dev/null 2>&1; do
+		i=$((i + 1))
+	done
+	printf 'p%s' "$i"
+}
+
+add_phone() {
+	local num="$1" sec pw
+	sec=$(next_phone_section)
+	pw=$(old_pw "$num")
+	[ -n "$pw" ] || pw="$DEFAULT_SIP_PASSWORD"
+	uci -q set "ufivoice.$sec=phone"
+	uci -q set "ufivoice.$sec.number=$num"
+	uci -q set "ufivoice.$sec.password=$pw"
+	have_numbers="$have_numbers $num"
 	n_phone=$((n_phone + 1))
 }
 
 config_load ufivoice
 config_foreach fill_password phone
 
-# nothing configured: the two default phones
+# Fresh config: create the default accounts.
 if [ "$n_phone" = 0 ]; then
-	i=0
-	for num in 100 101; do
-		i=$((i + 1))
-		pw=$(old_pw "$num")
-		[ -n "$pw" ] || pw="$DEFAULT_SIP_PASSWORD"
-		uci -q set "ufivoice.p$i=phone"
-		uci -q set "ufivoice.p$i.number=$num"
-		uci -q set "ufivoice.p$i.password=$pw"
-		n_phone=$((n_phone + 1))
+	for num in $DEFAULT_SIP_NUMBERS; do
+		add_phone "$num"
 	done
+# Existing config from before the 100-110 defaults: if it only has the old
+# 100/101 defaults, add the missing accounts once. Custom account sets are
+# left alone.
+elif [ "$(uci -q get ufivoice.main.sip_defaults_version)" != "2" ]; then
+	old_defaults_only=1
+	for num in $have_numbers; do
+		case " 100 101 " in
+			*" $num "*) ;;
+			*) old_defaults_only=0 ;;
+		esac
+	done
+	if [ "$old_defaults_only" = 1 ]; then
+		for num in $DEFAULT_SIP_NUMBERS; do
+			case " $have_numbers " in
+				*" $num "*) continue ;;
+			esac
+			add_phone "$num"
+		done
+	fi
 fi
+uci -q set ufivoice.main.sip_defaults_version=2
 
-# ring group: every phone, unless the user set one
-if [ -z "$(uci -q get ufivoice.main.sip_ring)" ]; then
-	ring=""
-	build_ring() {
-		local num
-		config_get num "$1" number
-		[ -n "$num" ] && ring="${ring:+$ring&}PJSIP/$num"
-	}
-	config_load ufivoice
-	config_foreach build_ring phone
+# ring group: every phone, unless the user set one. Also migrate the old
+# shipped default (only 100/101) to the full default set.
+build_ring() {
+	local num
+	config_get num "$1" number
+	[ -n "$num" ] && ring="${ring:+$ring&}PJSIP/$num"
+}
+ring=""
+config_load ufivoice
+config_foreach build_ring phone
+ring_now=$(uci -q get ufivoice.main.sip_ring)
+if [ -z "$ring_now" ] || [ "$ring_now" = "PJSIP/100&PJSIP/101" ]; then
 	[ -n "$ring" ] && uci -q set "ufivoice.main.sip_ring=$ring"
 fi
 

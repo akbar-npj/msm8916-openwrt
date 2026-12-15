@@ -10,7 +10,7 @@ The UFI003 image carries a call stack built on the modem's own IMS client:
 | `hfp-ag` | Minimal HFP audio gateway on BlueZ (Profile1 API): call control AT commands with a headset, SCO link during calls |
 | `voicectl` | Starts / stops the DSP voice path: `bt` (internal BT SCO) or `host` (record tap on pcm0, in-call playback on pcm1) |
 | `ufi-voiced` | Call manager: modem calls (ModemManager) to the headset and/or Asterisk |
-| `ufi-voice-asterisk` | Asterisk with PJSIP phones 100/101 and AudioSocket to `ufi-voiced` |
+| `ufi-voice-asterisk` | Asterisk with PJSIP phones 100-110 (default password `1234567890`) and AudioSocket to `ufi-voiced` |
 
 Configuration: `/etc/config/ufivoice` (comments in the file).
 

@@ -197,7 +197,7 @@ class AMI:
         # rejects (486) a call from an address it is in a call with, so the
         # SIP user gets a ~N suffix (ufi-voice-dial strips it); the display
         # name stays the number.
-        targets = uci('sip_ring', 'PJSIP/100&PJSIP/101')
+        targets = uci('sip_ring', 'PJSIP/100&PJSIP/101&PJSIP/102&PJSIP/103&PJSIP/104&PJSIP/105&PJSIP/106&PJSIP/107&PJSIP/108&PJSIP/109&PJSIP/110')
         user = '%s~%d' % (number, tag + 1) if number and tag else number
         return self.action([{
             'Action': 'Originate',

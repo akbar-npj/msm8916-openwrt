@@ -419,7 +419,7 @@ firmware we already run contains them. No extra partition, no extra firmware blo
 | `voicebridge` | AudioSocket bridge to Asterisk |
 | `volte-setup` | modem EFS items |
 
-`ufi-voice-asterisk` adds a PJSIP config (phones 100/101) and an AudioSocket bridge, i.e. the
+`ufi-voice-asterisk` adds a PJSIP config (phones 100-110, default password `1234567890`) and an AudioSocket bridge, i.e. the
 box can be a small home PBX whose trunk is the SIM.
 
 **Enabled at install.** `imsdcm` is started by a uci-defaults
@@ -1075,7 +1075,7 @@ the daemon itself caused never comes back as a reject.
 **Duplicate popups.** `[aor]` had `max_contacts=2`: a phone that re-registered from a new port before
 the old registration expired got the INVITE forked to both contacts and showed the call twice. Now
 `max_contacts=1` (with `remove_existing=yes`), so one account has exactly one contact. If a handset
-still pops twice, it has both accounts (100 and 101) configured — set `sip_ring` to the one it should
+still pops twice, it has more than one account configured — set `sip_ring` to the one it should
 use.
 
 **Verified.** AMI trace with a client that answers `486 Busy Here`: one INVITE, `DialEnd BUSY`, one
