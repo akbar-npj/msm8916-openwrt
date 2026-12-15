@@ -2,6 +2,7 @@
 # voicectl - route the call audio of the modem DSP (QDSP6 q6voice).
 #
 #   voicectl start [bt|host|both] [cs|volte]   start the voice path
+#   voicectl quiesce                           stop the record/playback taps
 #   voicectl stop                              stop it, clear the routes
 #   voicectl status
 #
@@ -115,14 +116,29 @@ do_start() {
 	logger -t voicectl "voice path started ($mode, $session)"
 }
 
+do_quiesce() {
+	CARD=$(card 2>/dev/null) || exit 1
+	set_ctl 'Voice Record' Off
+	set_ctl 'Voice Playback' off
+}
+
 do_stop() {
+	# Quiesce the CVS taps while the CS-Voice session is still up.  The
+	# caller runs `voicectl quiesce` before stopping voicebridge, so the
+	# taps are already off when voicebridge closes pcm0/pcm1; repeating it
+	# here is a no-op and covers a direct `voicectl stop` with no bridge.
+	# Stopping the AFE pseudo ports (VOICE_RECORD_RX/VOICE_PLAYBACK_TX) while
+	# the taps are still active is the teardown race that hung the DSP
+	# (SOP 8.7).
+	if CARD=$(card 2>/dev/null); then
+		set_ctl 'Voice Record' Off
+		set_ctl 'Voice Playback' off
+	fi
 	# hostless first: if the DSP crashed, the card is gone and an open PCM
 	# blocks its removal, and with it the modem's recovery
 	stop_hostless
 	rm -f "$STATE"
 	if CARD=$(card 2>/dev/null); then
-		set_ctl 'Voice Record' Off
-		set_ctl 'Voice Playback' off
 		has_ctl 'Voice Tx Mute' && set_ctl 'Voice Tx Mute' 0
 		host_routes 0
 		routes 0
@@ -132,6 +148,7 @@ do_stop() {
 
 case "$1" in
 	start) shift; do_start "$@" ;;
+	quiesce) do_quiesce ;;
 	stop) do_stop ;;
 	status)
 		if [ -f "$STATE" ] && [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
@@ -141,7 +158,7 @@ case "$1" in
 		fi
 		;;
 	*)
-		sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
+		sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'
 		exit 1
 		;;
 esac

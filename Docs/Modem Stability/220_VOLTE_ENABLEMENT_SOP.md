@@ -793,6 +793,70 @@ immediately (S33: `voicectl start host volte` + `stop` afterwards, zero `-110`).
 **Detecting it.** `dmesg | grep "failed -110"` is decisive; the count is 0 on a healthy boot. On the
 LuCI side the same failure shows up as `voicebridge: stopped` with a call active.
 
+**Recurrence 2026-12-15 — r14 deployed, still hangs (OPEN).** On `npl-mifib-v12` (remote unit,
+Ncell), after ~35 min of working calls, call 17 ended by phone hangup and the DSP hung again:
+
+```
+20:40:41  phone hung up /Call/17; hangup successfully hung up the call
+20:40:42  call /Call/17 outgoing terminated; call ended
+20:40:42  voicebridge: 5s cap 31062/s play 30792/s ...   (last partial window)
+20:40:43  qcom-q6afe aprsvc:service:4:4: AFE close failed -110   <- first failure
+20:40:48  q6asm-dai ...: CMD 10bcd timeout
+20:40:53  qcom-q6asm aprsvc:service:4:7: CMD 10d94 timeout
+20:40:54  qcom-q6adm aprsvc:service:4:8: ADM copp cmd timedout
+20:41:08  q6voice-dai ...: failed to stop voice: -110
+20:41:11  voicectl: voice path stopped
+```
+
+The unit still had the r14 fix: `/usr/sbin/voicectl` md5 `6adc533d3a9c3727d116bdf1ee860a39` (identical
+to the repo file, `stop_hostless` wait present). The unit stayed reachable on its modem uplink the
+whole time; every later call failed with `voicebridge: hw:0,0 capture: hw params: Operation timed
+out` (calls 19–22 at 20:44–20:45), `ufi-voice-status` reported `dsp: hung`, and `dmesg | grep -c
+"failed -110"` was non-zero. An AP reboot at 21:16 restored audio (`dsp ok`, zero `-110`); the first
+call after the reboot (16 s, `jitter_ms=250`) ran with `dropped 0 ms`, `gaps 0/0/2`.
+
+**What r14 did not cover.** r14 serializes `hostless` exit against clearing the mixer routes in
+`voicectl stop`. The first `-110` here is again an **AFE close at teardown**, ~1 s after `call
+ended`, before `voicectl`'s `voice path stopped`. `ufi-voiced.voice_stop()` currently does
+`bridge.stop()` first — `voicebridge` closes `hw:0,0`/`hw:0,1` (pcm0/pcm1) — and only then
+`voicectl stop`, which stops `hostless` (`hw:0,2`) and clears the routes. r14 does not serialize
+that first close against `hostless` still running / the routes still connected. This is the leading
+candidate for the remaining window; a DSP-side timeout independent of the ordering is not ruled out
+because the pre-reboot `dmesg`/ring buffer was lost. Treat this as a second teardown race, not proof
+that r14 failed its original case.
+
+**Fix status: quiesce-before-close candidate on `hbl-mifib-v12`, real-call retest pending.**
+Three orderings have been tried on 2026-12-15:
+
+1. **Rejected — stop `hostless` before `voicebridge`.** Tested with a real local call on hbl at
+   21:24. Stopping the CS-Voice session while `voicebridge` still had its capture PCM open made
+   `q6asm` return `DSP returned error[5]` / `Failed to close q6asm stream 1` / `prepare -22` in a
+   storm during teardown (no `-110`, but the capture loop retried ~100 times and exited with an
+   error).
+2. **Rejected — `voicebridge` first, then a 500 ms settle after `hostless` exits.** Tested with a
+   real local call at 21:29: it hung again at 21:30 with `AFE close failed -110` and the same CMD
+   timeouts (`failed -110` count 6, `dsp: hung`). The delay was in the wrong place: the failing
+   AFE close is triggered inside `bridge.stop()` when `voicebridge` closes `pcm0`/`pcm1` (DAPM
+   powers down `VOICE_RECORD_RX`/`VOICE_PLAYBACK_TX`), before `voicectl stop` runs at all. Reverted
+   to the known-good files (`/root/ufivoice-backup-20261215-212126/`).
+3. **Current — quiesce the CVS taps first.** `voicectl quiesce` turns `Voice Record` Off and
+   `Voice Playback` off while the CS-Voice session is still up, stopping the record/playback taps
+   in the DSP before any PCM closes. `ufi-voiced.voice_stop()` now runs `voicectl quiesce`, then
+   `bridge.stop()` (closes `pcm0`/`pcm1` with no tap holding the pseudo ports), then `voicectl
+   stop` (stops `hostless`/session, clears the mixer routes). `voicectl stop` also quiesces first
+   as a no-op for direct callers, and the 500 ms delay is removed.
+   `ufi-voiced.AudioLeg.close()` stays idempotent under concurrent reader/main close (the teardown
+   traceback `AttributeError: 'NoneType' object has no attribute 'close'`).
+
+Deployed on hbl 2026-12-15 23:04 (backup `/root/ufivoice-backup-20261215-230402/`); 6 synthetic
+cycles (`voicectl start host volte` → `voicebridge` open → `voicectl quiesce` → kill bridge →
+`voicectl stop`) left `dmesg | grep -c "failed -110"` = 0 and `dsp: ok`. Each synthetic cycle logs
+six benign `q6asm-dai ... command[0x10bdb/0x10dac/0x10dab] not expecting rsp` lines (late APR
+responses to the closed audio streams), with no `DSP returned error` or close failures. Still
+needs a real-call retest/soak (hbl first, then npl) before calling it closed. The AP-side scripts
+do not touch the modem/uplink; a DSP hang only removes call audio and does not drop connectivity —
+an AP reboot is required only to restore audio after a hang.
+
 ### 8.8 A dead `voicebridge` left the rest of the call silent (2026-11-14)
 
 **Symptom.** Audio works for the first few seconds of a call and then disappears — **both**
