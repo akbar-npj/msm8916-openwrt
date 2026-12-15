@@ -1,6 +1,6 @@
 --- /dev/null
 +++ b/arch/arm64/boot/dts/qcom/msm8916-generic-mf800b-lcd.dts
-@@ -0,0 +1,177 @@
+@@ -0,0 +1,181 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +
 +/dts-v1/;
@@ -172,9 +172,13 @@
 +&pm8916_mpps {
 +	pm8916_mpp2_en: mpp2-en-state {
 +		pins = "mpp2";
-+		function = "normal";
++		function = "digital";
 +		output-low;
 +		power-source = <1>;
 +		bias-disable;
 +	};
++};
++
++&bam_dmux {
++	qcom,a2-pin;
 +};

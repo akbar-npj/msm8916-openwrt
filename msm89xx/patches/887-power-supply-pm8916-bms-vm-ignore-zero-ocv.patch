@@ -10,3 +10,13 @@
  		return bat->last_ocv;
  
  	return bat->vbat_now;
+@@ -198,7 +199,8 @@
+ 		 * We expose the last known OCV value on boot, invalidating it after
+ 		 * PM8916_BMS_VM_OCV_TIMEOUT_S seconds.
+ 		 */
+-		if (ktime_get_seconds() - bat->last_ocv_time > PM8916_BMS_VM_OCV_TIMEOUT_S)
++		if (bat->last_ocv <= 0 ||
++		    ktime_get_seconds() - bat->last_ocv_time > PM8916_BMS_VM_OCV_TIMEOUT_S)
+ 			return -ENODATA;
+ 
+ 		val->intval = bat->last_ocv;
