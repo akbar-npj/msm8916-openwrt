@@ -18,17 +18,19 @@ never invoked; nothing else changes.
 
 | Press | Result |
 | :---- | :----- |
-| short press (released within 2 s) | toggles the LCD on boards with `backlight-lcd` (`mifid`, `mf800b-lcd`); no-op on the other power-key boards |
+| short press (released in under 2 s) | toggles the LCD on boards with `backlight-lcd` (`mifid`, `mf800b-lcd`); no-op on the other power-key boards |
 | **two** short presses within 800 ms | clean `sync; reboot`; the first short press toggles the LCD |
 | hold ≥ 4 s | `mf800b-lcd`: `poweroff` at the threshold, skipping the LED blink; other power-key boards: long action on release (`poweroff` on battery, clean reboot on VBUS) |
-| hold 2–4 s | nothing |
+| hold ≥ 2 s and < 4 s | nothing |
 | hold ≥ ~10–15 s | the PMIC hard-resets on its own; software cannot prevent it |
 
 ### Long press and VBUS
 
 On `mf800b-lcd` the handler has no VBUS special case: a long press always runs
 `/sbin/poweroff`, and `pwrkey-monitor` fires it at `LONG_HOLD` while the key is
-held. Unplug USB first if the board must stay off.
+held. On VBUS the PMIC re-applies power after that poweroff, so the board boots
+again; the kernel log still records `reboot: Power down`. Unplug USB first if
+the board must stay off.
 
 Other power-key boards keep their previous policy: the long action runs on
 release, and a long press on VBUS requests a clean reboot instead of
@@ -45,8 +47,10 @@ pm8941_pwrkey  (evdev, /dev/input/eventN)
         ▼
 /etc/rc.button/power            ACTION=long SEEN=4 BUTTON=power
                                 ACTION=released SEEN=<seconds> BUTTON=power
+                                ACTION=dead SEEN=0 BUTTON=power
         │
         ├─ mf800b-lcd: ACTION=long, or released with SEEN ≥ 4 → skip blink if no LED + poweroff
+        ├─ mf800b-lcd: ACTION=dead → activity recorded, no action
         ├─ other boards: released with SEEN ≥ 4 → blink + poweroff, or clean reboot on VBUS
         ├─ released with SEEN ≤ 2  → double-press window (800 ms) → reboot, else LCD toggle
         ├─ released with 2 < SEEN < 4 → nothing
@@ -61,10 +65,10 @@ and supplies the same `ACTION`/`SEEN`/`BUTTON` environment.
 On `mf800b-lcd` the monitor starts a timer on press for `LONG_HOLD` (read from
 the handler script). If the key is still down when the timer fires, it invokes
 the handler with `ACTION=long`; a release before the threshold invokes it with
-`ACTION=released` and the measured duration. A release after a long action has
-already fired does nothing. Other boards use the previous release-only bridge:
-press records the start time, and release sends `ACTION=released` with the
-measured duration.
+`ACTION=released` for a short press or `ACTION=dead` for the 2 to 4 s dead
+zone. A release after a long action has already fired does nothing. Other
+boards use the previous release-only bridge: press records the start time, and
+release sends `ACTION=released` with the measured duration.
 
 Implementation notes (all learned the hard way):
 
@@ -87,7 +91,7 @@ reads `LONG_HOLD` from that file:
 
 | Variable | Default | Meaning |
 | :------- | :------ | :------ |
-| `SHORT_MAX` | 2 | longest release still counted as "short" (seconds) |
+| `SHORT_MAX` | 2 | short-press threshold (seconds); `mf800b-lcd` treats releases strictly under this as short |
 | `LONG_HOLD` | 4 | hold that triggers poweroff (seconds); on `mf800b-lcd` the monitor fires it while held |
 | `DBL_WINDOW` | 800 | double-press window (milliseconds) |
 

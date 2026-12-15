@@ -118,7 +118,7 @@ while true; do
                             elif [ "$dur_ms" -lt $((SHORT_MAX * 1000)) ]; then
                                 ACTION=released SEEN=$((dur_ms / 1000)) BUTTON=power /etc/rc.button/power
                             else
-                                ACTION=released SEEN=$((SHORT_MAX + 1)) BUTTON=power /etc/rc.button/power
+                                ACTION=dead SEEN=0 BUTTON=power /etc/rc.button/power
                             fi
                         fi
                         timer_pid=""
