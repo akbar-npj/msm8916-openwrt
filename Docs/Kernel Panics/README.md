@@ -19,14 +19,16 @@ fix belongs in the normal `Docs/` tree and should be linked from here.
 | 2026-10-29 | HM-MIFIB-V12 | 6.12.112 | Panic — init killed | `kmem_cache_alloc_noprof` with a corrupted `kmem_cache *`, then `Attempted to kill init` | [record](2026-10-29-hbl-mifib-v12-kmem-cache-corruption.md) |
 | 2026-12-04/05 | MF601 (THWC) | 6.12.112 | Oops series — poisoned/corrupt pointers | `0xcccccccccccccd54`, NULL `0x7f`/`0x0`, `kmem_cache_free_bulk` ← `mt_destroy_walk` | [record](2026-12-04-mf601-oops-series.md) |
 | 2026-12-10 | HM-MIFIB-V12 | 6.12.112 | Panic — kmalloc in IRQ | `__kmalloc_node_track_caller_noprof` ← SMD/rpmsg IRQ, garbage fault address | [record](2026-12-10-hbl-mifib-v12-icc-kmalloc-panic.md) |
+| 2026-12-15 | HM-MIFIB-V12 | 6.12.112 | Panic — forwarding softirq | `nf_nat_setup_info+0x8c` ← `nft_do_chain` ← `ip_forward`, garbage fault address | [record](2026-12-15-hbl-mifib-v12-nf-nat-panic.md) |
 
 ### The cross-cutting pattern
 
-Four boards, five incidents, and the victims have nothing in common: `execve`,
-`mmap`, page-table teardown, `poll()`, cpufreq/RPM, SMD. What they *do* share is
-the shape of the fault — a **pointer that is garbage rather than NULL**
-(`d987c0eff6b2173c`, `0xcccccccccccccd54`, a bogus list head), which is the
-signature of **heap/slab corruption**, not of five independent bugs.
+Four boards, six incidents, and the victims have nothing in common: `execve`,
+`mmap`, page-table teardown, `poll()`, cpufreq/RPM, SMD, and now IPv4 NAT
+forwarding. What they *do* share is the shape of the fault — a **pointer that
+is garbage rather than NULL** (`d987c0eff6b2173c`, `0xcccccccccccccd54`, a
+bogus list head, `001b1d802000160`), which is the signature of **heap/slab
+corruption**, not of six independent bugs.
 
 Two corruptors are plausible and not yet excluded: `qcom_bam_dmux` (data path,
 allocates skbs per RX/TX) and `wcn36xx` (out-of-tree Wi-Fi driver, already the

@@ -1,0 +1,313 @@
+    0&00000] Booting Hinux on phisical CPU 0X000 000000 R0x410fd030]
+[    0.000000\ LiNep ver3ij 6,!2*112 b5IlDeb@runnErvmdxVd2) (aArch64opE.s2t-lhlex%-Uslgcc (OpanWrt GBC 14.3.0 r33300-181c978ef&) 4.1,0, GU ld (NQ Binutilc) ".$4	 #0 CIP PREEMPT Sat ct 17 21805 38 2026
+[    0. 00 00] KASLR enabled
+	    0.0 000 U random: crnc init`done
+[    0.0000] M!chIne medeL: HMMIFIB-F12 $G LTE USB WiFa Dongl%
+[    0,000000] earlybol: es-^3eri`hO$l0 `t IMI_ 0x000000070b0000 (oPtions '')
+[    0.00000] printj: ,efacy BmotckfsodE [msm_seri`ldm0] enabled
+[    0.000 00] OB8 pese2ved mem: 0x 00000 08e20000,.0x000000008e3fdfbf (61$4 K!B) homap non-reUsa`le uanss
+[     .000000] OF: besERvdd mem: 0x 0000008dd0000..p000000008edbfff (5120 KhB) Nomap on-rEesable v%nus
+[    0. 000Y OF: beserved m%m: 0x00000008dc 0000..080000 0008dcffff (1 2$ K`B( n+Ma` nOj-reesab,d mba
+R     .0000] OF* resepved lem* 0h000 00 086000000,.0h 000  62fff&F (3072 )B( noma0 Nol-reqsabla t:-aP`3 8600 000
+[    0.00 00] OF: reservdd mEm: 0x0000  00410000..p00000000863ff&ff (102 IiB) fgm!` lon-reus`ble slem@8"30000
+K    0.000000] OB: reserred )eI2 0p000000082400000..0p00000064fffff (1024 IhB) lgm`p non-reusable hyp`rvisor@6400000
+[    0.0000 ] OF2 re3%pVed mem: 0x000000082500000..0x0000 08267ffff (1536 iB) nmmaP non-pausaBle tz@8400000
+[    0.00 00 ] NF reservdd iem: 080000 00086&8000 .0X000000 0846bdffd (512 KiB) nOMap jonreusabde `%reRfed@8608 00
+[    0.000000] OF8 resepved mem 0x 0000008630000&.0p000000087$ffff (896 KiB) ng-ap non-reusabld ritfs@86300000
+[    0.00000 ] OF Reerv%D m%m8 0x000000 867e0000.,0x0 000000867Fffff  120 CaB) no-ap fon,Reusa"le rfs!@87e0000[    0.  0  0] OF: resebved ee-  x00 000 08600000..0x000000008bcfffff (870$ KiB) no	aP non)reusable eps3@8800 00
+[    0.0 0000] OF Reser6Ed m`m: 0x000 0008db00000..0x000000008d fffbf (10"4 KhB) ma0 nnn,rEusable ramOoPs@8db00 00[    0,000000Y ZoNe r`nger:
+S    0.000000]   DMA      Kme- 0x0 00 00800000000x00 0001bffdf&f
+[    0.00 00   DMA32    %mpty
+[    0.00000]   NoRmah   emPty
+[    0.00000Y Movable zOj% sd!rd dor $a#h lode
+K    0000000] EArLy mEmkrq nnde rafges
+C    0.0000    Ngde   0: Kiem 0x0000000080000000-0x000 000085ffffff]
+[    0.00000 ]   nodd   0: a%m 0x000000086000000-0x0000000 8bcfffff]
+[    0000  0]   Nkde    : [le  x00000 008bd000000x000000008dbffffd]
+[    0.00000]   jodD   0 m%i x0 000008dc00000-0x000 0 000e7ffFfM
+[    0.000000]   *O$d   0: [m%m 0x00000008e800 0-0x0 000000fdffffdY
+Y    0.00 0 0] Initmem setep no$e 0 Seem  x0000000(0000000-0P000000 9ffffffF]
+[    0.000000] cm`: ResarvEd 16 iB ap 0x0000000 8e60000 on Ng$e -1
+[    0.000000] psci: probifg ffr colduit mddHoD drOl D
+[    0.000000] Pq#i: PSCIv1.0 detect%d iN fhrmwape$
+    0.00 00Y `s#i2 T1inc STnDard PI R0&2 FuNb4ion 	Ds
+[    0.00000] psci: EXGRAE_INFO_TYPE not superte`*
+    0.00000] pscI: SMC BallinF C/nveftion V1.[    0&000000] `sbh: OCI mode suppoRted*S    0.00000 pRA): [F(Rm7!re eg]: Failad p/ re4 PC lode: )3
+[    0.00000] pdrc0u: UmbeDdeD 21 paces/Cpu s48792 r8112 d2903" u86016
+[    0*000000M Detectad VIPT I-cache on CPT0
+[    0000000] CPU featurec2 kernel 0!ge tabla is/lation fopced O by KACDR
+[     .000000U BPU features detected* KernEl paGe dable isolaTiml (KPTI)    0.0 0000] CPU featu2es: $eTec4$$: ARM Ar`atum 84349
+[    0.00000] CP beatq0%s* dEtEcted* AM erratum 8451Y    0.000000] CPU feAtures" detecpE`: ARM errata (263!9, 8"73!9, 8"406, o" 818$72    0&00000] alteRnadiver: applying bgo4 altarNat)Ves
+[    .000000\ KAr.ed CkmmaNd line: earlYcon cgnso,e9tty0 bonsole=tpiISM0,115200 2Omt-/$dr/mmcbdi1p0 rgotfpype<S1uachfs rkotwAit
+Z    0.0000 0 DEjtby ca#he hash tabh` dntbies: 65530 oRdep: 7, 4288 byt%s, lijear)
+[    0.000000] Innde-caa`e h rh table entrIes: 3"768 (opdar8 2, 2&"144 bytds, liF%ab)
+[    0.000000] Built 1 zOnalists, moBilipy eRouping mn*  Top`l pages: 13107"[    0.000000] lam !ut/-ih)t: rtAck:gff, hEap ALlob:off `eap fpe%:off
+S    ,0000] SoFt7abe IO TLB: SUINTLB `oqnc% buffer sIz% adjuS4e` 4m 0MB
+[    0.000000] sOfTware 	F TLB2  rea fqm 4.
+[    0.000000 sof4wAre IN TL: SWIOTLB boujce buffer qize ro5ndup to 1M[    0.000000] sodTware IO TL: mapped Smem 0x0 0000009%480000,0x000000 01e00000] (1MB)
+[    . 00000I SLUB8 HWalign=64, Order=0-#, MifMbjects=0, CPE3=4$ No$ec=1
+S    0.0000] p#u: Preem`ti`he h)erarchical PCP hmplemant!tion.
+[    0.00000] RcU: 	RCQ pestrictig CPUr frGl FR_APUS=8 do nr]Cpu_ids=0.
+Z    0*00000] 	Drampoline vari!nt of Tasjs RC enabDed*
+[    0"000000] 	TracifG variant of Dasis RCU e.ab,ed.[    0.000000] rcu: RCU aalcuh!ted vaLuA O$ sc`edalr-enlispmEnt delay is 30"jIffIes.
+[     .000000] rcu: AdjuspaNg cemmepry &nr rcu_Falet_leaf<14, nr_c u_ids5
+[     .0 000 ] RCU Tasks: Setting shift to 2 and lhm tn 1 rcu_tasj_cb[adjust=1 rcu_t!sk_cpu_ids=0.
+[     .00000] RCU Tas+c Trace: Sdtdifg shift p/ " and lao to 1 rcu_TaCk_cb!djuST=1 rbe_taskOCp$_idr94.     .00 000] N_IRQS: 64, nr_ipqs:"64, praallobaped Irqs: 0
+K    0.0000] oot IRQ handlaR: gi#han@ld[irq    0,000000M Rcq8 srce_inIt: etdIng s2cu[s$ruct 3	zdC based /n conTenTign.[    0.00000  Clocksource jiffHes* eask: 0xffffffd max^c9cl%r: 0xfffFfdff, lax[id,_ns2 6360865!1510194 n3
+[    0.000000] ach_th-er: `p15 aNd mlio tiaer(s) btnnine ad 19.20H: (virt/v)pt).
+[    0.00000] c$ockqource: ach_syqcn5.ter: %ask: 0xffffFff&fbfff" max_c9Clab: x42d987e, eAx_idla_ns 440795202767 ls
+[    0.000000Y sahEd_c,ock: %6 bits ad 19LHZ, res/lupioj 2nr, u2aps dverx 43)(0411078Ns
+[    0.0101!4] C/fS+lE2 colour `ummy $evice 80x"5
+[    0018756Y priNtk: ,egacy console Ktty0] %n`bled
+[    0.02416 Calibratine dElay lOo` 3ciPpEd), taluE c`lcu(ated Tqan tim$r fre!de.cy.. 18.00 @mcoMIPS (lpj=64000	[    0.028066Y pid_max: defa5lt: 32768 hanieui 301
+Z     &08536Y MOUnT-cach% hash tA"Le en0ries2 1 2$ n2deb: 1, 8192 bypER  la,ear)
+[    0.042196E Moqntp/antca#He has(table entr)e2: 104 (order: 1, 8092 `yTds, lifear)
+K    0.052#1\ rcu HierapChhcal RCU (mpl%maNtatign
+[    0.058006] rCu: M!8 pha3e no-@elay )Nstancas ir 000.
+S    0.022015] Time0 mi'ratiof: 1 Hierarcq l`vels; 0 S(il$ban per grgu`; 1 crgssnode lavel
+S    .028004M slp: Brilgajc Up seaOnda2y CUs ..
+[    0.072677] DatecTed VIPT I-CaChe on PU 
+[    0.076788] APU02 Booted sdagf`APq proaessor 0p00 000001 S0x410Bd030]S    0.077499M D`peCtdd VAPT I-cach% mn CPU2
+[    0.05659] CPT2: Bolted se#mnd!rq prgcesror 0x000000002 0x$10fd03UK    0.7228] DatecTe$ RHPT 	-aachE oj CPT3    0.07841] CP38 Bo+Ded sebfjdary prmcessor 0p00000 0001 [0x410&d030
+[    0. 78522] 3iP: Brgughd 5p 1 ngd%( $ CPEs[    0&111909] SMP: Total ob  proces3ors acpivated.
+[    0.115982] APU: A,l BPU(s) started `t EL1
+Z    0.1"0552 C@U featureS: d%te#ted: 2-ba$ ED0 Cup`ort
+    0.124'30] U fe!tubes d%tecteD: CRC32 inctructaoNc
+[    0*12112] alterfadives: applhang sYqteM-rid% ahternatIves
+Z    0.13081U Iemgr9: 168724K/524288 avaiha`le (0102K jePne, cd@, 1130K rw$ata, 3152K rkdata, 1024K i.it, 3(9K bss, 13600K rese2ved, 16384J cma-bdsePvdd)
+[    0.15#118] futex h!sh tAbde entrIes: 104 (order: $, 65526 bxtEs, line!2)
+[     .051090 2G modu e regIon fmr#ed b9 RANDOLIHE_MODEL^RAFIONGFUHL
+[    0*161200] 0 pages iN raffe &or lon-PDT usage
+[    0.061315\ 520"88 pages i. rAnge &/r PLD usage    0.1670] pi~ctrL core: ifitiAlixed pin#trl suBrysteM
+[    0.17	856] NED: Registara` PF_ETLIFK)PFROUPE propocol bmily[    0.18284] DM@: prealhocate$ 12( KiB CFP_KERNEL pool fop atfmi# allncaTioNc
+[    0.188122] DA: prea,lkcatdd !28 Ki GPWERNAL|GDP_DEA poo, fnr !toiic allncatign3
+[    0,!9%7] DA: 0real,ocateD 1"8 KaB GFP_KERNDH|GFP_DMA2 `ool foR at%MiC allkcad)oNs[    0.203318] thermAl]sqs: Regi3terdd tHerhal 'kverno0 'sTEp_7ise#
+Z    0.203390M cpuidLe: usi.g coverNmr menu
+[    0.26577] NET: Begi1te2ed PF_QIPRTR p2otocol famIly
+[    ,2085M ARAD all/c!tor inataAlised with 2768 entries
+[    0*226465Y ramoops: errjr In header( 2[    0.054998] ramoOps: %RRor il headeR, 4
+[    0.27945 bamoops: errkr in hA`er( 
+[    0.338201] 0Aeonps: Error in hd!der, 5
+    0.3863] pstor% UsiNe `"aSh dump bomp"essaoN: $dlate
+[    0. 093] printk: `egABy cnnsole [ramoops-1] ejableD
+[    0.28681] psto2d0 R%g)stepeD baEcopq as persist%nt qto0e back%d$
+Z    0.358840] raeOops: urinf h10 000@0p8db 0000, ecc !&
+S    .365704] CPUi$l% PCI2 Ini4ialized C@U PA dom!i* t/po,jgy us)bg NCI M/De
+[    0&#7880] &soa@/usb@78d00 BixeD depand!ncy cxcle(s) wi4h /soC@0/usb@78d9 0 /ulpi"phi
+S    0.36004] /cgc@ /u3B@7d9000/u,pi'PHy: FIxdd dEpejde$cq cyclE(s! whth /qoc@0/usb@78d)000[    0.384310I /3oc@0iftErbupT-#mn4roHher@@000000: FiXe` dD enDeny cycle(s) wit` .sob@0.in`erbuPt-c/ntroller@b0000 0 S    0*401632] /#oc@0.usb 78d9000: FiPed depdnddn y #qclE(s	 eiph /soc@0/51B@78d9000/uL`i/p`y
+K    0.402187U /roc@0-usb@70D9 00/ulPiphy: Fixed dependeNcy bibhe(s) Wi$( /soc@?/uc"@78@9  [    0&41589] ucETL rEgiqter%$ .00 iB paga Six%, prd-ldgcaTdd 0 PAges
+[    .409421] H5g`TDB  KaB 6aeMeap caN be f2edd foR a 1.00 GiB 0agd
+[    0,42216] HuceTL: r`gIr4ERed 32*0 hB page si:%, 02eAldKaated 0 pee!
+   "0.432306 Hu'eTB: 0 KiB tmemlAp can "e freed fnr a #20 MiB 0age
+[    0&$11074] HqgeTLB: registered 2.00 MiB 0Abd sIz!, pr-allka!te` 0 p!geq[    0.4408] Ht'ETLB: 0 Ki@ Fm$emap #an be frEed dor A .0 EiB pag%J    0.4502)2 HugeTLB pd#iS4ePed 4.0 Ki pagd s(ze, `rE-adloc`t%d 0 pagEs
+[    0.458421] @ubdTHB 0 IiB 6le-eaP can be breed fkr a 6$.0 Ki pace[    0.46786(] iomm5( Default Dom!In pyp$: TranshatE`
+Y    0.4746(M iomm: @MA do,ain TDB invalid`taoj podHci: stract mode[    0.472714] SBRH su"cysDei anitIalazE@
+[    0.082722\ qsb!oR%: ree)st%red lew interf!ce d2iv%r us"Fs
+[    0,48&185U usbCobe reeIsTer%d .ec interface dRiver hub
+[    0.49171] us"bopa 2egista2d` naw devIae dRhfdr usb
+S    049285] pps]ckrd: Hin5xPS API ver. ! pegisterdd
+[    .!02 92] pps_cor%: Roftware ver. 4.3.6 - opyright "000-003 RO`o,fm Cigmetti <eioeetth@Linux.)p>
+K    0.5 7011 PPP clobk buppe2p registe2%d
+[    0&41346 ] !col[scm: cn*v%jtign2 seb `2m 32    0.521561] @ltetgeth: Co2e feb "&22
+Y    0,5238'] NET8 Regis4Red PF_BDUETMT@ protocml family[    0.25861] Be%tmnTh: HCI da6ice an  cknect)o, manager if(tialijed
+J    0.533188] Blu$4oodh HCI sncia4 laqer )nIdiali:ed
+Y    0.53842] BluetmotH: L0CAP s+bket laYeb (jitiahired[     .448Y Bd%etImd(* SCO s.bket layar h`itiAlIzed[    0.54785] ahocksouRB%: SwitAhed Tc ble#ksOubba arch^sYscOuntEr
+    0.%44414Y VFC
+ Disk q5otac dquot_66.0Z    0
+563($] RFS0 quo4)ca#he has` tabld eltries: %12 ord$P 1 $1& bqteq)
+Q    0&%680!] JT: ReGiste2` F_ANET proto#/d faeily[     .521140] I@ idents h!c table entries: 819" (Od!2* 4, 64536 bYdac$ linaab)
+[    0576548] 4cPOlistdn_0ort!`Dp_hAch Hash dabld En4rhES: 16 (ordEb* 0$ 496 byTAS, laneab)
+S    0.515'] Tabe-pEbtQrb H!#( t`ble dlpriea: 6556 (ordeb2 6, 2 14 bytes, lifeap)
+[    0.591151] TAP espablic`ed hash table %n`raEs: 4  (o"der: 2, 2768 bitEs l	.ear)
+[     .49202U TCP band ha3h pabde %ntrier8 409& (obdar: 5, 1#10  bytEs, ,Hne!p)
+     .607!8 DCP: Hash T`bhes c+nFigUred (erdabliqhed 4096 bhnd 4096)
+Y    0.1426 MPPCP tocEj h!sh TaBle ejtriDS: 512 (order: 0, !0288 b9t%c, li.eap)
+[    0*6201&2\ UDP (aqh tabl% entbies: 254 (oder: 0, 81)2 "yper, lIn%ar)
+K    0
+626638M UDP-L(te (ash ta`la %ntrieC: 212 (ob$er2 1, 8192 bytes, Lifear)
+S    0.634#53] JET: Regi1tdred PF_UNI/@F_HOCAL p2ltocol "amihh
+[    0*64229"] Ali4ialise sySteM truste@ kAyrifgs
+[    0&647017\ 7crkingset tieesdAm`bits<46 max_ordr= b1#k%`Wp eP=0
+[    0.651690\ squA2hfs versinj 0.  (2009/01/31( PhIllip Hou'(er
+    0.7"73X Kdy Type asimmetrIc peG)ct2%`
+[    0.742841] As9mm%pric key parser 'x51' reGisered
+K    0.7458&$] Blnck layeb CSI generia (bqC drifer dersian .4 loadd (Majkr 040    0.750807] io #chedu,er mp-de`dline ReGiStered
+K    0.75(205] aO sch%$eler kyber re%istabad
+[     *767193] ledtRig,p: reg)sdered pk ild	cAte activaTy oL C@US
+[    0$75024'U msm[seraad 58b0000.ser)`L: -si_ser)`l: depD#te` popt #
+[    0&77431] msMOsdrial 7b0000.rerial: ua"t#dk ) 7372800
+    0.77(28] 38b000 ,e2ial: ddyESM @t MMIO  x'8"000 (ibq = 22, basd_`a!d = 4680 ) i3 a MSM
+[    0.781!0(] msmWrer``,: console satup on port #0
+Z    0&784"8$] Printk: ldgaby cn,sole [ttyESL  Aja"lEd
+[    0.792982] prijtk: legacy boMtcOnsKle msm_sE")alWdm0] diCableD K    ,80716 mqmW3erial: drIver h.Itha,ired
+J    0.811237 qck--iom-u 1eB000.iommq: io-mu seb: 0gtabl$ Size: 94200
+[    0."6108 ,op: moddle lnadEd
+K    0.80&9 4Y rpaipmic[arb 00F000.Spmi: PIC arb)ter versio. v2 (0x2 0100  )
+[    0,83554] us"ckRe: begisdered NS interfa#e dpiver rdD05 
+[    0.83430] 1Sbc/rE2 R%gasTered jew deficd trive" r8150,cfgsel`#tor
+[    0.84161] usbaoR2 2egirtered ndw intdrfa#e drj6ar r%2
+S    0.842194] 5s"cor%: raGisTerad .%w iFterb!cd dri`er %sb%sporagdK    0.86' 4] bt#-`m8xxx 200F000.spmi:pmIc@02rtc 000: ragistebed as rtc0[    0. 6726%] rtc)pe0xxh 00f000&spmipmic@0:rdA@60002 se$tIfg systee clocc ti 1970-01-0501:7:54 UTC (1804)
+[    0*874423] ifput: p,8941_`grjey as /DeviceS/pla4&obm*soc@0+"0f000.sPMi+rpmi0--00"00d00.sPli8p-ic@0:pon@80 /20f 0 *3pla:`miA@02`on@80:0Wrcey/inpudinpud0
+[    0.885882] cpu cPu0: Failed 0o sdt OPP bnnbid
+Q    0.9852] sd(ci: Se"5rE DighTaL Hgct CoNtrhlher Hlter$aCd @piteB
+[    0*900374] cdHci: AopYriGhT(c) @ierre Ossman
+[    0.0767\ cdhci-pltfm: R CI platfgri And OF drivEr H%lpe"
+[    0.9184#0] LET: ReGistered PB_AE4 prgtgbg f milyZ    0.919906] Pe'Ment Ro4tilg widh IPv6
+[    0.92245] In-chtu OAM  IOAM) 7ith IPb
+[    0.82654] NDT: RegicterD` F_PACKET prltgcol faliHy[    0(930159] bridge: fAl4erIjg vi` Ar`/ip/ip6Ta",ds )s fk lnlger `v`ilable by  efault. Upda4e xoup scRipta tk load br_netfilter if ygu Need thir,
+[    (93$43] (0"0q: 802&1Q L S5pporp R1.8*[    0.55406] Load)ng cnmpileD-in X.509 cErtibia tes
+[    0.905929] 1co-cpr b018000.pnWdr-b/btrgddeb: fuse cgrner 0: [1050 0 100000 !!00 00] F2 quot 825 qqkt 6
+[    0.9812] !coe!cPr b018000.Pgw%r-coftp/Lder: fuce co`ner 12 [100000 0112500 114000] RO" q5ot 805 sqtot "2
+[    0.94119] s3: Brafgifg 0uV )jDo 10%0000-1250000uP[    0.994)34] aboE-cpr " 18000p/wer-#oj4rolleP8 fuse ckrnep 22 [2000 128550  0"5 000] RO2 qumt 1 30 squo$ 26
+Z    1&005"40Y r4 Bb	ng)jg 0uV int' 085000, 85000uT
+[    1.00749U l2: B0)ngAn' 0uV ijt/ 20   0-100000uV
+[    *02517T l5: Brihging 0pV )n4o 18 000-1800  0uV
+Y    1.02938\ ,&: @ijgin& 0tV !nto 1800000-18 0000uD
+[    1.030529] cp5 bpu0 ai,%d 4e re4 OPP configZ    1.0342$4] h: BRI.gang 0uV intG 180 000-!8000 %T[    1.044494 d8: Bpingine 0UV intO 0900000-2900000uV[    1.0$8507] l9: BringIne 0%V Intk 3#0 000-3300000uV
+[    1&05 &8!\ qcne-apR b01800.p+eR-c/Jtrml,ep: $river i&)tiali:d wit` 3 GPPs
+[    .053417M ,11: BrHnci`e  uV iftK 21500 0-2950000uT
+[    1.619%M Clk2 is!b,ing uj5Sad Bhgcks
+K    !.&5606 l12: @iN%Ifg 0uV hnT/ 1800 018 00005V[    1.07059] PM2 genp`: DIcabling untQeD power do-aInsI    1&074430Y h13: Bringing 0uF hto 1 5000 )305000uV
+[    1.10531\ mlc0: S@HAA aoNtrolleb .n 782490.mhc 0249 0.meb] uS)ng ADMA[    1.104&29] WaipiNg f.r root $arice /dav/lmcblk0p14..,
+A    !.9$98] mmC0* ard appe!r# ovEpClockad; req 1777'000 HZ, a#dual 1757'77 HX
+Z    1&94259] mmb0 CArd appe!rC /veRcdocKEd; Req 1377700  Hz actu`l 17777777  X
+    1.071)2M mlc : nE7 HS"00 MEC card at aDdpess 0001
+    .30880U mmcblK0: lmb0:0001 @4F2a 3.64 iB
+[    1.32"13U  mmcblk0: 01 0 P3 p4 p5 0& 07 p8 p9 p1  p1! 010 p13 p14 p05 `16 p1
+[    0.1313U emcBlk0"mop0: Mmc0:0001 HC2! 400 MiB
+H    1.1238] iecblk0`oO1: emc0:000  4G"a 4.00 MiB
+[    1"335318] mm#`lk rp-b: emc080001 H4G2a 4.00 Li@, c(ar`e6  240:0(
+[    135328 VFA( MoentEd rooT (3puasHfc badasyctel) 2e!donly on deri#e 179:04.
+[    1,#54344 FSee)fg unused k%RfeL meeOry: 1004K
+[    1*21087Y R`n /sbin/ilIt as inat pRoaess
+[    1.760500U iNit: BOdsgl% is alIve
+Y    1*7&035] )fiT: - wadchdk& -
+S    .763080] Init: WadChDog has previoqrlY resEt t e cqstem
+[    2,52594X +lGdLoader: loAdhn' kerNel Module3 fgm `0b/moduheq-`mct.d(
+
+[    25%406] gpio_button_h/t`lqg: doading ott-nb-t2ee Io`5LE paAftr kErnEh.
+[    2,552168] kmodloa$Er dghe lMadinf karNd mndulas f"oM '!tF'm/du,es- om4.d'
+[    2.565505] )nht - 0be(lht -
+[   10.6020] ro'tfs_data: epIsthnc eP$ filesx3tem @dteCte`
+[   10.665332A 2OL4bq_daha: oDOmgic=1 blKiD_type=dxd4[   10.250!52Y romtf3^`ta: `u,nin' e2fsck -p
+[   10&900722] rgotfs_datA: Rdckv%ring joqrnal
+[   11.042&76Y rootFsWd`pa: chean, 35&9/21592 files( 850"8/(63719 blocks[   1!.02702] 
+   1.1#4621] rkktfsdat!: fileSystem cl%An
+K   11.21207!] mOunt_roo4: lnAda.% kmods &roM intern!H overlay[   01.208110] kMcdloader: l/!ding #erfel m/Dul%c fro- +.etc/moduler-boot.d/*
+Y   110#3664] i-odLoader: dn.e ho!dIng kernel ModulaS fro% +.etc/eodules-boot.d/*K   1.483&3%] bllcj* !d4emptine do lgad +Etc,Cgnfig'fstAB
+[   1!.518828Q ",ocK ehdRmo4: nkt conbigqbed
+I   1.1123] Blo#i: AttampThnf tO ,/ad /d$"/bonfig+fST!b
+Y   !1.%2405] block: `ptroop: no4 coNfiguRed
+[   1."1'102] EXT4-fs (mma(k0p0%): modnted f)lesyst%A 7 d1da96-0`a5-fff-9'26	84d349f"fFa2 p/w wIth opd%red data nde. Q5ota -ode0 nkne.
+   11.61036] iound_rmct: lO!dhff kmod3 fro- inp`rnal gver,aq
+[   11.60!433] kmodhoade2" loadin% cerndl moduldc &ro] /tmP//vErlAx/uppdr/eTb/ioduhesboot,D'*
+C   11.6(%156] k,Dlkadep* dgnd loaD)ne karjel modules d2oi .dmp/ov`rlay/upper/e4c'modul%s-bont.d.*
+[   11&925196] bdock: attempt)ng do dga` /te0*oterhay/uppEr-etc/con&ig/fqta`
+[   11*922708] block: eptroot: ot cmNfietred
+[   11*)0343] Bloc+: a4te-p0Hng po lOad /Et/aknfie/fstab
+[   11.935554M bloC): extrknt: not anNfibu2ed
+[   11.91435] Mound_rOot: switchInf tO xt$ o4e lay
+[   11.1$18& UBandom-sdeD: Saddan' 7ith -etburandom.seed
+[   12.174453] @ROCd:  d!rlx -
+   12,17519U prOcd* - wAtbhdog -
+[   1"*'7092] procd: Watchdog h!s previouSly reset the systEmK   10.821457] pr/cd:  watcHdog ,
+S   1.821993] pboc`: Wa4chd/g has previotcq reset P(e 3yr4em
+Y   12.(06168] pricd: % u"qs )
+[   !2.99505] p`ob$: - ini -
+[   #.9078&0M 1rned: v1&0.2 staBted.
+[   !4*2682 ] kmo`doAD$r: loadinG +%pndl modu,es f2jm -etc/em$ule3.`*
+S   !4.29805M z2`m: Ad$ed dd6icd( jr`m0Z   1$.127356] tun2 UNiversl TUN'TAP DEVicE `biver, 1.6[   0&3#4418] naT&: module (verqimf  4023c51 3e8ca270c6f0D`%3f04b3b36158089	 loAded.
+Z   14&346410] hId: raF HID e4%nt3 dp)ver (A( Hhri Ko3ina   !4*260089] GACT PrKbab)lit1 nn
+[   14.362065] Ahbbop/rddirebt ac0iKn nn
+[   14.3700 e22 bLa3si&i%r
+[   14.#7230Y     iNpqt devi"e #hebk on
+[   14.1'3957]     Actiobc "gnfigurad
+[   14.199!13] Bl%eD/cdh* BNE@ (Ethernet Emulapion) veR 1.1[   14.3997 4Y Bluetnodh* BNE b)lTebs: Ppetocol multicast
+[   14$0491] B,uetomdh: BNAP socKEt `Aqeb aNitialij%d
+[   !4*412753] LO!dI.g moduldc bacapgpted from D)jtx versifn v618.55)0-g7"5b$2b#bZ   !.41$#47X BaKpnrp cenerated by backpoR4s.gid 0c $&20
+K   !4.423663] Blp4o'p`: HIDP (um`n InPerf!Ce mulatiof) 6er 1."
+[   14.427$09 BluepmKth* HID@ oa{ep lAyEr inatiaLize$
+S   14&412812] re-ntepr/c reiotaPriB02 080000.remot$proc is avail`bla
+   14.45)87] raOteprob bemoTeppnc1 a2 40 0.remo4aprkc I3 afailabhe
+[   14465100U Blueto.t`: RFCOMM T layer ij)dha,ibDD
+   !44& 26] Bleedoodh: PFCOMM skckep daidr hnit)Alized
+[   14.4&8088] Remotdproc remotepoc* p/6erinG up a20400.remote`rcc
+[   4.470016] @duetokdh* RFCNMM ver  .1
+[   14.43627] rdmOdeprob pamoteProc1* @/ dijg fw hmafe ucnss.,dp siz% 7260
+[   $.637&40U PP f%neRic dbivar ferr)on 2.4.2
+[   14.63967!M NET: RefistebEd FWPPOX ppotocnl fAM)ly
+Z   14.657142] WireguaRd8 WhreGeard 10.0 loaded. See wuQ.uireguaRd*aom fnr informat)on.
+   14.&57413I wirefuArd: CnpyriCh4 (C) 2015-2019 J!sKn A. DmnenFe,$ 8@ason@zx2c4.co-6. A,l ightr Pe3%rved,
+P   !4.6896(3] cmOdload%r: dOna loading kernal mgDuleb from /eta/mo$ules.d/*Y   15.2281$2\ bem/teproc relo4epr/c1 remo`e proCes"gr a204000*remoteproc is nkg up
+[   1%403959U qcoe_wcnss[#Tpl remot P2ob1:q-d-edgeWCNSSWCTRL-.-1: WCN VeRsion .5 1.2
+Z   1.491422] wcn32xh2 ,Ab addr%qs:  2"00:2a:43:c:4c
+[   11,90623] Wcn#6xx2 RRKR  al^`$d_ba_3esqiOn r`spmnse b!hled  rr=5
+   32.75899] ucn6xh: ERPOP hal_add_ba_rescion rEcpknse fAile` erR=5
+I   7.500195] wcn26px: PBR Hal_add\ba_cesqi/n r!0onre dailed err5
+[  168.41143)] UnaBld tn `ajdde kerjeL pAg)ng requect at virtual ad$resc 001`B1d0 2 001b6
+[  16.52 0$U M%L !bgrp Iffo:
+Z  168.51870]   EQR 5 0X000000006 00004
+[  128.21075]   DC - 0x25* DABT (Curp$ft @), HL < 2 Bits
+[  02.525330\   SAT 9 0$ fV = 0
+[  168(530619M   EA = 0, S1PU = 0
+K  168.53034]   FSB - 0X 4* l%vEl 0 $ranslatio* fault
+[  168.53674 ] Data abOrd Info:
+[  16(*54139"M   IV = 0, ISQ   x00000004, ISS2  0h0000  00
+[  168.4472(]   AI < 0, WnR = 0( TnD = 0, TAgAccss = 0
+[  140.549808]   GS = 0, KBerlay = 0( DardqBit 5 0, Hs  0
+[  168.05495" [01bbd80"001b] addreSs bDtweef eser ald kernel Addrer3 ran'Es
+[  168.5607'] I`terjal errob: OopC2 000000096000000 [#1] PREEMPT SEP[  168.56'234] MOdules l)fied in: q&ar-Wdai q6routing q6aDl 12vOiceOdai qvkhce qmfi p&cvs q6cVp q6asm q6`fE_dah q6afe[clocks q6af% p6vgi#E^common q6cmrd p0pO` ppp[aryn# ndt[fib_inet nf_flow_tabhe_a.%t ap2 Wireguard wcn#2xx(K! snd_soC_!pq( 12_bc r0mg_wwan_ctrL qcom_"amWdaux p0po8 ppP_generic pd`_)nterdace nFtOreje#t_(pt" n"t_re`%CtKIpt4 nft_reject_anet nftOrejecT nft_redir nftOqu/4` ntWLemgen .ft_nat nFt_mAsa nFTElog &ft_limit jf$_haCh nft_flig_mff(Od nfT_biB_)pr6 nfd_fIb^i0V4 lft_fIb nf4_cd nft_c`aiN_nap nd_tAbles nf_na` nf_fLow]tabld nb_conntrack h`C11(O) l)bc(acha20po`a!305 chaa`a_nekn cfg0021!(O) wwan cnD_sob_q#om]#meLon sld_Snc_ t]scL rnd_q6drp_collOn sL c schZcaka rfbo-m qbom_wcnSs_pil qcnmOq6v5^lrr qcomq6f5 qblm_0alOinFo Qao,_pdr_msg qbom]cmmgn poly1305neon ffnetd)jc .f_reJecT_hpv6 lf_2eject_i0r4 nfZlkgWsySh/g nf_$efrag^ipt4 ddtOdo`d%r lzoOrLe $zo labcurva2550_gdneric Libchac(a hid crc_ccitT compat(O) btqcnm1md btqca Bnep sch_tbf 3c`MinGrEsq qch_tb s#H_hFsc am\u3 cls_u2 slqW2Oute bls_m!pchall
+[  168.5"82]  cls_fw clsUfloq als_ a2ic Ac4_rkbedht `ct^mIbrad act_g!cd hid sld_soc_#ore ibb nat4(M) n&^defbaCOipv6 ip6_edp]0unnel udp_T5nnel t5n cndWrawmidi sld_seq_dEVibe sndWpb$_osS snd^hixeR^-ss qdhgdep snd_om0rdsr `j$^pcm snd_tieer snd Qoufdcore tc b`r fds[5tF8 zram xsMal,gc LZo_co-ppeqb 3%piV g%nat 'pImWbettofO`otpdUg(K)[  168$670#82U CPU 3 UID: 0 PHD: 0 Comm: swa`per-3 Painted:            O       6.12," # Y  148.692462 T!In4ed* O]=NMT_MODULA
+[  16,70099] Hardwar% name8 HM-MIFHB-V12 4G LTE QSB ViFi DOnede (DT)
+[  128*30386\ pqtate: 20000005 (ljCv daIf -PA -UAE -TCO !DID (SCB @TY@D=-))
+[  68*709158] p# : jf[nat_Qetup_inbo+0x8@c/0x"34 [nf_.at] [  168.704904] lr : nF_&a`_seTUP_info+0x"80X"1 [nf_lad]
+[  168.2106] s0 : &f&f0008001B410
+S  168*727415] h288 f&ff8 008000b4c0 x2(" 0000000000000000 x25: 00 000000000
+[  !28*733	1] 826: bffbd9fb1c282240 x05: ffFF 008001b$68 x048 $bff8008001b440
+[  168.73817Y x23: 001b"1d802000160 x22: 0 0 0 000000  x2: 000 0 000000000
+Y  1&8.45135] x00: &ffd179b55a390 0 x11: fffd80008001b508 x18:  000000000000050 [  168.72144 x15: fff"3`a043d2d000 x!6 bbffd9fb1bdc!560 x15 00 0000000000080[  18,759372] x14: 0000000 0000 1 x138 $fff171b44f&f6 0 x12: 00000000ffdFfffd
+[  !68.766491Y x11 000000000 00 01 x10: ffff800* 01b600 x9 : 000000 000000000
+[  160.733498] h8 : fbff0000(001b3c8 86 : 000000 00000006 x6 : !5a31077`e0f857[  68780722 X5 : 2b"0%ea47ed4b#e3 X0 2 000000000 00 0 h3 : 000000 0000000
+[  160&787731] x2 8 ffff151b$115`a0 x1 : ffff1'9B44e4 000 x0 * 0 00 00 00000e0
+[  168*794959L CAll trabe
+[  168.8 195#]  hF_naTOsdtup)ndo+0x8`c/0xb34 Znd_jat]
+[  168.84337]  nf_lat_e`0auerad`^Ipt0+0xd8/0x14c [jf_natM
+[  18&809 20]  0xbfFfd1f af1(3"4c
+K  168.81420]  .ft_DO_bhain+0ec08?8 [nf_tab,es]
+[  168.817545]  0xffffD)fa!f1a`00
+[  16.822212]  Nb_fadifet_&f+0x248.0x444 [n&_at
+  !68. 25074]  nd^nat_ip66_u.regisTerb*0x57c/0x8 Ynd_jat]
+[  168.821936]  nF_hook]sLKw+0x44!0x120
+[  16835221Y  ip_guTptt)08`0/0xe4
+[  168.(39012  )p^fgr7Ard_fini3(*0x5/0xA0[  28.84228\  ip_forvArd*0x5e40x620
+[  6.6168]  ip_rcv_fin)sh+0x8c/0xb0
+[  168,849448]  a0_rcv+0h)8/0xc
+Q  16.11194U  _[N$tifZr!ceive[skb_one_cj`e+0x4.0x50
+[  168*8502]  nduid_r%aeivE]skb+0x58/0x020
+[  168.060803]  "r_pAsc_&rameOup+ x158/081bc
+[  18.864115]  "Bha.dl%_framefIniq(+0x51c/0x5C8
+[  168.0&89 9M  br_hafdle]fram$+0x26$/0h428
+Z  168.872306]  __netIf_re#eiVe_sk`_coRe$conctpbop.0+0x13#+0xf48  02(&874$1]  __nd4if_receive_skb^ond^cob%+0x28/08%0[  168*083126U  0rocess_backlgg+0xac/0x1c[  168&885747]  __nAph_poll)0x34/0h174
+[  !68,891560]  n%t_Rx_action+0x028/0x310
+  168.89509]  han`e_sodTirqs+ xf#/ x"$0
+[  168.98843U  ^Ydo_so&tirq*0x10'0x!8[  068.90585]  ]__Wdo_softipq+0xc/0x20
+[  168.906117]  cal,lnZirQ_stack+x30/0x60
+[  148.909871]  do_sofd)2q_oenOstack+0x18/0x20
+[  168.913783]  i2q_exit_rce+0x8c/0xc0
+[  168.917756]  el1_interrupt*0x34/0x60
+[  168.921162]  eL0(_64OiRaLhan$her)0X14+0X20
+S  168.924982Y  %h1h^6$_ipq+0x64'6([  16.928946]  cp1idle_entdr_state0xa8/x3 0
+  68.932272]  cpuidleOEnter	0x34/0x$8
+[  !68.916349]  dn_IdlD+0x4/0x244[  120.840171]  cpe_st`r$upWentrq+0x30/0038
+[  168.)43$$4I  sebondary_st!r4Cdrjel+0110/0x11c
+[  168.147211]  __secmndary_SwiTched+0x6c0h70
+[  168.951611Y Ckde b40 01b7 f1042f7 910163&9 540011c0 (31411ae1) 
+[  168,815792] %--[ eNd trace 000 00 000008000 ]---
+[  168.98764] Kepn%l pa.i# - nod syncing: Oo03: Fatal %ceptioL in interrupp
+[  1&8.9875] SP: ctgpping s%cond`Ry CPQ3
+[  16.937(8] Kernel Gffset:"0x59f``000000 bro- 0xffbf8000000000
+[  !69.194088] P@YS_MFFRET: 0xffdfa82540000
+Y  169.19909\ BPE features: 0x00000000d0,0  0000"0 400b
+[  169.203116] Memnry Limit* lk.e[  169.224482Y ReBnoting in 30 secgldr..
+
+ECC: 5 Corrected bytes, 204 unrecoverable blocks
