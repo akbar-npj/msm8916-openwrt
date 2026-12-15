@@ -12,15 +12,29 @@ boot() {
 	esac
 
 	(
+		mkdir /var/run/modem-autoconnect.lock 2>/dev/null || exit 0
+		trap 'rmdir /var/run/modem-autoconnect.lock 2>/dev/null' EXIT INT TERM
 		sleep 10
 		last=""
 		lastlog=0
 		while true; do
+			if [ "$(uci -q get network.modem.disable_modem)" = "1" ]; then
+				[ "$last" != "disabled-by-user" ] && logger -t modem-autoconnect "disable_modem is set, not enabling"
+				last=disabled-by-user
+				sleep 30
+				continue
+			fi
+			if ubus call network.interface.modem status 2>/dev/null | grep -q '"up": true'; then
+				[ "$last" != "up" ] && logger -t modem-autoconnect "interface up"
+				last=up
+				sleep 60
+				continue
+			fi
 			M=$(mmcli -L 2>/dev/null | sed -n 's#.*\(/org/freedesktop/ModemManager1/Modem/[0-9]*\).*#\1#p' | head -1)
 			if [ -z "$M" ]; then
 				[ "$last" != "missing" ] && logger -t modem-autoconnect "modem not in ModemManager"
 				last=missing
-				sleep 10
+				sleep 15
 				continue
 			fi
 			state=$(mmcli -m "$M" 2>/dev/null | sed -n 's/.*state: *//p' | head -1)
@@ -38,13 +52,14 @@ boot() {
 						lastlog=$now
 					fi
 					last=disabled
+					sleep 15
 					;;
 				*)
 					[ "$last" != "$state" ] && logger -t modem-autoconnect "modem state: $state"
 					last=$state
+					sleep 30
 					;;
 			esac
-			sleep 15
 		done
 	) &
 }
