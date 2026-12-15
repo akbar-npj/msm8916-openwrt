@@ -100,12 +100,15 @@ on 2026-12-15; OpenWrt 25.12.6-r10, kernel 6.12.112):
   0 A2/SSR lines at 27 minutes uptime (the earlier kernel crashed at 790 s)
 - modem recovers to connected within 20 s after a forced disable; the retry
   loop logs state changes
+- recovery image boot-tested on 2026-12-15: boots the initramfs, SSH
+  `root@192.168.10.1` answers on kernel 6.12.112, and a reboot returns to
+  production with the settings intact
 
 Open:
 
-- recovery image boot test (built and flashed, not booted) and upload to
-  the release tag (the release job downloads frozen images from the source
-  tag)
+- upload of `recovery-mf800b-lcd.img` to the upstream release tag (the asset
+  is staged on the fork release `v25.12.6-r4`; the upstream upload needs
+  maintainer rights)
 - longer term modem stability beyond the 20 minute soak
 
 ## Post-flash user settings
