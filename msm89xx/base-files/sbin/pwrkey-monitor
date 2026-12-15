@@ -54,13 +54,13 @@ while true; do
         case "$buf" in
             *"01 00 74 00 01 00 00 00"*)
                 buf=$(echo "$buf" | sed 's/01 00 74 00 01 00 00 00//')
-                press_ms=$(awk '{ printf "%d", $1 * 1000 }' /proc/uptime)
+                press_ms=$(awk '{ printf "%.0f", $1 * 1000 }' /proc/uptime)
                 log "press detected"
                 ;;
             *"01 00 74 00 00 00 00 00"*)
                 buf=$(echo "$buf" | sed 's/01 00 74 00 00 00 00 00//')
                 if [ "$press_ms" -gt 0 ]; then
-                    now_ms=$(awk '{ printf "%d", $1 * 1000 }' /proc/uptime)
+                    now_ms=$(awk '{ printf "%.0f", $1 * 1000 }' /proc/uptime)
                     dur_ms=$((now_ms - press_ms))
                     press_ms=0
                     dur_s=$(( (dur_ms + 500) / 1000 ))

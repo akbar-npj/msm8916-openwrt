@@ -22,7 +22,7 @@ STATE_FILE=$RUN/state
 LEVEL_FILE=$RUN/level
 ACT_FILE=$RUN/activity
 
-now_ms() { awk '{ printf "%d", $1 * 1000 }' /proc/uptime; }
+now_ms() { awk '{ printf "%.0f", $1 * 1000 }' /proc/uptime; }
 uci_get() { uci -q get "lcd-control.general.$1" 2>/dev/null; }
 
 enabled() {
