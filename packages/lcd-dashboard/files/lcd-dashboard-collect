@@ -73,8 +73,9 @@ fi
 operator='NO SIM'
 if [ "$modem_ok" -eq 1 ]; then
 	op=$(safe $M | sed -n 's/.*operator name: *//p' | head -1)
-	[ -n "$op" ] && operator="$op"
-	operator=$(echo "$operator" | sed 's/^[A-Z][A-Z] //')
+	if [ -n "$op" ]; then
+		operator=$(echo "$op" | sed 's/^[A-Z][A-Z] //')
+	fi
 fi
 
 # SMS unread: count SMS rows MM reports as received/unread.
@@ -115,9 +116,7 @@ key=$(uci show wireless 2>/dev/null | sed -n "s/.*\.key='\(.*\)'/\1/p" | head -1
 battery=$(cat /sys/class/power_supply/pm8916-bms-vm/capacity 2>/dev/null)
 [ -z "$battery" ] && battery=0
 charging=0
-for p in /sys/class/power_supply/*; do
-	[ -r "$p/online" ] && [ "$(cat "$p/online" 2>/dev/null)" = 1 ] && charging=1
-done
+[ "$(cat /sys/class/power_supply/pm8916-bms-vm/status 2>/dev/null)" = "Charging" ] && charging=1
 
 # WAN/LAN IP.
 ipaddr=$(ip -4 addr show dev wwan0 2>/dev/null | awk '/inet /{print $2; exit}' | cut -d/ -f1)

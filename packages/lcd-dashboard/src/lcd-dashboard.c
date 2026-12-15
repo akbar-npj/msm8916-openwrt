@@ -706,7 +706,6 @@ int main(int argc, char **argv)
 			snprintf(label, sizeof(label), "%s", lang_ru ? "СЕТЬ" : "DATA");
 		} else if (!strcmp(src, "battery")) {
 			pct = atoi_safe(S("battery", "0"), 0);
-			on = atoi_safe(S("charging", "0"), 0);
 			ic = (pct < 20) ? tile_off : tile_on;
 			icon_battery(tx + 9, 34, pct, ic);
 			snprintf(label, sizeof(label), "%d%%", pct);

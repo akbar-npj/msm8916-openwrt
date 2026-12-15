@@ -3,8 +3,9 @@
 # lcd-control - LCD idle blanking and power-button toggle.
 #
 # Sole writer of /sys/class/backlight/backlight-lcd/brightness.  That sysfs
-# value is a LEVEL INDEX (0..8), not milliamps: 0 switches the PM8916 MPP4
-# current sink off (panel dark), 8 restores the 40 mA DTS default.
+# value is a level index, not milliamps: 0 switches the backlight off and
+# max_brightness restores the default (8 on the mifid MPP4 sink, 1 on the
+# gpio-backlight).
 #
 # Runtime state lives in /var/run/lcdctl (tmpfs, cleared at every boot):
 #   state    on | off       logical screen state, defaults to on at boot
@@ -49,7 +50,7 @@ do_blank() {
 	echo off > "$STATE_FILE"
 }
 
-# Board gate: only mifid (patches 877/879) creates this node.
+# Board gate: only boards with a backlight-lcd node expose this file.
 [ -w "$BL" ] || exit 0
 
 case "$1" in
@@ -109,6 +110,9 @@ case "$1" in
 		level=$(uci_get level)
 		case "$level" in ''|*[!0-9]*) level=8 ;; esac
 		[ "$level" -ge 0 ] && [ "$level" -le 8 ] || level=8
+		max=$(cat "$MAXBL" 2>/dev/null)
+		case "$max" in ''|*[!0-9]*) max=8 ;; esac
+		[ "$level" -le "$max" ] || level=$max
 
 		mkdir -p "$RUN"
 		echo "$level" > "$LEVEL_FILE"

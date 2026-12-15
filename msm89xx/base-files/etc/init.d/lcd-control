@@ -1,5 +1,5 @@
 #!/bin/sh /etc/rc.common
-# BOARDS: mifid
+# BOARDS: mifid mf800b-lcd
 # lcd-control - LCD idle blanking and power-button toggle (HM-MIFIB-V18).
 # The sysfs gate in start_service() keeps this inert on every other board.
 
