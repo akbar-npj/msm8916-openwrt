@@ -37,10 +37,10 @@
 #     has to insmod them.  Without them the image boots perfectly and simply
 #     has no wlan0.
 #
-# Boards with GPT_RECOVERY=1 in msm89xx/image/msm8916.mk (hmuf02v5, mf800b,
-# mifib-v12, jz02, jz0145) flash this image to the dedicated 16 MiB 'recovery'
-# GPT partition; other boards boot it one-shot from the running system with
-# 'reboot-recovery'.
+# Boards with GPT_RECOVERY=1 in msm89xx/image/msm8916.mk (hmuf02v5, jz02,
+# jz0145, jz08c-v50, mf800b, mf800b-lcd, mifib-v12, mifid) flash this image to
+# the dedicated 16 MiB 'recovery' GPT partition; other boards boot it one-shot
+# from the running system with 'reboot-recovery'.
 #
 # Auth model: root shell on the USB ACM console and passwordless
 # ssh root@192.168.10.1 (blank root password patch). The dropbear host key is

@@ -225,7 +225,8 @@ Nothing secret is baked in: the dropbear host key is generated at first boot.
 ## Flashing
 
 * Boards with `GPT_RECOVERY=1` in `msm89xx/image/msm8916.mk` (`hmuf02v5`,
-  `mf800b`, `mifib-v12`, `jz02`, `jz0145`) have a dedicated 16 MiB `recovery`
+  `jz02`, `jz0145`, `jz08c-v50`, `mf800b`, `mf800b-lcd`, `mifib-v12`, `mifid`)
+  have a dedicated 16 MiB `recovery`
   GPT partition (plus 1 MiB `misc`, matching the stock Android layout) — flash
   `<board>.img` there.
 * Other boards: one-shot boot over fastboot (`fastboot boot <board>.img`).
@@ -248,9 +249,9 @@ frozen and re-attached unchanged to every release by the release workflow
 | `hmuf02v5` | `hmuf02v5.img` | 11 986 944 | `538397cd4392ace6553adb0335628978d186e6d422161faedab534a69256677f` | the device's own p13 (25.12.6-r2 kernel) | 2026-11-01 — `fastboot boot` + p17 boot; SSH, web UI, `reboot-edl`, **WiFi AP `OpenWrt-Recovery` on wlan0 (hostapd, ch 6)** |
 | `jz0145` | `jz0145.img` | 11 919 360 | `117828ac3635adc1caa81ed38f63bf21675bf6ee913da503e8f0c7cc90eeedea` | its own production `boot.img` (2026-11-09 build) | 2026-11-09 — attached by the board contributor in #79; **not re-verified by the maintainer** (see below) |
 
-`mf800b` and `jz02` also set `GPT_RECOVERY=1` but have **no frozen image yet**;
-the MF800B is not on the bench. The release flasher refuses repartitioning
-without an image for the selected board.
+`mf800b`, `jz02` and `mf800b-lcd` also set `GPT_RECOVERY=1` but have **no
+frozen image yet**; the MF800B units are not on the bench. The release flasher
+refuses repartitioning without an image for the selected board.
 
 **`jz0145` — read this before trusting its row.** The 2026-11-11 build that was
 verified on hardware (11 921 408 bytes, `22c7ce0d…`) was never published: the
