@@ -51,10 +51,15 @@ MF800B_LCD=0
 DOWN=/var/run/pwrkey-monitor.down
 HELD=/var/run/pwrkey-monitor.held
 LONG_HOLD=4
+SHORT_MAX=2
 if [ "$MF800B_LCD" = 1 ]; then
     LONG_HOLD=$(sed -n 's/^LONG_HOLD=\([0-9][0-9]*\).*/\1/p' /etc/rc.button/power 2>/dev/null | head -1)
     case "$LONG_HOLD" in
         ''|*[!0-9]*) LONG_HOLD=4 ;;
+    esac
+    SHORT_MAX=$(sed -n 's/^SHORT_MAX=\([0-9][0-9]*\).*/\1/p' /etc/rc.button/power 2>/dev/null | head -1)
+    case "$SHORT_MAX" in
+        ''|*[!0-9]*) SHORT_MAX=2 ;;
     esac
     rm -f "$DOWN" "$HELD"
 fi
@@ -100,17 +105,25 @@ while true; do
                     press_ms=0
                     dur_s=$(( (dur_ms + 500) / 1000 ))
                     [ "$dur_s" -lt 1 ] && dur_s=0
-                    log "released after $dur_s s"
                     if [ "$MF800B_LCD" = 1 ]; then
+                        log "released after ${dur_ms} ms"
                         if [ "$(cat "$HELD" 2>/dev/null)" = "$press_seq" ]; then
                             rm -f "$HELD"
                         else
                             rm -f "$DOWN"
                             [ -n "$timer_pid" ] && kill "$timer_pid" 2>/dev/null
-                            ACTION=released SEEN="$dur_s" BUTTON=power /etc/rc.button/power
+                            if [ "$dur_ms" -ge $((LONG_HOLD * 1000)) ]; then
+                                echo "$press_seq" > "$HELD"
+                                ACTION=long SEEN="$LONG_HOLD" BUTTON=power /etc/rc.button/power
+                            elif [ "$dur_ms" -lt $((SHORT_MAX * 1000)) ]; then
+                                ACTION=released SEEN=$((dur_ms / 1000)) BUTTON=power /etc/rc.button/power
+                            else
+                                ACTION=released SEEN=$((SHORT_MAX + 1)) BUTTON=power /etc/rc.button/power
+                            fi
                         fi
                         timer_pid=""
                     else
+                        log "released after $dur_s s"
                         ACTION=released SEEN="$dur_s" BUTTON=power /etc/rc.button/power
                     fi
                 fi
