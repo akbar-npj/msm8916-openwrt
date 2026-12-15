@@ -43,14 +43,21 @@ done
 
 log "monitoring $DEV (pwrkey keycode 0x74 / KEY_POWER)"
 
-LONG_HOLD=$(sed -n 's/^LONG_HOLD=\([0-9][0-9]*\).*/\1/p' /etc/rc.button/power 2>/dev/null | head -1)
-case "$LONG_HOLD" in
-    ''|*[!0-9]*) LONG_HOLD=4 ;;
-esac
+BOARD=$(cat /tmp/sysinfo/board_name 2>/dev/null)
+BOARD=${BOARD%%,*}
+MF800B_LCD=0
+[ "$BOARD" = "mf800b-lcd" ] && MF800B_LCD=1
 
 DOWN=/var/run/pwrkey-monitor.down
 HELD=/var/run/pwrkey-monitor.held
-rm -f "$DOWN" "$HELD"
+LONG_HOLD=4
+if [ "$MF800B_LCD" = 1 ]; then
+    LONG_HOLD=$(sed -n 's/^LONG_HOLD=\([0-9][0-9]*\).*/\1/p' /etc/rc.button/power 2>/dev/null | head -1)
+    case "$LONG_HOLD" in
+        ''|*[!0-9]*) LONG_HOLD=4 ;;
+    esac
+    rm -f "$DOWN" "$HELD"
+fi
 
 press_ms=0
 press_seq=0
@@ -68,20 +75,22 @@ while true; do
             *"01 00 74 00 01 00 00 00"*)
                 buf=$(echo "$buf" | sed 's/01 00 74 00 01 00 00 00//')
                 press_ms=$(awk '{ printf "%.0f", $1 * 1000 }' /proc/uptime)
-                press_seq=$((press_seq + 1))
-                echo "$press_seq" > "$DOWN"
-                rm -f "$HELD"
                 log "press detected"
-                (
-                    exec 3<&-
-                    sleep "$LONG_HOLD"
-                    [ "$(cat "$DOWN" 2>/dev/null)" = "$press_seq" ] || exit 0
-                    echo "$press_seq" > "$HELD"
-                    rm -f "$DOWN"
-                    log "held ${LONG_HOLD}s"
-                    ACTION=long SEEN="$LONG_HOLD" BUTTON=power /etc/rc.button/power
-                ) &
-                timer_pid=$!
+                if [ "$MF800B_LCD" = 1 ]; then
+                    press_seq=$((press_seq + 1))
+                    echo "$press_seq" > "$DOWN"
+                    rm -f "$HELD"
+                    (
+                        exec 3<&-
+                        sleep "$LONG_HOLD"
+                        [ "$(cat "$DOWN" 2>/dev/null)" = "$press_seq" ] || exit 0
+                        echo "$press_seq" > "$HELD"
+                        rm -f "$DOWN"
+                        log "held ${LONG_HOLD}s"
+                        ACTION=long SEEN="$LONG_HOLD" BUTTON=power /etc/rc.button/power
+                    ) &
+                    timer_pid=$!
+                fi
                 ;;
             *"01 00 74 00 00 00 00 00"*)
                 buf=$(echo "$buf" | sed 's/01 00 74 00 00 00 00 00//')
@@ -92,14 +101,18 @@ while true; do
                     dur_s=$(( (dur_ms + 500) / 1000 ))
                     [ "$dur_s" -lt 1 ] && dur_s=0
                     log "released after $dur_s s"
-                    if [ "$(cat "$HELD" 2>/dev/null)" = "$press_seq" ]; then
-                        rm -f "$HELD"
+                    if [ "$MF800B_LCD" = 1 ]; then
+                        if [ "$(cat "$HELD" 2>/dev/null)" = "$press_seq" ]; then
+                            rm -f "$HELD"
+                        else
+                            rm -f "$DOWN"
+                            [ -n "$timer_pid" ] && kill "$timer_pid" 2>/dev/null
+                            ACTION=released SEEN="$dur_s" BUTTON=power /etc/rc.button/power
+                        fi
+                        timer_pid=""
                     else
-                        rm -f "$DOWN"
-                        [ -n "$timer_pid" ] && kill "$timer_pid" 2>/dev/null
                         ACTION=released SEEN="$dur_s" BUTTON=power /etc/rc.button/power
                     fi
-                    timer_pid=""
                 fi
                 ;;
             *) break ;;
