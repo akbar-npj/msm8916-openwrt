@@ -1,0 +1,24 @@
+#!/bin/sh /etc/rc.common
+# BOARDS: mf800b-lcd
+# Enable the modem once ModemManager is up; netifd owns the bearer.
+
+START=99
+
+boot() {
+	case "$(cat /tmp/sysinfo/board_name 2>/dev/null)" in
+		mf800b-lcd,generic) ;;
+		*) return 0 ;;
+	esac
+
+	(
+		sleep 10
+		for i in $(seq 1 30); do
+			M=$(mmcli -L 2>/dev/null | sed -n 's#.*\(/org/freedesktop/ModemManager1/Modem/[0-9]*\).*#\1#p' | head -1)
+			[ -n "$M" ] && break
+			sleep 2
+		done
+		[ -n "$M" ] || exit 0
+		mmcli -m "$M" --enable >/dev/null 2>&1
+		logger -t modem-autoconnect "enabled $(mmcli -m "$M" 2>/dev/null | sed -n 's/.*state: *//p' | head -1)"
+	) &
+}
