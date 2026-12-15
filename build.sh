@@ -1287,7 +1287,7 @@ run_builds() {
 
         timed build_target "$BOARD" "$clean"
 
-        if ./build-recovery.sh --help 2>/dev/null | grep -qw "$BOARD" &&
+        if "$REPO_DIR/build-recovery.sh" --help 2>/dev/null | grep -qw "$BOARD" &&
            awk -v b="$BOARD" '$1=="define" && $2 ~ ("Device/.*-" b "$") {f=1} f && /GPT_RECOVERY := 1/ {ok=1} $1=="endef" && f {exit} END {exit !ok}' "$REPO_DIR/msm89xx/image/msm8916.mk"; then
             rm -f "$OPENWRT_DIR/bin/targets/msm89xx/msm8916/recovery-$BOARD.img"
             if [ ! -d "$REPO_DIR/msm89xx/recovery/blobs/$BOARD" ]; then
@@ -1295,7 +1295,7 @@ run_builds() {
             else
                 rec_log=$(mktemp)
                 rec_ok=0
-                if ./build-recovery.sh "$BOARD" >"$rec_log" 2>&1 &&
+                if "$REPO_DIR/build-recovery.sh" "$BOARD" >"$rec_log" 2>&1 &&
                    [ -f "$REPO_DIR/msm89xx/recovery/$BOARD.img" ]; then
                     cp -f "$REPO_DIR/msm89xx/recovery/$BOARD.img" \
                           "$OPENWRT_DIR/bin/targets/msm89xx/msm8916/recovery-$BOARD.img"
