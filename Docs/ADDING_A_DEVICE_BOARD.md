@@ -282,8 +282,9 @@ class names, either rename the DTS node to match, or add a board branch.
 
 ### 4b. Power button — `etc/rc.button/power`
 
-This handler powers the device off on a long press and blinks a "goodbye"
-LED first. It falls back through a *list* of LED names:
+This handler powers the device off when a hold reaches `LONG_HOLD` and blinks
+a "goodbye" LED first when a usable LED exists. It falls back through a *list*
+of LED names:
 
 ```sh
 LED="/sys/class/leds/red:power"
@@ -301,16 +302,16 @@ get the visual confirmation.
 
 Two behaviours worth knowing:
 
-* **A long press while VBUS is present reboots instead of powering off.** On a
-  battery board a power-off would look like a dead stick while it is still
-  plugged in, so the handler checks every `/sys/class/power_supply/*/online`
-  first and does a clean `sync; reboot` when one reads `1`.
-* **The handler only runs if the PMIC power key reaches userspace.**
-  `sbin/pwrkey-monitor` (started by `init.d/pwrkey-monitor`) finds the
-  `pm8941_pwrkey` input device, decodes keycode `0x74` (`KEY_POWER`) and writes
-  the hold duration to `/etc/rc.button/power`. It waits up to 60 s for the
-  input node, so it must **not** exit early on a slow boot — procd would
-  respawn it in a loop. Boards without a power key simply never trigger it.
+* **A long press always runs `poweroff`.** The handler has no VBUS special case;
+  unplug USB first if the board must stay off.
+* **The long action starts when the hold reaches `LONG_HOLD`, not on release.**
+  `pwrkey-monitor` (started by `init.d/pwrkey-monitor`) finds the
+  `pm8941_pwrkey` input device, decodes keycode `0x74` (`KEY_POWER`), starts a
+  timer on press and invokes `/etc/rc.button/power` with `ACTION=long` when the
+  timer fires. A release before the threshold invokes it with `ACTION=released`
+  and the measured duration. It waits up to 60 s for the input node, so it must
+  **not** exit early on a slow boot; procd would respawn it in a loop. Boards
+  without a power key simply never trigger it.
 
 ### 4c. Services that already key off `board_name`
 

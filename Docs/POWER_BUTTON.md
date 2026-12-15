@@ -18,20 +18,15 @@ never invoked; nothing else changes.
 
 | Press | Result |
 | :---- | :----- |
-| short press (≤ 2 s) | nothing — anti-accidental |
-| **two** short presses within 800 ms | clean `sync; reboot` |
-| hold ≥ 4 s, on battery | LED blinks 6×, then `poweroff` |
-| hold ≥ 4 s, on VBUS | clean `sync; reboot` (see below) |
-| hold ≥ ~10–15 s | the PMIC hard-resets on its own — software cannot prevent it |
+| short press (released within 2 s) | toggles the LCD on boards with `backlight-lcd` (`mifid`, `mf800b-lcd`); no-op on the other power-key boards |
+| **two** short presses within 800 ms | clean `sync; reboot`; the first short press toggles the LCD |
+| hold ≥ 4 s | `poweroff`; the LED blinks 6× first when a usable LED exists, and `mf800b-lcd` skips the blink |
+| hold 2–4 s | nothing |
+| hold ≥ ~10–15 s | the PMIC hard-resets on its own; software cannot prevent it |
 
-### Why a long press reboots when plugged in
+### Long press and VBUS
 
-A software power-off does not stay off while the stick is tethered: the PMIC
-re-applies system power as soon as VBUS is present, and a key held long enough
-reaches the PMIC hard reset.  Rather than racing the PMIC (and leaving users
-with a stick that appears dead but is really rebooting), the handler checks
-every `/sys/class/power_supply/*/online` and does a clean reboot when any reads
-`1`.  On battery it powers off for real.
+The handler has no VBUS special case. A long press always runs `/sbin/poweroff`; unplug USB first if the board must stay off.
 
 ---
 
@@ -42,10 +37,12 @@ pm8941_pwrkey  (evdev, /dev/input/eventN)
         │
         │  /sbin/pwrkey-monitor   (procd, START=94)
         ▼
-/etc/rc.button/power            ACTION=released SEEN=<seconds> BUTTON=power
+/etc/rc.button/power            ACTION=long SEEN=4 BUTTON=power
+                                ACTION=released SEEN=<seconds> BUTTON=power
         │
-        ├─ SEEN ≤ 2  → double-press window (800 ms) → reboot
-        ├─ SEEN ≥ 4  → VBUS? reboot : blink + poweroff
+        ├─ ACTION=long, or released with SEEN ≥ 4 → blink if LED exists + poweroff
+        ├─ released with SEEN ≤ 2  → double-press window (800 ms) → reboot, else LCD toggle
+        ├─ released with 2 < SEEN < 4 → nothing
         └─ otherwise → nothing
 ```
 
@@ -54,12 +51,19 @@ pm8941_pwrkey  (evdev, /dev/input/eventN)
 plain evdev device and never produces those uevents, so the monitor decodes it
 and supplies the same `ACTION`/`SEEN`/`BUTTON` environment.
 
+On press the monitor starts a timer for `LONG_HOLD` (read from the handler
+script). If the key is still down when the timer fires, it invokes the handler
+with `ACTION=long`; a release before the threshold invokes it with
+`ACTION=released` and the measured duration. A release after a long action has
+already fired does nothing.
+
 Implementation notes (all learned the hard way):
 
 * the key is **`0x74`** (`KEY_POWER` = 116) inside an `EV_KEY` record; do not
   trust the `capabilities/key` bitmap on this kernel.
-* `input_event` is 16 bytes here, but the reader takes 32-byte chunks and scans
-  a sliding window, so a 24-byte struct would also work.
+* Linux 6.12 on arm64 uses a 24-byte `struct input_event` (16-byte timeval plus
+  type, code and value). The reader takes 32-byte chunks and scans a sliding
+  window, so the timestamp width does not affect the match.
 * it waits up to 60 s for the `pm8941_pwrkey` input node before giving up.  A
   bare `exit 1` at start-up makes procd respawn it in a tight loop, because the
   driver can probe after the service starts.
@@ -69,20 +73,21 @@ Implementation notes (all learned the hard way):
 ## Tuning
 
 Thresholds are constants at the top of
-[`etc/rc.button/power`](../msm89xx/base-files/etc/rc.button/power):
+[`etc/rc.button/power`](../msm89xx/base-files/etc/rc.button/power); the monitor
+reads `LONG_HOLD` from that file:
 
 | Variable | Default | Meaning |
 | :------- | :------ | :------ |
-| `SHORT_MAX` | 2 | longest press still counted as "short" (seconds) |
-| `LONG_HOLD` | 4 | shortest press that powers off / reboots (seconds) |
+| `SHORT_MAX` | 2 | longest release still counted as "short" (seconds) |
+| `LONG_HOLD` | 4 | hold that triggers poweroff (seconds); the monitor fires it while held |
 | `DBL_WINDOW` | 800 | double-press window (milliseconds) |
 
-Keep `LONG_HOLD` below ~10 s: past that the PMIC resets the board itself and
-the script never sees the release.
+Keep `LONG_HOLD` below ~10 s: past that the PMIC resets the board itself before
+the timer fires.
 
 The LED used for the goodbye blink is the first existing of `red:wan`,
-`green:wan`, `red:bat`, `green:bat`, `green:wlan` — so the same script works on
-both button boards without a board check.
+`green:wan`, `red:bat`, `green:bat`, `green:wlan`. Boards with none of these,
+including `mf800b-lcd`, skip the blink and run `poweroff` immediately.
 
 ---
 
@@ -97,6 +102,6 @@ cat /sys/class/input/input*/name          # expect pm8941_pwrkey
 | Symptom | Cause |
 | :------ | :---- |
 | nothing happens on any press | `pwrkey-monitor` not running, or no `pm8941_pwrkey` node (board has no power key) |
-| long press powers off instead of rebooting | running on battery, not VBUS |
+| a 2 to 4 s hold does nothing | the release is above `SHORT_MAX` and below `LONG_HOLD` |
 | board reboots ~10 s into a long press | PMIC hard reset, not the script |
 | double press does not reboot | the two presses were more than 800 ms apart |
