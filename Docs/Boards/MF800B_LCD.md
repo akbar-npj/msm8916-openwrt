@@ -77,8 +77,9 @@ from the `jz08c-v50` board (offsets 2/3), hence the dedicated
   the panel dark.
 - Restart/failsafe button reuses the stock `key_reset` line (GPIO23, active
   low). Holding it through power-on lands in failsafe at `192.168.10.1`.
-- Single micro-SIM slot. The stock DT exposes no `sim*_en` lines; if the modem
-  reports `sim-missing` after a flash, probe GPIO119 / GPIO112 as on `mifid`.
+- Single micro-SIM slot. GPIO12/112/114/119 are unclaimed; GPIO119 reads low
+  on this unit and the modem still sees the SIM in slot 1, so the `sim*_en`
+  hogs used on `mifid` are not needed here.
 
 ## Sign-off status
 
@@ -102,7 +103,6 @@ Open:
 - recovery image boot test (built and flashed, not booted) and upload to
   the release tag (the release job downloads frozen images from the source
   tag)
-- SIM detection without `sim*_en` hogs (works on this unit with no hogs)
 - modem A2 pin hold added; long-run stability check pending
 
 ## Post-flash user settings

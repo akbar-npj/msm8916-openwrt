@@ -1,6 +1,7 @@
 #!/bin/sh /etc/rc.common
 # BOARDS: mf800b-lcd
-# Enable the modem once ModemManager is up; netifd owns the bearer.
+# Enable the modem when ModemManager sees it and re-enable it after an SSR.
+# netifd owns the bearer.
 
 START=99
 
@@ -12,13 +13,38 @@ boot() {
 
 	(
 		sleep 10
-		for i in $(seq 1 30); do
+		last=""
+		lastlog=0
+		while true; do
 			M=$(mmcli -L 2>/dev/null | sed -n 's#.*\(/org/freedesktop/ModemManager1/Modem/[0-9]*\).*#\1#p' | head -1)
-			[ -n "$M" ] && break
-			sleep 2
+			if [ -z "$M" ]; then
+				[ "$last" != "missing" ] && logger -t modem-autoconnect "modem not in ModemManager"
+				last=missing
+				sleep 10
+				continue
+			fi
+			state=$(mmcli -m "$M" 2>/dev/null | sed -n 's/.*state: *//p' | head -1)
+			case "$state" in
+				disabled|"")
+					mmcli -m "$M" --enable >/dev/null 2>&1
+					rc=$?
+					now=$(date +%s)
+					if [ "$last" != "disabled" ] || [ $((now - lastlog)) -ge 300 ]; then
+						if [ "$rc" -eq 0 ]; then
+							logger -t modem-autoconnect "modem $M was ${state:-unknown}, enable requested"
+						else
+							logger -t modem-autoconnect "enable failed on $M (state ${state:-unknown})"
+						fi
+						lastlog=$now
+					fi
+					last=disabled
+					;;
+				*)
+					[ "$last" != "$state" ] && logger -t modem-autoconnect "modem state: $state"
+					last=$state
+					;;
+			esac
+			sleep 15
 		done
-		[ -n "$M" ] || exit 0
-		mmcli -m "$M" --enable >/dev/null 2>&1
-		logger -t modem-autoconnect "enabled $(mmcli -m "$M" 2>/dev/null | sed -n 's/.*state: *//p' | head -1)"
 	) &
 }
