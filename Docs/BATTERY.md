@@ -1,9 +1,10 @@
 # Battery, charge limit and battery LEDs
 
-Two boards carry a Li-ion pack: **mifib-v12** (4.2 V / 2150 mAh) and **mf800b**
-(4.35 V / 2100 mAh).  Everything battery-related ships in one package,
-[`packages/luci-app-battery`](../packages/luci-app-battery/), which only those
-two boards install — the other five have no cell, so they get no LuCI page and
+Six boards carry a Li-ion pack: **mifib-v12** (4.2 V / 2150 mAh), **mf800b**
+(4.35 V / 2100 mAh), **mf800b-lcd** (4.2 V / 3650 mAh), **mifid**,
+**jz08c-v50** and **jz02**.  Everything battery-related ships in one package,
+[`packages/luci-app-battery`](../packages/luci-app-battery/), which only the
+battery boards install — the others have no cell, so they get no LuCI page and
 no services.
 
 ---
@@ -162,7 +163,7 @@ cat /sys/class/power_supply/pm8916-lbc-chgr/charge_enabled
 
 | Symptom | Cause |
 | :------ | :---- |
-| no Battery page in LuCI | the package is not installed — only mifib-v12 and mf800b ship it |
+| no Battery page in LuCI | the package is not installed — only the battery boards ship it |
 | capacity jumps around | expected: it is derived from voltage, not a coulomb counter |
 | temperature always 25 °C | patch 858 missing, or the board has no `batt-therm` channel |
 | status says `Charging` at 85 % | patch 859 missing |

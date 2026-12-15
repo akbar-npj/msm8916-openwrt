@@ -34,8 +34,9 @@ With `GPT_RECOVERY=1` the image writes 17 partitions instead of 15:
 partition number up to `p14` keeps its offset, so a stick that already runs
 OpenWrt does not need its boot/rootfs moved.
 
-Boards built with this layout today: **hmuf02v5**, **mf800b**, **mifib-v12**,
-**jz02**, and **jz0145**. The other five keep the 15-partition layout (no
+Boards built with this layout today: **hmuf02v5**, **jz02**, **jz0145**,
+**jz08c-v50**, **mf800b**, **mf800b-lcd**, **mifib-v12** and **mifid**. The other
+five keep the 15-partition layout (no
 `misc`, no `recovery`) — the LuCI entry hides itself there and the failover
 stays inert.
 
@@ -52,9 +53,10 @@ reports it as **VOLUMEUP**, which is exactly what the stock bootloader treats as
 | Board | Recovery key |
 | :---- | :----------- |
 | `mf800b`, `mifib-v12` | reset button, GPIO 102, active-low |
+| `mf800b-lcd` | reset button, GPIO 23, active-low |
 | `hmuf02v5` | **none** — its reset button is GPIO 37, which is also the EDL strap: holding it at power-on drops the SoC into EDL before `lk2nd` runs |
 
-So: unplug, hold the button, plug in, keep holding ~2 s.  On the two button
+So: unplug, hold the button, plug in, keep holding ~2 s.  On the button
 boards you land in recovery; on hmuf02v5 you land in EDL instead (which is also
 useful, just different).
 
