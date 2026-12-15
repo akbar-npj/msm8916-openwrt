@@ -57,6 +57,9 @@ from the `jz08c-v50` board (offsets 2/3), hence the dedicated
 - A pack left over-charged by stock firmware (4.3 V or more) will read
   `Over voltage`; the charge limit keeps it off charge until the voltage
   falls below the 4.2 V design maximum. Charge voltage is 4.2 V, not 4.35 V.
+- No battery thermistor is wired to the PMIC VADC on this PCB. The gauge
+  reports no temperature (`-ENODATA`) and its thermal zone disables itself at
+  boot; capacity uses the 25 C OCV table.
 
 ## Notes
 
@@ -122,10 +125,10 @@ These are not in the image; a fresh flash returns to the defaults:
 - `https-dns-proxy` (Quad9 DoH on 127.0.0.1:5053/5054, `force_dns_port=53`
   only), dnsmasq `noresolv=1` and IPv4-only `filter_aaaa=1`
 - IPv6 off (lan/modem/stawan, dhcpv6/ra/ndp, ula_prefix, clat, odhcpd,
-  `disable_ipv6=1`)
+  `disable_ipv6=1`, plus a hotplug script that keeps `wwan0.disable_ipv6=1`)
 - Wi-Fi country, channel and transmit power for the local regulatory domain
-- `kernel.printk=1 4 1 7` in `/etc/sysctl.conf` and `/etc/rc.local` to keep
-  the boot log quiet on the panel console
+- `kernel.printk=1 4 1 7` in `/etc/sysctl.conf` to keep the boot log quiet on
+  the panel console
 - a carrier APN entry in `/etc/qcom-carrier-autocfg/custom-apns.tsv` when the
   carrier is not in the stock `apns.tsv`
 - root password and SSH key
