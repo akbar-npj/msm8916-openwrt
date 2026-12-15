@@ -1287,7 +1287,8 @@ run_builds() {
 
         timed build_target "$BOARD" "$clean"
 
-        if ./build-recovery.sh --help 2>/dev/null | grep -qw "$BOARD"; then
+        if ./build-recovery.sh --help 2>/dev/null | grep -qw "$BOARD" &&
+           awk -v b="$BOARD" '$1=="define" && $2 ~ ("Device/.*-" b "$") {f=1} f && /GPT_RECOVERY := 1/ {ok=1} $1=="endef" && f {exit} END {exit !ok}' "$REPO_DIR/msm89xx/image/msm8916.mk"; then
             if [ ! -d "$REPO_DIR/msm89xx/recovery/blobs/$BOARD" ]; then
                 echo "    recovery: skipped (run msm89xx/recovery/fetch-device-blobs.sh $BOARD root@<device> first)"
             else

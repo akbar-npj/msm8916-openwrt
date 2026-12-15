@@ -82,7 +82,8 @@ from the `jz08c-v50` board (offsets 2/3), hence the dedicated
 
 ## Sign-off status
 
-Verified on the live unit (2026-12-14, OpenWrt 25.12.6-r10, kernel 6.12.112):
+Verified on the live unit (2026-12-14; A2 hold and dashboard fixes re-verified
+on 2026-12-15; OpenWrt 25.12.6-r10, kernel 6.12.112):
 
 - boot, USB NCM network and `/dev/ttyACM0` console
 - Wi-Fi AP with WPA2 and client traffic
@@ -113,6 +114,8 @@ These are not in the image; a fresh flash returns to the defaults:
 - IPv6 off (lan/modem/stawan, dhcpv6/ra/ndp, ula_prefix, clat, odhcpd,
   `disable_ipv6=1`)
 - Wi-Fi country, channel and transmit power for the local regulatory domain
+- `kernel.printk=1 4 1 7` in `/etc/sysctl.conf` and `/etc/rc.local` to keep
+  the boot log quiet on the panel console
 - a carrier APN entry in `/etc/qcom-carrier-autocfg/custom-apns.tsv` when the
   carrier is not in the stock `apns.tsv`
 - root password and SSH key
