@@ -104,7 +104,9 @@ on 2026-12-15; OpenWrt 25.12.6-r10, kernel 6.12.112):
 - dashboard arrows and operator label fit the top band; `lcd-control` clamps
   the restore level to `max_brightness`
 - 20 minute soak on the A2-fixed boot: 240 pings, 0 failures, 20/20 HTTP 200,
-  0 A2/SSR lines at 27 minutes uptime (the earlier kernel crashed at 790 s)
+  no A2 assertion or crash at 27 minutes uptime; the `bam_dmux: SSR` lines in
+  dmesg are the normal boot-time powerup sequence (the earlier kernel crashed
+  at 790 s)
 - modem recovers to connected within 20 s after a forced disable; the retry
   loop logs state changes
 - recovery image boot-tested on 2026-12-15: boots the initramfs, SSH

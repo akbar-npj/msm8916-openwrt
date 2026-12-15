@@ -110,7 +110,7 @@ built before that patch answers both with
 Adding the partitions is **not** a `sysupgrade` operation — the GPT has to be
 rewritten.  You need:
 
-1. A `flash.sh` run with `GPT_RECOVERY=1` in the device profile (all five
+1. A `flash.sh` run with `GPT_RECOVERY=1` in the device profile (all eight
    boards above ship it that way).
 2. `aboot.mbn` built with `BOOT_FAILOVER_COUNT=3` — `generate_firmware.sh`
    injects it automatically when it builds the firmware zip.
