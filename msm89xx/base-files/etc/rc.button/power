@@ -8,8 +8,8 @@
 #
 # Behaviour (kept clear of the PMIC own ~10-15 s hard-reset, which
 # power-cycles the board regardless of software):
-#   * short press (released <= SHORT_MAX s) -> toggle the LCD on boards with
-#                                               backlight-lcd (no-op elsewhere)
+#   * short press (under SHORT_MAX s on mf800b-lcd) -> toggle the LCD on boards
+#                                                       with backlight-lcd (no-op elsewhere)
 #   * two short presses        -> reboot      (within DBL_WINDOW ms)
 #   * hold >= LONG_HOLD s      -> power off (shutdown)
 #

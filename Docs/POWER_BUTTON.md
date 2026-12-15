@@ -29,8 +29,7 @@ never invoked; nothing else changes.
 On `mf800b-lcd` the handler has no VBUS special case: a long press always runs
 `/sbin/poweroff`, and `pwrkey-monitor` fires it at `LONG_HOLD` while the key is
 held. On VBUS the PMIC re-applies power after that poweroff, so the board boots
-again; the kernel log still records `reboot: Power down`. Unplug USB first if
-the board must stay off.
+again. Unplug USB first if the board must stay off.
 
 Other power-key boards keep their previous policy: the long action runs on
 release, and a long press on VBUS requests a clean reboot instead of
