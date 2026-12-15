@@ -76,35 +76,43 @@ from the `jz08c-v50` board (offsets 2/3), hence the dedicated
   `max_brightness`, otherwise a restore writes 8, gets `EINVAL` and leaves
   the panel dark.
 - Restart/failsafe button reuses the stock `key_reset` line (GPIO23, active
-  low). Bias is unverified; a single tap in the first 7 s should enter failsafe
-  at `192.168.10.1`.
+  low). Holding it through power-on lands in failsafe at `192.168.10.1`.
 - Single micro-SIM slot. The stock DT exposes no `sim*_en` lines; if the modem
   reports `sim-missing` after a flash, probe GPIO119 / GPIO112 as on `mifid`.
 
 ## Sign-off status
 
-Booted and verified on the live unit (2026-12-14, OpenWrt 25.12.6-r10, kernel
-6.12.112):
+Verified on the live unit (2026-12-14, OpenWrt 25.12.6-r10, kernel 6.12.112):
 
 - boot, USB NCM network and `/dev/ttyACM0` console
 - Wi-Fi AP with WPA2 and client traffic
 - LTE attach on a test SIM, IPv4 bearer, ping and HTTP through the router
-- 128x128 panel: vendor init, offsets, colour order, backlight, MPP2 enable
+- 128x128 panel: vendor init, offsets, colour order, backlight, MPP2 output
 - battery gauge, 85 % charge limit, 4.2 V charge voltage
+- failsafe: reset held through power-on lands on `192.168.10.1`; SSH answers
+- three cold boots bring LTE back in about a minute via
+  `base-files/etc/init.d/modem-autoconnect` and netifd
+- dashboard arrows and operator label fit the top band; `lcd-control` clamps
+  the restore level to `max_brightness`
 
-- **Failsafe button.** Tested on the unit: holding reset through power-on
-  lands on `192.168.10.1` over USB and SSH answers.
-- **Cold boots.** Three consecutive cold boots bring LTE back in about a minute
-  through `base-files/etc/init.d/modem-autoconnect` and netifd.
-- **Modem at boot.** The modem comes up disabled on a cold boot; the init
-  script enables it once ModemManager is present, then netifd connects with
-  `iptype=ipv4`.
-- **Recovery image.** Built by `build.sh` and flashed to the recovery
-  partition; not test-booted.
-- **Dashboard.** Traffic arrows share the same 14-row box and the operator
-  label drops a leading country code to fit the 32 px tile. `lcd-control`
-  clamps the restore level to `max_brightness`.
-- long-run modem stability (the board leaves out the A2 pin hold used on
-  `mifid`; the stall watchdog re-drives a stuck bearer)
+Open:
+
 - a clean 20 minute soak after the final configuration
+- recovery image boot test (built and flashed, not booted) and upload to
+  the release tag (the release job downloads frozen images from the source
+  tag)
 - SIM detection without `sim*_en` hogs (works on this unit with no hogs)
+- modem A2 pin hold added; long-run stability check pending
+
+## Post-flash user settings
+
+These are not in the image; a fresh flash returns to the defaults:
+
+- `https-dns-proxy` (Quad9 DoH on 127.0.0.1:5053/5054, `force_dns_port=53`
+  only), dnsmasq `noresolv=1` and IPv4-only `filter_aaaa=1`
+- IPv6 off (lan/modem/stawan, dhcpv6/ra/ndp, ula_prefix, clat, odhcpd,
+  `disable_ipv6=1`)
+- Wi-Fi country, channel and transmit power for the local regulatory domain
+- a carrier APN entry in `/etc/qcom-carrier-autocfg/custom-apns.tsv` when the
+  carrier is not in the stock `apns.tsv`
+- root password and SSH key
