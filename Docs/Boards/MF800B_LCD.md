@@ -92,16 +92,19 @@ Booted and verified on the live unit (2026-12-14, OpenWrt 25.12.6-r10, kernel
 - 128x128 panel: vendor init, offsets, colour order, backlight, MPP2 enable
 - battery gauge, 85 % charge limit, 4.2 V charge voltage
 
-Open before this leaves draft:
-
-- **Recovery image.** `./build.sh build <board>` now also runs
-  `build-recovery.sh` and drops `recovery-<board>.img` next to the other
-  images. The board's WiFi blobs must be fetched once beforehand:
-  `./msm89xx/recovery/fetch-device-blobs.sh mf800b-lcd root@192.168.8.1`.
-  Flash it with `edl w recovery recovery-mf800b-lcd.img`; no repartition
-  needed. The image is built from the production kernel plus a recovery
-  initramfs (USB ACM console and `ssh root@192.168.10.1`).
+- **Failsafe button.** Tested on the unit: holding reset through power-on
+  lands on `192.168.10.1` over USB and SSH answers.
+- **Cold boots.** Three consecutive cold boots bring LTE back in about a minute
+  through `base-files/etc/init.d/modem-autoconnect` and netifd.
+- **Modem at boot.** The modem comes up disabled on a cold boot; the init
+  script enables it once ModemManager is present, then netifd connects with
+  `iptype=ipv4`.
+- **Recovery image.** Built by `build.sh` and flashed to the recovery
+  partition; not test-booted.
+- **Dashboard.** Traffic arrows share the same 14-row box and the operator
+  label drops a leading country code to fit the 32 px tile. `lcd-control`
+  clamps the restore level to `max_brightness`.
 - long-run modem stability (the board leaves out the A2 pin hold used on
   `mifid`; the stall watchdog re-drives a stuck bearer)
-- restart button / failsafe window
+- a clean 20 minute soak after the final configuration
 - SIM detection without `sim*_en` hogs (works on this unit with no hogs)
