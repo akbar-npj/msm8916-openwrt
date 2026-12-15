@@ -44,12 +44,16 @@ from the `jz08c-v50` board (offsets 2/3), hence the dedicated
   the charger to **4.2 V** and 3650 mAh instead.
 - PM8916 linear charger, 1 A constant-charge current, 85 % charge limit from
   `luci-app-battery`.
-- The gauge reports a stored OCV of 0 right after power-on. Patch 887 ignores
+- The gauge reports a stored OCV of 0 right after power-on. Patch 886 ignores
   a zero sample and uses the live voltage, so capacity no longer reads 0 % for
-  the first three minutes and the charge limit engages immediately.
-- The OCV table tops out at 4.15 V while a charged cell reads higher. Patch
-  886 clamps out-of-range OCV readings to the table endpoints; the generic
-  helper interpolated between one point and itself and returned 0 %.
+  the first three minutes and the charge limit engages immediately. This is a
+  shared `pm8916-bms-vm` fix and changes only the first OCV timeout window:
+  while `last_ocv` is zero, capacity comes from `vbat_now` and `VOLTAGE_OCV`
+  returns no data; once a sample is stored, behaviour is unchanged. Other
+  boards with this gauge hit the same three-minute 0 % window on cold boot.
+- The OCV table tops out at 4.15 V while a charged cell reads higher, but
+  `power_supply_ocv2cap_simple()` already returns the endpoint capacity
+  outside the table; no core change is needed.
 - A pack left over-charged by stock firmware (4.3 V or more) will read
   `Over voltage`; the charge limit keeps it off charge until the voltage
   falls below the 4.2 V design maximum. Charge voltage is 4.2 V, not 4.35 V.
