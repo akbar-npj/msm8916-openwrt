@@ -230,7 +230,7 @@ pack_image() {
     local b="$1" prod="$2" out="$RECOVERY_DIR/$b.img"
     msg "Packing $b: production kernel + recovery initramfs"
     python3 - "$prod" "$IRFS" "$out" "$RECOVERY_CMDLINE" <<'PY'
-import gzip, struct, subprocess, sys
+import gzip, os, struct, subprocess, sys
 
 prod, irfs, out, cmdline = sys.argv[1:5]
 
@@ -242,7 +242,7 @@ p = subprocess.run(["cpio", "--null", "-o", "-H", "newc", "--owner", "root:root"
                    cwd=irfs, input=names, capture_output=True)
 if p.returncode != 0:
     sys.exit("cpio failed: " + p.stderr.decode(errors="replace"))
-ram = gzip.compress(p.stdout, 9)
+ram = gzip.compress(p.stdout, 9, mtime=0)
 
 # --- kernel: lift it out of the production boot image -------------------------
 d = open(prod, "rb").read()
@@ -271,7 +271,10 @@ def pad(x):
 img = bytes(hdr) + pad(kern) + pad(ram)
 if img[:8] != b"ANDROID!":
     sys.exit("header magic lost during packing")
-open(out, "wb").write(img)
+tmp = out + ".tmp"
+with open(tmp, "wb") as f:
+    f.write(img)
+os.replace(tmp, out)
 
 print("    kernel   %d bytes (from the production boot image)" % ksize)
 print("    ramdisk  %d bytes gzip (%d bytes cpio)" % (len(ram), len(p.stdout)))

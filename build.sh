@@ -1289,21 +1289,28 @@ run_builds() {
 
         if ./build-recovery.sh --help 2>/dev/null | grep -qw "$BOARD" &&
            awk -v b="$BOARD" '$1=="define" && $2 ~ ("Device/.*-" b "$") {f=1} f && /GPT_RECOVERY := 1/ {ok=1} $1=="endef" && f {exit} END {exit !ok}' "$REPO_DIR/msm89xx/image/msm8916.mk"; then
+            rm -f "$OPENWRT_DIR/bin/targets/msm89xx/msm8916/recovery-$BOARD.img"
             if [ ! -d "$REPO_DIR/msm89xx/recovery/blobs/$BOARD" ]; then
                 echo "    recovery: skipped (run msm89xx/recovery/fetch-device-blobs.sh $BOARD root@<device> first)"
             else
                 rec_log=$(mktemp)
-                if ./build-recovery.sh "$BOARD" >"$rec_log" 2>&1; then
-                    if [ -f "$REPO_DIR/msm89xx/recovery/$BOARD.img" ]; then
-                        cp -f "$REPO_DIR/msm89xx/recovery/$BOARD.img" \
-                              "$OPENWRT_DIR/bin/targets/msm89xx/msm8916/recovery-$BOARD.img"
-                        ok "Recovery image: recovery-$BOARD.img"
-                    fi
-                else
+                rec_ok=0
+                if ./build-recovery.sh "$BOARD" >"$rec_log" 2>&1 &&
+                   [ -f "$REPO_DIR/msm89xx/recovery/$BOARD.img" ]; then
+                    cp -f "$REPO_DIR/msm89xx/recovery/$BOARD.img" \
+                          "$OPENWRT_DIR/bin/targets/msm89xx/msm8916/recovery-$BOARD.img"
+                    ok "Recovery image: recovery-$BOARD.img"
+                    rec_ok=1
+                fi
+                if [ "$rec_ok" -eq 0 ]; then
                     echo "    recovery: build failed:"
                     tail -5 "$rec_log" | sed 's/^/      /'
                 fi
                 rm -f "$rec_log"
+                if [ "$rec_ok" -eq 0 ]; then
+                    echo "ERROR: recovery image failed for $BOARD" >&2
+                    exit 1
+                fi
             fi
         fi
 
