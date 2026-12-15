@@ -375,7 +375,7 @@ jobs:
           # on 2026-11-28 and is now on the source tag.  flash.sh --mode migrate
           # aborts at the recovery step without it, because generic-mifid sets
           # GPT_RECOVERY=1.
-          for b in mifib-v12 hmuf02v5 jz0145 mifid mf800b-lcd; do
+          for b in mifib-v12 hmuf02v5 jz0145 mifid; do
             gh release download "$RECOVERY_SOURCE_TAG" -p "recovery-$b.img" \
               -O "$BIN/recovery-$b.img" --clobber
           done
