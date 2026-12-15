@@ -6,9 +6,17 @@
 
 ###############################################################################
 # Configure ModemManager WAN interface
+#
+# default_postinst() re-runs every uci-defaults script listed in a package's
+# file list, ignoring the overlay whiteouts that normally mark them consumed.
+# An apk upgrade of base-files therefore runs this script again on a configured
+# device, so each block below must only seed defaults and never overwrite
+# existing settings (qcom-carrier-autocfg and the user own the modem section,
+# LAN address, hostname and USB gadget once they are set).
 ###############################################################################
 
-uci -q batch << 'EOF'
+if [ -z "$(uci -q get network.modem.proto 2>/dev/null)" ]; then
+	uci -q batch << 'EOF'
 set network.modem=interface
 set network.modem.proto='modemmanager'
 set network.modem.device='qcom-soc'
@@ -19,9 +27,11 @@ set network.modem.preferredmode='none'
 set network.modem.ifname='wwan0'
 set network.modem.metric='50'
 EOF
+fi
 
 uci -q del_list firewall.@zone[1].network='modem' 2>/dev/null || true
 uci add_list firewall.@zone[1].network='modem'
+uci -q del_list firewall.@zone[1].device='phy0-sta0' 2>/dev/null || true
 uci add_list firewall.@zone[1].device='phy0-sta0'
 
 # Device specific initialization
@@ -77,18 +87,25 @@ fi
 
 ###############################################################################
 # Configure LAN IP Subnet (192.168.8.1 to prevent home Wi-Fi 192.168.1.x conflict)
+#
+# Only replace an unset address or the upstream config_generate default
+# (192.168.1.1); a user-chosen LAN subnet must survive a base-files upgrade.
 ###############################################################################
 
-uci -q batch << 'EOF'
+LAN_IP="$(uci -q get network.lan.ipaddr 2>/dev/null)"
+if [ -z "$LAN_IP" ] || [ "$LAN_IP" = "192.168.1.1" ]; then
+	uci -q batch << 'EOF'
 set network.lan.ipaddr='192.168.8.1'
 set network.lan.netmask='255.255.255.0'
 EOF
+fi
 
 ###############################################################################
 # Configure USB Gadget (CDC NCM Ethernet)
 ###############################################################################
 
-uci -q batch << 'EOF'
+if [ -z "$(uci -q get usbgadget.usb 2>/dev/null)" ]; then
+	uci -q batch << 'EOF'
 set usbgadget.usb=device
 set usbgadget.usb.enabled='1'
 set usbgadget.usb.gadget_name='g1'
@@ -105,6 +122,7 @@ set usbgadget.acm.enabled='1'
 set usbgadget.acm.description='Serial console'
 set usbgadget.acm.shell='1'
 EOF
+fi
 
 ###############################################################################
 # Per-board hostname
@@ -112,10 +130,14 @@ EOF
 # Every board would otherwise be called "OpenWrt", which makes it impossible
 # to tell several boards apart on the network.  board_name is the first DT
 # compatible string (e.g. "hmuf02v5,250605v0s"); keep the model part only.
+# A hostname the user already set is left alone.
 ###############################################################################
 
-BOARD="$(cut -d, -f1 /tmp/sysinfo/board_name 2>/dev/null)"
-[ -n "$BOARD" ] && uci set system.@system[0].hostname="$BOARD"
+HOSTNAME="$(uci -q get system.@system[0].hostname 2>/dev/null)"
+if [ -z "$HOSTNAME" ] || [ "$HOSTNAME" = "OpenWrt" ]; then
+	BOARD="$(cut -d, -f1 /tmp/sysinfo/board_name 2>/dev/null)"
+	[ -n "$BOARD" ] && uci set system.@system[0].hostname="$BOARD"
+fi
 
 ###############################################################################
 # BOARDS: all - Wi-Fi defaults (20 dBm cap, WPA2 for a keyed AP)
