@@ -510,12 +510,12 @@ static void icon_arrow(int x, int y, int up, uint32_t c)
 	int i;
 	if (up) {
 		for (i = 0; i < 5; i++)
-			hline(x + 4 - i, y + 2 + i, 1 + i * 2, c);
-		rect(x + 6, y + 7, 2, 9, c);
+			hline(x + 3 - i, y + i, 1 + i * 2, c);
+		rect(x + 3, y + 5, 2, 9, c);
 	} else {
-		rect(x + 6, y + 1, 2, 9, c);
+		rect(x + 3, y, 2, 9, c);
 		for (i = 4; i >= 0; i--)
-			hline(x + 4 - i, y + 10 + (4 - i), 1 + i * 2, c);
+			hline(x + 3 - i, y + 9 + (4 - i), 1 + i * 2, c);
 	}
 }
 
@@ -701,12 +701,11 @@ int main(int argc, char **argv)
 			int rx = atoi_safe(S("rx_active", "0"), 0);
 			int tx_ = atoi_safe(S("tx_active", "0"), 0);
 			ic = (rx || tx_) ? tile_on : (top_bg >> 1) & 0x7f7f7f;
-			icon_arrow(tx + 5, 34, 1, rx ? tile_on : ic);
-			icon_arrow(tx + 17, 34, 0, tx_ ? tile_on : ic);
+			icon_arrow(tx + 6, 34, 1, rx ? tile_on : ic);
+			icon_arrow(tx + 18, 34, 0, tx_ ? tile_on : ic);
 			snprintf(label, sizeof(label), "%s", lang_ru ? "СЕТЬ" : "DATA");
 		} else if (!strcmp(src, "battery")) {
 			pct = atoi_safe(S("battery", "0"), 0);
-			on = atoi_safe(S("charging", "0"), 0);
 			ic = (pct < 20) ? tile_off : tile_on;
 			icon_battery(tx + 9, 34, pct, ic);
 			snprintf(label, sizeof(label), "%d%%", pct);
