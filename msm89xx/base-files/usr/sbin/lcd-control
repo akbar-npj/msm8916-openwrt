@@ -1,10 +1,11 @@
 #!/bin/sh
-# BOARDS: mifid
-# lcd-control - LCD idle blanking and power-button toggle for the mifid board.
+# BOARDS: mifid mf800b-lcd
+# lcd-control - LCD idle blanking and power-button toggle.
 #
 # Sole writer of /sys/class/backlight/backlight-lcd/brightness.  That sysfs
-# value is a LEVEL INDEX (0..8), not milliamps: 0 switches the PM8916 MPP4
-# current sink off (panel dark), 8 restores the 40 mA DTS default.
+# value is a level index, not milliamps: 0 switches the backlight off and
+# max_brightness restores the default (8 on the mifid MPP4 sink, 1 on the
+# gpio-backlight).
 #
 # Runtime state lives in /var/run/lcdctl (tmpfs, cleared at every boot):
 #   state    on | off       logical screen state, defaults to on at boot
@@ -15,12 +16,13 @@
 # shared /etc/rc.button/power handler can call this unconditionally.
 
 BL=/sys/class/backlight/backlight-lcd/brightness
+MAXBL=/sys/class/backlight/backlight-lcd/max_brightness
 RUN=/var/run/lcdctl
 STATE_FILE=$RUN/state
 LEVEL_FILE=$RUN/level
 ACT_FILE=$RUN/activity
 
-now_ms() { awk '{ printf "%d", $1 * 1000 }' /proc/uptime; }
+now_ms() { awk '{ printf "%.0f", $1 * 1000 }' /proc/uptime; }
 uci_get() { uci -q get "lcd-control.general.$1" 2>/dev/null; }
 
 enabled() {
@@ -33,14 +35,22 @@ enabled() {
 	esac
 }
 
-write_brightness() { echo "$1" > "$BL" 2>/dev/null; }
+write_brightness() {
+	local v=$1 max
+	max=$(cat "$MAXBL" 2>/dev/null)
+	case "$max" in
+		''|*[!0-9]*) ;;
+		*) [ "$v" -gt "$max" ] && v=$max ;;
+	esac
+	echo "$v" > "$BL" 2>/dev/null
+}
 
 do_blank() {
 	write_brightness 0
 	echo off > "$STATE_FILE"
 }
 
-# Board gate: only mifid (patches 877/879) creates this node.
+# Board gate: only boards with a backlight-lcd node expose this file.
 [ -w "$BL" ] || exit 0
 
 case "$1" in
@@ -100,6 +110,9 @@ case "$1" in
 		level=$(uci_get level)
 		case "$level" in ''|*[!0-9]*) level=8 ;; esac
 		[ "$level" -ge 0 ] && [ "$level" -le 8 ] || level=8
+		max=$(cat "$MAXBL" 2>/dev/null)
+		case "$max" in ''|*[!0-9]*) max=8 ;; esac
+		[ "$level" -le "$max" ] || level=$max
 
 		mkdir -p "$RUN"
 		echo "$level" > "$LEVEL_FILE"
