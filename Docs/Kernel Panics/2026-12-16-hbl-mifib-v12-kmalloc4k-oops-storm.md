@@ -4,7 +4,7 @@
 |---|---|
 | Board | HM-MIFIB-V12 (`hbl-mifib-v12`, DT `HM-MIFIB-V12 4G LTE USB WiFi Dongle`) |
 | Kernel | `6.12.112 #0` SMP PREEMPT Sat Oct 17 21:45:38 2026 |
-| Image | `25.12.6-r10` + local build with patch 884 (`q6asm-dai` stream teardown race fix), first boot after `sysupgrade -F` |
+| Image | `25.12.6-r10` + local build with patch 888 (`q6asm-dai` stream teardown race fix), first boot after `sysupgrade -F` |
 | Uptime at crash | visible log starts **959.1 s**; final Oops at **1250.76 s**, last line 1251.16 s (the console ring had wrapped; the boot and the first Oopses are lost) |
 | Boot id | crashed boot not captured |
 | Raw dump | [`dumps/2026-12-16-hbl-mifib-v12-kmalloc4k-oops-storm.txt`](dumps/2026-12-16-hbl-mifib-v12-kmalloc4k-oops-storm.txt) |

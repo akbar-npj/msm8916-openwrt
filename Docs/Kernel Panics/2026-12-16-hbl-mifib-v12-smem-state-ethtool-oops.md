@@ -4,7 +4,7 @@
 |---|---|
 | Board | HM-MIFIB-V12 (`hbl-mifib-v12`, DT `HM-MIFIB-V12 4G LTE USB WiFi Dongle`) |
 | Kernel | `6.12.112 #0` SMP PREEMPT Sat Oct 17 21:45:38 2026 |
-| Image | `25.12.6-r10` + local build with patch 884 (`q6asm-dai` stream teardown race fix), installed by `sysupgrade -F` the same night |
+| Image | `25.12.6-r10` + local build with patch 888 (`q6asm-dai` stream teardown race fix), installed by `sysupgrade -F` the same night |
 | Uptime at crash | **46.9 s** (Oops in `netifd`); the dump runs on to 346.85 s |
 | Boot id | crashed boot not captured; the next (current) boot `3c0c5d3b-80bf-464e-8c98-b71738043f18` |
 | Raw dump | [`dumps/2026-12-16-hbl-mifib-v12-smem-state-ethtool-oops.txt`](dumps/2026-12-16-hbl-mifib-v12-smem-state-ethtool-oops.txt) |
