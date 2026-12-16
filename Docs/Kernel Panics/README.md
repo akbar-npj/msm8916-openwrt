@@ -19,20 +19,31 @@ fix belongs in the normal `Docs/` tree and should be linked from here.
 | 2026-10-29 | HM-MIFIB-V12 | 6.12.112 | Panic — init killed | `kmem_cache_alloc_noprof` with a corrupted `kmem_cache *`, then `Attempted to kill init` | [record](2026-10-29-hbl-mifib-v12-kmem-cache-corruption.md) |
 | 2026-12-04/05 | MF601 (THWC) | 6.12.112 | Oops series — poisoned/corrupt pointers | `0xcccccccccccccd54`, NULL `0x7f`/`0x0`, `kmem_cache_free_bulk` ← `mt_destroy_walk` | [record](2026-12-04-mf601-oops-series.md) |
 | 2026-12-10 | HM-MIFIB-V12 | 6.12.112 | Panic — kmalloc in IRQ | `__kmalloc_node_track_caller_noprof` ← SMD/rpmsg IRQ, garbage fault address | [record](2026-12-10-hbl-mifib-v12-icc-kmalloc-panic.md) |
+| 2026-12-15 | HM-MIFIB-V12 | 6.12.112 | Panic — forwarding softirq | `nf_nat_setup_info+0x8c` ← `nft_do_chain` ← `ip_forward`, garbage fault address | [record](2026-12-15-hbl-mifib-v12-nf-nat-panic.md) |
+| 2026-12-16 | HM-MIFIB-V12 | 6.12.112 | Panic — forwarding softirq | `__kmalloc_node_track_caller_noprof+0xd0` ← `kmalloc_reserve` ← `pskb_expand_head` ← `ip_forward`, garbage fault address | [record](2026-12-16-hbl-mifib-v12-ipforward-pskb-panic.md) |
+| 2026-12-16 | HM-MIFIB-V12 | 6.12.112 | Oops storm — kmalloc-4k freelist | `__kmalloc_cache_noprof+0x78` (`x19=d975c4fe2e01b5d6`) repeated on CPU 3; ends in A2 assertion + `rmtfs` Oops during `rproc_shutdown` | [record](2026-12-16-hbl-mifib-v12-kmalloc4k-oops-storm.md) |
+| 2026-12-16 | HM-MIFIB-V12 | 6.12.112 | Oops — NULL deref via ethtool runtime PM | `qcom_smem_state_update_bits+0x0` ← `pm_generic_runtime_resume` ← `__dev_ethtool+0x90`, addr `0x4` | [record](2026-12-16-hbl-mifib-v12-smem-state-ethtool-oops.md) |
 
 ### The cross-cutting pattern
 
-Four boards, five incidents, and the victims have nothing in common: `execve`,
-`mmap`, page-table teardown, `poll()`, cpufreq/RPM, SMD. What they *do* share is
-the shape of the fault — a **pointer that is garbage rather than NULL**
-(`d987c0eff6b2173c`, `0xcccccccccccccd54`, a bogus list head), which is the
-signature of **heap/slab corruption**, not of five independent bugs.
+Four boards, nine incidents, and the victims have nothing in common: `execve`,
+`mmap`, page-table teardown, `poll()`, cpufreq/RPM, SMD, IPv4 NAT forwarding,
+the RX forwarding softirq, sysfs/procfs/squashfs lookups and an ethtool ioctl.
+What they *do* share is the shape of the fault — a **pointer that is garbage
+rather than NULL** (`d987c0eff6b2173c`, `0xcccccccccccccd54`, a bogus list head,
+`001b1d802000160`, `0xd975c4fe2e01b5d6`), which is the signature of **heap/slab
+corruption**, not of nine independent bugs. The 2026-12-16 ethtool Oops adds a
+different shape — a NULL `dmux->pc` in a live `struct bam_dmux` whose head was
+zeroed while the rest of the object still worked — which points at the same
+kind of stray overwrite rather than a probe bug.
 
 Two corruptors are plausible and not yet excluded: `qcom_bam_dmux` (data path,
 allocates skbs per RX/TX) and `wcn36xx` (out-of-tree Wi-Fi driver, already the
 subject of a dedicated investigation). The 2026-09-20 oops is *inside* bam-dmux;
 the 2026-12-10 panic is in an skb allocation in the SMD IRQ path while bam-dmux
-channels are active. Neither is proof, but both point the same way.
+channels are active; the 2026-12-16 storm is a corrupted kmalloc-4k per-CPU
+freelist head on CPU 3, and the 2026-12-16 ethtool oops shows the head of a live
+`struct bam_dmux` object zeroed. None is proof, but they point the same way.
 
 ---
 

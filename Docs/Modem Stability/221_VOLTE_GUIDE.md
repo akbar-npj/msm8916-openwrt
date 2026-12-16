@@ -335,7 +335,7 @@ Configuration is `/etc/config/ufivoice`:
 | `mode` | `both` | `bt` \| `asterisk` \| `both` \| `none` — where calls go |
 | `session` | `auto` | `cs` \| `volte` \| `auto` |
 | `bt_headset` | *(empty)* | MAC of the paired headset |
-| `sip_ring` | `PJSIP/100&PJSIP/101` | phones rung for an incoming call |
+| `sip_ring` | `PJSIP/100&PJSIP/101&…&PJSIP/110` | phones rung for an incoming call (defaults are accounts 100-110) |
 | `autoanswer` | `0` | answer incoming calls after N s (0 = never) |
 | `host_tx_mute` | `1` | mute the DSP mic in host mode |
 | `ami_secret` | generated | AMI password (must match `/etc/asterisk/manager.conf`) |

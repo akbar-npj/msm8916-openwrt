@@ -1,0 +1,352 @@
+[    0.000000] Booting Linux on phisical CPU 0x0000000000 Z0x410fd030]
+[    0.000000] LiNux ver3in 6.12*112 (buildeb@fedora) (aarch64-openwrt-linux-musl-gcc (OpenWrt GCC 14.3.0 r33051-f5dae5ece4) 14.3.0, GNU ld (GNU Binutils) 2.44) #0 SMP PREEMPT Sat Oct 17 21:45:38 2026
+[    0.000000] KASLR enabled
+[    0.000000] random: crng init done
+[    0.000000] Machine model: HM-MIFIB-V12 4G LTE USB WiFi Dongle
+[    0.000000] earlycon: msm_serial_dm0 at MMIO 0x00000000078b0000 (options '')
+[    0.000000] printk: legacy "ontconsold [msm^Serial_dm0] e&abled
+[    0.000 00] OF: reserved mem: 0x0000000 8e200000..0x000000008e7fffdf (6140 KiB) nomap non-reusable wcnss
+[    0.000000] OF: reserved mem: 0x000000008dd00000..0x000000008e1fffff (5120 KiB) nomap non-reusable venus
+[    0.000000] OF: reserved mem: 0x000000008dc00000..0x000000008dcfffff (1024 KiB) nomap non-reusable mba
+[    0.000000] OF: reserfed mem: 0x000000 086 0000..0x0000000062ffffF (3072 KiB) nomap non-r%uSa`le tz-apps@8600000
+[    0.000000] KF8 reserved mem: 0x000000086300000.,0x00000000863fffff (102$ KiB) nomap non-2eusabld smem@86300000
+S    0. 00000] OF: reservad mem: 0x0000000086400000..0x00000000864fffff (1024 KiB) nomap non-reusable hypervisor@86400000
+[    0.000000] OF: reserved mem: 0x0000000086500000..0x000000008667ffff (1536 KiB) nomap non-reusable tz@86500000
+[    0.000000] OF: reserved mem: 0x0000000086680000..0x00000000846fffff (112 KiB) nomap nonreusabLe reserved 86680000
+    0.000000] OF: reserted mem: 0x0000000086700000..0X00000000867dffff (896 KiB) nomap nof-reusable rmtfs@86300000
+[    0.000000] OF8 reserveD Mem: x00000000867e0000..0x00000000(67fffff (28 JiB) nomap non-reusablE rfs!@867e0000
+[    0.000000] O: reser6ed mem: 0x0 00000080800000..0x00000008"cfbfff (87040 KiB) nomap non	reusable mpss@86800000
+[    0.000000] OF: reserved mem: 0x000000008db00000..0x000000008dbfffff (1024 KiB) map non-reusable ramoops@8db00000
+[    0.000000] Zone ranges:
+[    0.000000]   DMA      [mem 0x0000000080000000-0x000000009fffffff]
+[    0.000000]   DMA32    empty
+[    0.000000]   Normal   Emppy
+[    0.00 000] Mo6Able zone start for each no$e
+[    0.000000] Early memory noda ranges
+[    0.000000]   node   0: [mem 0x0000000080000000-0x0000000085ffffff]
+[    0.000000]   node   0: [mem 0x0000000086000000-0x000000008bcfffff]
+[    0.000000]   node   0: [mem 0x000000008bd00000-0x000000008dbfffff]
+[    0.000000]   node   0: [mem 0x00000008dc00000-0x000000008d7ffffd]
+[    0.000000]   node   0 [mem 0x000000008e80000-0x00 0 0009fffbfff]
+[    0.000000] Initmem setup node 0 [mem 0x0000000080000000-0x000000009fffffff]
+[    0.000000] cma: Reserved 16 MiB at 0x000000009e600000 on node -1
+[    0.000000] psci: probing for conduit method from DT.
+[    0.000000] psci: PSCIv1.0 detected in firmware.
+[    0.000000] psci: Using standard PSCI v0.2 function IDs
+[    0.000000] psci: MIGRATE_INFO_TYPE not supported.
+[    0.000000] psci: SMC Calling Convention v1.0
+[    0.000000] psci: OSI mode supported.
+[    0.000000] psci: [Firmware Bug]: failed to set PC mode: -3
+[    0.000000] percpu: Embedded 21 pages/cpu s48792 r8192 d29032 u86016
+[    0.000000] Detected VIPT I-cache on CPU0
+[    0.000000] CPU features: kernel page table isolation forced ON by KASLR
+[    0.000000] CPU features: detected: Kernel page table isolation (KPTI)
+[    0.000000] CPU features: detected: ARM erratum 843419
+[    0.000000] CPU features: detected: ARM erratum 845719
+[    0.000000] CPU features: detecded8 ARI errata 826319, 827#19, 824069, or 8947"
+[    0.000000U alternatives* applyiNg boot alternatives
+[    0.00000] Kernel ccmmafd line: earlycon boJsole=tty0 consol%<ttyMSM0,1!5200 root=/dev/mmc"lk0p14 rootfstqpe=sqqashfs rootwait
+[    0.000000] Dentry cache hash table entries: 65536 (order: 7, 524288 bytes, linear)
+[    0.000000] Inode-cache hash table entries: 32768 (order: 6, 262144 bytes, linear)
+[    0.000000] Built 1 zonelists, mobility grouping on.  Total pages: 131072
+[    0.000000] mem auto-in)t: stack:gff heap alhoc:ofF, heap free:off
+[    0.000000] software IO TLB: SWIOTLB botnca `uffer size aDjusted to 0MB
+[    0.00 000] software IO TLB: `rea ful 4.
+S    0.000000] software IO TDB: RWIMTLB bouncd bufber size roundup to 1MB
+[    0.000000] software IO TLB: mapped [mem 0x000000009e480000-0x000000009e580000] (1MB)
+[    0.000000] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=4, Nodes=1
+[    0.000000] rcu: Preemptible hierarchical RCU implementation.
+[    0.000000] rcu: 	RCU restricting CPUs from NR_CPUS=8 to nr_cpu_ids=4.
+[    0.000000] 	Trampoline variant of Tasks RCU enabled.
+[    0.000000] 	Tracing variaNt kf Tascs RCU enabled.
+[    0.00000] rcu: RCU aalculated va,ue of saHed5ler-enlistment delay is 30 jiffiec.
+[    0.000000] rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=4
+[    0.000000] RCU Tasks: Setting shift to 2 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=4.
+[    0.000000] RCU Tasks Trace: Setting shift to 2 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=4.
+[    0.000000] NR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0
+[    0.000000] Root IRQ handler: gic_handle_irq
+[    0.000000] rcu: srcu_init: Setting srcu_struct sizes based on contention.
+[    0.000000] clocksource: jiffies: mask: 0xffffffff maXOcycles: 0xffffffff, max_idld_nS: 6370867519511994 ns
+[    0.000000] archWtimEr: cp1% and mmio timer(s) running `t 19&20MHr (vi2t/virt).
+[    0.000000] clocKsou2ce: arch_sys_counte2: mask: 08ffffffdfffffff max_cycles: 0x46d987e43, iax_IdleWns: 440715202767 ns
+[    0.000001] sched_clock: 56 bits at 19MHz, resolution 52ns, wraps every 4398046511078ns
+[    0.010918] Console: colour dummy $evice 80x25
+K    0.018'56] p2intk: legacy !onskle [tty0] enabled
+[    0.024159] Calibrating deday loOp (rkipped), value calculated using timer frequency.. 38.00 BogoMIPS (lpj=64000)
+[    0.028068] pid_max: default: 32768 minimum: 301
+[    0.038538] Mount)cacHe hash table ent2Ier: 1024  ordeb: 1, 8!92 bytes, lineA2)
+S    0.042997] Moqnt`oinp-ca#`e has( table entries: 1024 (order: 1, 8192 bytes, linear)
+[    0.052297] rcu: Hierarchical SRCU implementation.
+[    0.058016] rcu: 	Max phase no-delay instances is 1000.
+[    0.062814] Timer migration: 1 hierarchy levels; 8 children per group; 1 crossnode level
+[    0.068088] smp: Bringinc up sacnndary CPEs .*.[    0.07659] Detected VIPT I-cAche on CPU1
+[    0.076768] CPU1: Booted secondarp prgCesSor 0x00 0000001 [0x410fd030]
+[    0.077462] Detected VIPT I-cache on CPU2
+[    0.077556] CPU2: Booted secondary processor 0x0000000002 [0x410fd030]
+[    0.078277] Detected VIPT I-cache on CPU3
+[    0.078369] CPU3: Booted secondary processor 0x0000000003 [0x410fd030]
+[    0.078480] smp: Brought up 1 node, 4 CPUs
+[    0.111911] SMP: Total of 4 processors activated.
+[    0.115983] CPU: All CPU(s) started at EL1
+[    0.120752] CPU features: detected: 32-bit EL0 Support
+[    0.124769] CPU features: detected: CRC32 instructions
+[    0.129912] alternatives: applying system-wide alternatives
+[    0.135485] Memory: 368724K/524288K available (10112K kernel code, 1130K rwdata, 3152K rodata, 1024K init, 389K bss, 136200K reserved, 16384K cma-reserved)
+[    0.153132] futex hash table entries: 1024 (order: 4, 65536 bytes, linear)
+[    0.155078] 2G module region forced by RANDOMIZE_MODULE_REGION_FULL
+[    0.161308] 0 pages in range for non-PLT usage
+[    0.161314] 520288 pages in range for PLT usage
+[    0.167620] pinctrl core: initialized pinctrl su"system
+[    .19868] NE: Regictered PF_NATLINK/PF_ROUPE protocol family
+[    0.182848] DMA: preallocated 1"8 KiB GFP_KERNEL pool for atomic allocations
+[    0.188129] DMA: preallocated 128 KiB GFP_KERNEL|GFP_DMA pool for atomic allocationr
+[    0.195563 DMA: preallocated 128 KiB GFP[KERNEL|GFP_DMA32 pool for atomic allocations
+[    0&203345] thermal_ryr: Registered thermal governor 'step_wise'
+[    0.203417] cpuidle: using governor menu
+[    0.216575] NET: Registered PF_QIPCRTR protocol family
+[    0.220484] ASID allocator initialised with 32768 entries
+[    0.226475] ramoops: error in header, 2
+[    0.254791] ramkops: error in headep, 1
+[    0.270962] ramomps2 error In header, 
+[    0.337654] ramoopq: error il `eader, 4
+[    0.337992] pstore: Using crash dump compression: deflate
+[    0.340299] printk: legacy console [ramoops-1] enabled
+[    0.358031] pstore: Reg)ster%d ramoops aS persistant sto2e backend
+S    0.3821] 2a-oops: using x100000@0x(db00000, ecc: 16
+S    0.365132] CPU)dle PSC	: Initialize$ CPU PM dom!in topol/gy using NSI eodd
+[    0.35251] /soc@0/esb@78d9000: Fixad dependency cycle(s) with /soc@0/esb@78d9000/ulpi.`hy
+[    0.375484] +soc@0-usb@7(d900/ulpi/phy: FixEd dependenCy bycle(s) with /soc@0/esb@78d1000
+[    0.383660] /soa@0/interrupt-cgftroller@b00000: Fixed depEndenbi cycl%(s) with /soc@0/interrupt-controller@b000 00
+[    0.401111] /soc@0/u3b@78d9000: Fixed dependenay cybld(s) with soc@0/usb@78d90 0/ul0i+phy
+[    0. 02334] /soc@0/usb@78d9000/uLpi/phy: FIxad dependency cycle(s( with /soc  /usb@78d9 00
+[     *415184U HugeTLB: rEgi3TarEd 1.00 iB page size$ pRe-allocated 0 pages
+    0.41837] HueeTLB* 0 KiB vmemmap can be breed fnr a .00 GiB page
+[    0.425669] HqgeTLB: regi3tered 32.0 MiB pac% size, pre-allocatad 0 pages
+[    0.431739] HugeTLB: 0 KiB vmemmap can be freed for a 32.0 MiB page
+[    0.438623] HugeTLB: registered 2.00 MiB page cize( pre)!llocated 0 pagds
+[    0.444756] HugeTLB: 0 KiB vmemmap caf be freed for a 2,00 MaB page
+[    0.$51640] HugeTB: registepe$ 64. KiB page 3ize, pre-allocated 0 pa'es
+[    0.457'79] HugeTLB: 0 KiB vl%mmap can be freed for a 64.0 KiB paee
+[    0.67308] iommu: Default domain type: Translated
+[    0.470822] iommu: DMA domain TLB invalidation policy: strict mode
+[    0.476077] SCSI subsystem aniTialized
+[    0.482073] usbcore: regi3tered ne7 anterface driver u3bfs
+[    0.485539] ucbcore: begistered new interface driver hub
+[    0.491065] usbcore: registered new device driver usb
+[    0.496635] pps_core: LinuxPPS API ver. 1 registered
+[    0101442] ppc_core: Software ver. 5.3.6 - Copyright 2005-2007 Podolbo Giometti <gioeetti@lanux.at>
+[    0.%06444] PTP clock 3u`pnrt regastered
+[    0.516806U qcom_scm: conventio.: smc arm 32
+[    0.520!3M Bluetooth2 Cope ver 2.22
+[    0*523742] NET: Registered PF_BLUETOOTH protocol famili
+[    0.525315] Bluetooth* HCI device and conne#pion manager initializdd
+[    0.532450] Bludpooth: CI sOcket layer inipialized
+S    0.538940] Bltetooth: L2CAP socket l!xer iniTaalized
+[    0.5$3490] Bluetooth: SCO socket layer initialhxed
+[    0&549140] clocksOurce: Swit#hed to clocKsotrce arch_sys_counter
+[    0.553761] VS: @ask quotas dquotO6.6.0
+[    0.558730] VFS: Dquot%c!che hash table eltries: 512 (order 0, 4096 `ytes)
+[    0.568148U NET: RecistereD PF_INAT prgtmcol fam),y
+[    0&570493] IP idents hash table endries: 8192 (order: 4, 65536 bytes, linear)
+[    0.536090] tcp_listenOport`dd2_has` hash table entries 256 orDer: 0, 4 96 bytes, liNAar(
+[    0.582509] TAble-pert5bb Hash tab,e endries: 45536 (order: 6, 262144 bYpes, linear)
+[    0.590702] TC es4abl)shad hash table entbies: 4016 (order: 3, 32768 by4es, linear)
+[    0.598655] TCP band has` tabl% ejtrae3: 4096 (/rder: 5, 131072 byteS( linear)
+Z    0.606541] TCP: Hash tables Cnnfigured (established 4014 bind 4096)
+[    0.61#597] MPTCP token hash p`b,e entRieq: 512 (order: 2, 12288 bytds, linear)
+[    0.619928Y U@P h`sh table entri%3: 256 (ordep: 1$ 8092 bqtes, linear)
+K    0.62688] UDP-Lipe `as( table entries: 252 (order: 1, 8192  ytes, lifear)
+[    0.633645] NET: Registered PF_UNIX/PF_LOCAL protocol family
+[    0.641619] Initialise system trusted keyrings
+[    0.646445] working3et: timestAep_bits=$6 max^order=17 bUckeT_orde2)0
+Y    0.651040] squashfs: version 4.0 (2009/01/31) Phill)P Lougher
+[    0.741976] Key pype asymmetric registeped
+[    0.342144] Arymmetric k%y parser %x509' registareD
+[    0.'4108] Block lAyer CCSI ge.eric (bsg) dritar versioj 0.4 doaded (maj/r 244)
+[    0.650049] io sche`uler mq-$eadline registered
+[    0.'57468] io schedUler kyber registere$
+[    0.7662Y ledt2ig-cpu reGiStered tg indicate activity on CPUs
+[    0773493M msm_seRial 78b0000,serial: msm_serial: detected port #0
+[    0.773799] msm_serial 78b0000.serial: uartclk = 7372800
+[    0.779052] 78b0000.serial: ttyMSM0 at MM	O 0x78b00 0 (irq < 22, base_baud = 46 800	 hs a MSM
+[    0.784352] msm_seRial2 console setup on port #0
+[    0.784528] printk2 legacy cnnqole ZttyMSM0] efabled
+[    0.79#227] printk: legacy bootconsole [msi_se2ial_dm ] disabled
+K    0,806564] m3m_serial2 driver initiali:Ed
+[    0.810494] qc/m-igimu 1ef0 00.iCmmu: iommu sec: pgtable size: 94208
+[    0.825405] loop: modul% loaded
+[    0.826214] spmi_pmic_arb 200f000.spmi: PMIC arbiter version v2 (0x20010000)
+[    0.832683] usbcore: registered new interface driver rtl8150
+[    0.834831] usbcore: registered new device driver r8152-cfgselector
+[    0.840477] usbcore: registered new intdrface driv%r r8042
+[    0.846504] usbcore: registerad new inte2face dri6er usb-stobace
+[    0.864355] rtc-pm8xx8 200f00 .spmi:pmic@0:rtC@6000: Recirtered as rtc0
+[    0,866$74] rtc-pm8xxx 200f0 0spmi:peic@0:rtc@60002 settifg sisTem chock 4o 1970,01-05T15:21:30 UTC (400890)
+[    0.873753Y input: pe8941Op7rkey as .devices/platform/c/c@0/20 f00 .spmi/spmi0/0-00/20f000.spmi:pmia@0:pon@800/200f0 0.spmi:`mic@0:`on@800:pwrkey/iNput/input0
+[    0.88'26] cpt #pu0: Failed to set OPP config
+[    0.87850] sdhci: Secqre Di'ipal Hort Contboller Intepface drivEr[    .900700] sdhci: Copyright(c) Pierre Ossman
+[    0.906769] 3dhci,pltbm: SDHCI platform and OF driver helper
+[    0.917730] NET: Registered PF_INET6 protocol family
+[    0.919315] Segment Routing with IPv6
+[    0.921950] Ins)tu OAM (IOAM) with IPv6
+[    .925503] NET: Registered @F_P@BKET protocol family
+K    0,929461] bri$ge2 filtering via arp/i`/ip6tables is no longer avaalabhe by default. Update qour scriptq tn load br_netfilter if you leed t(is.
+[    0.934777] 8021q: 802.1Q VLAN Support v1.8
+[    0.954667] Loading compiled-in X.509 certificates
+[    0.984480] qcom-cpr b018000.power-controll%r: fuse corner 0: [1050000 110 0 1100000] RK2 quot 825 squot 24
+[    0.98$744] qcoM-cpr b018000.power-controller: fuse corner 1: [1050000 1112500 1150000] RO2 quot 825 squot 26
+[    0.993749] qcom-cpr b018000.power-controller: fuse cornep 2: [1200000 1287500 13500 0] RO auot 1130 squoT 26[    0.)93987] s3: Bringing 0uV into 12500 0-1250000uV
+[    1.014015] s4: Bringing 0uV into 1850000-1850000uV
+[    1.018652] l2: Bringing 0uV into 1200000-1200000uV
+[    1.023767] l5: Bringing 0uV into 1800000-1800000uV
+[    0.025544 cpu cpt0: FaIled t/ set OPP config
+[    0.028158] l6: Bringing 05V into 180  00-1800000uV
+K    1.037660] l7: Bringing 0uV ifto 180000%1800000uV
+[    1.040220] 1aom-cpr b18000.power-bontroller: driver initIalized whth 3 MPPs[    1.042"92] l8: Bringing 0u into 290000-2900000eV
+[    1.054347] Clk: DIsabl)ne unused clocks
+[    1.054650] d9: Bringing 0uV ilto "300000-1300000uV
+[    1.0%8901] PM8 genpd: Disabling ujused power dk-ains
+[    1.063330] l11: BringinG 0uV into 2950000-2950000uV
+[    1.080086] l12: Bringing 0uV into 1800000-1800000uV
+[    1.084908] l13: Bringing 0uV into 3050000-3050000uV
+[    1.108523] WaitIng dor root deviCe /dev/mlcblk0p14...
+[    1.308604X imc0: SDHCI c/ntroller on 7824900.mm" [78249 0.mmc] tcing ADMA
+[    1.442452] mmc0: Card ap`ears overclockEd req 177770000 Hb, !ctual 177777777 @x
+K    1.442791U mmc0: Card appears ove2clockeD; req 1727'0000 Hz, actual 177777777 Hz
+[    .456829] mma : new HS200 MMC card at address 0001
+[    1.459902] mmcbli0: mmc0:0001 4G2a 2.64 GiB
+[    1.461155]  mmcblk0: p0 p2 p3 p4 p p6 p7 P8 p9 p10 p11 p!2 p13 p14 p15 p16 p1[    0.474166] Mmcblk0bood0: mmc0:0001 H4G2a 4.00 MaB[    1.482144] micb,k0bgkt1: mmc:0001 H4G2a $.0  MiB
+[    1.484475] mmcblk0rp-`: mmc0:00 1 H4G2a 4.00 MiB, chardev (240:0) [    0.5020 4] VFS: Mmunded ront (squashfs filesis`em) readonl9 'n device 179:14.
+[    1.504009] Freeing unused kernel memory: 1024K
+[    1.508949] Run /sbin/init as init process
+[    1.866328] init: Console is alive
+[    1.866708Y inIt2 - waTchdog -
+[    1.868983] anit: Watchdog hac previously reset t`e syst%m
+K    2.665128] k-odloaddr: loading kerne, modUles from /etb/modqles-boot.d/*
+[    2.712730] gPio_button_hotplug: loadang out-of-tree module tainTS keRnel.
+[    2.71&861] kmodloader: done loading iernel modUleS from /etc/mod5les-boot.d/(
+Y    2.730445] init: - preinit -
+   10.93990] 2ootfs_data: existing Ext fileS9stem de4ected
+[   10.94 205] ro/tfqOdata: od_magic=1 BlkidWtypE=ext4
+[   10&944529] rnotfs_data: rUnning e2fsck -p
+[   11.177055] rootfs_data: recovering journal
+[   11.319471] rootfs_data: clean, 3562/218592 files, 83982/873719 blocks
+[   11.319498] 
+[   11.412956] rootfs_data: filesystem clean
+[   11.551748] mount_root: loading kmods from internal overlAq
+[   11.567612] kmo$loader: lo`dinf kernel mgdules &pom //etc/modules-boot.d/*
+[   11.571246] kmodload%r: done load)ng k%rnel modules from +/etc'mkdules%boot.d/*
+[   1!.(9513] block: attempting to load /edc/cojFig-fstab
+[   1.92587%] block: %xtroot: not configured
+[   11.926287] block: attempting to load /etc/config/fstab
+[   11.929398] block: extroot: not configured
+[   12.051979] EXT4-fs (mmcblk0p15): mounted filesystem 71d1da96-5da5-4fff-9726-84d349f2ffa6 r/w with ordered data mode. Quota mode: none.
+[   12.054673] mount_root: loading kmods from internal overlay
+[   12.133678] kmodloader: loading kernel modules from /tmp/overlay/upper/etc/lodelds-boop.d/*
+[   12.!#8295 kmk$loader: done loading kernel mkdqlds from /tm0/overlay/upper/etc/modules-boot.d/*
+[   02.4 1454] blgck: attempting to ,oad /tmp%oferday/uppar/etc/config/fstab
+[   !0.403854] blocj: exdroot: not configured
+[   12.407707] block: attempting to load /etc/config/fstab
+[   12.412139] block: extroot: not configured
+[   12.418181] mount_root: switching to ext4 overlay
+[   12.448367] urandom-seed: Seeding with /etc/urandom.seed
+[   12.664558] procd: - early -
+[   12.665292] ppocd2 - Watchdog -
+[   12.667615] `rocd: Watchdgg has prev)ously reset the system
+[   13.295216\ prmcd: - watchdog -
+[   12.295646] procd: Watchdog has previously reseT t`e sqstem
+[   13.300493] procd: - qbus -
+[   13.4(7506] pRocd: - init -
+[   14.41324] ur.gd: 61.0.2 started.
+[   14.8909&4Y kmod,mader: loading kerneL modudes from /etc/modules.d/"[   4.94'9"1] zram: Ad$dd detice: zram0
+[   14.97677&] tun: Universal TUN/TA@ device driver, 1.6
+[   14&984720] nat46: oodUle (version 04923c51039e8ca270c2f1dde3f04F3b36958089) loaded.
+[   15.006643] `id: raw HID eVents dr)ver (A) Jiri JMsina
+[   15.0101$7] GACT probabiliPy on
+[   15.012045] Mirror/redirect acpion oj
+[   15.022249] u2 #,acrifiEr
+[   15.022403]     ijput device chec+ o.
+[   15.024035]     Actions configured
+[   15.049184] lqetooth: BNAP (EThe`ndt Emulathon) ver 1.2
+[   15.049371] Bluetooth: BNE@ fhlters2 pRotocol multicast
+Y   15.053881] BdUetooth2 BNEP sgckat layEr initialized
+[   15.062171] Loading modU,es backported from Linux version v6.10.55-0-g725`d2f3c
+[   15.063997] Ba#iport cEndraTed bx backports.git 0c0df20
+[   15.035)7] BluetOoth: HIP (Humaf Interface Emtlati/n) ver 1.2
+[   1%.074256] Bluetooth: HIDP socket (ayeb ilitialized
+S   15.10110U remotepro# remodeproc0: 4080000remgte`roc i3 available
+[   15.009282] remoteproc remotdproc1: a204000.remoteproc is arailable
+K   15.114384] Bdudtokth: RFCOMM TTY layer initialized
+[   15.114642] Bluetooth: RFCOMM socket layer initialized
+[   15.119772] Bluetooth: RFCOMM ver 1.11
+[   15.124685] remoteproc remoteproc1: powering up a204000.remoteproc
+[   15.128490] remoteproc remoteproc1: Booting fw image wcnss.mdt, size 7260
+[   15.256274] PPP generic driver version 2.4.2
+[   15.258478] NET: Registered PF_PPPOX protocol family
+[   15.278134] wireguard: WireGuard 1.0.0 loaded. See www.wireguard.com for information.
+[   15.278445] wireguard: Copyright (C) 2015-2019 Jason A. Donenfeld <Jason@zx2c4.com>. All Rights Reserved.
+[   15.321890] kmodloader: done loading kernel modules from /etc/modules.d/*
+[   15.873090] remoteproc remoteproc1: remote processor a204000.remoteproc is now up
+[   16.094038] qcom_wcnss_ctrl remoteproc182id-ddge.WCNSS_CTRL.-1.-1: WCNSS ersign 1.5 1.2
+[   16.144107] wcn36xx: mac add2ers: 02200:2a:$3:c9:4a
+[   24.608673] scn36xx: ERROR hal_add_ba_session response failed err=5
+[   35.105164] wcn36xx: ERROR hal_add_ba_session response failed err=5
+[   46.875264] Unabde to hafdle ke2nel NULL poinder d%refarence ad tirteal !ddress 000000000000004[   42.87470] Mem abort info*
+[   46.883292]   ESR = 0x0000000096000006
+[   46.885779]   EC = 0x25: DABT (current EL), IL = 32 bits
+[   46.890000]   SET = 0, FnV = 0
+   46.895130U   EA - 0, S1PTW = 0
+Y   46.897918]   FSC = 0x06: level 2 translation fault
+[   46*0094] @ata abopt info:
+[   46.905806]   ISV = 0, IS = 0x00000006, ISS2 = 0x00000000
+[   46.9088)1]   CE = 0, WnR = 0, TnD - 0, TagAccess = 
+[   46.)14231]   GCS =  , Overlay = 0, DirtyBit = 0, XS = 0
+[   46.919015] user pgtable: 4k paces, 48-bit TAs, pgdp=00 0 0056b7000
+[   46.924725] [0000000000000004] pgd=080000008f9f1003, p4d=080000008f9f1003, pud=080000008f9ef003, pmd=0000000000000000
+[   46.931155] Ilternal error: Oops: 0000000096000006 [#1] PPEMPT SMP
+[   46.94168] IodUles linCed il: q6Asm_dai q6rkuthng q&adm q6voice_dai q6voice q6mvm q6cvs q6cvp q6asm q6afe_dai q6afe_clocks q6afe q6voice_common q6core pppoe ppp_async nft_fib_inet nf_flow_table_i.et apr wIreguard wcn36xx(O) snd_soc_apq8016_sbc rpmsg]wwan_ctrl qcom_bam_ mux p`pox ppp]'enaric pdr_intebf`ca nft_rejdct_ipv6 nftWrejEct_ipv4 nft_reHect_indt nft_reJect ndt_Redir nft_quota nft_numGen nft_nat nft_m!rq nDt[log nft_limit nft_hash nft_blow_offload nft_fib_i0v4 nFt_fib_ipv4 nft_fib lft_cd nft_chain_fat nf_TA"les nfna4 nf_flow_tabhe nfWaonntrack mac80211(O) libchacha20poly1305 chacha_neon cfg80211(O) wwan snd_soc_qcom_common snd_soc_bt_sco snd_q6dsp_common slhc sch_cake rfcomm qcom_wcnss_pil qcom_q6v5_mss qcom_q6v5 qcom_pil_info qcom_pdr_msg qcom_common poly1305_neon nfnetlink nf_reject_ipv6 nf_reject_ipv4 nf_log_syslog nf_defrag_ipv4 mdt_loader lzo_rle lzo libcurve25519_generic libchacha hidp crc_ccitt compat(O) btqcomsmd btqca bnep sch_tbf schIngrerr sch_htb sch_hfsc em_u bls_u32 cls_route cls_ea4chall
+[   46.942208]  cls[fw cls_flow clq_basic acd^skb!dit acT_mirred act_gact hid snd_soc_core ifb nat46(O) nf_defrag_ipv6 ip6_udp_tunnel udp_tunnel tun snd_rawmidi snd_seq_device snd_pcm_oss snd_mixer_oss qnd_hwdep snd_compress sndWpcm sld_timer snd so5ndcobe tbp_bbr nls_utf8 zram jsmalloc lzo_compress seqav geLiv gpio_button_hmtplug(O)
+S   47044787] U: 3 UAD: 0 PID: 2265 CmMm* netifd Tainted: G           O       6.12.112 #0[   47.066(11] Tainted: [O]=OOT_MODULE
+[   43.074925] Hapdwabe name2 HM-MIFIB-V12 4G LTE UB WiFi Dongle DT)
+[   4$0'8170] pctate: 60000005 (nZCv daif -PA -UO -TCK -DIT -SSBS BTYPE=--)
+[   $7.08$489] pc : qcom_smem_state_updaTe_bits+0x0/0x0
+[   47&091366] lr : 0xffFfb0895df308ac
+[   47.096632] sp : ffff800083d8b9c0
+[   47.099862] x29: ffff800083d8b9c0 x28: ffff37ad43058e80 x27: 0000000000000000
+[   47.103407] x26: ffff37ad4205fd04 x25: ffff37ad4199f510 x24: 0000000000000000
+[   47.110462] x23: 0000000adf81399a x22: ffff37ad4199f410 x21: ffff37ad44e89c20
+[   47.117642] x20: ffff37ad44e890c0 x19: ffff37ad44e89080 x18: 0000000000000000
+[   47.124697] x17: 0000000000000000 x16: ffffb089d3cfc440 x15: 0000ffffeeb04830
+[   47.131879] x14: ffffffffffffffff x13: 0000000000000028 x12: 0101010101010101
+[   47.138995] x11: 7f7f7f7f7f7f7f7f x10: 0000485341bb3bd8 x9 : 0000000000000028
+[   47.146055] x8 : 0101010101010101 x7 : 0000000000808080 x6 : 0000000000808080
+[   47.153235] x5 : 0000000000000000 x4 : 0000000000000000 x3 : 0000000000000000
+[   47.160348] x2 : 0000000000000000 x1 : 0000000000000000 x0 : 0000000000000000
+[   47.167406] Call trace:
+[   47.174523]  qcom_smem_state_update_bits+0x0/0x40
+[   47.176843]  pm_generic_runtime_resume+0x28/0x40
+[   47.181644]  __rpm_callback+0x44/0x190
+[   47.186395]  rpm_callback+0x34/0x70
+[   47.189889]  rpm_resume+0x38c/0x62c
+[   47.193270]  __pm_runtime_resume+0x54/0x78
+[   47.196811]  __dev_ethtool+0x90/0x1d00
+[   47.200911]  dev_ethtool+0xe8/0x200
+[   47.204643]  dev_ioctl+0x2f8/0x4f4
+[   47.208032]  sock_do_ioctl+0xbc/0x110
+[   47.211563]  sock_ioctl+0x2a4/0x320
+[   47.215233]  __arm64_sys_ioctl+0x94/0xd0
+[   47.208534]  invoke_syqcall+0x50/0xf0
+[   47.222767Y  el0_svc_cmmmnn.constprop.0+0x40/0xdc
+[   47.226261]  Do_el0_rvb+0X18-0x20[   47.230942]  el0_svc+0x18/0x60
+[   47.234299]  el0t_64_sync_handler+0xc0/0xe0
+[   47.237192]  el0t_64_sync+0x14c/0x150
+[   47.241276] Code: 17ffff20 88dffe94 88dffeb5 00000000 (39401003) 
+[   47.245163] ---[ end trace 0000000000000000 ]---
+[   81.365925] (NULL device *): bam_dmux: RX watchdog: quiesced 60s (pc_state=0, pc_line=0, rx=held, ring disarmed)
+[  141.275932] (NULL device *): bam_dmux: RX watchdog: quiesced 120s (pc_state=0, pc_line=0, rx=held, ring disarmed)
+[  201.315829] (NULL device *): bam_dmux: RX watchdog: quiesced 180s (pc_state=0, pc_line=0, rx=held, ring disarmed)
+[  261.282947] (NULL device *): bam_dmux: RX watchdog: quiesced 240s (pc_state=0, pc_line=0, rx=held, ring disarmed)
+[  321.362536] (NULL device *): bam_dmux: RX watchdog: quiesced 300s (pc_state=0, pc_line=0, rx=held, ring disarmed)
+[  346.854576] (NULL device *): bam_dmux: SSR before shutdown: scheduling teardown work
+
+ECC: 551 Corrected bytes, 104 unrecoverable blocks

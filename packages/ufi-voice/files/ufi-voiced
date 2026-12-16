@@ -197,7 +197,7 @@ class AMI:
         # rejects (486) a call from an address it is in a call with, so the
         # SIP user gets a ~N suffix (ufi-voice-dial strips it); the display
         # name stays the number.
-        targets = uci('sip_ring', 'PJSIP/100&PJSIP/101')
+        targets = uci('sip_ring', 'PJSIP/100&PJSIP/101&PJSIP/102&PJSIP/103&PJSIP/104&PJSIP/105&PJSIP/106&PJSIP/107&PJSIP/108&PJSIP/109&PJSIP/110')
         user = '%s~%d' % (number, tag + 1) if number and tag else number
         return self.action([{
             'Action': 'Originate',
@@ -399,16 +399,16 @@ class AudioLeg:
         self.owner.leg_gone(self)
 
     def close(self):
-        if self.sock:
-            self.alive = False
-            self.attached = False
-            self.send(0x00)
-            with self.wlock:
-                try:
-                    self.sock.close()
-                except OSError:
-                    pass
-                self.sock = None
+        self.alive = False
+        self.attached = False
+        self.send(0x00)
+        with self.wlock:
+            s, self.sock = self.sock, None
+        if s:
+            try:
+                s.close()
+            except OSError:
+                pass
 
 
 class Bridge:
@@ -561,8 +561,7 @@ class Manager:
     # voice path
     def voice_start(self):
         if self.voice_on:
-            self.bridge.stop()
-            run('voicectl', 'stop')
+            self.voice_stop()
         mode = 'host' if self.route == 'host' else 'bt'
         session = voice_session()
         rc, out = run('voicectl', 'start', mode, session)
@@ -574,6 +573,16 @@ class Manager:
             self.hs.send('active')
 
     def voice_stop(self):
+        # Quiesce the CVS taps while the CS-Voice session is still up, then
+        # stop voicebridge (which closes pcm0/pcm1) before voicectl stop
+        # takes hostless/session down.  Closing pcm0/pcm1 powers down the
+        # VOICE_RECORD_RX/VOICE_PLAYBACK_TX pseudo ports; if the record or
+        # playback tap is still active in the DSP that AFE close times out
+        # (-110) and wedges the modem's Q6 audio services until a reboot
+        # (SOP 8.7).  Stopping hostless before voicebridge is the opposite
+        # failure: q6asm returns error 5 in a storm under a live PCM.
+        if self.voice_on:
+            run('voicectl', 'quiesce')
         self.bridge.stop()
         if self.voice_on:
             run('voicectl', 'stop')
