@@ -279,6 +279,28 @@ EOF
     [ -n "$SHARED_DIFF" ] || rm -f "$diff_file"
 fi
 
+section "LCD dashboard colour order defaults"
+lcd_defaults=$(sed 's|/tmp/sysinfo/board_name|"$1"|' \
+    "$ROOT/msm89xx/base-files/etc/uci-defaults/94-lcd-colour-order") || exit 1
+board_file=$(mktemp) || exit 1
+for board in $boards unknown; do
+    printf '%s,generic\n' "$board" > "$board_file"
+    case "$board" in
+        mf800b-lcd|jz08c-v50)
+            want=$'set lcd-dashboard.main.colour_order=rgb\ncommit lcd-dashboard'
+            label="rgb override"
+            ;;
+        *) want=""; label="no override" ;;
+    esac
+    if got=$(sh -c 'uci() { printf "%s\n" "$*"; }
+'"$lcd_defaults" lcd-colour-defaults "$board_file") && [ "$got" = "$want" ]; then
+        ok "$board: $label"
+    else
+        bad "$board: expected $label, got ${got:-no UCI writes}"
+    fi
+done
+rm -f "$board_file"
+
 # ---- self-check ------------------------------------------------------------
 if [ "$SELF_CHECK" -eq 1 ]; then
     section "self-check (mutants caught, valid gates accepted)"

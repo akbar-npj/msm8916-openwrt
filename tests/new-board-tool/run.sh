@@ -51,6 +51,8 @@ scratch() {
 	cp "$ROOT/MAINTAINERS.md" "$ROOT/CODEOWNERS" "$ROOT/README.md" "$T/"
 	mkdir -p "$T/msm89xx" "$T/.github" "$T/scripts" "$T/tests"
 	cp -a "$ROOT/msm89xx/image" "$ROOT/msm89xx/patches" "$T/msm89xx/"
+	install -D "$ROOT/msm89xx/base-files/etc/uci-defaults/94-lcd-colour-order" \
+		"$T/msm89xx/base-files/etc/uci-defaults/94-lcd-colour-order"
 	cp -a "$ROOT/.github/workflows" "$T/.github/"
 	cp -a "$ROOT/tests/board-profile" "$T/tests/"
 	cp "$TOOL" "$T/scripts/new-board.py"
