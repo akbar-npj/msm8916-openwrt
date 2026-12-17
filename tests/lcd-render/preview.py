@@ -9,6 +9,7 @@ touched.  Exits non-zero if any case fails to render or produces a blank frame.
 """
 import os
 import pathlib
+import struct
 import subprocess
 import sys
 import tempfile
@@ -21,12 +22,13 @@ OUT = pathlib.Path(os.environ.get("PREVIEW_OUT", pathlib.Path(__file__).resolve(
 OUT.mkdir(parents=True, exist_ok=True)
 
 
-def view(iset, extra=""):
+def view(iset, extra="", tiles=None):
+    if tiles is None:
+        tiles = "tile1=sim\ntile2=wifi\ntile3=traffic\ntile4=battery\n"
     return (
         "rotation=0\ncolour_order=rgb\n"
         f"icon_set={iset}\nlang=en\n"
-        "top_left=signal\ntop_right=operator\n"
-        "tile1=sim\ntile2=wifi\ntile3=traffic\ntile4=battery\n"
+        "top_left=signal\ntop_right=operator\n" + tiles +
         "bottom1=none\nbottom2=none\n" + extra
     )
 
@@ -42,6 +44,8 @@ def state(sim="present", clients="3", rx="1", tx="1", bat="85", chg="0",
     )
 
 
+AUX_TILES = "tile1=vpn\ntile2=cpu_temp\ntile3=sms\ntile4=missed\n"
+
 CASES = [
     ("01-modern", view("modern"), state()),
     ("02-sim-absent", view("modern"),
@@ -55,6 +59,9 @@ CASES = [
                     "tile_pages=sms,missed,vpn,cpu_temp\n"
                     "bottom_rotate=0\n"),
      state()),
+    ("07-traffic-idle", view("modern"), state(rx="0", tx="0")),
+    ("08-classic-aux", view("classic", tiles=AUX_TILES), state()),
+    ("09-modern-aux", view("modern", tiles=AUX_TILES), state()),
 ]
 
 
@@ -78,7 +85,57 @@ def to_ppm(data, path):
     path.write_bytes(ppm)
 
 
+def pixel(data, x, y):
+    return struct.unpack_from("<I", data, (y * 128 + x) * 4)[0]
+
+
+def mask(data, x0, x1, y0, y1, bg=0x101010):
+    return {
+        (x, y)
+        for y in range(y0, y1 + 1)
+        for x in range(x0, x1 + 1)
+        if pixel(data, x, y) != bg
+    }
+
+
+def topmost_non_bg(data, x0, x1, y0=32, y1=63, bg=0x101010):
+    for y in range(y0, y1 + 1):
+        for x in range(x0, x1 + 1):
+            if pixel(data, x, y) != bg:
+                return y
+    return None
+
+
+def check_layout_and_states(rendered):
+    modern = rendered["01-modern"]
+    classic = rendered["04-classic"]
+    if pixel(modern, 10, 35) != 0x101010 or pixel(modern, 10, 38) != 0x3fb34f:
+        sys.exit("modern SIM icon is not at the expected row")
+    if pixel(classic, 10, 35) != 0x3fb34f:
+        sys.exit("classic SIM icon did not keep its original row")
+
+    classic_aux = rendered["08-classic-aux"]
+    modern_aux = rendered["09-modern-aux"]
+    if pixel(classic_aux, 10, 30) != 0xc62828:
+        sys.exit("classic VPN icon did not keep its original row")
+    if pixel(modern_aux, 10, 30) != 0x3fb34f or pixel(modern_aux, 10, 37) != 0xc62828:
+        sys.exit("modern VPN icon is not at the expected row")
+    if topmost_non_bg(classic_aux, 32, 63) != 40:
+        sys.exit("classic CPU temperature text did not keep its original row")
+    if topmost_non_bg(modern_aux, 32, 63) != 43:
+        sys.exit("modern CPU temperature text is not at the expected row")
+
+    active = rendered["01-modern"]
+    idle = rendered["07-traffic-idle"]
+    for label, x0, x1 in (("up", 80, 89), ("down", 70, 79)):
+        a = mask(active, x0, x1, 37, 50)
+        i = mask(idle, x0, x1, 37, 50)
+        if not i < a:
+            sys.exit(f"modern {label} arrow does not gain weight when active")
+
+
 def main():
+    rendered = {}
     with tempfile.TemporaryDirectory(prefix="lcd-render-") as tmp:
         tmp = pathlib.Path(tmp)
         run_dir = tmp / "run" / "lcd-dashboard"
@@ -100,8 +157,10 @@ def main():
             if len(data) != 65536 or not any(data):
                 sys.exit(f"{name}: bad or blank framebuffer ({len(data)} bytes)")
             to_ppm(data, OUT / f"{name}.ppm")
+            rendered[name] = data
             print(f"ok {name}")
 
+    check_layout_and_states(rendered)
     print(f"wrote {len(CASES)} PPM previews to {OUT}")
 
 

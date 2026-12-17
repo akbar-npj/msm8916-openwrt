@@ -574,20 +574,21 @@ static void icon_bolt(int x, int y, uint32_t c)
 				pixel(x + b, y + r, c);
 }
 
-static void icon_arrow(int x, int y, int up, int modern, uint32_t c)
+static void icon_arrow(int x, int y, int up, int modern, int active, uint32_t c)
 {
-	int tip_w, step, shaft, i;
+	int tip_w, step, shaft, sx, i;
 	if (modern) {
-		tip_w = 2; step = 2; shaft = 2;
+		tip_w = 2; step = 2; shaft = active ? 4 : 2;
 	} else {
 		tip_w = 1; step = 2; shaft = 2;
 	}
+	sx = x + 3 - (shaft - 2) / 2;
 	if (up) {
 		for (i = 0; i < 5; i++)
 			hline(x + 3 - i, y + i, tip_w + i * step, c);
-		rect(x + 3, y + 5, shaft, 9, c);
+		rect(sx, y + 5, shaft, 9, c);
 	} else {
-		rect(x + 3, y, shaft, 9, c);
+		rect(sx, y, shaft, 9, c);
 		for (i = 4; i >= 0; i--)
 			hline(x + 3 - i, y + 9 + (4 - i), tip_w + i * step, c);
 	}
@@ -851,6 +852,7 @@ int main(int argc, char **argv)
 	for (i = 0; i < 4; i++) {
 		const char *src = slot[2 + i];
 		int tx = i * 32;
+		int icon_y = icons_128x128 ? 37 : 34;
 		int on = 0, pct = 0;
 		char label[16] = "";
 		uint32_t ic;
@@ -862,18 +864,18 @@ int main(int argc, char **argv)
 			on = strcmp(S("sim", "absent"), "absent") != 0;
 			ic = on ? tile_on : tile_off;
 			if (icons_128x128)
-				icon_sim_card(tx + 9, 37, ic, on, mid_bg);
+				icon_sim_card(tx + 9, icon_y, ic, on, mid_bg);
 			else
-				icon_sim(tx + 9, 37, ic);
+				icon_sim(tx + 9, icon_y, ic);
 			snprintf(label, sizeof(label), "%s", lang_ru ? "СИМ" : "SIM");
 		} else if (!strcmp(src, "wifi")) {
 			int clients = atoi_safe(S("clients", "0"), 0);
 			ic = clients > 0 ? tile_on : tile_off;
 			if (icons_128x128) {
-				icon_wifi_clients(tx + 5, 37, ic, clients > 0, mid_bg);
+				icon_wifi_clients(tx + 5, icon_y, ic, clients > 0, mid_bg);
 				snprintf(label, sizeof(label), "%d", clients);
 			} else {
-				icon_wifi(tx + 9, 37, ic);
+				icon_wifi(tx + 9, icon_y, ic);
 				snprintf(label, sizeof(label), "W%d", clients);
 			}
 		} else if (!strcmp(src, "traffic")) {
@@ -885,25 +887,25 @@ int main(int argc, char **argv)
 			uint32_t idle = 0x808080u;
 			ic = (rx || tx_) ? tile_on : dim;
 			if (icons_128x128) {
-				icon_arrow(up_x, 37, 1, 1, rx ? tile_on : idle);
-				icon_arrow(down_x, 37, 0, 1, tx_ ? tile_on : idle);
+				icon_arrow(up_x, icon_y, 1, 1, rx, rx ? tile_on : idle);
+				icon_arrow(down_x, icon_y, 0, 1, tx_, tx_ ? tile_on : idle);
 			} else {
-				icon_arrow(up_x, 37, 1, 0, rx ? tile_on : ic);
-				icon_arrow(down_x, 37, 0, 0, tx_ ? tile_on : ic);
+				icon_arrow(up_x, icon_y, 1, 0, 0, rx ? tile_on : ic);
+				icon_arrow(down_x, icon_y, 0, 0, 0, tx_ ? tile_on : ic);
 			}
 			snprintf(label, sizeof(label), "%s", lang_ru ? "СЕТЬ" : "DATA");
 		} else if (!strcmp(src, "battery")) {
 			int charging = atoi_safe(S("charging", "0"), 0);
 			pct = atoi_safe(S("battery", "0"), 0);
 			ic = (pct < 20) ? tile_off : tile_on;
-			icon_battery(tx + 9, 37, pct, ic);
+			icon_battery(tx + 9, icon_y, pct, ic);
 			if (icons_128x128 && charging)
 				icon_bolt(tx + 13, 44, top_fg);
 			snprintf(label, sizeof(label), "%d%%", pct);
 		} else if (!strcmp(src, "vpn")) {
 			on = !strcmp(S("vpn", "off"), "on");
 			ic = on ? tile_on : tile_off;
-			icon_vpn(tx + 8, 37, ic);
+			icon_vpn(tx + 8, icons_128x128 ? 37 : 30, ic);
 			snprintf(label, sizeof(label), "%s", on ? "VPN" : (lang_ru ? "ВЫКЛ" : "OFF"));
 		} else if (!strcmp(src, "cpu_temp")) {
 			int t = atoi_safe(S("cpu_temp", "-1"), -1);
@@ -913,18 +915,18 @@ int main(int argc, char **argv)
 				snprintf(val, sizeof(val), "%s", lang_ru ? "Н/Д" : "N/A");
 			else
 				snprintf(val, sizeof(val), "%dC", t);
-			draw_text_centred(tx + 1, 43, 30, val, 1, ic);
+			draw_text_centred(tx + 1, icons_128x128 ? 43 : 40, 30, val, 1, ic);
 			snprintf(label, sizeof(label), "%s", lang_ru ? "ТЕМП" : "TEMP");
 		} else if (!strcmp(src, "sms")) {
 			int n = atoi_safe(S("sms_unread", "-1"), -1);
 			ic = (n > 0) ? tile_on : tile_off;
-			icon_sms(tx + 9, 37, ic);
+			icon_sms(tx + 9, icon_y, ic);
 			snprintf(label, sizeof(label), n < 0 ? (lang_ru ? "СМС" : "SMS") : "S%d", n);
 		} else if (!strcmp(src, "missed")) {
 			int n = atoi_safe(S("missed_calls", "-1"), -1);
 			int ring = atoi_safe(S("call_active", "0"), 0);
 			ic = (ring || n > 0) ? tile_on : tile_off;
-			icon_phone(tx + 9, 37, ic);
+			icon_phone(tx + 9, icon_y, ic);
 			if (ring)
 				snprintf(label, sizeof(label), "%s", lang_ru ? "ЗВОН" : "RING");
 			else
