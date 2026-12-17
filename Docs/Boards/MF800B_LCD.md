@@ -32,9 +32,15 @@ The stock init sequence programs **CASET 0..127** and **RASET 32..159**, so the
 visible window sits 32 GRAM rows below the top of the 132x162 controller
 memory. That is a different module from the `mifid` board (offsets 2/1) and
 from the `jz08c-v50` board (offsets 2/3), hence the dedicated
-`sitronix,st7735s-128128-o32` panel variant in patch 884. The stock MADCTL is
-0xC8 (MY|MX|BGR), which matches the driver with `rotation = <0>` and
-`.rgb = true`; no `colour_order` override is needed.
+`sitronix,st7735s-128128-o32` panel variant in patch 884. The kernel driver
+matches the stock MADCTL value `0xC8` (`MY|MX|BGR`) with `rotation = <0>` and
+`.rgb = true`.
+
+The dashboard has its own `colour_order` setting. Its `bgr` default swaps
+red and blue in software, which reverses those colours on `mf800b-lcd`.
+On a fresh flash, `94-lcd-colour-order` sets
+`lcd-dashboard.main.colour_order='rgb'` so the dashboard writes colours without
+the swap.
 
 ## Battery
 
@@ -96,7 +102,8 @@ on 2026-12-15; OpenWrt 25.12.6-r10, kernel 6.12.112):
 - boot, USB NCM network and `/dev/ttyACM0` console
 - Wi-Fi AP with WPA2 and client traffic
 - LTE attach on a test SIM, IPv4 bearer, ping and HTTP through the router
-- 128x128 panel: vendor init, offsets, colour order, backlight, MPP2 output
+- 128x128 panel: vendor init, offsets, framebuffer colour values, backlight,
+  MPP2 output
 - battery gauge, 85 % charge limit, 4.2 V charge voltage
 - failsafe: reset held through power-on lands on `192.168.10.1`; SSH answers
 - three cold boots bring LTE back in about a minute via
