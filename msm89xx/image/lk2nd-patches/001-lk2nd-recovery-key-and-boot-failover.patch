@@ -22,10 +22,10 @@
  				lk2nd_keys_pressed(published_keys[i]));
  	}
 +#ifdef RECOVERY_KEY_GPIO
-+	/* Board reset button on a TLMM GPIO (mf800b/mifib-v12: key_freset =
-+	 * GPIO 102, active low, unused by every other board in this project).
-+	 * Held at power-on it is reported as VOLUMEUP so that aboot's stock
-+	 * key handling boots the recovery partition. */
++	/* Board reset button on a TLMM GPIO (selected per board with
++	 * RECOVERY_KEY_GPIO; e.g. mf800b/mifib-v12 GPIO 102, mf800b-lcd
++	 * GPIO 23, all active-low).  Held at power-on it is reported as
++	 * VOLUMEUP so that aboot's stock key handling boots recovery. */
 +	gpio_tlmm_config(RECOVERY_KEY_GPIO, 0, GPIO_INPUT, GPIO_PULL_UP,
 +			 GPIO_2MA, GPIO_ENABLE);
 +
