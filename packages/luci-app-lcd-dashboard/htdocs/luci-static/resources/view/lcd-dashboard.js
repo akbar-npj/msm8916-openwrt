@@ -309,6 +309,17 @@ return view.extend({
 			]),
 
 			E('div', { 'class': 'cbi-section' }, [
+				E('h3', {}, _('Rotating pages')),
+				E('p', { 'class': 'cbi-value-description' },
+					_('Pages are separated by semicolons and zones by commas. A middle page holds up to four sources; a bottom page holds up to two.')),
+				boolCheck('tile_rotate', _('Rotate middle tiles'), _('Use the middle page list instead of the fixed tile 1 to 4 sources.')),
+				textInput('tile_pages', _('Middle pages'), _('For example sms,missed,vpn,cpu_temp;sim,wifi,traffic,battery')),
+				boolCheck('bottom_rotate', _('Rotate bottom band'), _('Use the bottom page list instead of the fixed line 1 and 2 sources.')),
+				textInput('bottom_pages', _('Bottom pages'), _('For example ssid,key;ip,custom1')),
+				numberField('rotate_interval', _('Page interval (seconds)'), '10')
+			]),
+
+			E('div', { 'class': 'cbi-section' }, [
 				E('h3', {}, _('Colours')),
 				E('p', { 'class': 'cbi-value-description' },
 					_('Pick a swatch or type a #RRGGBB value.')),
