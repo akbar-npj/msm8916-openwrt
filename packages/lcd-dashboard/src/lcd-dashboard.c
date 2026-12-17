@@ -795,6 +795,40 @@ int main(int argc, char **argv)
 		draw_text_centred(64, 12, 60, t, 2, top_fg);
 	}
 
+	/* Alert marker for a source absent from this page's middle tiles.
+	 * Distinct shapes, not colour alone, mark messages versus calls.
+	 * An active/ringing call or missed call takes the single marker. */
+	{
+		int sms_n = atoi_safe(S("sms_unread", "-1"), -1);
+		int miss_n = atoi_safe(S("missed_calls", "-1"), -1);
+		int ring = atoi_safe(S("call_active", "0"), 0);
+		int sms_shown = 0, call_shown = 0, bi;
+		int show_sms, show_call;
+		for (bi = 2; bi < 6; bi++) {
+			if (!strcmp(slot[bi], "sms"))
+				sms_shown = 1;
+			if (!strcmp(slot[bi], "missed"))
+				call_shown = 1;
+		}
+		show_sms = (sms_n > 0 && !sms_shown);
+		show_call = ((ring || miss_n > 0) && !call_shown);
+		if (show_call) {
+			/* receiver in the clear top-right corner, above text */
+			rect(112, 5, 12, 3, top_fg);
+			rect(112, 2, 4, 6, top_fg);
+			rect(120, 2, 4, 6, top_fg);
+		} else if (show_sms) {
+			/* envelope with flap, above the operator text line */
+			rect(112, 2, 13, 9, top_fg);
+			rect(113, 3, 11, 7, top_bg);
+			hline(113, 3, 11, top_fg);
+			for (bi = 0; bi < 5; bi++) {
+				pixel(114 + bi, 4 + bi, top_fg);
+				pixel(122 - bi, 4 + bi, top_fg);
+			}
+		}
+	}
+
 	/* middle band: up to four tiles, 32 px wide */
 	icons_128x128 = vinfo.xres == W && vinfo.yres == H &&
 	                !strcmp(V("icon_set", "classic"), "modern");
