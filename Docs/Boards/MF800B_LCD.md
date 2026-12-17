@@ -104,6 +104,9 @@ on 2026-12-15; OpenWrt 25.12.6-r10, kernel 6.12.112):
 - LTE attach on a test SIM, IPv4 bearer, ping and HTTP through the router
 - 128x128 panel: vendor init, offsets, framebuffer colour values, backlight,
   MPP2 output
+- 2026-12-17: a fresh flash set `colour_order=rgb` on first boot. The LCD
+  showed red, green, blue, white and black in order, for five seconds each.
+  The dashboard returned to its original settings after the test.
 - battery gauge, 85 % charge limit, 4.2 V charge voltage
 - failsafe: reset held through power-on lands on `192.168.10.1`; SSH answers
 - three cold boots bring LTE back in about a minute via
