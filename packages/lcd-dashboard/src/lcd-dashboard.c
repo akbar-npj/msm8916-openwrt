@@ -631,6 +631,55 @@ static int atoi_safe(const char *s, int def)
 	return (int)v;
 }
 
+static int select_page(const char *list, int enable, int interval,
+		       int zone_count, const char **slot, char *buf, size_t buflen)
+{
+	const char *p;
+	char *start, *s, *comma, *semi;
+	int pages = 1, idx = 0, page = 0, z = 0;
+	size_t len;
+
+	if (!enable || !list || !*list || interval < 1 || zone_count < 1)
+		return 0;
+	len = strlen(list);
+	if (len >= buflen)
+		return 0;
+	memcpy(buf, list, len + 1);
+	for (p = list; *p; p++)
+		if (*p == ';')
+			pages++;
+	idx = (int)(time(NULL) / interval) % pages;
+
+	start = buf;
+	while (page < idx) {
+		semi = strchr(start, ';');
+		if (!semi)
+			return 0;
+		start = semi + 1;
+		page++;
+	}
+	semi = strchr(start, ';');
+	if (semi)
+		*semi = '\0';
+
+	s = start;
+	while (z < zone_count && s && *s) {
+		comma = strchr(s, ',');
+		if (comma) {
+			*comma = '\0';
+			slot[z] = s;
+			s = comma + 1;
+		} else {
+			slot[z] = s;
+			s = NULL;
+		}
+		z++;
+	}
+	for (; z < zone_count; z++)
+		slot[z] = "none";
+	return z;
+}
+
 int main(int argc, char **argv)
 {
 	struct kv view[64], state[128];
@@ -639,6 +688,7 @@ int main(int argc, char **argv)
 	uint32_t top_bg, top_fg, mid_bg, bot_bg, bot_fg;
 	uint32_t tile_on, tile_off, pop_bg, pop_fg;
 	const char *slot[8];
+	char tile_rot[128], bot_rot[128];
 	int i, lang_ru = 0, icons_128x128;
 
 	/* Board gate: the renderer is harmless if fb0 is missing or not ours. */
@@ -702,6 +752,17 @@ int main(int argc, char **argv)
 	slot[5] = V("tile4", "battery");
 	slot[6] = V("bottom1", "ssid");
 	slot[7] = V("bottom2", "key");
+
+	/* Optional rotating pages.  Disabled, empty or oversized lists leave
+	 * the fixed tile1..4 / bottom1..2 configuration unchanged. */
+	select_page(V("tile_pages", ""),
+	            !strcmp(V("tile_rotate", "0"), "1"),
+	            atoi_safe(V("rotate_interval", "10"), 10),
+	            4, slot + 2, tile_rot, sizeof(tile_rot));
+	select_page(V("bottom_pages", ""),
+	            !strcmp(V("bottom_rotate", "0"), "1"),
+	            atoi_safe(V("rotate_interval", "10"), 10),
+	            2, slot + 6, bot_rot, sizeof(bot_rot));
 
 	/* clear + three bands */
 	rect(0, 0, W, H, 0);

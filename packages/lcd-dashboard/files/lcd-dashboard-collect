@@ -206,6 +206,16 @@ mv "$TMP" "$RUN/state"
 	lang=$(cfg lang)
 	case "$lang" in en|ru) ;; *) lang=en ;; esac
 	echo "lang=$lang"
+	tile_rot=$(cfg tile_rotate); case "$tile_rot" in 1) ;; *) tile_rot=0 ;; esac
+	echo "tile_rotate=$tile_rot"
+	tpages=$(cfg tile_pages); echo "tile_pages=$tpages"
+	bot_rot=$(cfg bottom_rotate); case "$bot_rot" in 1) ;; *) bot_rot=0 ;; esac
+	echo "bottom_rotate=$bot_rot"
+	bpages=$(cfg bottom_pages); echo "bottom_pages=$bpages"
+	rint=$(cfg rotate_interval)
+	case "$rint" in ''|*[!0-9]*) rint=10 ;; esac
+	[ "$rint" -ge 1 ] 2>/dev/null || rint=10
+	echo "rotate_interval=$rint"
 	for k in color_top_bg color_top_fg color_mid_bg color_bottom_bg \
 	         color_bottom_fg color_tile_on color_tile_off color_popup_bg \
 	         color_popup_fg; do

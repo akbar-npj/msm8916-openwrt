@@ -29,9 +29,9 @@ set_one() {
 	key=${kv%%=*}
 	val=${kv#*=}
 	case "$key" in
-		enabled|notification.enabled)
+		enabled|notification.enabled|tile_rotate|bottom_rotate)
 			case "$val" in 0|1|true|false|on|off) ;; *) echo "bad value for $key" >&2; return 1 ;; esac ;;
-		refresh|notification.duration)
+		refresh|notification.duration|rotate_interval)
 			case "$val" in ''|*[!0-9]*) echo "bad value for $key" >&2; return 1 ;; esac ;;
 		rotation)
 			case "$val" in 0|90|180|270) ;; *) echo "bad rotation for $key (want 0|90|180|270)" >&2; return 1 ;; esac ;;
@@ -49,7 +49,7 @@ set_one() {
 				ssid|key|ip|custom1|custom2) ;;
 				*) echo "unknown source for $key: $val" >&2; return 1 ;;
 			esac ;;
-		custom1|custom2) ;;
+		tile_pages|bottom_pages|custom1|custom2) ;;
 		*) echo "unknown key: $key" >&2; return 1 ;;
 	esac
 
@@ -68,7 +68,7 @@ case "$cmd" in
 		for k in enabled refresh rotation colour_order icon_set lang color_top_bg color_top_fg color_mid_bg \
 		         color_bottom_bg color_bottom_fg color_tile_on color_tile_off \
 		         color_popup_bg color_popup_fg top_left top_right tile1 tile2 \
-		         tile3 tile4 bottom1 bottom2 custom1 custom2 \
+		         tile3 tile4 bottom1 bottom2 custom1 custom2 tile_rotate tile_pages bottom_rotate bottom_pages rotate_interval \
 		         notification.enabled notification.duration; do
 			# uci -q get returns 1 for an unset option; set -e must not
 			# abort --show on the first missing key (the LuCI page needs
