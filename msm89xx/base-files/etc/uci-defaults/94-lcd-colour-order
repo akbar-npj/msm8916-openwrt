@@ -1,8 +1,7 @@
 #!/bin/sh
-# BOARDS: jz08c-v50 mf800b-lcd - set dashboard RGB order on first boot
-# The JZ08C V50's okaya,rh128128t panel and MF800B-LCD both need the
-# dashboard to pass RGB through. The packaged bgr default swaps red and blue.
-# Other boards keep the packaged default.
+# BOARDS: jz08c-v50 mf800b-lcd - dashboard RGB override
+# JZ08C V50 has okaya,rh128128t; MF800B-LCD also needs RGB passthrough. The
+# packaged bgr default swaps red and blue, so these boards set rgb. Others keep bgr.
 
 BOARD="$(cut -d, -f1 /tmp/sysinfo/board_name 2>/dev/null)"
 case "$BOARD" in
