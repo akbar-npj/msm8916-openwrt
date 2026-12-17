@@ -209,6 +209,7 @@ if [ ! -f "$BUILDDIR/lk2nd/build-lk1st-msm8916/emmc_appsboot.mbn" ]; then
     # to boot the recovery partition.  It is board-specific:
     #   * mf800b / mifib-v12 are buttonless; their reset button is wired to
     #     TLMM GPIO102 (active-low) and is safe to use as the recovery key.
+    #   * mf800b-lcd (H807 Pro) uses reset button GPIO23 (active-low).
     #   * hmuf02v5 (== hmu05, same board) has its reset button on TLMM GPIO37,
     #     which is ALSO the EDL strap: holding it at power-on drops the SoC
     #     straight into EDL before lk2nd runs, so it can never act as a
@@ -219,6 +220,7 @@ if [ ! -f "$BUILDDIR/lk2nd/build-lk1st-msm8916/emmc_appsboot.mbn" ]; then
     FW_NAME="$(basename "${OUT_FILE%.zip}")"
     _auto_gpio=""; _auto_low=""
     case "$FW_NAME" in
+        *mf800b-lcd*) _auto_gpio=23; _auto_low=1 ;;
         *mifib-v12*|*mf800b*) _auto_gpio=102; _auto_low=1 ;;
     esac
     if [ -n "${RECOVERY_KEY_GPIO:-}" ]; then
