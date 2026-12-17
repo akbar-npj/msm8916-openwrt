@@ -315,8 +315,12 @@ if [ -f "$lcd_ctl_src" ]; then
     board_file=$tmp/board_name
     bright_file=$tmp/brightness
     printf '0\n' > "$bright_file"
-    for board in $boards unknown; do
-        printf '%s,generic\n' "$board" > "$board_file"
+    for board in $boards unknown missing; do
+        if [ "$board" = missing ]; then
+            rm -f "$board_file"
+        else
+            printf '%s,generic\n' "$board" > "$board_file"
+        fi
         sed -e "s|/tmp/sysinfo/board_name|$board_file|g" \
             -e "s|/usr/sbin/lcd-dashboard-collect|true|g" \
             -e "s|/usr/sbin/lcd-dashboard|true|g" \
@@ -327,6 +331,7 @@ if [ -f "$lcd_ctl_src" ]; then
         case "$board" in
             mf800b-lcd) want_order=rgb; want_icons=modern; label="rgb and modern icons" ;;
             jz08c-v50)  want_order=rgb; want_icons=classic; label="rgb and classic icons" ;;
+            missing)    want_order=bgr; want_icons=classic; label="bgr and classic icons (missing board name)" ;;
             *)          want_order=bgr; want_icons=classic; label="bgr and classic icons" ;;
         esac
         order_line="set lcd-dashboard.main.colour_order=$want_order"

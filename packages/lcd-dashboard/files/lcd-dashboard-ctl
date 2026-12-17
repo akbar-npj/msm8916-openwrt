@@ -106,7 +106,7 @@ case "$cmd" in
 		uci set lcd-dashboard.main.enabled=1
 		uci set lcd-dashboard.main.refresh=5
 		uci set lcd-dashboard.main.rotation=0
-		board=$(cut -d, -f1 /tmp/sysinfo/board_name 2>/dev/null)
+		board=$(cut -d, -f1 /tmp/sysinfo/board_name 2>/dev/null || true)
 		reset_order=bgr
 		reset_icons=classic
 		case "$board" in
