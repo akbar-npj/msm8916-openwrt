@@ -106,6 +106,17 @@ case "$cmd" in
 		uci set lcd-dashboard.main.enabled=1
 		uci set lcd-dashboard.main.refresh=5
 		uci set lcd-dashboard.main.rotation=0
+		board=$(cut -d, -f1 /tmp/sysinfo/board_name 2>/dev/null)
+		reset_order=bgr
+		reset_icons=classic
+		case "$board" in
+			jz08c-v50|mf800b-lcd) reset_order=rgb ;;
+		esac
+		case "$board" in
+			mf800b-lcd) reset_icons=modern ;;
+		esac
+		uci set lcd-dashboard.main.colour_order=$reset_order
+		uci set lcd-dashboard.main.icon_set=$reset_icons
 		uci set lcd-dashboard.main.lang=en
 		uci set lcd-dashboard.main.color_top_bg=#3fb34f
 		uci set lcd-dashboard.main.color_top_fg=#ffffff
