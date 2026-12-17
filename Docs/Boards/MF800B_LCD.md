@@ -115,17 +115,20 @@ Rotating pages are off by default, so `tile1` to `tile4` and `bottom1` to
 ## Sign-off status
 
 Verified on the live unit (2026-12-14; A2 hold and dashboard fixes re-verified
-on 2026-12-15; fresh-flash colour order verified on 2026-12-17; OpenWrt
-25.12.6-r10, kernel 6.12.112):
+on 2026-12-15; fresh-flash colour order and icon set verified on 2026-12-17;
+OpenWrt 25.12.6-r10, kernel 6.12.112):
 
 - boot, USB NCM network and `/dev/ttyACM0` console
 - Wi-Fi AP with WPA2 and client traffic
 - LTE attach on a test SIM, IPv4 bearer, ping and HTTP through the router
 - 128x128 panel: vendor init, offsets, framebuffer colour order, backlight,
   MPP2 output
-- fresh flash set `colour_order=rgb` on first boot; the LCD showed red, green,
-  blue, white and black in order, for five seconds each. The dashboard
-  returned to its original settings after the test.
+- fresh flash set `colour_order=rgb` and `icon_set=modern` on first boot with
+  no pending dashboard changes; the dashboard framebuffer showed the modern
+  icons with the correct colour order
+- the colour-order panel test showed red, green, blue, white and black in
+  order, for five seconds each; the dashboard returned to its original
+  settings after the test
 - dashboard icon set and states captured from the live framebuffer on
   2026-12-17: classic and modern icons, SIM present and absent, client counts,
   active and idle traffic, charging, alert badges and rotated pages
@@ -150,7 +153,6 @@ Open:
 - upload of `recovery-mf800b-lcd.img` to the upstream release tag (the asset
   is staged on the fork release `v25.12.6-r4`; the upstream upload needs
   maintainer rights)
-- fresh-flash verification of the `icon_set=modern` first-boot default
 - longer term modem stability beyond the 20 minute soak
 
 ## Post-flash user settings
