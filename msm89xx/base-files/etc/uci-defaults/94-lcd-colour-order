@@ -12,4 +12,11 @@ esac
 uci set lcd-dashboard.main.colour_order=rgb
 uci commit lcd-dashboard
 
+case "$BOARD" in
+	mf800b-lcd)
+		uci set lcd-dashboard.main.icon_set=modern
+		uci commit lcd-dashboard
+		;;
+esac
+
 exit 0

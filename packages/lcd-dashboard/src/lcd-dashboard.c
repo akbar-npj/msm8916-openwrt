@@ -707,7 +707,8 @@ int main(int argc, char **argv)
 	}
 
 	/* middle band: up to four tiles, 32 px wide */
-	icons_128x128 = vinfo.xres == W && vinfo.yres == H;
+	icons_128x128 = vinfo.xres == W && vinfo.yres == H &&
+	                !strcmp(V("icon_set", "classic"), "modern");
 	for (i = 0; i < 4; i++) {
 		const char *src = slot[2 + i];
 		int tx = i * 32;

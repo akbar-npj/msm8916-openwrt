@@ -200,6 +200,9 @@ mv "$TMP" "$RUN/state"
 	co=$(cfg colour_order)
 	case "$co" in rgb) ;; *) co=bgr ;; esac
 	echo "colour_order=$co"
+	iset=$(cfg icon_set)
+	case "$iset" in modern) ;; *) iset=classic ;; esac
+	echo "icon_set=$iset"
 	lang=$(cfg lang)
 	case "$lang" in en|ru) ;; *) lang=en ;; esac
 	echo "lang=$lang"

@@ -270,6 +270,10 @@ return view.extend({
 					{ value: 'en', title: 'English' },
 					{ value: 'ru', title: 'Русский' }
 				]),
+				selectField('icon_set', _('Icon set'), [
+					{ value: 'classic', title: _('Classic') },
+					{ value: 'modern', title: _('Modern (128x128 panels)') }
+				]),
 				E('h3', {}, _('Notifications')),
 				boolCheck('notification.enabled', _('Show new SMS / missed call popups'), ''),
 				numberField('notification.duration', _('Popup duration (seconds)'), '6')

@@ -286,9 +286,13 @@ board_file=$(mktemp) || exit 1
 for board in $boards unknown; do
     printf '%s,generic\n' "$board" > "$board_file"
     case "$board" in
-        mf800b-lcd|jz08c-v50)
+        mf800b-lcd)
+            want=$'set lcd-dashboard.main.colour_order=rgb\ncommit lcd-dashboard\nset lcd-dashboard.main.icon_set=modern\ncommit lcd-dashboard'
+            label="rgb and modern icon set"
+            ;;
+        jz08c-v50)
             want=$'set lcd-dashboard.main.colour_order=rgb\ncommit lcd-dashboard'
-            label="rgb override"
+            label="rgb override, classic icons"
             ;;
         *) want=""; label="no override" ;;
     esac
