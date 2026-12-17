@@ -65,6 +65,8 @@ CASES = [
     ("09-modern-aux", view("modern", tiles=AUX_TILES), state()),
     ("10-wifi-error", view("modern"),
      state(clients="0", wifi_mode="none", wifi_error="1", bat="60")),
+    ("11-sms-arrived", view("modern", tiles=AUX_TILES), state(sms="2")),
+    ("12-missed-call", view("modern", tiles=AUX_TILES), state(missed="3")),
 ]
 
 
@@ -149,6 +151,22 @@ def check_layout_and_states(rendered):
         sys.exit("Wi-Fi error phone slash is missing or damaged the outline")
     if pixel(idle, 53, 42) != 0x101010 or pixel(idle, 53, 49) != 0x101010:
         sys.exit("idle phone has an error mark")
+
+    plain = rendered["09-modern-aux"]
+    sms_active = rendered["11-sms-arrived"]
+    call_active = rendered["12-missed-call"]
+    if pixel(plain, 72, 42) != 0x1e6fe0 or pixel(plain, 79, 36) != 0x101010:
+        sys.exit("inactive SMS mail is not a plain blue envelope")
+    if pixel(sms_active, 72, 42) != 0x3fb34f or pixel(sms_active, 79, 36) != 0x3fb34f:
+        sys.exit("arrived SMS icon is not a green envelope with arrow")
+    if pixel(sms_active, 105, 41) != 0x1e6fe0:
+        sys.exit("SMS state changed the inactive missed-call colour")
+    if pixel(plain, 105, 41) != 0x1e6fe0 or pixel(plain, 111, 35) != 0x101010:
+        sys.exit("inactive missed-call icon is not a plain blue handset")
+    if pixel(call_active, 105, 41) != 0x3fb34f or pixel(call_active, 111, 35) != 0x3fb34f:
+        sys.exit("missed-call icon is not a green handset with arrow")
+    if pixel(call_active, 72, 42) != 0x1e6fe0 or pixel(call_active, 79, 36) != 0x101010:
+        sys.exit("missed-call state changed the inactive SMS colour")
 
     active = rendered["01-modern"]
     idle = rendered["07-traffic-idle"]

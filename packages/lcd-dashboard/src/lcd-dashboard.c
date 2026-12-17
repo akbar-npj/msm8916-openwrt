@@ -609,12 +609,52 @@ static void icon_sms(int x, int y, uint32_t c)
 	hline(x + 9, y + 7, 3, c);
 }
 
+static void icon_down_arrow(int x, int y, uint32_t c)
+{
+	rect(x + 2, y, 2, 3, c);
+	hline(x, y + 3, 6, c);
+	hline(x + 1, y + 4, 4, c);
+	hline(x + 2, y + 5, 2, c);
+}
+
+static void icon_sms_modern(int x, int y, int alert, uint32_t c)
+{
+	int i;
+	if (alert)
+		icon_down_arrow(x + 5, y - 6, c);
+	hline(x, y, 16, c);
+	rect(x, y + 1, 1, 8, c);
+	rect(x + 15, y + 1, 1, 8, c);
+	hline(x, y + 9, 16, c);
+	for (i = 0; i < 7; i++) {
+		pixel(x + 1 + i, y + 1 + i, c);
+		pixel(x + 14 - i, y + 1 + i, c);
+	}
+}
+
 static void icon_phone(int x, int y, uint32_t c)
 {
 	rect(x + 2, y + 1, 10, 17, c);
 	rect(x + 3, y + 2, 8, 15, 0);
 	rect(x + 6, y + 3, 2, 3, c);
 	rect(x + 6, y + 14, 2, 2, c);
+}
+
+static void icon_phone_modern(int x, int y, int alert, uint32_t c)
+{
+	static const uint16_t rows[16] = {
+		0x7000, 0xF800, 0xFC00, 0xFC00,
+		0xFC00, 0x7C00, 0x7800, 0x3800,
+		0x3C00, 0x1E18, 0x0F3C, 0x07FE,
+		0x03FF, 0x01FF, 0x007E, 0x001C
+	};
+	int r, b;
+	if (alert)
+		icon_down_arrow(x + 5, y - 6, c);
+	for (r = 0; r < 16; r++)
+		for (b = 0; b < 16; b++)
+			if (rows[r] & (1 << (15 - b)))
+				pixel(x + b, y + r, c);
 }
 
 /* Padlock for the VPN tile: shackle above, body below, keyhole knocked out. */
@@ -958,14 +998,25 @@ int main(int argc, char **argv)
 			snprintf(label, sizeof(label), "%s", lang_ru ? "ТЕМП" : "TEMP");
 		} else if (!strcmp(src, "sms")) {
 			int n = atoi_safe(S("sms_unread", "-1"), -1);
-			ic = (n > 0) ? tile_on : tile_off;
-			icon_sms(tx + 9, icon_y, ic);
+			if (icons_128x128) {
+				ic = n > 0 ? tile_on : 0x1e6fe0u;
+				icon_sms_modern(tx + 8, icon_y + 5, n > 0, ic);
+			} else {
+				ic = (n > 0) ? tile_on : tile_off;
+				icon_sms(tx + 9, icon_y, ic);
+			}
 			snprintf(label, sizeof(label), n < 0 ? (lang_ru ? "СМС" : "SMS") : "S%d", n);
 		} else if (!strcmp(src, "missed")) {
 			int n = atoi_safe(S("missed_calls", "-1"), -1);
 			int ring = atoi_safe(S("call_active", "0"), 0);
-			ic = (ring || n > 0) ? tile_on : tile_off;
-			icon_phone(tx + 9, icon_y, ic);
+			int active = ring || n > 0;
+			if (icons_128x128) {
+				ic = active ? tile_on : 0x1e6fe0u;
+				icon_phone_modern(tx + 8, icon_y + 4, active, ic);
+			} else {
+				ic = active ? tile_on : tile_off;
+				icon_phone(tx + 9, icon_y, ic);
+			}
 			if (ring)
 				snprintf(label, sizeof(label), "%s", lang_ru ? "ЗВОН" : "RING");
 			else
