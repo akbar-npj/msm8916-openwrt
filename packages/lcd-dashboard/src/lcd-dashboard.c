@@ -483,23 +483,31 @@ static void icon_sim(int x, int y, uint32_t c)
 	hline(x + 3, y + 13, 3, c);
 }
 
-static void icon_sim_card(int x, int y, uint32_t c, int present)
+static void icon_sim_card(int x, int y, uint32_t c, int present, uint32_t bg)
 {
 	int i;
-	hline(x + 1, y + 1, 9, c);
-	rect(x + 1, y + 2, 1, 15, c);
+	/* When absent, dim the card itself so the red prohibition stroke and
+	 * label carry the error instead of red detail fighting red slash. */
+	uint32_t g = present ? c : 0x7a7a7au;
+	hline(x + 1, y + 1, 9, g);
+	rect(x + 1, y + 2, 1, 15, g);
 	for (i = 0; i < 4; i++)
-		pixel(x + 10 + i, y + 2 + i, c);
-	rect(x + 13, y + 6, 1, 11, c);
-	hline(x + 1, y + 17, 13, c);
+		pixel(x + 10 + i, y + 2 + i, g);
+	rect(x + 13, y + 6, 1, 11, g);
+	hline(x + 1, y + 17, 13, g);
 	for (i = 0; i < 3; i++) {
-		rect(x + 4, y + 7 + i * 3, 3, 2, c);
-		rect(x + 8, y + 7 + i * 3, 3, 2, c);
+		rect(x + 4, y + 7 + i * 3, 3, 2, g);
+		rect(x + 8, y + 7 + i * 3, 3, 2, g);
 	}
 	if (!present) {
 		for (i = 0; i < 13; i++) {
-			pixel(x + 12 - i, y + 3 + i, c);
-			pixel(x + 11 - i, y + 3 + i, c);
+			int ax = x + 12 - i, ay = y + 3 + i;
+			pixel(ax, ay - 1, bg); pixel(ax, ay + 1, bg); pixel(ax, ay, bg);
+			pixel(ax - 1, ay - 1, bg); pixel(ax - 1, ay + 1, bg); pixel(ax - 1, ay, bg);
+		}
+		for (i = 0; i < 13; i++) {
+			int ax = x + 12 - i, ay = y + 3 + i;
+			pixel(ax, ay, c); pixel(ax - 1, ay, c);
 		}
 	}
 }
@@ -514,20 +522,29 @@ static void icon_wifi(int x, int y, uint32_t c)
 	rect(x + 4, y + 14, 6, 2, c);
 }
 
-static void icon_wifi_clients(int x, int y, uint32_t c, int connected)
+static void icon_wifi_clients(int x, int y, uint32_t c, int connected, uint32_t bg)
 {
 	int i;
-	hline(x, y + 1, 13, c);
-	rect(x, y + 2, 1, 8, c);
-	rect(x + 12, y + 2, 1, 8, c);
-	hline(x, y + 10, 13, c);
-	rect(x + 5, y + 11, 3, 2, c);
-	hline(x + 2, y + 13, 9, c);
-	hline(x + 15, y + 3, 7, c);
-	rect(x + 15, y + 4, 1, 9, c);
-	rect(x + 21, y + 4, 1, 9, c);
-	hline(x + 15, y + 13, 7, c);
+	/* Disconnected: dim the device outline so the bright red X reads as
+	 * the prohibition mark rather than merging with red hardware detail. */
+	uint32_t g = connected ? c : 0x7a7a7au;
+	hline(x, y + 1, 13, g);
+	rect(x, y + 2, 1, 8, g);
+	rect(x + 12, y + 2, 1, 8, g);
+	hline(x, y + 10, 13, g);
+	rect(x + 5, y + 11, 3, 2, g);
+	hline(x + 2, y + 13, 9, g);
+	hline(x + 15, y + 3, 7, g);
+	rect(x + 15, y + 4, 1, 9, g);
+	rect(x + 21, y + 4, 1, 9, g);
+	hline(x + 15, y + 13, 7, g);
 	if (!connected) {
+		for (i = 0; i < 6; i++) {
+			int x1 = x + 16 + i, y1 = y + 5 + i;
+			int x2 = x + 21 - i, y2 = y + 5 + i;
+			pixel(x1, y1 - 1, bg); pixel(x1, y1 + 1, bg); pixel(x1, y1, bg);
+			pixel(x2, y2 - 1, bg); pixel(x2, y2 + 1, bg); pixel(x2, y2, bg);
+		}
 		for (i = 0; i < 6; i++) {
 			pixel(x + 16 + i, y + 5 + i, c);
 			pixel(x + 21 - i, y + 5 + i, c);
@@ -557,12 +574,11 @@ static void icon_bolt(int x, int y, uint32_t c)
 				pixel(x + b, y + r, c);
 }
 
-static void icon_arrow(int x, int y, int up, int modern, int active, uint32_t c)
+static void icon_arrow(int x, int y, int up, int modern, uint32_t c)
 {
 	int tip_w, step, shaft, i;
 	if (modern) {
-		if (active) { tip_w = 2; step = 2; shaft = 2; }
-		else      { tip_w = 1; step = 1; shaft = 1; }
+		tip_w = 2; step = 2; shaft = 2;
 	} else {
 		tip_w = 1; step = 2; shaft = 2;
 	}
@@ -846,18 +862,18 @@ int main(int argc, char **argv)
 			on = strcmp(S("sim", "absent"), "absent") != 0;
 			ic = on ? tile_on : tile_off;
 			if (icons_128x128)
-				icon_sim_card(tx + 9, 34, ic, on);
+				icon_sim_card(tx + 9, 37, ic, on, mid_bg);
 			else
-				icon_sim(tx + 9, 34, ic);
+				icon_sim(tx + 9, 37, ic);
 			snprintf(label, sizeof(label), "%s", lang_ru ? "СИМ" : "SIM");
 		} else if (!strcmp(src, "wifi")) {
 			int clients = atoi_safe(S("clients", "0"), 0);
 			ic = clients > 0 ? tile_on : tile_off;
 			if (icons_128x128) {
-				icon_wifi_clients(tx + 5, 34, ic, clients > 0);
+				icon_wifi_clients(tx + 5, 37, ic, clients > 0, mid_bg);
 				snprintf(label, sizeof(label), "%d", clients);
 			} else {
-				icon_wifi(tx + 9, 34, ic);
+				icon_wifi(tx + 9, 37, ic);
 				snprintf(label, sizeof(label), "W%d", clients);
 			}
 		} else if (!strcmp(src, "traffic")) {
@@ -866,27 +882,28 @@ int main(int argc, char **argv)
 			int up_x = tx + (icons_128x128 ? 17 : 6);
 			int down_x = tx + (icons_128x128 ? 7 : 18);
 			uint32_t dim = (top_bg >> 1) & 0x7f7f7f;
+			uint32_t idle = 0x808080u;
 			ic = (rx || tx_) ? tile_on : dim;
 			if (icons_128x128) {
-				icon_arrow(up_x, 34, 1, 1, rx, rx ? tile_on : dim);
-				icon_arrow(down_x, 34, 0, 1, tx_, tx_ ? tile_on : dim);
+				icon_arrow(up_x, 37, 1, 1, rx ? tile_on : idle);
+				icon_arrow(down_x, 37, 0, 1, tx_ ? tile_on : idle);
 			} else {
-				icon_arrow(up_x, 34, 1, 0, 1, rx ? tile_on : ic);
-				icon_arrow(down_x, 34, 0, 0, 1, tx_ ? tile_on : ic);
+				icon_arrow(up_x, 37, 1, 0, rx ? tile_on : ic);
+				icon_arrow(down_x, 37, 0, 0, tx_ ? tile_on : ic);
 			}
 			snprintf(label, sizeof(label), "%s", lang_ru ? "СЕТЬ" : "DATA");
 		} else if (!strcmp(src, "battery")) {
 			int charging = atoi_safe(S("charging", "0"), 0);
 			pct = atoi_safe(S("battery", "0"), 0);
 			ic = (pct < 20) ? tile_off : tile_on;
-			icon_battery(tx + 9, 34, pct, ic);
+			icon_battery(tx + 9, 37, pct, ic);
 			if (icons_128x128 && charging)
-				icon_bolt(tx + 11, 39, top_fg);
+				icon_bolt(tx + 13, 44, top_fg);
 			snprintf(label, sizeof(label), "%d%%", pct);
 		} else if (!strcmp(src, "vpn")) {
 			on = !strcmp(S("vpn", "off"), "on");
 			ic = on ? tile_on : tile_off;
-			icon_vpn(tx + 8, 30, ic);
+			icon_vpn(tx + 8, 37, ic);
 			snprintf(label, sizeof(label), "%s", on ? "VPN" : (lang_ru ? "ВЫКЛ" : "OFF"));
 		} else if (!strcmp(src, "cpu_temp")) {
 			int t = atoi_safe(S("cpu_temp", "-1"), -1);
@@ -896,18 +913,18 @@ int main(int argc, char **argv)
 				snprintf(val, sizeof(val), "%s", lang_ru ? "Н/Д" : "N/A");
 			else
 				snprintf(val, sizeof(val), "%dC", t);
-			draw_text_centred(tx + 1, 40, 30, val, 1, ic);
+			draw_text_centred(tx + 1, 43, 30, val, 1, ic);
 			snprintf(label, sizeof(label), "%s", lang_ru ? "ТЕМП" : "TEMP");
 		} else if (!strcmp(src, "sms")) {
 			int n = atoi_safe(S("sms_unread", "-1"), -1);
 			ic = (n > 0) ? tile_on : tile_off;
-			icon_sms(tx + 9, 34, ic);
+			icon_sms(tx + 9, 37, ic);
 			snprintf(label, sizeof(label), n < 0 ? (lang_ru ? "СМС" : "SMS") : "S%d", n);
 		} else if (!strcmp(src, "missed")) {
 			int n = atoi_safe(S("missed_calls", "-1"), -1);
 			int ring = atoi_safe(S("call_active", "0"), 0);
 			ic = (ring || n > 0) ? tile_on : tile_off;
-			icon_phone(tx + 9, 34, ic);
+			icon_phone(tx + 9, 37, ic);
 			if (ring)
 				snprintf(label, sizeof(label), "%s", lang_ru ? "ЗВОН" : "RING");
 			else
