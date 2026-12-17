@@ -483,6 +483,21 @@ static void icon_sim(int x, int y, uint32_t c)
 	hline(x + 3, y + 13, 3, c);
 }
 
+static void icon_sim_card(int x, int y, uint32_t c)
+{
+	int i;
+	hline(x + 1, y + 1, 9, c);
+	rect(x + 1, y + 2, 1, 15, c);
+	for (i = 0; i < 4; i++)
+		pixel(x + 10 + i, y + 2 + i, c);
+	rect(x + 13, y + 6, 1, 11, c);
+	hline(x + 1, y + 17, 13, c);
+	for (i = 0; i < 3; i++) {
+		rect(x + 4, y + 7 + i * 3, 3, 2, c);
+		rect(x + 8, y + 7 + i * 3, 3, 2, c);
+	}
+}
+
 static void icon_wifi(int x, int y, uint32_t c)
 {
 	/* three nested arcs approximated by stepped rows */
@@ -491,6 +506,21 @@ static void icon_wifi(int x, int y, uint32_t c)
 	hline(x + 0, y + 9, 14, c);
 	rect(x + 6, y + 12, 2, 3, c);
 	rect(x + 4, y + 14, 6, 2, c);
+}
+
+static void icon_wifi_clients(int x, int y, uint32_t c)
+{
+	hline(x, y + 1, 13, c);
+	rect(x, y + 2, 1, 8, c);
+	rect(x + 12, y + 2, 1, 8, c);
+	hline(x, y + 10, 13, c);
+	rect(x + 5, y + 11, 3, 2, c);
+	hline(x + 2, y + 13, 9, c);
+	hline(x + 15, y + 3, 7, c);
+	rect(x + 15, y + 4, 1, 9, c);
+	rect(x + 21, y + 4, 1, 9, c);
+	pixel(x + 18, y + 11, c);
+	hline(x + 15, y + 13, 7, c);
 }
 
 static void icon_battery(int x, int y, int pct, uint32_t c)
@@ -505,17 +535,18 @@ static void icon_battery(int x, int y, int pct, uint32_t c)
 	rect(x + 2, y + 5 + 10 - fill, 10, fill, c);
 }
 
-static void icon_arrow(int x, int y, int up, uint32_t c)
+static void icon_arrow(int x, int y, int up, int centred_head, uint32_t c)
 {
+	int tip_width = centred_head ? 2 : 1;
 	int i;
 	if (up) {
 		for (i = 0; i < 5; i++)
-			hline(x + 3 - i, y + i, 1 + i * 2, c);
+			hline(x + 3 - i, y + i, tip_width + i * 2, c);
 		rect(x + 3, y + 5, 2, 9, c);
 	} else {
 		rect(x + 3, y, 2, 9, c);
 		for (i = 4; i >= 0; i--)
-			hline(x + 3 - i, y + 9 + (4 - i), 1 + i * 2, c);
+			hline(x + 3 - i, y + 9 + (4 - i), tip_width + i * 2, c);
 	}
 }
 
@@ -581,7 +612,7 @@ int main(int argc, char **argv)
 	uint32_t top_bg, top_fg, mid_bg, bot_bg, bot_fg;
 	uint32_t tile_on, tile_off, pop_bg, pop_fg;
 	const char *slot[8];
-	int i, lang_ru = 0;
+	int i, lang_ru = 0, icons_128x128;
 
 	/* Board gate: the renderer is harmless if fb0 is missing or not ours. */
 	if (fb_open() < 0)
@@ -677,6 +708,7 @@ int main(int argc, char **argv)
 	}
 
 	/* middle band: up to four tiles, 32 px wide */
+	icons_128x128 = vinfo.xres == W && vinfo.yres == H;
 	for (i = 0; i < 4; i++) {
 		const char *src = slot[2 + i];
 		int tx = i * 32;
@@ -690,19 +722,29 @@ int main(int argc, char **argv)
 		if (!strcmp(src, "sim")) {
 			on = strcmp(S("sim", "absent"), "absent") != 0;
 			ic = on ? tile_on : tile_off;
-			icon_sim(tx + 9, 34, ic);
+			if (icons_128x128)
+				icon_sim_card(tx + 9, 34, ic);
+			else
+				icon_sim(tx + 9, 34, ic);
 			snprintf(label, sizeof(label), "%s", lang_ru ? "СИМ" : "SIM");
 		} else if (!strcmp(src, "wifi")) {
-			on = atoi_safe(S("clients", "0"), 0) > 0;
-			ic = on ? tile_on : tile_off;
-			icon_wifi(tx + 9, 34, ic);
-			snprintf(label, sizeof(label), "W%d", atoi_safe(S("clients", "0"), 0));
+			int clients = atoi_safe(S("clients", "0"), 0);
+			ic = clients > 0 ? tile_on : tile_off;
+			if (icons_128x128) {
+				icon_wifi_clients(tx + 5, 34, ic);
+				snprintf(label, sizeof(label), "%d", clients);
+			} else {
+				icon_wifi(tx + 9, 34, ic);
+				snprintf(label, sizeof(label), "W%d", clients);
+			}
 		} else if (!strcmp(src, "traffic")) {
 			int rx = atoi_safe(S("rx_active", "0"), 0);
 			int tx_ = atoi_safe(S("tx_active", "0"), 0);
+			int up_x = tx + (icons_128x128 ? 17 : 6);
+			int down_x = tx + (icons_128x128 ? 7 : 18);
 			ic = (rx || tx_) ? tile_on : (top_bg >> 1) & 0x7f7f7f;
-			icon_arrow(tx + 6, 34, 1, rx ? tile_on : ic);
-			icon_arrow(tx + 18, 34, 0, tx_ ? tile_on : ic);
+			icon_arrow(up_x, 34, 1, icons_128x128, rx ? tile_on : ic);
+			icon_arrow(down_x, 34, 0, icons_128x128, tx_ ? tile_on : ic);
 			snprintf(label, sizeof(label), "%s", lang_ru ? "СЕТЬ" : "DATA");
 		} else if (!strcmp(src, "battery")) {
 			pct = atoi_safe(S("battery", "0"), 0);
