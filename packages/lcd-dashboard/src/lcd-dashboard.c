@@ -519,7 +519,6 @@ static void icon_wifi_clients(int x, int y, uint32_t c)
 	hline(x + 15, y + 3, 7, c);
 	rect(x + 15, y + 4, 1, 9, c);
 	rect(x + 21, y + 4, 1, 9, c);
-	pixel(x + 18, y + 11, c);
 	hline(x + 15, y + 13, 7, c);
 }
 
