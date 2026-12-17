@@ -522,33 +522,35 @@ static void icon_wifi(int x, int y, uint32_t c)
 	rect(x + 4, y + 14, 6, 2, c);
 }
 
-static void icon_wifi_clients(int x, int y, uint32_t c, int connected, uint32_t bg)
+static void icon_wifi_clients(int x, int y, uint32_t c, int connected, int error)
 {
 	int i;
-	/* Disconnected: dim the device outline so the bright red X reads as
-	 * the prohibition mark rather than merging with red hardware detail. */
-	uint32_t g = connected ? c : 0x7a7a7au;
-	hline(x, y + 1, 13, g);
-	rect(x, y + 2, 1, 8, g);
-	rect(x + 12, y + 2, 1, 8, g);
-	hline(x, y + 10, 13, g);
-	rect(x + 5, y + 11, 3, 2, g);
-	hline(x + 2, y + 13, 9, g);
-	hline(x + 15, y + 3, 7, g);
-	rect(x + 15, y + 4, 1, 9, g);
-	rect(x + 21, y + 4, 1, 9, g);
-	hline(x + 15, y + 13, 7, g);
-	if (!connected) {
-		for (i = 0; i < 6; i++) {
-			int x1 = x + 16 + i, y1 = y + 5 + i;
-			int x2 = x + 21 - i, y2 = y + 5 + i;
-			pixel(x1, y1 - 1, bg); pixel(x1, y1 + 1, bg); pixel(x1, y1, bg);
-			pixel(x2, y2 - 1, bg); pixel(x2, y2 + 1, bg); pixel(x2, y2, bg);
-		}
-		for (i = 0; i < 6; i++) {
-			pixel(x + 16 + i, y + 5 + i, c);
-			pixel(x + 21 - i, y + 5 + i, c);
-		}
+	hline(x, y + 1, 13, c);
+	rect(x, y + 2, 1, 8, c);
+	rect(x + 12, y + 2, 1, 8, c);
+	hline(x, y + 10, 13, c);
+	rect(x + 5, y + 11, 3, 2, c);
+	hline(x + 2, y + 13, 9, c);
+	rect(x + 3, y + 3, 2, 2, c);
+	rect(x + 8, y + 3, 2, 2, c);
+	if (error) {
+		hline(x + 4, y + 6, 5, c);
+		pixel(x + 3, y + 7, c);
+		pixel(x + 9, y + 7, c);
+	} else if (connected) {
+		pixel(x + 3, y + 6, c);
+		hline(x + 4, y + 7, 5, c);
+		pixel(x + 9, y + 6, c);
+	} else {
+		hline(x + 4, y + 7, 5, c);
+	}
+	hline(x + 15, y + 3, 7, c);
+	rect(x + 15, y + 4, 1, 9, c);
+	rect(x + 21, y + 4, 1, 9, c);
+	hline(x + 15, y + 13, 7, c);
+	if (error) {
+		for (i = 0; i < 9; i++)
+			pixel(x + 16 + (i * 4) / 8, y + 12 - i, c);
 	}
 }
 
@@ -566,11 +568,14 @@ static void icon_battery(int x, int y, int pct, uint32_t c)
 
 static void icon_bolt(int x, int y, uint32_t c)
 {
-	static const uint8_t rows[7] = {0x06, 0x0E, 0x1C, 0x0C, 0x06, 0x07, 0x03};
+	static const uint8_t rows[10] = {
+		0x1E, 0x3E, 0x7C, 0xF0, 0xFE,
+		0x7E, 0x1E, 0x38, 0x70, 0x40
+	};
 	int r, b;
-	for (r = 0; r < 7; r++)
-		for (b = 0; b < 5; b++)
-			if (rows[r] & (1 << (4 - b)))
+	for (r = 0; r < 10; r++)
+		for (b = 0; b < 8; b++)
+			if (rows[r] & (1 << (7 - b)))
 				pixel(x + b, y + r, c);
 }
 
@@ -619,6 +624,32 @@ static void icon_vpn(int x, int y, uint32_t c)
 	rect(x + 5, y + 2, 4, 5, 0);
 	rect(x, y + 8, 14, 11, c);
 	rect(x + 6, y + 11, 2, 4, 0);
+}
+
+static void icon_vpn_shield(int x, int y, uint32_t c, uint32_t bg)
+{
+	hline(x + 2, y, 14, c);
+	rect(x + 1, y + 1, 1, 6, c);
+	rect(x + 16, y + 1, 1, 6, c);
+	rect(x + 2, y + 7, 1, 2, c);
+	rect(x + 15, y + 7, 1, 2, c);
+	rect(x + 3, y + 9, 1, 2, c);
+	rect(x + 14, y + 9, 1, 2, c);
+	rect(x + 4, y + 11, 1, 2, c);
+	rect(x + 13, y + 11, 1, 2, c);
+	pixel(x + 5, y + 13, c);
+	pixel(x + 12, y + 13, c);
+	pixel(x + 6, y + 14, c);
+	pixel(x + 11, y + 14, c);
+	pixel(x + 7, y + 15, c);
+	pixel(x + 10, y + 15, c);
+	pixel(x + 8, y + 16, c);
+	pixel(x + 9, y + 16, c);
+	hline(x + 7, y + 3, 4, c);
+	rect(x + 7, y + 4, 1, 3, c);
+	rect(x + 10, y + 4, 1, 3, c);
+	rect(x + 6, y + 6, 6, 7, c);
+	rect(x + 8, y + 8, 2, 3, bg);
 }
 
 /* One-shot boot splash.  The dashboard daemon repaints the same framebuffer
@@ -870,9 +901,14 @@ int main(int argc, char **argv)
 			snprintf(label, sizeof(label), "%s", lang_ru ? "СИМ" : "SIM");
 		} else if (!strcmp(src, "wifi")) {
 			int clients = atoi_safe(S("clients", "0"), 0);
-			ic = clients > 0 ? tile_on : tile_off;
+			int connected = clients > 0;
+			ic = connected ? tile_on : tile_off;
 			if (icons_128x128) {
-				icon_wifi_clients(tx + 5, icon_y, ic, clients > 0, mid_bg);
+				int wifi_error = atoi_safe(S("wifi_error", "-1"), -1);
+				if (wifi_error < 0)
+					wifi_error = strcmp(S("wifi_mode", "AP"), "AP") != 0;
+				ic = wifi_error ? tile_off : (connected ? tile_on : 0x1e6fe0u);
+				icon_wifi_clients(tx + 5, icon_y, ic, connected, wifi_error);
 				snprintf(label, sizeof(label), "%d", clients);
 			} else {
 				icon_wifi(tx + 9, icon_y, ic);
@@ -900,12 +936,15 @@ int main(int argc, char **argv)
 			ic = (pct < 20) ? tile_off : tile_on;
 			icon_battery(tx + 9, icon_y, pct, ic);
 			if (icons_128x128 && charging)
-				icon_bolt(tx + 13, 44, top_fg);
+				icon_bolt(tx + 12, icon_y + 5, top_fg);
 			snprintf(label, sizeof(label), "%d%%", pct);
 		} else if (!strcmp(src, "vpn")) {
 			on = !strcmp(S("vpn", "off"), "on");
 			ic = on ? tile_on : tile_off;
-			icon_vpn(tx + 8, icons_128x128 ? 37 : 30, ic);
+			if (icons_128x128)
+				icon_vpn_shield(tx + 7, icon_y, ic, mid_bg);
+			else
+				icon_vpn(tx + 8, icons_128x128 ? 37 : 30, ic);
 			snprintf(label, sizeof(label), "%s", on ? "VPN" : (lang_ru ? "ВЫКЛ" : "OFF"));
 		} else if (!strcmp(src, "cpu_temp")) {
 			int t = atoi_safe(S("cpu_temp", "-1"), -1);

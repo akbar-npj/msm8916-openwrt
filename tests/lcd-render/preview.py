@@ -34,10 +34,11 @@ def view(iset, extra="", tiles=None):
 
 
 def state(sim="present", clients="3", rx="1", tx="1", bat="85", chg="0",
-          sms="0", missed="0", call="0", extra=""):
+          sms="0", missed="0", call="0", wifi_mode="AP", wifi_error="0",
+          extra=""):
     return (
         "operator=TEST\nsignal=4\n"
-        f"sim={sim}\nclients={clients}\n"
+        f"sim={sim}\nwifi_mode={wifi_mode}\nwifi_error={wifi_error}\nclients={clients}\n"
         f"rx_active={rx}\ntx_active={tx}\n"
         f"battery={bat}\ncharging={chg}\n"
         f"sms_unread={sms}\nmissed_calls={missed}\ncall_active={call}\n" + extra
@@ -62,6 +63,8 @@ CASES = [
     ("07-traffic-idle", view("modern"), state(rx="0", tx="0")),
     ("08-classic-aux", view("classic", tiles=AUX_TILES), state()),
     ("09-modern-aux", view("modern", tiles=AUX_TILES), state()),
+    ("10-wifi-error", view("modern"),
+     state(clients="0", wifi_mode="none", wifi_error="1", bat="60")),
 ]
 
 
@@ -120,10 +123,32 @@ def check_layout_and_states(rendered):
         sys.exit("classic VPN icon did not keep its original row")
     if pixel(modern_aux, 10, 30) != 0x3fb34f or pixel(modern_aux, 10, 37) != 0xc62828:
         sys.exit("modern VPN icon is not at the expected row")
+    if pixel(modern_aux, 13, 45) != 0xc62828 or pixel(modern_aux, 15, 45) != 0x101010:
+        sys.exit("modern VPN lock is not inside the shield")
     if topmost_non_bg(classic_aux, 32, 63) != 40:
         sys.exit("classic CPU temperature text did not keep its original row")
     if topmost_non_bg(modern_aux, 32, 63) != 43:
         sys.exit("modern CPU temperature text is not at the expected row")
+
+    charging = rendered["03-charging-rx"]
+    if pixel(charging, 111, 42) != 0xffffff:
+        sys.exit("charging bolt is not drawn inside the battery")
+
+    active = rendered["01-modern"]
+    idle = rendered["02-sim-absent"]
+    error = rendered["10-wifi-error"]
+    if pixel(active, 37, 38) != 0x3fb34f or pixel(idle, 37, 38) != 0x1e6fe0:
+        sys.exit("connected or idle Wi-Fi icon has the wrong colour")
+    if pixel(error, 37, 38) != 0xc62828:
+        sys.exit("Wi-Fi error icon is not red")
+    if pixel(active, 40, 43) != 0x3fb34f or pixel(idle, 40, 43) != 0x101010:
+        sys.exit("Wi-Fi connected and idle faces do not match")
+    if pixel(error, 41, 43) != 0xc62828 or pixel(error, 40, 44) != 0xc62828:
+        sys.exit("Wi-Fi error face is not a frown")
+    if pixel(error, 52, 42) != 0xc62828 or pixel(error, 53, 49) != 0xc62828:
+        sys.exit("Wi-Fi error phone slash is missing or damaged the outline")
+    if pixel(idle, 53, 42) != 0x101010 or pixel(idle, 53, 49) != 0x101010:
+        sys.exit("idle phone has an error mark")
 
     active = rendered["01-modern"]
     idle = rendered["07-traffic-idle"]
