@@ -483,7 +483,7 @@ static void icon_sim(int x, int y, uint32_t c)
 	hline(x + 3, y + 13, 3, c);
 }
 
-static void icon_sim_card(int x, int y, uint32_t c)
+static void icon_sim_card(int x, int y, uint32_t c, int present)
 {
 	int i;
 	hline(x + 1, y + 1, 9, c);
@@ -495,6 +495,12 @@ static void icon_sim_card(int x, int y, uint32_t c)
 	for (i = 0; i < 3; i++) {
 		rect(x + 4, y + 7 + i * 3, 3, 2, c);
 		rect(x + 8, y + 7 + i * 3, 3, 2, c);
+	}
+	if (!present) {
+		for (i = 0; i < 13; i++) {
+			pixel(x + 12 - i, y + 3 + i, c);
+			pixel(x + 11 - i, y + 3 + i, c);
+		}
 	}
 }
 
@@ -508,8 +514,9 @@ static void icon_wifi(int x, int y, uint32_t c)
 	rect(x + 4, y + 14, 6, 2, c);
 }
 
-static void icon_wifi_clients(int x, int y, uint32_t c)
+static void icon_wifi_clients(int x, int y, uint32_t c, int connected)
 {
+	int i;
 	hline(x, y + 1, 13, c);
 	rect(x, y + 2, 1, 8, c);
 	rect(x + 12, y + 2, 1, 8, c);
@@ -520,6 +527,12 @@ static void icon_wifi_clients(int x, int y, uint32_t c)
 	rect(x + 15, y + 4, 1, 9, c);
 	rect(x + 21, y + 4, 1, 9, c);
 	hline(x + 15, y + 13, 7, c);
+	if (!connected) {
+		for (i = 0; i < 6; i++) {
+			pixel(x + 16 + i, y + 5 + i, c);
+			pixel(x + 21 - i, y + 5 + i, c);
+		}
+	}
 }
 
 static void icon_battery(int x, int y, int pct, uint32_t c)
@@ -534,18 +547,33 @@ static void icon_battery(int x, int y, int pct, uint32_t c)
 	rect(x + 2, y + 5 + 10 - fill, 10, fill, c);
 }
 
-static void icon_arrow(int x, int y, int up, int centred_head, uint32_t c)
+static void icon_bolt(int x, int y, uint32_t c)
 {
-	int tip_width = centred_head ? 2 : 1;
-	int i;
+	static const uint8_t rows[7] = {0x06, 0x0E, 0x1C, 0x0C, 0x06, 0x07, 0x03};
+	int r, b;
+	for (r = 0; r < 7; r++)
+		for (b = 0; b < 5; b++)
+			if (rows[r] & (1 << (4 - b)))
+				pixel(x + b, y + r, c);
+}
+
+static void icon_arrow(int x, int y, int up, int modern, int active, uint32_t c)
+{
+	int tip_w, step, shaft, i;
+	if (modern) {
+		if (active) { tip_w = 2; step = 2; shaft = 2; }
+		else      { tip_w = 1; step = 1; shaft = 1; }
+	} else {
+		tip_w = 1; step = 2; shaft = 2;
+	}
 	if (up) {
 		for (i = 0; i < 5; i++)
-			hline(x + 3 - i, y + i, tip_width + i * 2, c);
-		rect(x + 3, y + 5, 2, 9, c);
+			hline(x + 3 - i, y + i, tip_w + i * step, c);
+		rect(x + 3, y + 5, shaft, 9, c);
 	} else {
-		rect(x + 3, y, 2, 9, c);
+		rect(x + 3, y, shaft, 9, c);
 		for (i = 4; i >= 0; i--)
-			hline(x + 3 - i, y + 9 + (4 - i), tip_width + i * 2, c);
+			hline(x + 3 - i, y + 9 + (4 - i), tip_w + i * step, c);
 	}
 }
 
@@ -723,7 +751,7 @@ int main(int argc, char **argv)
 			on = strcmp(S("sim", "absent"), "absent") != 0;
 			ic = on ? tile_on : tile_off;
 			if (icons_128x128)
-				icon_sim_card(tx + 9, 34, ic);
+				icon_sim_card(tx + 9, 34, ic, on);
 			else
 				icon_sim(tx + 9, 34, ic);
 			snprintf(label, sizeof(label), "%s", lang_ru ? "СИМ" : "SIM");
@@ -731,7 +759,7 @@ int main(int argc, char **argv)
 			int clients = atoi_safe(S("clients", "0"), 0);
 			ic = clients > 0 ? tile_on : tile_off;
 			if (icons_128x128) {
-				icon_wifi_clients(tx + 5, 34, ic);
+				icon_wifi_clients(tx + 5, 34, ic, clients > 0);
 				snprintf(label, sizeof(label), "%d", clients);
 			} else {
 				icon_wifi(tx + 9, 34, ic);
@@ -742,14 +770,23 @@ int main(int argc, char **argv)
 			int tx_ = atoi_safe(S("tx_active", "0"), 0);
 			int up_x = tx + (icons_128x128 ? 17 : 6);
 			int down_x = tx + (icons_128x128 ? 7 : 18);
-			ic = (rx || tx_) ? tile_on : (top_bg >> 1) & 0x7f7f7f;
-			icon_arrow(up_x, 34, 1, icons_128x128, rx ? tile_on : ic);
-			icon_arrow(down_x, 34, 0, icons_128x128, tx_ ? tile_on : ic);
+			uint32_t dim = (top_bg >> 1) & 0x7f7f7f;
+			ic = (rx || tx_) ? tile_on : dim;
+			if (icons_128x128) {
+				icon_arrow(up_x, 34, 1, 1, rx, rx ? tile_on : dim);
+				icon_arrow(down_x, 34, 0, 1, tx_, tx_ ? tile_on : dim);
+			} else {
+				icon_arrow(up_x, 34, 1, 0, 1, rx ? tile_on : ic);
+				icon_arrow(down_x, 34, 0, 0, 1, tx_ ? tile_on : ic);
+			}
 			snprintf(label, sizeof(label), "%s", lang_ru ? "СЕТЬ" : "DATA");
 		} else if (!strcmp(src, "battery")) {
+			int charging = atoi_safe(S("charging", "0"), 0);
 			pct = atoi_safe(S("battery", "0"), 0);
 			ic = (pct < 20) ? tile_off : tile_on;
 			icon_battery(tx + 9, 34, pct, ic);
+			if (icons_128x128 && charging)
+				icon_bolt(tx + 11, 39, top_fg);
 			snprintf(label, sizeof(label), "%d%%", pct);
 		} else if (!strcmp(src, "vpn")) {
 			on = !strcmp(S("vpn", "off"), "on");
