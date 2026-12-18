@@ -195,6 +195,19 @@ def test_long_page_list(harness):
     print("ok long-page-list")
 
 
+def test_rotation_booleans(harness):
+    for key, other in (("tile_rotate", "bottom_rotate"),
+                       ("bottom_rotate", "tile_rotate")):
+        for flag, expected in (("1", "1"), ("true", "1"), ("on", "1"),
+                               ("0", "0"), ("false", "0"), ("off", "0")):
+            harness.ctl_set(f"{key}={flag}", f"{other}=0")
+            assert harness.uci_get("lcd-dashboard.main." + key) == flag
+            view = harness.read_view()
+            assert view[key] == expected, (key, flag, view[key])
+            assert view[other] == "0", (key, flag, view[other])
+    print("ok rotation-booleans")
+
+
 DAEMON_DATE = '''#!/usr/bin/env python3
 import os
 import pathlib
@@ -368,6 +381,7 @@ def main():
         (tmp / "ctl").mkdir()
         harness = Harness(tmp / "ctl")
         test_long_page_list(harness)
+        test_rotation_booleans(harness)
         test_daemon_cadence(tmp)
     print("pipeline checks passed")
 

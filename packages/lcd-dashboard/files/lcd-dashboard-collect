@@ -209,10 +209,12 @@ mv "$TMP" "$RUN/state"
 	lang=$(cfg lang)
 	case "$lang" in en|ru) ;; *) lang=en ;; esac
 	echo "lang=$lang"
-	tile_rot=$(cfg tile_rotate); case "$tile_rot" in 1) ;; *) tile_rot=0 ;; esac
+	tile_rot=$(cfg tile_rotate)
+	case "$tile_rot" in 1|true|on) tile_rot=1 ;; *) tile_rot=0 ;; esac
 	echo "tile_rotate=$tile_rot"
 	tpages=$(cfg tile_pages); echo "tile_pages=$tpages"
-	bot_rot=$(cfg bottom_rotate); case "$bot_rot" in 1) ;; *) bot_rot=0 ;; esac
+	bot_rot=$(cfg bottom_rotate)
+	case "$bot_rot" in 1|true|on) bot_rot=1 ;; *) bot_rot=0 ;; esac
 	echo "bottom_rotate=$bot_rot"
 	bpages=$(cfg bottom_pages); echo "bottom_pages=$bpages"
 	rint=$(cfg rotate_interval)
