@@ -55,7 +55,8 @@ The panel runs `lcd-dashboard`, configured from **System → LCD Dashboard** or
   separated by `;` and zones by `,` (up to four sources per page)
 - `bottom_rotate=1` cycles the bottom band through `bottom_pages`, with up to
   two sources per page (for example `ssid,key;ip,custom1`)
-- `rotate_interval` sets the seconds per page (default 10)
+- `rotate_interval` sets the seconds per page (default 10); each page list is
+  limited to 255 bytes
 
 Rotating pages are off by default, so `tile1` to `tile4` and `bottom1` to
 `bottom2` remain in use until enabled.

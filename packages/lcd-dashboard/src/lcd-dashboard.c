@@ -394,9 +394,11 @@ static void draw_text_centred(int x, int y, int w, const char *s, int scale, uin
 
 /* ---- key=value parsing -------------------------------------------------- */
 
+#define KV_VAL_MAX 256
+
 struct kv {
 	char key[32];
-	char val[96];
+	char val[KV_VAL_MAX];
 };
 
 static int load_kv(const char *path, struct kv *out, int max)
@@ -776,7 +778,7 @@ int main(int argc, char **argv)
 	uint32_t top_bg, top_fg, mid_bg, bot_bg, bot_fg;
 	uint32_t tile_on, tile_off, pop_bg, pop_fg;
 	const char *slot[8];
-	char tile_rot[128], bot_rot[128];
+	char tile_rot[KV_VAL_MAX], bot_rot[KV_VAL_MAX];
 	int i, lang_ru = 0, icons_128x128;
 
 	/* Board gate: the renderer is harmless if fb0 is missing or not ours. */

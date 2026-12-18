@@ -49,7 +49,12 @@ set_one() {
 				ssid|key|ip|custom1|custom2) ;;
 				*) echo "unknown source for $key: $val" >&2; return 1 ;;
 			esac ;;
-		tile_pages|bottom_pages|custom1|custom2) ;;
+		tile_pages|bottom_pages)
+			if [ "${#val}" -gt 255 ]; then
+				echo "page list too long for $key (max 255 bytes)" >&2
+				return 1
+			fi ;;
+		custom1|custom2) ;;
 		*) echo "unknown key: $key" >&2; return 1 ;;
 	esac
 
