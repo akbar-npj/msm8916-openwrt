@@ -100,10 +100,15 @@ GLYPH_ROWS = {
     "8": (14, 17, 17, 14, 17, 17, 14),
     "9": (14, 17, 17, 15, 1, 2, 12),
     "+": (0, 4, 4, 31, 4, 4, 0),
+    "-": (0, 0, 0, 31, 0, 0, 0),
+    ".": (0, 0, 0, 0, 0, 12, 12),
     "A": (14, 17, 17, 31, 17, 17, 17),
+    "B": (30, 17, 17, 30, 17, 17, 30),
     "C": (14, 17, 16, 16, 16, 17, 14),
+    "D": (30, 17, 17, 17, 17, 17, 30),
     "E": (31, 16, 16, 30, 16, 16, 31),
     "F": (31, 16, 16, 30, 16, 16, 16),
+    "I": (14, 4, 4, 4, 4, 4, 14),
     "L": (16, 16, 16, 16, 16, 16, 31),
     "M": (17, 27, 21, 21, 17, 17, 17),
     "S": (15, 16, 16, 14, 1, 1, 30),
@@ -191,6 +196,10 @@ CASES = [
      state(call="1", extra="custom1=LEFT\n")),
     ("45-top-bg-ffffff-sms", view("modern", "color_top_bg=#ffffff\n"),
      state(sms="2")),
+    ("46-top-left-ip-sms", view("modern", top_left="ip"),
+     state(sms="2", extra="ip=192.168.8.123\n")),
+    ("47-top-left-ssid-call", view("modern", top_left="ssid"),
+     state(call="1", extra="ssid=SSID-TEST\n")),
 ]
 
 
@@ -376,17 +385,18 @@ def check_layout_and_states(rendered):
         if signal_left:
             expect_pixel(data, 24, 5, 0xffffff, f"{name} signal bar")
 
-    def check_text_bitmap(name, data, x, y, text, fg, bg):
-        width = 12 * len(text) - 2
-        for py in range(y, y + 14):
-            row = (py - y) // 2
+    def check_text_bitmap(name, data, x, y, text, fg, bg, scale=2):
+        width = 6 * scale * len(text) - scale
+        height = 7 * scale
+        for py in range(y, y + height):
+            row = (py - y) // scale
             for px in range(x, x + width):
-                index = (px - x) // 12
-                offset = (px - x) % 12
-                if offset >= 10:
+                index = (px - x) // (6 * scale)
+                offset = (px - x) % (6 * scale)
+                if offset >= 5 * scale:
                     want = bg
                 else:
-                    col = offset // 2
+                    col = offset // scale
                     glyph = GLYPH_ROWS[text[index]]
                     want = fg if glyph[row] & (1 << (4 - col)) else bg
                 if pixel(data, px, py) != want:
@@ -456,6 +466,18 @@ def check_layout_and_states(rendered):
         check_text_bitmap(f"{name} left label", data, 3, 12, text,
                           0xffffff, band_colour(data))
 
+    def check_clipped_left_label(name, full_text, alert_text):
+        data = rendered[name]
+        band = band_colour(data)
+        bx = 125 - 12 * len(alert_text)
+        max_width = bx - 7
+        prefix = full_text[:(max_width + 1) // 6]
+        check_text_bitmap(f"{name} left label", data, 3, 12, prefix,
+                          0xffffff, band, scale=1)
+        for y in range(12, 17):
+            for x in range(bx - 4, bx):
+                expect_pixel(data, x, y, band, f"{name} alert gap")
+
     check_clean_top("01-modern")
     check_sms_badge("23-hidden-sms", "SMS 2")
     check_sms_badge("25-hidden-sms-count", "SMS 12")
@@ -469,12 +491,12 @@ def check_layout_and_states(rendered):
     check_clean_top("28-both-shown")
     check_call_badge("29-sms-shown-call-hidden", "CALL")
 
-    if rendered["31-top-left-long-sms"] != rendered["30-top-left-long-clear"]:
-        sys.exit("long top_left label changed when the SMS alert was active")
-    if rendered["32-top-left-long-call"] != rendered["30-top-left-long-clear"]:
-        sys.exit("long top_left label changed when the call alert was active")
     expect_pixel(rendered["30-top-left-long-clear"], 3, 12, 0xffffff,
                  "long top_left label")
+    check_sms_badge("31-top-left-long-sms", "SMS 2", signal_left=False)
+    check_clipped_left_label("31-top-left-long-sms", LONG_LEFT, "SMS 2")
+    check_call_badge("32-top-left-long-call", "CALL", signal_left=False)
+    check_clipped_left_label("32-top-left-long-call", LONG_LEFT, "CALL")
     check_sms_badge("33-top-left-short-sms", "SMS 2", signal_left=False)
     check_left_label("33-top-left-short-sms", "LEFT")
 
@@ -500,6 +522,10 @@ def check_layout_and_states(rendered):
     expect_pixel(rendered["45-top-bg-ffffff-sms"], 30, 2, 0xffffff,
                  "45 top band background")
     check_sms_badge("45-top-bg-ffffff-sms", "SMS 2")
+    check_sms_badge("46-top-left-ip-sms", "SMS 2", signal_left=False)
+    check_clipped_left_label("46-top-left-ip-sms", "192.168.8.123", "SMS 2")
+    check_call_badge("47-top-left-ssid-call", "CALL", signal_left=False)
+    check_clipped_left_label("47-top-left-ssid-call", "SSID-TEST", "CALL")
 
 
 def main():

@@ -61,7 +61,8 @@ The panel runs `lcd-dashboard`, configured from **System → LCD Dashboard** or
   firmware keeps no missed-call history
 - when an unread SMS or active call source is hidden from the middle tiles, a
   high-contrast top-band plate shows `SMS <count>` or `CALL`; an active call
-  takes priority over SMS
+  takes priority over SMS. A text `top_left` label that would reach the plate
+  is drawn at scale 1 and clipped to the space left of it
 
 Rotating pages are off by default, so `tile1` to `tile4` and `bottom1` to
 `bottom2` remain in use until enabled.

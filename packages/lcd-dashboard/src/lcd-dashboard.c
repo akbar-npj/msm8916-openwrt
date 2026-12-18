@@ -392,6 +392,28 @@ static void draw_text_centred(int x, int y, int w, const char *s, int scale, uin
 	draw_text(x + (w - tw) / 2, y, s, scale, c);
 }
 
+/* Draw whole leading characters that fit within max_width pixels. */
+static void draw_text_fitted(int x, int y, const char *s, int scale,
+			     uint32_t c, int max_width)
+{
+	int cx = x;
+
+	while (*s) {
+		uint32_t cp = next_utf8(&s);
+		const uint8_t *g = glyph_cp(cp);
+		int row, col;
+
+		if (cx + 5 * scale > x + max_width)
+			break;
+		for (row = 0; row < 7; row++)
+			for (col = 0; col < 5; col++)
+				if (g[row] & (1 << (4 - col)))
+					rect(cx + col * scale, y + row * scale,
+					     scale, scale, c);
+		cx += 6 * scale;
+	}
+}
+
 /* ---- key=value parsing -------------------------------------------------- */
 
 #define KV_VAL_MAX 256
@@ -824,6 +846,7 @@ int main(int argc, char **argv)
 	char tile_rot[KV_VAL_MAX], bot_rot[KV_VAL_MAX];
 	char alert_text[16] = "";
 	int i, lang_ru = 0, icons_128x128, alert_kind = 0;
+	int left_scale = 2, left_max_width = 0;
 
 	/* Board gate: the renderer is harmless if fb0 is missing or not ours. */
 	if (fb_open() < 0)
@@ -930,8 +953,10 @@ int main(int argc, char **argv)
 			int lw = text_width(S(slot[0], ""), 2);
 			int bx = W - 1 - (text_width(alert_text, 2) + 4);
 
-			if (lw > 0 && bx < 3 + lw)
-				alert_kind = 0;
+			if (lw > 0 && bx < 3 + lw) {
+				left_scale = 1;
+				left_max_width = bx - 7;
+			}
 		}
 	}
 
@@ -949,6 +974,8 @@ int main(int argc, char **argv)
 		int lvl = atoi_safe(S("signal", "-1"), -1);
 		/* Bars only: the operator zone to the right owns the text area. */
 		icon_signal(3, 5, lvl, top_fg, (top_bg >> 1) & 0x7f7f7f);
+	} else if (left_scale == 1) {
+		draw_text_fitted(3, 12, S(v, ""), 1, top_fg, left_max_width);
 	} else {
 		draw_text(3, 12, S(v, ""), 2, top_fg);
 	}
