@@ -87,11 +87,33 @@ MIDDLE_LIST = ";".join(MIDDLE_PAGES)
 BOTTOM_LIST = ";".join(BOTTOM_PAGES)
 LONG_LEFT = "LEFT-LABEL-LONG-0123456789"
 
-GLYPH_SAMPLE = {
-    "S": (0, 1), "M": (0, 0), "C": (0, 1), "A": (3, 0), "L": (6, 0),
-    "0": (0, 1), "1": (1, 1), "2": (6, 4), "9": (6, 1), "+": (3, 0),
-    "С": (0, 1), "М": (0, 0), "В": (0, 0), "Ы": (0, 0), "З": (0, 1),
-    "О": (0, 1),
+GLYPH_ROWS = {
+    " ": (0, 0, 0, 0, 0, 0, 0),
+    "0": (14, 17, 19, 21, 25, 17, 14),
+    "1": (4, 12, 4, 4, 4, 4, 14),
+    "2": (14, 17, 1, 2, 4, 8, 31),
+    "3": (31, 2, 4, 2, 1, 17, 14),
+    "4": (2, 6, 10, 18, 31, 2, 2),
+    "5": (31, 16, 30, 1, 1, 17, 14),
+    "6": (6, 8, 16, 30, 17, 17, 14),
+    "7": (31, 1, 2, 4, 8, 8, 8),
+    "8": (14, 17, 17, 14, 17, 17, 14),
+    "9": (14, 17, 17, 15, 1, 2, 12),
+    "+": (0, 4, 4, 31, 4, 4, 0),
+    "A": (14, 17, 17, 31, 17, 17, 17),
+    "C": (14, 17, 16, 16, 16, 17, 14),
+    "E": (31, 16, 16, 30, 16, 16, 31),
+    "F": (31, 16, 16, 30, 16, 16, 16),
+    "L": (16, 16, 16, 16, 16, 16, 31),
+    "M": (17, 27, 21, 21, 17, 17, 17),
+    "S": (15, 16, 16, 14, 1, 1, 30),
+    "T": (31, 4, 4, 4, 4, 4, 4),
+    "В": (30, 17, 17, 30, 17, 17, 30),
+    "З": (14, 17, 1, 6, 1, 17, 14),
+    "М": (17, 27, 21, 21, 17, 17, 17),
+    "О": (14, 17, 17, 17, 17, 17, 14),
+    "С": (14, 17, 16, 16, 16, 17, 14),
+    "Ы": (17, 17, 17, 29, 19, 19, 29),
 }
 
 CASES = [
@@ -163,6 +185,12 @@ CASES = [
     ("41-rot180-hidden-call", view("modern", rotation="180"), state(call="1")),
     ("42-rot270-hidden-both", view("modern", rotation="270"),
      state(sms="2", call="1")),
+    ("43-top-left-short-clear", view("modern", top_left="custom1"),
+     state(extra="custom1=LEFT\n")),
+    ("44-top-left-short-call", view("modern", top_left="custom1"),
+     state(call="1", extra="custom1=LEFT\n")),
+    ("45-top-bg-ffffff-sms", view("modern", "color_top_bg=#ffffff\n"),
+     state(sms="2")),
 ]
 
 
@@ -348,23 +376,38 @@ def check_layout_and_states(rendered):
         if signal_left:
             expect_pixel(data, 24, 5, 0xffffff, f"{name} signal bar")
 
-    def glyph_foreground(name, data, tx, text, plate):
+    def check_text_bitmap(name, data, x, y, text, fg, bg):
+        width = 12 * len(text) - 2
+        for py in range(y, y + 14):
+            row = (py - y) // 2
+            for px in range(x, x + width):
+                index = (px - x) // 12
+                offset = (px - x) % 12
+                if offset >= 10:
+                    want = bg
+                else:
+                    col = offset // 2
+                    glyph = GLYPH_ROWS[text[index]]
+                    want = fg if glyph[row] & (1 << (4 - col)) else bg
+                if pixel(data, px, py) != want:
+                    sys.exit(f"{name} glyph bitmap mismatch at {px},{py}: "
+                             f"got {pixel(data, px, py):06x}, want {want:06x}")
+
+    def alert_foreground(name, data, tx, text, plate):
+        glyph = GLYPH_ROWS[text[0]]
         fg = None
-        for index, char in enumerate(text):
-            if char == " ":
-                expect_pixel(data, tx + index * 12, 1, plate,
-                             f"{name} alert text space")
-                continue
-            row, col = GLYPH_SAMPLE[char]
-            px = tx + index * 12 + col * 2
-            py = 1 + row * 2
-            if fg is None:
-                fg = pixel(data, px, py)
-            expect_pixel(data, px, py, fg, f"{name} alert text")
+        for row in range(7):
+            for col in range(5):
+                if glyph[row] & (1 << (4 - col)):
+                    fg = pixel(data, tx + col * 2, 1 + row * 2)
+                    break
+            if fg is not None:
+                break
         if fg is None:
-            sys.exit(f"{name}: alert text is empty")
+            sys.exit(f"{name} alert text is empty")
         if contrast(fg, plate) < 7.0:
-            sys.exit(f"{name}: alert text contrast is below 7:1")
+            sys.exit(f"{name} alert text contrast is below 7:1")
+        check_text_bitmap(f"{name} alert", data, tx, 1, text, fg, plate)
         return fg
 
     def check_sms_badge(name, text, signal_left=True):
@@ -381,7 +424,7 @@ def check_layout_and_states(rendered):
         expect_pixel(data, x + bw - 1, 0, plate, f"{name} SMS plate corner")
         expect_pixel(data, x, 15, plate, f"{name} SMS plate corner")
         expect_pixel(data, x + bw - 1, 15, plate, f"{name} SMS plate corner")
-        glyph_foreground(name, data, tx, text, plate)
+        alert_foreground(name, data, tx, text, plate)
         expect_pixel(data, tx + 16, 1, plate, f"{name} SMS text gap")
         expect_pixel(data, x + bw - 1, 8, plate, f"{name} SMS plate padding")
         check_operator_below(name, signal_left)
@@ -404,9 +447,14 @@ def check_layout_and_states(rendered):
         expect_pixel(data, x + bw - 4, 0, plate, f"{name} call plate edge")
         expect_pixel(data, x, 3, plate, f"{name} call plate edge")
         expect_pixel(data, x + bw - 1, 3, plate, f"{name} call plate edge")
-        glyph_foreground(name, data, tx, text, plate)
+        alert_foreground(name, data, tx, text, plate)
         expect_pixel(data, x + bw - 1, 8, plate, f"{name} call plate padding")
         check_operator_below(name, signal_left)
+
+    def check_left_label(name, text):
+        data = rendered[name]
+        check_text_bitmap(f"{name} left label", data, 3, 12, text,
+                          0xffffff, band_colour(data))
 
     check_clean_top("01-modern")
     check_sms_badge("23-hidden-sms", "SMS 2")
@@ -428,6 +476,7 @@ def check_layout_and_states(rendered):
     expect_pixel(rendered["30-top-left-long-clear"], 3, 12, 0xffffff,
                  "long top_left label")
     check_sms_badge("33-top-left-short-sms", "SMS 2", signal_left=False)
+    check_left_label("33-top-left-short-sms", "LEFT")
 
     expect_pixel(rendered["34-top-bg-101010-sms"], 30, 2, 0x101010,
                  "34 top band background")
@@ -445,6 +494,12 @@ def check_layout_and_states(rendered):
         sys.exit("rotated 180 hidden call alert does not match the unrotated frame")
     if unrotate_frame(rendered["42-rot270-hidden-both"], 270) != rendered["26-hidden-both"]:
         sys.exit("rotated 270 both-alert frame does not match the unrotated frame")
+    check_left_label("43-top-left-short-clear", "LEFT")
+    check_call_badge("44-top-left-short-call", "CALL", signal_left=False)
+    check_left_label("44-top-left-short-call", "LEFT")
+    expect_pixel(rendered["45-top-bg-ffffff-sms"], 30, 2, 0xffffff,
+                 "45 top band background")
+    check_sms_badge("45-top-bg-ffffff-sms", "SMS 2")
 
 
 def main():
