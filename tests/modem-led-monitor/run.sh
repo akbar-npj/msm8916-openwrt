@@ -5,7 +5,8 @@
 # The monitor is a while-true loop, so the suite sources it with
 # MODEM_LED_MONITOR_LIB_ONLY=1 (functions and globals only) and drives
 # run_watchdog_cycle against stub ubus/jsonfilter/uci/ping/mmcli/ifdown/ifup/
-# logger commands and synthetic wwan0 counters.  No device, no root.
+# logger commands and synthetic per-interface (wwan0/wwan1) counters.  No device,
+# no root.
 #
 #   bash tests/modem-led-monitor/run.sh [--self-check]
 #
@@ -30,7 +31,7 @@ bad()  { FAIL=$((FAIL + 1)); printf '  FAIL %s\n' "$1"; [ $# -gt 1 ] && printf '
 setup() {
     TMP="$(mktemp -d)"
     trap 'rm -rf "$TMP"' EXIT
-    mkdir -p "$TMP/bin" "$TMP/stats"
+    mkdir -p "$TMP/bin"
     export PATH="$TMP/bin:$PATH"
 
     export TMP
@@ -43,14 +44,13 @@ setup() {
     export PING_FAIL_ALL=""
     export PING_FAIL_TARGETS=""
     export PING_FAIL_DEV=""
+    export PING_REQUIRE_DEV=""
     export PS_STATE=""
     : > "$UCI_FILE"
     : > "$CALLS"
     : > "$PING_LOG"
     : > "$LOG"
     : > "$JSONFILTER_LOG"
-    echo 0 > "$TMP/stats/rx_packets"
-    echo 0 > "$TMP/stats/tx_packets"
 
     # ubus: modem status is whatever the test last wrote; the down flag is
     # toggled by the ifdown/ifup stubs so the reconnect wait loop breaks at once.
@@ -202,6 +202,9 @@ case " $PING_FAIL_TARGETS " in
     *" $target "*) exit 1 ;;
 esac
 if [ -n "$PING_FAIL_DEV" ] && [ "$dev" = "$PING_FAIL_DEV" ]; then exit 1; fi
+# Binding pin: when set, only the expected bearer device gets through.  A probe
+# on the stale default device, or one with no -I bind, fails here.
+if [ -n "$PING_REQUIRE_DEV" ] && [ "$dev" != "$PING_REQUIRE_DEV" ]; then exit 1; fi
 exit 0
 EOF
 
@@ -269,16 +272,24 @@ led_apply() { echo "led_apply $*" >> "$CALLS"; return 0; }
 
 # Source the monitor once per test so globals start clean.
 load_daemon() {
-    export PING_FAIL_ALL="" PING_FAIL_TARGETS="" PING_FAIL_DEV="" PS_STATE=""
+    export PING_FAIL_ALL="" PING_FAIL_TARGETS="" PING_FAIL_DEV="" PING_REQUIRE_DEV="" PS_STATE=""
     export UBUS_JSON="$TMP/ubus.json" JSONFILTER_LOG="$TMP/jsonfilter.log"
     export CALLS="$TMP/calls" PING_LOG="$TMP/ping.log" LOG="$TMP/log" UCI_FILE="$TMP/uci"
     MODEM_LED_MONITOR_LIB_ONLY=1 . "$UM"
-    WWAN_STATS="$TMP/stats"
+    NET_SYS="$TMP/net"
+    DATA_IF="wwan0"
+    STAT0="$NET_SYS/wwan0/statistics"
+    STAT1="$NET_SYS/wwan1/statistics"
     LOCKFILE="$TMP/modem-recovery.lock"
     rm -f "$TMP/modem-recovery.lock" "$TMP/modem_down"
     : > "$CALLS"; : > "$PING_LOG"; : > "$LOG"; : > "$JSONFILTER_LOG"; : > "$UCI_FILE"
-    echo 0 > "$TMP/stats/rx_packets"
-    echo 0 > "$TMP/stats/tx_packets"
+    mkdir -p "$STAT0" "$STAT1"
+    for sd in "$STAT0" "$STAT1"; do
+        echo 0 > "$sd/rx_packets"
+        echo 0 > "$sd/tx_packets"
+        echo 0 > "$sd/rx_bytes"
+        echo 0 > "$sd/tx_bytes"
+    done
     LAST_RX_PKTS=0
     LAST_TX_PKTS=0
     FAIL_COUNT=0
@@ -294,9 +305,11 @@ calls() { grep -c "$1" "$CALLS" 2>/dev/null || true; }
 ping_targets() { sed -n 's/^ping //p' "$PING_LOG"; }
 
 # netifd modem status with DNS, an IPv6/invalid entry to filter, and a default route.
+# $1 is the l3_device netifd reports; a renumbered bearer passes wwan1.
 seed_up_json() {
-    cat > "$UBUS_JSON" <<'EOF'
-{"up":true,"pending":false,"uptime":100,"l3_device":"wwan0","dns-server":["10.0.0.5","2001:db8::1","","999.1.1.1","8.8.4.4"],"route":[{"target":"10.226.182.196","mask":30,"nexthop":"0.0.0.0"},{"target":"0.0.0.0","mask":0,"nexthop":"10.226.182.198"}]}
+    local dev="${1:-wwan0}"
+    cat > "$UBUS_JSON" <<EOF
+{"up":true,"pending":false,"uptime":100,"l3_device":"$dev","dns-server":["10.0.0.5","2001:db8::1","","999.1.1.1","8.8.4.4"],"route":[{"target":"10.226.182.196","mask":30,"nexthop":"0.0.0.0"},{"target":"0.0.0.0","mask":0,"nexthop":"10.226.182.198"}]}
 EOF
 }
 
@@ -315,9 +328,14 @@ t_shipped_config() {
     grep -q "^/etc/config/modem-led-monitor$" "$MK" \
         && ok "/etc/config/modem-led-monitor is a conffile" \
         || bad "/etc/config/modem-led-monitor is a conffile"
-    grep -qE "^PKG_RELEASE:=30$" "$MK" \
-        && ok "PKG_RELEASE is 30" \
-        || bad "PKG_RELEASE is 30" "$(grep -E '^PKG_RELEASE' "$MK")"
+    # Floor, not an exact pin: the next unrelated package bump must not fail
+    # this suite.  The pre-PR release was 29; this change ships at >= 30.
+    rel="$(sed -n 's/^PKG_RELEASE:=\([0-9][0-9]*\)$/\1/p' "$MK" | head -n1)"
+    if [ -n "$rel" ] && [ "$rel" -ge 30 ]; then
+        ok "PKG_RELEASE is bumped ($rel >= 30)"
+    else
+        bad "PKG_RELEASE is bumped at least to 30" "rel='${rel:-unset}'"
+    fi
 }
 
 t_missing_config_defaults() {
@@ -406,6 +424,40 @@ t_auto_derivation() {
     fi
 }
 
+# F-239-1/F-239-3: after a reconnect bam-dmux may renumber the bearer to wwan1.
+# The monitor must resolve l3_device and bind both stats and probes to it; a
+# stale wwan0 bind (or no -I at all) fails every probe on the live bearer.
+t_data_interface_binding() {
+    load_daemon
+    seed_up_json wwan1
+    uci_set modem-led-monitor.keepalive.enabled 1
+    PING_FAIL_ALL=""
+    PING_FAIL_TARGETS=""
+    PING_FAIL_DEV=""
+    PING_REQUIRE_DEV="wwan1"
+    PS_STATE=""
+    LAST_RX_PKTS=0
+    LAST_TX_PKTS=0
+    : > "$PING_LOG"; : > "$CALLS"; : > "$LOG"
+    run_watchdog_cycle
+    [ "$DATA_IF" = "wwan1" ] \
+        && ok "l3_device resolves the modem data interface to wwan1" \
+        || bad "l3_device resolves the modem data interface to wwan1" "DATA_IF=$DATA_IF"
+    if grep -q -- "-I wwan1" "$CALLS" && ! grep -q -- "-I wwan0" "$CALLS"; then
+        ok "keepalive probes bind to the resolved wwan1 interface"
+    else
+        bad "keepalive probes bind to the resolved wwan1 interface" "ping calls: $(grep '^ping' "$CALLS" | tr '\n' ';')"
+    fi
+    if grep -q "Keepalive ping failed" "$LOG"; then
+        bad "probes on the resolved bearer succeed" "$(tail -3 "$LOG")"
+    else
+        ok "probes on the resolved bearer succeed"
+    fi
+    [ "$(calls 'ifdown modem')" -eq 0 ] && [ "$(calls 'ifup modem')" -eq 0 ] \
+        && ok "no reconnect while the resolved bearer answers" \
+        || bad "no reconnect while the resolved bearer answers" "ifdown=$(calls 'ifdown modem') ifup=$(calls 'ifup modem')"
+}
+
 t_all_fail_recovery_cooldown() {
     load_daemon
     seed_up_json
@@ -436,8 +488,8 @@ t_traffic_resets_failures() {
     PING_FAIL_TARGETS=""
     PS_STATE=""
     FAIL_COUNT=3
-    echo 5000 > "$TMP/stats/rx_packets"
-    echo 0 > "$TMP/stats/tx_packets"
+    echo 5000 > "$STAT0/rx_packets"
+    echo 0 > "$STAT0/tx_packets"
     LAST_RX_PKTS=0
     LAST_TX_PKTS=0
     : > "$PING_LOG"; : > "$CALLS"; : > "$LOG"
@@ -466,8 +518,8 @@ t_enabled_zero() {
     PING_FAIL_TARGETS=""
     PS_STATE=""
     FAIL_COUNT=5
-    echo 0 > "$TMP/stats/rx_packets"
-    echo 0 > "$TMP/stats/tx_packets"
+    echo 0 > "$STAT0/rx_packets"
+    echo 0 > "$STAT0/tx_packets"
     LAST_RX_PKTS=0
     LAST_TX_PKTS=0
     : > "$PING_LOG"; : > "$CALLS"; : > "$LOG"
@@ -500,8 +552,8 @@ t_detached_recovery() {
     PING_FAIL_ALL=1
     PING_FAIL_TARGETS=""
     PS_STATE="detached"
-    echo 0 > "$TMP/stats/rx_packets"
-    echo 0 > "$TMP/stats/tx_packets"
+    echo 0 > "$STAT0/rx_packets"
+    echo 0 > "$STAT0/tx_packets"
     LAST_RX_PKTS=0
     LAST_TX_PKTS=0
     : > "$CALLS"; : > "$LOG"
@@ -522,6 +574,7 @@ run_suite() {
     t_help_documents_options
     t_configured_targets_order
     t_auto_derivation
+    t_data_interface_binding
     t_all_fail_recovery_cooldown
     t_traffic_resets_failures
     t_enabled_zero
@@ -571,6 +624,16 @@ self_check() {
         failed=$((failed + 1))
     else
         echo "  ok   mutant 'cooldown disabled' caught"
+    fi
+
+    # F-239-3: removing the interface bind must be caught by the binding test.
+    cp "$UM" "$mutant"
+    sed -i 's| -I "\$DATA_IF" | |' "$mutant"
+    if MODEM_LED_MONITOR="$mutant" bash "$0" >/dev/null 2>&1; then
+        echo "  FAIL mutant 'interface bind removed' was not caught"
+        failed=$((failed + 1))
+    else
+        echo "  ok   mutant 'interface bind removed' caught"
     fi
 
     rm -f "$mutant"
