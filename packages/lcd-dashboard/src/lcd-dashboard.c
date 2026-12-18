@@ -694,13 +694,28 @@ static void icon_vpn_shield(int x, int y, uint32_t c, uint32_t bg)
 	rect(x + 8, y + 8, 2, 3, bg);
 }
 
-#define ALERT_BG 0x000000u
-#define ALERT_FG 0xffffffu
-
-/* Top-band alert plate: white 2x text on black, square for SMS and chamfered
- * for a call.  The widths follow the text so the plate clears the signal bars. */
-static void draw_alert_badge(int kind, const char *text)
+/* Pick the plate colour with the better contrast against the configured
+ * top band: white on dark bands, black on bright bands. The squared-channel
+ * luminance gives at least about 4:1 band contrast across the 8-bit RGB cube,
+ * and the opposite text colour keeps 21:1 on the plate. */
+static int alert_plate_dark(uint32_t band)
 {
+	int r = (band >> 16) & 0xff;
+	int g = (band >> 8) & 0xff;
+	int b = band & 0xff;
+	int y = 2126 * r * r + 7152 * g * g + 722 * b * b;
+
+	return y >= 116394750;
+}
+
+/* Top-band alert plate: 2x text on a high-contrast plate, square for SMS and
+ * chamfered for a call. The widths follow the text so the plate clears the
+ * signal bars. */
+static void draw_alert_badge(int kind, const char *text, uint32_t band)
+{
+	int dark = alert_plate_dark(band);
+	uint32_t bg = dark ? 0x000000u : 0xffffffu;
+	uint32_t fg = dark ? 0xffffffu : 0x000000u;
 	int tw = text_width(text, 2);
 	int bw = tw + 4;
 	int bh = 16;
@@ -714,12 +729,12 @@ static void draw_alert_badge(int kind, const char *text)
 
 			if (inset < 0)
 				inset = 0;
-			hline(x + inset, i, bw - 2 * inset, ALERT_BG);
+			hline(x + inset, i, bw - 2 * inset, bg);
 		}
 	} else {
-		rect(x, 0, bw, bh, ALERT_BG);
+		rect(x, 0, bw, bh, bg);
 	}
-	draw_text(x + 2, 1, text, 2, ALERT_FG);
+	draw_text(x + 2, 1, text, 2, fg);
 }
 
 /* One-shot boot splash.  The dashboard daemon repaints the same framebuffer
@@ -910,6 +925,14 @@ int main(int argc, char **argv)
 				snprintf(alert_text, sizeof(alert_text), "%s %d",
 					 lang_ru ? "СМС" : "SMS", sms_n);
 		}
+		if (alert_kind && strcmp(slot[0], "none") &&
+		    strcmp(slot[0], "signal")) {
+			int lw = text_width(S(slot[0], ""), 2);
+			int bx = W - 1 - (text_width(alert_text, 2) + 4);
+
+			if (lw > 0 && bx < 3 + lw)
+				alert_kind = 0;
+		}
 	}
 
 	/* clear + three bands */
@@ -946,7 +969,7 @@ int main(int argc, char **argv)
 	/* A hidden SMS or call source gets the readable top-band plate.  An
 	 * active call takes the single plate. */
 	if (alert_kind)
-		draw_alert_badge(alert_kind, alert_text);
+		draw_alert_badge(alert_kind, alert_text, top_bg);
 
 	/* middle band: up to four tiles, 32 px wide */
 	icons_128x128 = vinfo.xres == W && vinfo.yres == H &&

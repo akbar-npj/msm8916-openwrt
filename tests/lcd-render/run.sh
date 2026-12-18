@@ -43,7 +43,7 @@ if BIN="$BUILD/lcd-dashboard-no-call-alert" ROOT="$ROOT" \
 	echo "mutation check failed: preview passed without the call alert" >&2
 	exit 1
 fi
-if ! grep -q '24-hidden-call' "$BUILD/no-call-alert.log"; then
+if ! grep -q '24-hidden-call call plate' "$BUILD/no-call-alert.log"; then
 	echo "mutation check failed: preview did not fail on the hidden call alert" >&2
 	cat "$BUILD/no-call-alert.log" >&2
 	exit 1

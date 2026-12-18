@@ -64,6 +64,33 @@ sys.exit(1)
 '''
 
 
+FAKE_MMCLI = '''#!/usr/bin/env python3
+import os
+import sys
+
+args = sys.argv[1:]
+if "-L" in args:
+    print("/org/freedesktop/ModemManager1/Modem/0 [TEST]")
+    sys.exit(0)
+if "--messaging-list-sms" in args:
+    count = int(os.environ.get("FAKE_SMS_COUNT", "0"))
+    if count == 0:
+        print("No SMS found")
+    for index in range(count):
+        print(f"/org/freedesktop/ModemManager1/SMS/{index} (received)")
+    sys.exit(0)
+if "--voice-list-calls" in args:
+    if os.environ.get("FAKE_ACTIVE_CALL", "0") == "1":
+        print("/org/freedesktop/ModemManager1/Call/0 (ringing)")
+    sys.exit(0)
+if len(args) == 2 and args[0] == "-m":
+    print("  |     primary sim path: /org/freedesktop/ModemManager1/SIM/0")
+    print("  |                  operator name: TEST")
+    sys.exit(0)
+sys.exit(0)
+'''
+
+
 def executable(path, text):
     path.write_text(text)
     path.chmod(0o755)
@@ -206,6 +233,31 @@ def test_rotation_booleans(harness):
             assert view[key] == expected, (key, flag, view[key])
             assert view[other] == "0", (key, flag, view[other])
     print("ok rotation-booleans")
+
+
+def test_collector_sources(harness):
+    executable(harness.bin / "mmcli", FAKE_MMCLI)
+    cases = (
+        ({"FAKE_SMS_COUNT": "0", "FAKE_ACTIVE_CALL": "0"}, "0", "0"),
+        ({"FAKE_SMS_COUNT": "2", "FAKE_ACTIVE_CALL": "0"}, "2", "0"),
+        ({"FAKE_SMS_COUNT": "0", "FAKE_ACTIVE_CALL": "1"}, "0", "1"),
+        ({"FAKE_SMS_COUNT": "2", "FAKE_ACTIVE_CALL": "1"}, "2", "1"),
+    )
+    for extra, sms, call in cases:
+        env = dict(harness.env, **extra)
+        result = subprocess.run([str(harness.collector)], env=env,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                timeout=30)
+        assert result.returncode == 0, result.stdout
+        state = {}
+        for line in (harness.run / "state").read_text().splitlines():
+            if "=" in line:
+                key, value = line.split("=", 1)
+                state[key] = value
+        assert state.get("sms_unread") == sms, state
+        assert state.get("call_active") == call, state
+        assert "missed_calls" not in state, state
+    print("ok collector-sources")
 
 
 DAEMON_DATE = '''#!/usr/bin/env python3
@@ -382,6 +434,7 @@ def main():
         harness = Harness(tmp / "ctl")
         test_long_page_list(harness)
         test_rotation_booleans(harness)
+        test_collector_sources(harness)
         test_daemon_cadence(tmp)
     print("pipeline checks passed")
 
