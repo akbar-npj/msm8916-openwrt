@@ -21,7 +21,7 @@
 # An intentional "ifdown modem" does NOT count as a modem failure.
 #
 
-# --- --help ---------------------------------------------------------------
+# --- help --------------------------------------------------------------------
 case "${1:-}" in
 	-h|--help)
 		cat <<'USAGE'
@@ -35,6 +35,17 @@ intentional "ifdown modem" does not count as a failure.  Started by procd
 
 Options:
   -h, --help   Show this help and exit
+
+Keepalive (HMUF02-V5 only), /etc/config/modem-led-monitor, section keepalive:
+  option enabled '1'
+      Keepalive probes and modem recovery.  Set to 0 to skip probing, failure
+      logs and reconnects; LED and registration monitoring continue unchanged.
+  option probe_targets ''
+      Space-separated probe targets.  When non-empty, these are pinged in order
+      and the first success stops the round, with no auto lookup.  When empty,
+      targets come from the current modem interface state: DNS servers in
+      dns-server, then the IPv4 default-route gateway, then 1.1.1.1 and 8.8.8.8;
+      empty or invalid derived values are skipped.
 USAGE
 		exit 0
 		;;
@@ -42,6 +53,8 @@ esac
 
 QMI="/sys/class/wwan/wwan0qmi0"
 MSS_NAME="4080000.remoteproc"
+DATA_IF="wwan0"
+NET_SYS="/sys/class/net"
 
 CHECK_INTERVAL=2
 MODEM_INITIALIZED=0
@@ -59,7 +72,7 @@ esac
 # red:power for the fault half, green:wan/green:wlan for the signal half (the
 # HMUF02-V5 device tree calls its green LTE lamp green:wlan).
 #
-. /usr/share/msm89xx/leds.sh
+[ -r /usr/share/msm89xx/leds.sh ] && . /usr/share/msm89xx/leds.sh
 
 LED=$(led_role_lamp wan_fault) || LED=""
 LED_GREEN=$(led_role_lamp wan) || LED_GREEN=""
@@ -165,8 +178,8 @@ wwan_traffic()
 {
         local r t
 
-        r=$(cat /sys/class/net/wwan0/statistics/rx_bytes 2>/dev/null) || return 1
-        t=$(cat /sys/class/net/wwan0/statistics/tx_bytes 2>/dev/null) || return 1
+        r=$(cat "$NET_SYS/$DATA_IF/statistics/rx_bytes" 2>/dev/null) || return 1
+        t=$(cat "$NET_SYS/$DATA_IF/statistics/tx_bytes" 2>/dev/null) || return 1
 
         echo "$((r + t))"
 }
@@ -316,6 +329,9 @@ MAX_FAILS=5
 COOLDOWN_SECS=60
 LAST_RECOVERY=0
 LOCKFILE="/var/run/modem-recovery.lock"
+KEEPALIVE_ENABLED=1
+KEEPALIVE_PROBE_OVERRIDE=""
+KEEPALIVE_TARGETS=""
 
 safe_reconnect_modem() {
         local reason="$1"
@@ -362,26 +378,80 @@ safe_reconnect_modem() {
         FAIL_COUNT=0
 }
 
+is_ipv4() {
+        local ip="$1" octet
+        case "$ip" in
+                ''|*[!0-9.]*) return 1 ;;
+                .*|*.|*..*) return 1 ;;
+        esac
+        local IFS=.
+        set -- $ip
+        [ "$#" -eq 4 ] || return 1
+        for octet in "$@"; do
+                [ -n "$octet" ] || return 1
+                case "$octet" in *[!0-9]*) return 1 ;; esac
+                [ "$octet" -le 255 ] 2>/dev/null || return 1
+        done
+        return 0
+}
+
+load_keepalive_config() {
+        config_load modem-led-monitor 2>/dev/null || true
+        config_get KEEPALIVE_ENABLED keepalive enabled 1
+        config_get KEEPALIVE_PROBE_OVERRIDE keepalive probe_targets ""
+}
+
+resolve_probe_targets() {
+        local status="$1" override="$2" entry dns gw
+        KEEPALIVE_TARGETS=""
+
+        if [ -n "$override" ]; then
+                for entry in $override; do
+                        KEEPALIVE_TARGETS="${KEEPALIVE_TARGETS:+$KEEPALIVE_TARGETS }$entry"
+                done
+                return 0
+        fi
+
+        if [ -n "$status" ]; then
+                # Bracket form is required: jsonfilter rejects @.dns-server.
+                dns="$(printf '%s' "$status" | jsonfilter -e '@["dns-server"][*]' 2>/dev/null)"
+                for entry in $dns; do
+                        is_ipv4 "$entry" && KEEPALIVE_TARGETS="${KEEPALIVE_TARGETS:+$KEEPALIVE_TARGETS }$entry"
+                done
+
+                gw="$(printf '%s' "$status" | jsonfilter -e '@.route[@.target="0.0.0.0"].nexthop' 2>/dev/null | head -n1)"
+                if is_ipv4 "$gw"; then
+                        KEEPALIVE_TARGETS="${KEEPALIVE_TARGETS:+$KEEPALIVE_TARGETS }$gw"
+                fi
+        fi
+
+        for entry in 1.1.1.1 8.8.8.8; do
+                KEEPALIVE_TARGETS="${KEEPALIVE_TARGETS:+$KEEPALIVE_TARGETS }$entry"
+        done
+}
+
 
 run_watchdog_cycle() {
         local iface_status="$(ubus call network.interface.modem status 2>/dev/null)"
         local iface_up="$(echo "$iface_status" | jsonfilter -e '@.up' 2>/dev/null)"
         local iface_uptime="$(echo "$iface_status" | jsonfilter -e '@.uptime' 2>/dev/null)"
+        local iface_dev="$(echo "$iface_status" | jsonfilter -e '@["l3_device"]' 2>/dev/null)"
 
         if [ "$iface_up" = "true" ]; then
+                [ -n "$iface_dev" ] && DATA_IF="$iface_dev"
                 # Allow a 15-second settling grace period after link comes up before probing
                 if [ "${iface_uptime:-0}" -lt 15 ]; then
                         FAIL_COUNT=0
                         KEEPALIVE_TIMER=0
-                        LAST_RX_PKTS="$(cat /sys/class/net/wwan0/statistics/rx_packets 2>/dev/null || echo 0)"
-                        LAST_TX_PKTS="$(cat /sys/class/net/wwan0/statistics/tx_packets 2>/dev/null || echo 0)"
+                        LAST_RX_PKTS="$(cat "$NET_SYS/$DATA_IF/statistics/rx_packets" 2>/dev/null || echo 0)"
+                        LAST_TX_PKTS="$(cat "$NET_SYS/$DATA_IF/statistics/tx_packets" 2>/dev/null || echo 0)"
                         set_blue_led "idle"
                         return 0
                 fi
 
                 # Traffic-aware passive check: track RX and TX packets
-                local cur_rx_pkts="$(cat /sys/class/net/wwan0/statistics/rx_packets 2>/dev/null || echo 0)"
-                local cur_tx_pkts="$(cat /sys/class/net/wwan0/statistics/tx_packets 2>/dev/null || echo 0)"
+                local cur_rx_pkts="$(cat "$NET_SYS/$DATA_IF/statistics/rx_packets" 2>/dev/null || echo 0)"
+                local cur_tx_pkts="$(cat "$NET_SYS/$DATA_IF/statistics/tx_packets" 2>/dev/null || echo 0)"
                 local delta_rx=$((cur_rx_pkts - LAST_RX_PKTS))
                 local delta_tx=$((cur_tx_pkts - LAST_TX_PKTS))
                 LAST_RX_PKTS="$cur_rx_pkts"
@@ -394,8 +464,15 @@ run_watchdog_cycle() {
                         set_blue_led "idle"
                 fi
 
-                if [ "$delta_rx" -gt 1 ] && [ "$FAIL_COUNT" -eq 0 ]; then
+                if [ "$delta_rx" -gt 1 ]; then
+                        FAIL_COUNT=0
                         KEEPALIVE_TIMER=0
+                        return 0
+                fi
+
+                load_keepalive_config
+
+                if [ "$KEEPALIVE_ENABLED" != "1" ]; then
                         return 0
                 fi
 
@@ -404,7 +481,16 @@ run_watchdog_cycle() {
                 if [ "$FAIL_COUNT" -gt 0 ] || [ "$KEEPALIVE_TIMER" -ge "$KEEPALIVE_INTERVAL" ]; then
                         KEEPALIVE_TIMER=0
                         # Send lightweight 1-packet heartbeat (1s timeout) to maintain active RRC_CONNECTED
-                        if ping -c 1 -W 1 -I wwan0 1.1.1.1 >/dev/null 2>&1 || ping -c 1 -W 1 -I wwan0 8.8.8.8 >/dev/null 2>&1; then
+                        resolve_probe_targets "$iface_status" "$KEEPALIVE_PROBE_OVERRIDE"
+                        local probe_ok=0
+                        local probe_target=""
+                        for probe_target in $KEEPALIVE_TARGETS; do
+                                if ping -c 1 -W 1 -I "$DATA_IF" "$probe_target" >/dev/null 2>&1; then
+                                        probe_ok=1
+                                        break
+                                fi
+                        done
+                        if [ "$probe_ok" = "1" ]; then
                                 if [ "$FAIL_COUNT" -gt 0 ]; then
                                         logger -t modem-keepalive "Modem connectivity restored after $FAIL_COUNT failed probe(s)."
                                 fi
@@ -443,6 +529,11 @@ REG_POLL=0
 LAST_TRAFFIC=""
 ACTIVE_HOLD=0
 SIM_MISSING=0
+
+# Test seam: stop before the loop when sourced by tests/modem-led-monitor.
+if [ "${MODEM_LED_MONITOR_LIB_ONLY:-}" = "1" ]; then
+        return 0 2>/dev/null || exit 0
+fi
 
 while true; do
 

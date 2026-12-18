@@ -58,6 +58,9 @@ jobs:
       - name: modem-watchdog
         run: bash tests/modem-watchdog/run.sh --self-check
 
+      - name: modem-led-monitor
+        run: bash tests/modem-led-monitor/run.sh --self-check
+
       - name: qcom-carrier-autocfg
         run: bash tests/qcom-carrier-autocfg/run.sh --self-check
 

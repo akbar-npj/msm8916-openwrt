@@ -1,0 +1,9 @@
+# Keepalive probe targets.  Empty by default: the monitor derives them from the
+# current modem connection, preferring the DNS servers netifd reports, then the
+# default-route gateway, then 1.1.1.1 and 8.8.8.8.  Set a space-separated list to
+# force specific targets, e.g.
+#	option probe_targets '9.9.9.9 1.0.0.1'
+
+config modem-led-monitor 'keepalive'
+	option enabled '1'
+	option probe_targets ''
