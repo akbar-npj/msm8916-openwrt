@@ -275,7 +275,7 @@ return view.extend({
 					{ value: 'modern', title: _('Modern (128x128 panels)') }
 				]),
 				E('h3', {}, _('Notifications')),
-				boolCheck('notification.enabled', _('Show new SMS / missed call popups'), ''),
+				boolCheck('notification.enabled', _('Show new SMS / incoming call popups'), ''),
 				numberField('notification.duration', _('Popup duration (seconds)'), '6')
 			]),
 

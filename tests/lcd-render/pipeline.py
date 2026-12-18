@@ -250,7 +250,7 @@ pathlib.Path(os.environ["LCD_TEST_FRAMES"], clock + ".raw").write_bytes(
 DAEMON_STATE = {
     "operator": "TEST", "signal": "4", "sim": "present", "wifi_mode": "AP",
     "wifi_error": "0", "clients": "2", "rx_active": "1", "tx_active": "1",
-    "battery": "80", "charging": "0", "sms_unread": "2", "missed_calls": "1",
+    "battery": "80", "charging": "0", "sms_unread": "0",
     "call_active": "0", "vpn": "on", "cpu_temp": "47", "ssid": "SSID-TEST",
     "key": "KEY-TEST", "ip": "192.0.2.7", "custom1": "ALPHA",
     "custom2": "BETA",

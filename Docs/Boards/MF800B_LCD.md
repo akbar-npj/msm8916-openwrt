@@ -57,6 +57,11 @@ The panel runs `lcd-dashboard`, configured from **System → LCD Dashboard** or
   two sources per page (for example `ssid,key;ip,custom1`)
 - `rotate_interval` sets the seconds per page (default 10); each page list is
   limited to 255 bytes
+- the `missed` source shows live call status and incoming calls; this modem
+  firmware keeps no missed-call history
+- when an unread SMS or active call source is hidden from the middle tiles, a
+  high-contrast top-band plate shows `SMS <count>` or `CALL`; an active call
+  takes priority over SMS
 
 Rotating pages are off by default, so `tile1` to `tile4` and `bottom1` to
 `bottom2` remain in use until enabled.

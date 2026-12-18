@@ -36,14 +36,14 @@ def view(iset, extra="", tiles=None, bottom=None):
 
 
 def state(sim="present", clients="3", rx="1", tx="1", bat="85", chg="0",
-          sms="0", missed="0", call="0", wifi_mode="AP", wifi_error="0",
+          sms="0", call="0", wifi_mode="AP", wifi_error="0",
           extra=""):
     return (
         "operator=TEST\nsignal=4\n"
         f"sim={sim}\nwifi_mode={wifi_mode}\nwifi_error={wifi_error}\nclients={clients}\n"
         f"rx_active={rx}\ntx_active={tx}\n"
         f"battery={bat}\ncharging={chg}\n"
-        f"sms_unread={sms}\nmissed_calls={missed}\ncall_active={call}\n" + extra
+        f"sms_unread={sms}\ncall_active={call}\n" + extra
     )
 
 
@@ -57,7 +57,7 @@ MIDDLE_PAGES = [
 ]
 BOTTOM_PAGES = ["ssid,key", "ip,custom1"]
 PAGE_STATE = dict(
-    sms="2", missed="1", call="0",
+    sms="2", call="0",
     extra=("vpn=on\ncpu_temp=47\nssid=SSID-TEST\nkey=KEY-TEST\n"
            "ip=192.0.2.7\ncustom1=ALPHA\ncustom2=BETA\n"),
 )
@@ -88,7 +88,7 @@ BOTTOM_LIST = ";".join(BOTTOM_PAGES)
 CASES = [
     ("01-modern", view("modern"), state()),
     ("02-sim-absent", view("modern"),
-     state(sim="absent", clients="0", rx="0", tx="0", bat="15", sms="2", missed="1")),
+     state(sim="absent", clients="0", rx="0", tx="0", bat="15", sms="2")),
     ("03-charging-rx", view("modern"),
      state(chg="1", rx="1", tx="0", bat="40")),
     ("04-classic", view("classic"), state()),
@@ -104,7 +104,7 @@ CASES = [
     ("10-wifi-error", view("modern"),
      state(clients="0", wifi_mode="none", wifi_error="1", bat="60")),
     ("11-sms-arrived", view("modern", tiles=AUX_TILES), state(sms="2")),
-    ("12-missed-call", view("modern", tiles=AUX_TILES), state(missed="3")),
+    ("12-active-call", view("modern", tiles=AUX_TILES), state(call="1")),
     ("13-middle-page-0", pages_view("modern", middle=MIDDLE_LIST),
      state(**PAGE_STATE), 0),
     ("14-middle-page-1", pages_view("modern", middle=MIDDLE_LIST),
@@ -127,13 +127,13 @@ CASES = [
      state(**PAGE_STATE)),
     ("23-hidden-sms", view("modern"), state(sms="2")),
     ("24-hidden-call", view("modern"), state(call="1")),
-    ("25-hidden-missed", view("modern"), state(missed="2")),
-    ("26-hidden-both", view("modern"), state(sms="2", missed="2", call="1")),
+    ("25-hidden-sms-count", view("modern"), state(sms="12")),
+    ("26-hidden-both", view("modern"), state(sms="2", call="1")),
     ("27-sms-shown", view("modern", tiles=SMS_TILES), state(sms="2")),
     ("28-both-shown", view("modern", tiles=AUX_TILES),
-     state(sms="2", missed="2", call="1")),
+     state(sms="2", call="1")),
     ("29-sms-shown-call-hidden", view("modern", tiles=SMS_TILES),
-     state(sms="2", missed="2")),
+     state(sms="2", call="1")),
 ]
 
 
@@ -223,19 +223,19 @@ def check_layout_and_states(rendered):
 
     plain = rendered["09-modern-aux"]
     sms_active = rendered["11-sms-arrived"]
-    call_active = rendered["12-missed-call"]
+    call_active = rendered["12-active-call"]
     if pixel(plain, 72, 42) != 0x1e6fe0 or pixel(plain, 79, 36) != 0x101010:
         sys.exit("inactive SMS mail is not a plain blue envelope")
     if pixel(sms_active, 72, 42) != 0x3fb34f or pixel(sms_active, 79, 36) != 0x3fb34f:
         sys.exit("arrived SMS icon is not a green envelope with arrow")
     if pixel(sms_active, 105, 41) != 0x1e6fe0:
-        sys.exit("SMS state changed the inactive missed-call colour")
+        sys.exit("SMS state changed the inactive call colour")
     if pixel(plain, 105, 41) != 0x1e6fe0 or pixel(plain, 111, 35) != 0x101010:
-        sys.exit("inactive missed-call icon is not a plain blue handset")
+        sys.exit("inactive call icon is not a plain blue handset")
     if pixel(call_active, 105, 41) != 0x3fb34f or pixel(call_active, 111, 35) != 0x3fb34f:
-        sys.exit("missed-call icon is not a green handset with arrow")
+        sys.exit("active call icon is not a green handset with arrow")
     if pixel(call_active, 72, 42) != 0x1e6fe0 or pixel(call_active, 79, 36) != 0x101010:
-        sys.exit("missed-call state changed the inactive SMS colour")
+        sys.exit("active call state changed the inactive SMS colour")
 
     active = rendered["01-modern"]
     idle = rendered["07-traffic-idle"]
@@ -264,37 +264,94 @@ def check_layout_and_states(rendered):
     if len({rendered[name] for name in bottom_pages}) != len(bottom_pages):
         sys.exit("bottom pages do not change content in order")
 
-    def no_badge(name):
-        data = rendered[name]
-        for y in range(2, 11):
-            for x in range(112, 125):
-                if pixel(data, x, y) != 0x3fb34f:
-                    sys.exit(f"{name}: unexpected alert marker at {x},{y}")
+    top_bg = 0x3fb34f
+    alert_bg = 0x000000
+    alert_fg = 0xffffff
 
-    def check_sms_badge(name):
+    def channel(value):
+        value /= 255.0
+        return value / 12.92 if value <= 0.03928 else ((value + 0.055) / 1.055) ** 2.4
+
+    def luminance(colour):
+        return (0.2126 * channel((colour >> 16) & 0xff) +
+                0.7152 * channel((colour >> 8) & 0xff) +
+                0.0722 * channel(colour & 0xff))
+
+    def contrast(a, b):
+        high, low = sorted((luminance(a), luminance(b)), reverse=True)
+        return (high + 0.05) / (low + 0.05)
+
+    if contrast(alert_fg, alert_bg) < 7.0:
+        sys.exit("alert text contrast is below 7:1")
+    if contrast(alert_bg, top_bg) < 3.0:
+        sys.exit("alert plate contrast against the top band is below 3:1")
+
+    def expect_pixel(data, x, y, colour, label):
+        if pixel(data, x, y) != colour:
+            sys.exit(f"{label}: pixel at {x},{y} is {pixel(data, x, y):06x}, wanted {colour:06x}")
+
+    def check_clean_top(name):
         data = rendered[name]
-        if (pixel(data, 118, 2) != 0xffffff or pixel(data, 118, 3) != 0xffffff
-                or pixel(data, 124, 2) != 0xffffff):
-            sys.exit(f"{name}: hidden SMS envelope marker is missing")
-        if pixel(data, 118, 5) != 0x3fb34f or pixel(data, 118, 8) != 0xffffff:
-            sys.exit(f"{name}: hidden SMS marker does not match the envelope shape")
+        for y in range(0, 12):
+            for x in range(30, 128):
+                if pixel(data, x, y) != top_bg:
+                    sys.exit(f"{name}: unexpected alert plate at {x},{y}")
+        expect_pixel(data, 71, 12, 0xffffff, f"{name} operator text")
+        expect_pixel(data, 116, 12, 0xffffff, f"{name} operator text")
+
+    def check_operator_below(name):
+        data = rendered[name]
+        expect_pixel(data, 71, 17, 0xffffff, f"{name} operator text")
+        expect_pixel(data, 116, 17, 0xffffff, f"{name} operator text")
+        expect_pixel(data, 24, 5, 0xffffff, f"{name} signal bar")
+
+    def check_sms_badge(name, count):
+        data = rendered[name]
+        text = f"SMS {count}"
+        tw = 12 * len(text) - 2
+        bw = tw + 4
+        x = 127 - bw
+        tx = x + 2
+        expect_pixel(data, x, 0, alert_bg, f"{name} SMS plate corner")
+        expect_pixel(data, x + bw - 1, 0, alert_bg, f"{name} SMS plate corner")
+        expect_pixel(data, x, 15, alert_bg, f"{name} SMS plate corner")
+        expect_pixel(data, x + bw - 1, 15, alert_bg, f"{name} SMS plate corner")
+        expect_pixel(data, tx + 2, 1, alert_fg, f"{name} SMS text")
+        expect_pixel(data, tx + 12, 1, alert_fg, f"{name} SMS text")
+        expect_pixel(data, tx + 16, 1, alert_bg, f"{name} SMS text")
+        expect_pixel(data, tx + tw - 1, 13, alert_fg, f"{name} SMS text")
+        expect_pixel(data, x + bw - 1, 13, alert_bg, f"{name} SMS plate padding")
+        check_operator_below(name)
 
     def check_call_badge(name):
         data = rendered[name]
-        if (pixel(data, 118, 5) != 0xffffff or pixel(data, 112, 2) != 0xffffff
-                or pixel(data, 120, 2) != 0xffffff):
-            sys.exit(f"{name}: hidden call marker is missing")
-        if (pixel(data, 118, 2) != 0x3fb34f or pixel(data, 124, 2) != 0x3fb34f
-                or pixel(data, 118, 8) != 0x3fb34f):
-            sys.exit(f"{name}: hidden call marker does not match the handset shape")
+        tw = 12 * 4 - 2
+        bw = tw + 4
+        x = 127 - bw
+        tx = x + 2
+        expect_pixel(data, x, 0, top_bg, f"{name} call plate corner")
+        expect_pixel(data, x + bw - 1, 0, top_bg, f"{name} call plate corner")
+        expect_pixel(data, x, 15, top_bg, f"{name} call plate corner")
+        expect_pixel(data, x + bw - 1, 15, top_bg, f"{name} call plate corner")
+        expect_pixel(data, x + 3, 0, alert_bg, f"{name} call plate edge")
+        expect_pixel(data, x + bw - 4, 0, alert_bg, f"{name} call plate edge")
+        expect_pixel(data, x, 3, alert_bg, f"{name} call plate edge")
+        expect_pixel(data, x + bw - 1, 3, alert_bg, f"{name} call plate edge")
+        expect_pixel(data, tx + 2, 1, alert_fg, f"{name} CALL text")
+        expect_pixel(data, tx + 12, 7, alert_fg, f"{name} CALL text")
+        expect_pixel(data, tx + tw - 1, 13, alert_fg, f"{name} CALL text")
+        check_operator_below(name)
 
-    no_badge("01-modern")
-    check_sms_badge("23-hidden-sms")
+    check_clean_top("01-modern")
+    check_sms_badge("23-hidden-sms", 2)
+    check_sms_badge("25-hidden-sms-count", 12)
     check_call_badge("24-hidden-call")
-    check_call_badge("25-hidden-missed")
     check_call_badge("26-hidden-both")
-    no_badge("27-sms-shown")
-    no_badge("28-both-shown")
+    if rendered["23-hidden-sms"] == rendered["24-hidden-call"]:
+        sys.exit("SMS and call alert plates are not distinct")
+    expect_pixel(rendered["26-hidden-both"], 65, 0, top_bg, "26-hidden-both")
+    check_clean_top("27-sms-shown")
+    check_clean_top("28-both-shown")
     check_call_badge("29-sms-shown-call-hidden")
 
 

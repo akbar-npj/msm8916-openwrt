@@ -22,7 +22,7 @@ endef
 define Package/lcd-dashboard/description
   Draws an Android-style three-band status dashboard directly on the 128x128
   ST7735R SPI framebuffer: signal/SIM, Wi-Fi mode and client count, battery,
-  data traffic, VPN tunnel state, CPU temperature, SMS/missed-call counters,
+  data traffic, VPN tunnel state, CPU temperature, SMS and live call status,
   SSID/key, IP and custom text.  Which source each zone shows, all colours and
   the custom lines are editable from LuCI (luci-app-lcd-dashboard) or
   /etc/config/lcd-dashboard.  Coexists with lcd-control: it never touches the

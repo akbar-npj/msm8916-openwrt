@@ -694,6 +694,34 @@ static void icon_vpn_shield(int x, int y, uint32_t c, uint32_t bg)
 	rect(x + 8, y + 8, 2, 3, bg);
 }
 
+#define ALERT_BG 0x000000u
+#define ALERT_FG 0xffffffu
+
+/* Top-band alert plate: white 2x text on black, square for SMS and chamfered
+ * for a call.  The widths follow the text so the plate clears the signal bars. */
+static void draw_alert_badge(int kind, const char *text)
+{
+	int tw = text_width(text, 2);
+	int bw = tw + 4;
+	int bh = 16;
+	int x = W - 1 - bw;
+	int i;
+
+	if (kind == 2) {
+		for (i = 0; i < bh; i++) {
+			int edge = i < bh / 2 ? i : bh - 1 - i;
+			int inset = 3 - edge;
+
+			if (inset < 0)
+				inset = 0;
+			hline(x + inset, i, bw - 2 * inset, ALERT_BG);
+		}
+	} else {
+		rect(x, 0, bw, bh, ALERT_BG);
+	}
+	draw_text(x + 2, 1, text, 2, ALERT_FG);
+}
+
 /* One-shot boot splash.  The dashboard daemon repaints the same framebuffer
  * when it starts (S96), so no handshake or state file is needed. */
 static void draw_logo(int lang_ru)
@@ -779,7 +807,8 @@ int main(int argc, char **argv)
 	uint32_t tile_on, tile_off, pop_bg, pop_fg;
 	const char *slot[8];
 	char tile_rot[KV_VAL_MAX], bot_rot[KV_VAL_MAX];
-	int i, lang_ru = 0, icons_128x128;
+	char alert_text[16] = "";
+	int i, lang_ru = 0, icons_128x128, alert_kind = 0;
 
 	/* Board gate: the renderer is harmless if fb0 is missing or not ours. */
 	if (fb_open() < 0)
@@ -854,6 +883,35 @@ int main(int argc, char **argv)
 	            atoi_safe(V("rotate_interval", "10"), 10),
 	            2, slot + 6, bot_rot, sizeof(bot_rot));
 
+	/* Hidden-alert plate state, decided before the top band draws so the
+	 * operator line can move below it.  Only unread SMS and live calls
+	 * raise alerts. */
+	{
+		int sms_n = atoi_safe(S("sms_unread", "-1"), -1);
+		int ring = atoi_safe(S("call_active", "0"), 0);
+		int sms_shown = 0, call_shown = 0, bi;
+
+		for (bi = 2; bi < 6; bi++) {
+			if (!strcmp(slot[bi], "sms"))
+				sms_shown = 1;
+			if (!strcmp(slot[bi], "missed"))
+				call_shown = 1;
+		}
+		if (ring && !call_shown) {
+			alert_kind = 2;
+			snprintf(alert_text, sizeof(alert_text), "%s",
+				 lang_ru ? "ВЫЗОВ" : "CALL");
+		} else if (sms_n > 0 && !sms_shown) {
+			alert_kind = 1;
+			if (sms_n > 99)
+				snprintf(alert_text, sizeof(alert_text), "%s 99+",
+					 lang_ru ? "СМС" : "SMS");
+			else
+				snprintf(alert_text, sizeof(alert_text), "%s %d",
+					 lang_ru ? "СМС" : "SMS", sms_n);
+		}
+	}
+
 	/* clear + three bands */
 	rect(0, 0, W, H, 0);
 	rect(0, 0,   W, 32, top_bg);
@@ -882,42 +940,13 @@ int main(int argc, char **argv)
 			snprintf(buf, sizeof(buf), "%s", op);
 			t = buf;
 		}
-		draw_text_centred(64, 12, 60, t, 2, top_fg);
+		draw_text_centred(64, alert_kind ? 17 : 12, 60, t, 2, top_fg);
 	}
 
-	/* Alert marker for a source absent from this page's middle tiles.
-	 * Distinct shapes, not colour alone, mark messages versus calls.
-	 * An active/ringing call or missed call takes the single marker. */
-	{
-		int sms_n = atoi_safe(S("sms_unread", "-1"), -1);
-		int miss_n = atoi_safe(S("missed_calls", "-1"), -1);
-		int ring = atoi_safe(S("call_active", "0"), 0);
-		int sms_shown = 0, call_shown = 0, bi;
-		int show_sms, show_call;
-		for (bi = 2; bi < 6; bi++) {
-			if (!strcmp(slot[bi], "sms"))
-				sms_shown = 1;
-			if (!strcmp(slot[bi], "missed"))
-				call_shown = 1;
-		}
-		show_sms = (sms_n > 0 && !sms_shown);
-		show_call = ((ring || miss_n > 0) && !call_shown);
-		if (show_call) {
-			/* receiver in the clear top-right corner, above text */
-			rect(112, 5, 12, 3, top_fg);
-			rect(112, 2, 4, 6, top_fg);
-			rect(120, 2, 4, 6, top_fg);
-		} else if (show_sms) {
-			/* envelope with flap, above the operator text line */
-			rect(112, 2, 13, 9, top_fg);
-			rect(113, 3, 11, 7, top_bg);
-			hline(113, 3, 11, top_fg);
-			for (bi = 0; bi < 5; bi++) {
-				pixel(114 + bi, 4 + bi, top_fg);
-				pixel(122 - bi, 4 + bi, top_fg);
-			}
-		}
-	}
+	/* A hidden SMS or call source gets the readable top-band plate.  An
+	 * active call takes the single plate. */
+	if (alert_kind)
+		draw_alert_badge(alert_kind, alert_text);
 
 	/* middle band: up to four tiles, 32 px wide */
 	icons_128x128 = vinfo.xres == W && vinfo.yres == H &&
@@ -1009,20 +1038,17 @@ int main(int argc, char **argv)
 			}
 			snprintf(label, sizeof(label), n < 0 ? (lang_ru ? "СМС" : "SMS") : "S%d", n);
 		} else if (!strcmp(src, "missed")) {
-			int n = atoi_safe(S("missed_calls", "-1"), -1);
 			int ring = atoi_safe(S("call_active", "0"), 0);
-			int active = ring || n > 0;
 			if (icons_128x128) {
-				ic = active ? tile_on : 0x1e6fe0u;
-				icon_phone_modern(tx + 8, icon_y + 4, active, ic);
+				ic = ring ? tile_on : 0x1e6fe0u;
+				icon_phone_modern(tx + 8, icon_y + 4, ring, ic);
 			} else {
-				ic = active ? tile_on : tile_off;
+				ic = ring ? tile_on : tile_off;
 				icon_phone(tx + 9, icon_y, ic);
 			}
-			if (ring)
-				snprintf(label, sizeof(label), "%s", lang_ru ? "ЗВОН" : "RING");
-			else
-				snprintf(label, sizeof(label), n < 0 ? (lang_ru ? "ВЫЗОВ" : "CALL") : "M%d", n);
+			snprintf(label, sizeof(label), "%s",
+				 ring ? (lang_ru ? "ЗВОН" : "RING")
+				      : (lang_ru ? "ВЫЗОВ" : "CALL"));
 		} else {
 			ic = tile_on;
 			snprintf(label, sizeof(label), "%.12s", S(src, ""));
