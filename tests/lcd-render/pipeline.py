@@ -195,12 +195,180 @@ def test_long_page_list(harness):
     print("ok long-page-list")
 
 
+DAEMON_DATE = '''#!/usr/bin/env python3
+import os
+import pathlib
+
+print(pathlib.Path(os.environ["LCD_TEST_CLOCK"]).read_text().strip())
+'''
+
+DAEMON_SLEEP = '''#!/usr/bin/env python3
+import os
+import pathlib
+import signal
+import sys
+
+clock = pathlib.Path(os.environ["LCD_TEST_CLOCK"])
+now = int(clock.read_text().strip()) + int(sys.argv[1])
+clock.write_text(str(now) + "\\n")
+if now >= int(os.environ["LCD_TEST_LIMIT"]):
+    os.kill(os.getppid(), signal.SIGTERM)
+'''
+
+DAEMON_RENDER = '''#!/usr/bin/env python3
+import os
+import pathlib
+import subprocess
+import sys
+
+clock = pathlib.Path(os.environ["LCD_TEST_CLOCK"]).read_text().strip()
+with open("/dev/fb0", "wb") as handle:
+    handle.write(bytes(65536))
+result = subprocess.run([os.environ["LCD_TEST_RENDERER"]],
+                        env=dict(os.environ, LCD_PREVIEW_TIME=clock),
+                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+if result.returncode:
+    sys.stderr.write(result.stdout.decode(errors="replace"))
+    sys.exit(result.returncode)
+pathlib.Path(os.environ["LCD_TEST_FRAMES"], clock + ".raw").write_bytes(
+    pathlib.Path("/dev/fb0").read_bytes())
+'''
+
+DAEMON_STATE = {
+    "operator": "TEST", "signal": "4", "sim": "present", "wifi_mode": "AP",
+    "wifi_error": "0", "clients": "2", "rx_active": "1", "tx_active": "1",
+    "battery": "80", "charging": "0", "sms_unread": "2", "missed_calls": "1",
+    "call_active": "0", "vpn": "on", "cpu_temp": "47", "ssid": "SSID-TEST",
+    "key": "KEY-TEST", "ip": "192.0.2.7", "custom1": "ALPHA",
+    "custom2": "BETA",
+}
+
+
+def daemon_cadence(base_tmp, name, which, refresh, interval, middle_pages,
+                   bottom_pages, limit, expected_times):
+    tmp = base_tmp / name
+    tmp.mkdir()
+    harness = Harness(tmp)
+    daemon_bin = tmp / "daemon-bin"
+    daemon_bin.mkdir()
+    executable(daemon_bin / "uci", FAKE_UCI)
+    executable(daemon_bin / "date", DAEMON_DATE)
+    executable(daemon_bin / "sleep", DAEMON_SLEEP)
+    clock = tmp / "clock"
+    clock.write_text("0\n")
+    frames = tmp / "frames"
+    frames.mkdir()
+    fb = tmp / "daemon-fb"
+    fb.write_bytes(bytes(65536))
+    brightness = tmp / "daemon-brightness"
+    brightness.write_text("1\n")
+
+    view = {
+        "rotation": "0", "colour_order": "rgb", "icon_set": "modern",
+        "lang": "en", "top_left": "none", "top_right": "none",
+        "tile1": "none", "tile2": "none", "tile3": "none", "tile4": "none",
+        "bottom1": "none", "bottom2": "none", "tile_rotate": "0",
+        "bottom_rotate": "0", "tile_pages": "", "bottom_pages": "",
+        "rotate_interval": str(interval),
+    }
+    pages = []
+    if which in ("middle", "both"):
+        view["tile_rotate"] = "1"
+        view["tile_pages"] = ";".join(middle_pages)
+        pages = middle_pages
+    if which in ("bottom", "both"):
+        view["bottom_rotate"] = "1"
+        view["bottom_pages"] = ";".join(bottom_pages)
+        pages = bottom_pages
+    view_text = "".join(f"{k}={v}\n" for k, v in view.items())
+    state_text = "".join(f"{k}={v}\n" for k, v in DAEMON_STATE.items())
+
+    run_dir = tmp / "daemon-run"
+    run_dir.mkdir()
+    (run_dir / "view").write_text(view_text)
+    (run_dir / "state").write_text(state_text)
+    collector_stub = tmp / "collector-stub"
+    executable(collector_stub, "#!/bin/sh\nexit 0\n")
+    renderer = tmp / "renderer-wrapper"
+    executable(renderer, DAEMON_RENDER)
+    source = (FILES / "lcd-dashboardd").read_text()
+    source = replace_once(source, "RUN=/var/run/lcd-dashboard",
+                          "RUN=" + str(run_dir))
+    source = replace_once(source,
+                          "BL=/sys/class/backlight/backlight-lcd/brightness",
+                          "BL=" + str(brightness))
+    source = replace_once(source, "/usr/sbin/lcd-dashboard-collect",
+                          str(collector_stub))
+    source = replace_once(source, "/usr/sbin/lcd-dashboard", str(renderer))
+    daemon = tmp / "lcd-dashboardd"
+    executable(daemon, source)
+    harness.uci_file.write_text(json.dumps(
+        {"lcd-dashboard.main.refresh": str(refresh)}))
+
+    command = ["bwrap", "--die-with-parent", "--ro-bind", "/", "/",
+               "--bind", str(tmp), str(tmp),
+               "--dev", "/dev", "--bind", str(fb), "/dev/fb0",
+               "--tmpfs", "/sys", "--tmpfs", "/tmp", "--tmpfs", "/run",
+               "--bind", str(run_dir), "/run/lcd-dashboard",
+               "--dir", "/sys/class/backlight/backlight-lcd",
+               "--ro-bind", str(brightness),
+               "/sys/class/backlight/backlight-lcd/brightness",
+               "--setenv", "PATH", str(daemon_bin) + ":" + os.environ["PATH"],
+               "--setenv", "UCI_FAKE", str(harness.uci_file),
+               "--setenv", "LCD_TEST_CLOCK", str(clock),
+               "--setenv", "LCD_TEST_LIMIT", str(limit),
+               "--setenv", "LCD_TEST_RENDERER", BIN,
+               "--setenv", "LCD_TEST_FRAMES", str(frames),
+               "sh", str(daemon)]
+    result = subprocess.run(command, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, timeout=60)
+    (tmp / "daemon.log").write_bytes(result.stdout)
+    assert result.returncode in (-signal.SIGTERM, 128 + signal.SIGTERM), (
+        name, result.returncode, result.stdout.decode(errors="replace"))
+
+    frame_files = sorted(frames.glob("*.raw"), key=lambda p: int(p.stem))
+    observed_times = [int(p.stem) for p in frame_files]
+    assert observed_times == expected_times, (name, observed_times)
+
+    controls = [harness.render(view_text, state_text, at=i * interval)
+                for i in range(len(pages))]
+    indexes = []
+    for frame in frame_files:
+        index = (int(frame.stem) // interval) % len(pages)
+        assert frame.read_bytes() == controls[index], (name, frame.stem, index)
+        indexes.append(index)
+    assert set(indexes) == set(range(len(pages))), (name, indexes)
+    first_seen = []
+    for index in indexes:
+        if index not in first_seen:
+            first_seen.append(index)
+    assert first_seen == list(range(len(pages))), (name, first_seen)
+    print(f"ok daemon-{name}")
+
+
+def test_daemon_cadence(base_tmp):
+    middle_five = ["sim", "wifi", "traffic", "battery", "vpn"]
+    bottom_five = ["ssid,key", "ip,custom1", "custom2,ssid", "key,ip",
+                   "custom1,custom2"]
+    middle_two = ["sms,missed,vpn,cpu_temp", "sim,wifi,traffic,battery"]
+    bottom_two = ["ssid,key", "ip,custom1"]
+    daemon_cadence(base_tmp, "middle-interval-1", "middle", 5, 1,
+                   middle_five, [], 11, list(range(11)))
+    daemon_cadence(base_tmp, "bottom-interval-1", "bottom", 5, 1,
+                   [], bottom_five, 11, list(range(11)))
+    daemon_cadence(base_tmp, "middle-default", "middle", 5, 10,
+                   middle_two, [], 26, list(range(0, 26, 5)))
+    daemon_cadence(base_tmp, "bottom-default", "bottom", 5, 10,
+                   [], bottom_two, 26, list(range(0, 26, 5)))
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix="lcd-pipeline-") as tmp:
         tmp = pathlib.Path(tmp)
         (tmp / "ctl").mkdir()
         harness = Harness(tmp / "ctl")
         test_long_page_list(harness)
+        test_daemon_cadence(tmp)
     print("pipeline checks passed")
 
 

@@ -21,12 +21,55 @@ case "$refresh" in ''|*[!0-9]*) refresh=5 ;; esac
 	echo 0 > /sys/class/graphics/fbcon/cursor_blink 2>/dev/null
 [ -e /dev/tty0 ] && printf '\033[?25l' > /dev/tty0 2>/dev/null
 
+# Rotating pages need a redraw at every page boundary even when the interval
+# is shorter than refresh.  The collector publishes the validated rotation
+# settings in the view file, so reload them after every collection.
+rot_active=0
+rot_interval=10
+load_rotation() {
+	local k v tile_rotate=0 bottom_rotate=0 tile_pages='' bottom_pages=''
+
+	rot_active=0
+	rot_interval=10
+	[ -r "$RUN/view" ] || return 0
+	while IFS='=' read -r k v; do
+		case "$k" in
+			tile_rotate) tile_rotate=$v ;;
+			bottom_rotate) bottom_rotate=$v ;;
+			tile_pages) tile_pages=$v ;;
+			bottom_pages) bottom_pages=$v ;;
+			rotate_interval) rot_interval=$v ;;
+		esac
+	done < "$RUN/view"
+	case "$rot_interval" in ''|*[!0-9]*) rot_interval=10 ;; esac
+	[ "$rot_interval" -ge 1 ] || rot_interval=10
+	if [ "$tile_rotate" = 1 ] && [ -n "$tile_pages" ]; then
+		rot_active=1
+	fi
+	if [ "$bottom_rotate" = 1 ] && [ -n "$bottom_pages" ]; then
+		rot_active=1
+	fi
+}
+
+next_collect=0
 while true; do
-	/usr/sbin/lcd-dashboard-collect
+	if [ "$next_collect" -eq 0 ] || [ "$(date +%s)" -ge "$next_collect" ]; then
+		/usr/sbin/lcd-dashboard-collect
+		next_collect=$(( $(date +%s) + refresh ))
+		load_rotation
+	fi
 	# Only paint when the panel is lit.  A blanked panel stays black, and
 	# the wake hook in lcd-control forces one collect+render immediately.
 	if [ ! -e "$BL" ] || [ "$(cat "$BL" 2>/dev/null)" != 0 ]; then
 		/usr/sbin/lcd-dashboard
 	fi
-	sleep "$refresh"
+	now=$(date +%s)
+	wake=$next_collect
+	if [ "$rot_active" -eq 1 ]; then
+		boundary=$((now + rot_interval - now % rot_interval))
+		[ "$boundary" -lt "$wake" ] && wake=$boundary
+	fi
+	sleep_for=$((wake - now))
+	[ "$sleep_for" -ge 1 ] || sleep_for=1
+	sleep "$sleep_for"
 done
