@@ -22,14 +22,16 @@ OUT = pathlib.Path(os.environ.get("PREVIEW_OUT", pathlib.Path(__file__).resolve(
 OUT.mkdir(parents=True, exist_ok=True)
 
 
-def view(iset, extra="", tiles=None):
+def view(iset, extra="", tiles=None, bottom=None):
     if tiles is None:
         tiles = "tile1=sim\ntile2=wifi\ntile3=traffic\ntile4=battery\n"
+    if bottom is None:
+        bottom = "bottom1=none\nbottom2=none\n"
     return (
         "rotation=0\ncolour_order=rgb\n"
         f"icon_set={iset}\nlang=en\n"
         "top_left=signal\ntop_right=operator\n" + tiles +
-        "bottom1=none\nbottom2=none\n" + extra
+        bottom + extra
     )
 
 
@@ -46,6 +48,42 @@ def state(sim="present", clients="3", rx="1", tx="1", bat="85", chg="0",
 
 
 AUX_TILES = "tile1=vpn\ntile2=cpu_temp\ntile3=sms\ntile4=missed\n"
+SMS_TILES = "tile1=sms\ntile2=wifi\ntile3=traffic\ntile4=battery\n"
+
+MIDDLE_PAGES = [
+    "sms,missed,vpn,cpu_temp",
+    "sim,wifi,traffic,battery",
+    "operator,cpu_temp,custom1,custom2",
+]
+BOTTOM_PAGES = ["ssid,key", "ip,custom1"]
+PAGE_STATE = dict(
+    sms="2", missed="1", call="0",
+    extra=("vpn=on\ncpu_temp=47\nssid=SSID-TEST\nkey=KEY-TEST\n"
+           "ip=192.0.2.7\ncustom1=ALPHA\ncustom2=BETA\n"),
+)
+
+
+def tiles_for(page):
+    sources = page.split(",")
+    return "".join(f"tile{i + 1}={src}\n" for i, src in enumerate(sources))
+
+
+def bottom_for(page):
+    sources = page.split(",")
+    return "".join(f"bottom{i + 1}={src}\n" for i, src in enumerate(sources))
+
+
+def pages_view(iset, middle=None, bottom=None, interval=10):
+    extra = ""
+    if middle:
+        extra += f"tile_rotate=1\ntile_pages={middle}\nrotate_interval={interval}\n"
+    if bottom:
+        extra += f"bottom_rotate=1\nbottom_pages={bottom}\nrotate_interval={interval}\n"
+    return view(iset, extra)
+
+
+MIDDLE_LIST = ";".join(MIDDLE_PAGES)
+BOTTOM_LIST = ";".join(BOTTOM_PAGES)
 
 CASES = [
     ("01-modern", view("modern"), state()),
@@ -67,19 +105,50 @@ CASES = [
      state(clients="0", wifi_mode="none", wifi_error="1", bat="60")),
     ("11-sms-arrived", view("modern", tiles=AUX_TILES), state(sms="2")),
     ("12-missed-call", view("modern", tiles=AUX_TILES), state(missed="3")),
+    ("13-middle-page-0", pages_view("modern", middle=MIDDLE_LIST),
+     state(**PAGE_STATE), 0),
+    ("14-middle-page-1", pages_view("modern", middle=MIDDLE_LIST),
+     state(**PAGE_STATE), 10),
+    ("15-middle-page-2", pages_view("modern", middle=MIDDLE_LIST),
+     state(**PAGE_STATE), 20),
+    ("16-middle-control-0", view("modern", tiles=tiles_for(MIDDLE_PAGES[0])),
+     state(**PAGE_STATE)),
+    ("17-middle-control-1", view("modern", tiles=tiles_for(MIDDLE_PAGES[1])),
+     state(**PAGE_STATE)),
+    ("18-middle-control-2", view("modern", tiles=tiles_for(MIDDLE_PAGES[2])),
+     state(**PAGE_STATE)),
+    ("19-bottom-page-0", pages_view("modern", bottom=BOTTOM_LIST),
+     state(**PAGE_STATE), 0),
+    ("20-bottom-page-1", pages_view("modern", bottom=BOTTOM_LIST),
+     state(**PAGE_STATE), 10),
+    ("21-bottom-control-0", view("modern", bottom=bottom_for(BOTTOM_PAGES[0])),
+     state(**PAGE_STATE)),
+    ("22-bottom-control-1", view("modern", bottom=bottom_for(BOTTOM_PAGES[1])),
+     state(**PAGE_STATE)),
+    ("23-hidden-sms", view("modern"), state(sms="2")),
+    ("24-hidden-call", view("modern"), state(call="1")),
+    ("25-hidden-missed", view("modern"), state(missed="2")),
+    ("26-hidden-both", view("modern"), state(sms="2", missed="2", call="1")),
+    ("27-sms-shown", view("modern", tiles=SMS_TILES), state(sms="2")),
+    ("28-both-shown", view("modern", tiles=AUX_TILES),
+     state(sms="2", missed="2", call="1")),
+    ("29-sms-shown-call-hidden", view("modern", tiles=SMS_TILES),
+     state(sms="2", missed="2")),
 ]
 
 
-def bwrap_cmd(fb, run_dir):
-    return [
+def bwrap_cmd(fb, run_dir, at=None):
+    cmd = [
         "bwrap", "--die-with-parent",
         "--ro-bind", "/", "/",
         "--dev", "/dev",
         "--bind", str(fb), "/dev/fb0",
         "--tmpfs", "/run",
         "--ro-bind", str(run_dir), "/run/lcd-dashboard",
-        BIN,
     ]
+    if at is not None:
+        cmd += ["--setenv", "LCD_PREVIEW_TIME", str(at)]
+    return cmd + [BIN]
 
 
 def to_ppm(data, path):
@@ -176,6 +245,58 @@ def check_layout_and_states(rendered):
         if not i < a:
             sys.exit(f"modern {label} arrow does not gain weight when active")
 
+    middle_pages = ["13-middle-page-0", "14-middle-page-1", "15-middle-page-2"]
+    middle_controls = ["16-middle-control-0", "17-middle-control-1",
+                       "18-middle-control-2"]
+    for index, (page_name, control_name) in enumerate(zip(middle_pages,
+                                                           middle_controls)):
+        if rendered[page_name] != rendered[control_name]:
+            sys.exit(f"middle page {index} does not match its requested sources")
+    if len({rendered[name] for name in middle_pages}) != len(middle_pages):
+        sys.exit("middle pages do not change content in order")
+
+    bottom_pages = ["19-bottom-page-0", "20-bottom-page-1"]
+    bottom_controls = ["21-bottom-control-0", "22-bottom-control-1"]
+    for index, (page_name, control_name) in enumerate(zip(bottom_pages,
+                                                           bottom_controls)):
+        if rendered[page_name] != rendered[control_name]:
+            sys.exit(f"bottom page {index} does not match its requested sources")
+    if len({rendered[name] for name in bottom_pages}) != len(bottom_pages):
+        sys.exit("bottom pages do not change content in order")
+
+    def no_badge(name):
+        data = rendered[name]
+        for y in range(2, 11):
+            for x in range(112, 125):
+                if pixel(data, x, y) != 0x3fb34f:
+                    sys.exit(f"{name}: unexpected alert marker at {x},{y}")
+
+    def check_sms_badge(name):
+        data = rendered[name]
+        if (pixel(data, 118, 2) != 0xffffff or pixel(data, 118, 3) != 0xffffff
+                or pixel(data, 124, 2) != 0xffffff):
+            sys.exit(f"{name}: hidden SMS envelope marker is missing")
+        if pixel(data, 118, 5) != 0x3fb34f or pixel(data, 118, 8) != 0xffffff:
+            sys.exit(f"{name}: hidden SMS marker does not match the envelope shape")
+
+    def check_call_badge(name):
+        data = rendered[name]
+        if (pixel(data, 118, 5) != 0xffffff or pixel(data, 112, 2) != 0xffffff
+                or pixel(data, 120, 2) != 0xffffff):
+            sys.exit(f"{name}: hidden call marker is missing")
+        if (pixel(data, 118, 2) != 0x3fb34f or pixel(data, 124, 2) != 0x3fb34f
+                or pixel(data, 118, 8) != 0x3fb34f):
+            sys.exit(f"{name}: hidden call marker does not match the handset shape")
+
+    no_badge("01-modern")
+    check_sms_badge("23-hidden-sms")
+    check_call_badge("24-hidden-call")
+    check_call_badge("25-hidden-missed")
+    check_call_badge("26-hidden-both")
+    no_badge("27-sms-shown")
+    no_badge("28-both-shown")
+    check_call_badge("29-sms-shown-call-hidden")
+
 
 def main():
     rendered = {}
@@ -186,12 +307,14 @@ def main():
         fb = tmp / "fb"
         fb.write_bytes(bytes(65536))
 
-        for name, v, s in CASES:
+        for case in CASES:
+            name, v, s = case[:3]
+            at = case[3] if len(case) > 3 else None
             (run_dir / "view").write_text(v)
             (run_dir / "state").write_text(s)
             (run_dir / "notify").unlink(missing_ok=True)
             fb.write_bytes(bytes(65536))
-            proc = subprocess.run(bwrap_cmd(fb, run_dir),
+            proc = subprocess.run(bwrap_cmd(fb, run_dir, at),
                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             if proc.returncode != 0:
                 err = proc.stderr.decode(errors="replace")[:500]
