@@ -7,6 +7,20 @@
 
 <!-- One or two sentences. If it adds a board, name it and link the issue. -->
 
+## Tests run
+
+<!-- Commands and results, for example the relevant bash tests/ suite run with its self-check option. -->
+
+## Hardware tested / not tested
+
+<!-- What was checked on real hardware, or write: no hardware test. Board PRs also complete the evidence block below. -->
+
+## Known gaps
+
+<!-- Untested paths or limitations; write "none" if there are no known gaps. -->
+
+---
+
 ## Board support (skip if this is not a board)
 
 | | |

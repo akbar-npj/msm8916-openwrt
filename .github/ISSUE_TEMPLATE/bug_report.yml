@@ -1,0 +1,75 @@
+name: Bug report
+description: Report a problem with the firmware, scripts or packages.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: One or two sentences describing the problem.
+    validations:
+      required: true
+  - type: input
+    id: board
+    attributes:
+      label: Board / device
+      description: Board name, model or modem hardware.
+      placeholder: e.g. mf800b-lcd, HMUF02-V5
+    validations:
+      required: true
+  - type: input
+    id: release
+    attributes:
+      label: Firmware / release
+      description: Image version, package release or commit SHA.
+      placeholder: "<release version or commit>"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Flash or start from ...
+        2. Configure ...
+        3. Run ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behaviour
+    validations:
+      required: true
+  - type: input
+    id: carrier
+    attributes:
+      label: Carrier / country (optional)
+      description: Carrier and country, if the issue depends on the mobile network.
+    validations:
+      required: false
+  - type: dropdown
+    id: recovery
+    attributes:
+      label: Recovery / EDL status (optional)
+      options:
+        - Device boots normally
+        - Fails to boot, recovery possible
+        - EDL / 9008 only
+        - Unknown
+    validations:
+      required: false
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs (optional)
+      description: Paste relevant logread, dmesg or script output. Redact IMEI, ICCID, phone numbers, account data, Wi-Fi passphrases and private keys before posting.
+      render: shell
+    validations:
+      required: false
