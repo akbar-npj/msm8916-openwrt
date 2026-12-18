@@ -458,6 +458,60 @@ t_data_interface_binding() {
         || bad "no reconnect while the resolved bearer answers" "ifdown=$(calls 'ifdown modem') ifup=$(calls 'ifup modem')"
 }
 
+# wwan_traffic sums the byte counters of the resolved data interface.  After a
+# bam-dmux renumber to wwan1, STAT1 must be the source, not the stale wwan0 dir.
+t_wwan_traffic_bytes_follow_data_if() {
+    load_daemon
+    DATA_IF="wwan1"
+    echo 1000 > "$STAT1/rx_bytes"
+    echo 2000 > "$STAT1/tx_bytes"
+    echo 1 > "$STAT0/rx_bytes"
+    echo 1 > "$STAT0/tx_bytes"
+    out="$(wwan_traffic)"
+    [ "$out" = "3000" ] \
+        && ok "wwan_traffic sums byte counters from the resolved wwan1 interface" \
+        || bad "wwan_traffic sums byte counters from the resolved wwan1 interface" "got '$out' (want 3000 from STAT1)"
+}
+
+# RX/TX packet counters on the resolved wwan1 bearer drive the traffic reset even
+# after failures begin.  Distinct STAT1-high / STAT0-low values make a wwan0-stuck
+# read miss the reset and fall through to ping/recovery.
+t_wwan1_packet_counters_reset() {
+    load_daemon
+    seed_up_json wwan1
+    uci_set modem-led-monitor.keepalive.enabled 1
+    PING_FAIL_ALL=1
+    PING_FAIL_TARGETS=""
+    PING_REQUIRE_DEV=""
+    PS_STATE=""
+    FAIL_COUNT=3
+    echo 5000 > "$STAT1/rx_packets"
+    echo 4000 > "$STAT1/tx_packets"
+    echo 0 > "$STAT0/rx_packets"
+    echo 0 > "$STAT0/tx_packets"
+    LAST_RX_PKTS=0
+    LAST_TX_PKTS=0
+    : > "$PING_LOG"; : > "$CALLS"; : > "$LOG"
+    run_watchdog_cycle
+    [ "$DATA_IF" = "wwan1" ] \
+        && ok "packet-counter test runs on the resolved wwan1 interface" \
+        || bad "packet-counter test runs on the resolved wwan1 interface" "DATA_IF=$DATA_IF"
+    [ "$FAIL_COUNT" -eq 0 ] \
+        && ok "wwan1 RX traffic resets failures from resolved packet counters" \
+        || bad "wwan1 RX traffic resets failures from resolved packet counters" "FAIL_COUNT=$FAIL_COUNT"
+    [ ! -s "$PING_LOG" ] \
+        && ok "wwan1 traffic reset skips probing" \
+        || bad "wwan1 traffic reset skips probing" "ping: $(cat "$PING_LOG")"
+    if grep -q "Keepalive ping failed" "$LOG"; then
+        bad "wwan1 traffic reset logs no probe failure"
+    else
+        ok "wwan1 traffic reset logs no probe failure"
+    fi
+    [ "$(calls 'ifdown modem')" -eq 0 ] && [ "$(calls 'ifup modem')" -eq 0 ] \
+        && ok "wwan1 traffic reset avoids reconnect" \
+        || bad "wwan1 traffic reset avoids reconnect" "ifdown=$(calls 'ifdown modem') ifup=$(calls 'ifup modem')"
+}
+
 t_all_fail_recovery_cooldown() {
     load_daemon
     seed_up_json
@@ -575,6 +629,8 @@ run_suite() {
     t_configured_targets_order
     t_auto_derivation
     t_data_interface_binding
+    t_wwan_traffic_bytes_follow_data_if
+    t_wwan1_packet_counters_reset
     t_all_fail_recovery_cooldown
     t_traffic_resets_failures
     t_enabled_zero
@@ -634,6 +690,26 @@ self_check() {
         failed=$((failed + 1))
     else
         echo "  ok   mutant 'interface bind removed' caught"
+    fi
+
+    # Counter paths must follow DATA_IF; a wwan0-stuck revert is caught by the
+    # wwan1 byte/packet counter tests.
+    cp "$UM" "$mutant"
+    sed -i '/_bytes/s|\$DATA_IF|wwan0|' "$mutant"
+    if MODEM_LED_MONITOR="$mutant" bash "$0" >/dev/null 2>&1; then
+        echo "  FAIL mutant 'stats-stay-wwan0' was not caught"
+        failed=$((failed + 1))
+    else
+        echo "  ok   mutant 'stats-stay-wwan0' caught"
+    fi
+
+    cp "$UM" "$mutant"
+    sed -i '/_packets/s|\$DATA_IF|wwan0|' "$mutant"
+    if MODEM_LED_MONITOR="$mutant" bash "$0" >/dev/null 2>&1; then
+        echo "  FAIL mutant 'counters-stay-wwan0' was not caught"
+        failed=$((failed + 1))
+    else
+        echo "  ok   mutant 'counters-stay-wwan0' caught"
     fi
 
     rm -f "$mutant"
