@@ -15,10 +15,6 @@
 
 <!-- What was checked on real hardware, or write: no hardware test. Board PRs also complete the evidence block below. -->
 
-## Known gaps
-
-<!-- Untested paths or limitations; write "none" if there are no known gaps. -->
-
 ---
 
 ## Board support (skip if this is not a board)

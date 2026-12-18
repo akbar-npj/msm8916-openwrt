@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping with the msm8916 and MF800/MF800B board support. This is a short entry point; the detailed guides live in [`Docs/`](Docs/).
+Thanks for helping with the msm89xx OpenWrt firmware and its supported boards. This is a short entry point; the detailed guides live in [`Docs/`](Docs/).
 
 ## Documentation
 
@@ -21,6 +21,7 @@ For security issues, see [SECURITY.md](SECURITY.md) and do not open a public iss
   - `bash tests/uplink-manager/run.sh --self-check`
   - `bash tests/modem-watchdog/run.sh --self-check`
   - `bash tests/board-profile/run.sh --self-check`
+- The full CI test list and every test command are in [`.github/workflows/tests.yml`](.github/workflows/tests.yml).
 
 ## Data and secrets
 
