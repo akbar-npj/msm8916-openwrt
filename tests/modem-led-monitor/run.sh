@@ -2,12 +2,6 @@
 # Tests for the keepalive logic in
 # packages/msm89xx-scripts/root/usr/sbin/modem-led-monitor.
 #
-# The monitor is a while-true loop, so the suite sources it with
-# MODEM_LED_MONITOR_LIB_ONLY=1 (functions and globals only) and drives
-# run_watchdog_cycle against stub ubus/jsonfilter/uci/ping/mmcli/ifdown/ifup/
-# logger commands and synthetic per-interface (wwan0/wwan1) counters.  No device,
-# no root.
-#
 #   bash tests/modem-led-monitor/run.sh [--self-check]
 #
 # --self-check mutates the script and requires the suite to notice.
@@ -52,8 +46,7 @@ setup() {
     : > "$LOG"
     : > "$JSONFILTER_LOG"
 
-    # ubus: modem status is whatever the test last wrote; the down flag is
-    # toggled by the ifdown/ifup stubs so the reconnect wait loop breaks at once.
+    # ifdown/ifup toggle modem_down so the reconnect wait loop sees teardown at once.
     cat > "$TMP/bin/ubus" <<'EOF'
 #!/bin/sh
 echo "ubus $*" >> "$CALLS"
@@ -64,8 +57,6 @@ else
 fi
 EOF
 
-    # jsonfilter: the small subset modem-led-monitor uses.  Logs each -e expr so
-    # a test can assert which lookups a cycle performed.
     cat > "$TMP/bin/jsonfilter" <<'PYEOF'
 #!/usr/bin/env python3
 import json, os, re, sys
@@ -202,13 +193,10 @@ case " $PING_FAIL_TARGETS " in
     *" $target "*) exit 1 ;;
 esac
 if [ -n "$PING_FAIL_DEV" ] && [ "$dev" = "$PING_FAIL_DEV" ]; then exit 1; fi
-# Binding pin: when set, only the expected bearer device gets through.  A probe
-# on the stale default device, or one with no -I bind, fails here.
 if [ -n "$PING_REQUIRE_DEV" ] && [ "$dev" != "$PING_REQUIRE_DEV" ]; then exit 1; fi
 exit 0
 EOF
 
-    # The watchdog only consumes the packet-service-state keyvalue line.
     cat > "$TMP/bin/mmcli" <<'EOF'
 #!/bin/sh
 echo "mmcli $*" >> "$CALLS"
@@ -254,9 +242,7 @@ EOF
     chmod +x "$TMP/bin"/*
 }
 
-# OpenWrt shell library stubs.  The real /lib/functions.sh is absent on the
-# host and CI runner, so the sourced script's `. /lib/functions.sh ... || true`
-# leaves these in place.
+# /lib/functions.sh is absent on host/CI; the script sources it with || true, so these stubs survive.
 LOADED_PKG=""
 config_load() { LOADED_PKG="$1"; }
 config_get() {
@@ -270,7 +256,6 @@ led_role_lamp() { echo "fake-lamp"; }
 led_role_spec() { echo "none"; }
 led_apply() { echo "led_apply $*" >> "$CALLS"; return 0; }
 
-# Source the monitor once per test so globals start clean.
 load_daemon() {
     export PING_FAIL_ALL="" PING_FAIL_TARGETS="" PING_FAIL_DEV="" PING_REQUIRE_DEV="" PS_STATE=""
     export UBUS_JSON="$TMP/ubus.json" JSONFILTER_LOG="$TMP/jsonfilter.log"
@@ -304,8 +289,7 @@ uci_set() { printf '%s=%s\n' "$1" "$2" >> "$UCI_FILE"; }
 calls() { grep -c "$1" "$CALLS" 2>/dev/null || true; }
 ping_targets() { sed -n 's/^ping //p' "$PING_LOG"; }
 
-# netifd modem status with DNS, an IPv6/invalid entry to filter, and a default route.
-# $1 is the l3_device netifd reports; a renumbered bearer passes wwan1.
+# $1 is the reported l3_device; pass wwan1 for a renumbered bearer.
 seed_up_json() {
     local dev="${1:-wwan0}"
     cat > "$UBUS_JSON" <<EOF
@@ -328,8 +312,7 @@ t_shipped_config() {
     grep -q "^/etc/config/modem-led-monitor$" "$MK" \
         && ok "/etc/config/modem-led-monitor is a conffile" \
         || bad "/etc/config/modem-led-monitor is a conffile"
-    # Floor, not an exact pin: the next unrelated package bump must not fail
-    # this suite.  The pre-PR release was 29; this change ships at >= 30.
+    # Floor, not an exact pin: a later package bump must not fail this suite; pre-PR release was 29.
     rel="$(sed -n 's/^PKG_RELEASE:=\([0-9][0-9]*\)$/\1/p' "$MK" | head -n1)"
     if [ -n "$rel" ] && [ "$rel" -ge 30 ]; then
         ok "PKG_RELEASE is bumped ($rel >= 30)"
@@ -391,7 +374,6 @@ t_configured_targets_order() {
         ok "override does not append public fallbacks"
     fi
 
-    # A failed first target falls through to the next, still in order.
     load_daemon
     seed_up_json
     uci_set modem-led-monitor.keepalive.enabled 1
@@ -424,9 +406,7 @@ t_auto_derivation() {
     fi
 }
 
-# F-239-1/F-239-3: after a reconnect bam-dmux may renumber the bearer to wwan1.
-# The monitor must resolve l3_device and bind both stats and probes to it; a
-# stale wwan0 bind (or no -I at all) fails every probe on the live bearer.
+# bam-dmux can renumber the data iface across reconnects; wwan0 is not stable.
 t_data_interface_binding() {
     load_daemon
     seed_up_json wwan1
@@ -458,8 +438,6 @@ t_data_interface_binding() {
         || bad "no reconnect while the resolved bearer answers" "ifdown=$(calls 'ifdown modem') ifup=$(calls 'ifup modem')"
 }
 
-# wwan_traffic sums the byte counters of the resolved data interface.  After a
-# bam-dmux renumber to wwan1, STAT1 must be the source, not the stale wwan0 dir.
 t_wwan_traffic_bytes_follow_data_if() {
     load_daemon
     DATA_IF="wwan1"
@@ -473,9 +451,7 @@ t_wwan_traffic_bytes_follow_data_if() {
         || bad "wwan_traffic sums byte counters from the resolved wwan1 interface" "got '$out' (want 3000 from STAT1)"
 }
 
-# RX/TX packet counters on the resolved wwan1 bearer drive the traffic reset even
-# after failures begin.  Distinct STAT1-high / STAT0-low values make a wwan0-stuck
-# read miss the reset and fall through to ping/recovery.
+# STAT1 high / STAT0 low: a wwan0-stuck read sees no RX and falls through to probing.
 t_wwan1_packet_counters_reset() {
     load_daemon
     seed_up_json wwan1
@@ -682,7 +658,6 @@ self_check() {
         echo "  ok   mutant 'cooldown disabled' caught"
     fi
 
-    # F-239-3: removing the interface bind must be caught by the binding test.
     cp "$UM" "$mutant"
     sed -i 's| -I "\$DATA_IF" | |' "$mutant"
     if MODEM_LED_MONITOR="$mutant" bash "$0" >/dev/null 2>&1; then
@@ -692,8 +667,6 @@ self_check() {
         echo "  ok   mutant 'interface bind removed' caught"
     fi
 
-    # Counter paths must follow DATA_IF; a wwan0-stuck revert is caught by the
-    # wwan1 byte/packet counter tests.
     cp "$UM" "$mutant"
     sed -i '/_bytes/s|\$DATA_IF|wwan0|' "$mutant"
     if MODEM_LED_MONITOR="$mutant" bash "$0" >/dev/null 2>&1; then

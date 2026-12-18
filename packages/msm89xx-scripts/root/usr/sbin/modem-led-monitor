@@ -21,7 +21,7 @@
 # An intentional "ifdown modem" does NOT count as a modem failure.
 #
 
-# --- --help ---------------------------------------------------------------
+# --- help --------------------------------------------------------------------
 case "${1:-}" in
 	-h|--help)
 		cat <<'USAGE'
