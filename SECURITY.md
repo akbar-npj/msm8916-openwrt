@@ -11,11 +11,11 @@ Older releases and release branches are handled on a best-effort basis. Boards a
 
 ## Reporting a vulnerability
 
-Do not open a public issue for a suspected security vulnerability.
+Report suspected security vulnerabilities through GitHub private vulnerability reporting:
 
-> TODO: owner reporting route. No private security reporting channel or contact has been provided yet. The maintainer must supply the reporting route before this policy is published or linked from the issue chooser. Do not add an email address, form URL or contact here without owner confirmation.
+https://github.com/akbar-npj/msm8916-openwrt/security/advisories/new
 
-Until that route is confirmed, this file is an unpublished local draft and no private channel is monitored.
+Do not open a public issue for a security report.
 
 ## Scope
 
@@ -40,4 +40,4 @@ Do not include IMEI, ICCID, phone numbers, account data, Wi-Fi passphrases, priv
 
 ## Disclosure and response
 
-Please allow coordinated investigation and a fix before any public disclosure. Responses are best effort; there is no fixed acknowledgement or patch timeline until the reporting route and maintainer availability are confirmed.
+Please allow coordinated investigation and a fix before any public disclosure. Responses are best effort; there is no fixed acknowledgement or patch timeline.

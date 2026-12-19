@@ -15,6 +15,8 @@
 
 <!-- What was checked on real hardware, or write: no hardware test. Board PRs also complete the evidence block below. -->
 
+Documentation-only changes skip the board support and hardware evidence sections. Run `git diff --check` plus YAML and link checks.
+
 ---
 
 ## Board support (skip if this is not a board)

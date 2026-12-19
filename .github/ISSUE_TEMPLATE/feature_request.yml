@@ -5,7 +5,7 @@ body:
   - type: dropdown
     id: area
     attributes:
-      label: Area
+      label: Area (optional)
       options:
         - Modem / data connection
         - LEDs / panel
@@ -15,7 +15,7 @@ body:
         - Build / packaging
         - Other
     validations:
-      required: true
+      required: false
   - type: textarea
     id: problem
     attributes:

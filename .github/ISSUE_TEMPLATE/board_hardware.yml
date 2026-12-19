@@ -15,11 +15,11 @@ body:
   - type: input
     id: board
     attributes:
-      label: Board / revision
+      label: Board / revision (optional)
       description: Board name, model and hardware revision.
       placeholder: e.g. mf800b-lcd, HMUF02-V5
     validations:
-      required: true
+      required: false
   - type: input
     id: stock
     attributes:
