@@ -371,9 +371,9 @@ def daemon_cadence(base_tmp, name, which, refresh, interval, middle_pages,
         {"lcd-dashboard.main.refresh": str(refresh)}))
 
     command = ["bwrap", "--die-with-parent", "--ro-bind", "/", "/",
+               "--tmpfs", "/sys", "--tmpfs", "/tmp", "--tmpfs", "/run",
                "--bind", str(tmp), str(tmp),
                "--dev", "/dev", "--bind", str(fb), "/dev/fb0",
-               "--tmpfs", "/sys", "--tmpfs", "/tmp", "--tmpfs", "/run",
                "--bind", str(run_dir), "/run/lcd-dashboard",
                "--dir", "/sys/class/backlight/backlight-lcd",
                "--ro-bind", str(brightness),
