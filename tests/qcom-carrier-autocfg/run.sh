@@ -37,6 +37,8 @@ setup() {
     export UCI_CALLS="$TMP/ucicalls"
     export LOG="$TMP/log"
     export NETWORK_INIT="$TMP/network"
+    export BOARD_NAME_FILE="$TMP/board_name"
+    printf 'mf800b,generic\n' > "$BOARD_NAME_FILE"
     : > "$UCI_FILE"
     : > "$UCI_CALLS"
     : > "$LOG"
@@ -260,6 +262,49 @@ t_bad_preferred_dropped() {
     [ -z "$(uci_get network.modem.preferredmode)" ] \
         && ok "an invalid preferred mode is dropped" \
         || bad "an invalid preferred mode is dropped" "$(uci_get network.modem.preferredmode)"
+}
+
+# UZ801 / UF02 share the HiMI baseband family whose firmware rejects
+# mmcli --3gpp-set-initial-eps-bearer-settings with QMI error 81.  The
+# provisioner must remove init_epsbearer instead of writing 'default', or the
+# modemmanager proto keeps rejecting it on every connect.
+t_himi_board_drops_init_epsbearer() {
+    local board
+    for board in 'yiming,uz801-v3' 'uz801' 'uf02,250605v0s'; do
+        setup
+        printf '%s\n' "$board" > "$BOARD_NAME_FILE"
+        seed_good
+        run_provision 3gnet ipv4v6 '3g|4g'
+        [ -z "$(uci_get network.modem.init_epsbearer)" ] \
+            && ok "$board drops init_epsbearer" \
+            || bad "$board drops init_epsbearer" "init_epsbearer=$(uci_get network.modem.init_epsbearer)"
+        has "$LOG" "Configuring" "$board reconfigures the stale default EPS setting"
+        lacks "$UCI_CALLS" "network.modem.init_epsbearer=default" "$board never writes init_epsbearer=default"
+    done
+}
+
+# Once removed, the missing init_epsbearer is the settled state and must not
+# make the daemon reload netifd every 10 seconds.
+t_himi_board_settled_without_init_epsbearer() {
+    setup
+    printf 'yiming,uz801-v3\n' > "$BOARD_NAME_FILE"
+    seed_good
+    sed -i '/^network\.modem\.init_epsbearer=/d' "$UCI_FILE"
+    run_provision 3gnet ipv4v6 '3g|4g'
+    lacks "$LOG" "Configuring" "a settled UZ801 does not reconfigure"
+    lacks "$CALLS" "reload" "a settled UZ801 does not reload netifd"
+}
+
+# Boards outside the HiMI/HM02 family keep the upstream default behaviour.
+t_other_board_keeps_init_epsbearer() {
+    setup
+    printf 'mf800b-lcd,generic\n' > "$BOARD_NAME_FILE"
+    seed_good
+    run_provision 3gnet ipv4v6 '3g|4g'
+    [ "$(uci_get network.modem.init_epsbearer)" = default ] \
+        && ok "a non-HiMI board keeps init_epsbearer=default" \
+        || bad "a non-HiMI board keeps init_epsbearer=default" "init_epsbearer=$(uci_get network.modem.init_epsbearer)"
+    lacks "$LOG" "Configuring" "a seeded non-HiMI board needs no reconfigure"
 }
 
 # lookup_carrier_profile() must not confuse a '3g|4g' mode with a field
@@ -684,6 +729,9 @@ run_suite() {
     t_uci_overrides_table
     t_uci_auto_uses_table
     t_bad_preferred_dropped
+    t_himi_board_drops_init_epsbearer
+    t_himi_board_settled_without_init_epsbearer
+    t_other_board_keeps_init_epsbearer
     t_lookup_mode_with_pipe
     t_mcfg_factory_carrier_left_alone
     t_mcfg_activates_existing_without_upload
