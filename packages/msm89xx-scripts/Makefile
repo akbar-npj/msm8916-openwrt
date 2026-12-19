@@ -4,7 +4,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=msm89xx-scripts
 PKG_VERSION:=1.0
-PKG_RELEASE:=29
+PKG_RELEASE:=30
 
 PKG_LICENSE:=GPL-2.0-only
 PKG_MAINTAINER:=akbar-npj
@@ -56,6 +56,7 @@ endef
 
 define Package/$(PKG_NAME)/conffiles
 /etc/config/leds
+/etc/config/modem-led-monitor
 /etc/config/uplink
 /etc/config/voip-qos
 /etc/config/tailscale-guard
