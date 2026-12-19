@@ -50,6 +50,7 @@ log() {
 # Database paths for Hybrid APN Architecture
 CUSTOM_APN_DB="/etc/qcom-carrier-autocfg/custom-apns.tsv"
 SYSTEM_APN_DB="/usr/share/qcom-carrier-autocfg/apns.tsv"
+BOARD_NAME_FILE="${BOARD_NAME_FILE:-/tmp/sysinfo/board_name}"
 
 # Lookup optimal APN and settings based on MCC-MNC and Operator Name
 lookup_carrier_profile() {
@@ -638,14 +639,16 @@ provision_network() {
 	local cur_apn cur_iptype cur_proto cur_allowed cur_preferred cur_eps
 	# `init_epsbearer=default` makes the modemmanager proto call
 	# `mmcli --3gpp-set-initial-eps-bearer-settings` on every connect.  On the
-	# HMU05-family modem firmware (HM02_MODEM_V1.2) that call fails with QMI
-	# error 81 ("DS profile error: invalid-parameter-length") and, because the
-	# command powers the modem down before modifying the profile, leaves the
-	# modem re-probing (netifd: "couldn't find modem", interface NO_DEVICE).
-	# The profile is written with qmicli by provision_modem_profile() instead.
+	# HiMI/HMU05-family modem firmware (HIMI_U01_MODEM_V1.0 / HM02_MODEM_V1.2)
+	# that call fails with QMI error 81 ("DS profile error:
+	# invalid-parameter-length") and, because the command powers the modem down
+	# before modifying the profile, leaves the modem re-probing (netifd:
+	# "couldn't find modem", interface NO_DEVICE).  The profile is written
+	# with qmicli by provision_modem_profile() instead.  UZ801 and UF02 share
+	# the same HiMI baseband family as HMUF02-V5 (see /lib/himi-ok.sh).
 	local target_eps="default"
-	case "$(cat /tmp/sysinfo/board_name 2>/dev/null)" in
-		*hmu05*|*hmuf02v5*|*mifib-v12*) target_eps="none" ;;
+	case "$(cat "$BOARD_NAME_FILE" 2>/dev/null)" in
+		*hmu05*|*hmuf02v5*|*mifib-v12*|*uz801*|*uf02*) target_eps="none" ;;
 	esac
 
 	cur_apn=$(uci -q get network.modem.apn || echo "")
@@ -709,7 +712,7 @@ provision_carrier_bands() {
 	local is_jio="${6:-0}"
 
 	# HMUF02-V5-only guard: prevent affecting other board targets
-	case "$(cat /tmp/sysinfo/board_name 2>/dev/null)" in
+	case "$(cat "$BOARD_NAME_FILE" 2>/dev/null)" in
 		*hmu05*|*hmuf02v5*) ;;
 		*) return 0 ;;
 	esac
@@ -1005,7 +1008,7 @@ check_and_flush_radio_cache() {
 	local need_flush=0
 	local preserve_ims=0
 	# On an unchanged SIM, netifd can apply data settings without flushing IMS.
-	if [ "$(cat /tmp/sysinfo/board_name 2>/dev/null)" = "jz0145,v33" ] &&
+	if [ "$(cat "$BOARD_NAME_FILE" 2>/dev/null)" = "jz0145,v33" ] &&
 		[ "$(uci -q get ufivoice.main.volte)" = "1" ] &&
 		[ -n "$current_imsi" ] && [ "$stored_imsi" = "$current_imsi" ] &&
 		[ "$cached_uci_apn" = "$target_apn" ]; then
@@ -1047,7 +1050,7 @@ check_and_flush_radio_cache() {
 		fi
 
 		# 5. Radio Band configuration check (HMUF02-V5-only: older modem OS 1.0 IRAT workaround)
-		case "$(cat /tmp/sysinfo/board_name 2>/dev/null)" in
+		case "$(cat "$BOARD_NAME_FILE" 2>/dev/null)" in
 			*hmu05*|*hmuf02v5*)
 				local cur_bands
 				cur_bands=$(echo "$modem_kv" | awk -F': ' '/modem.generic.current-bands.value/ {print $2}')
