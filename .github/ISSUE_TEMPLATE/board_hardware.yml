@@ -1,0 +1,91 @@
+name: Board and hardware
+description: New board support, an unsupported-board observation, or a hardware issue on a supported board.
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: intent
+    attributes:
+      label: Intent
+      options:
+        - New board support
+        - Unsupported-board observation
+        - Hardware issue on a supported board
+    validations:
+      required: true
+  - type: input
+    id: board
+    attributes:
+      label: Board / revision (optional)
+      description: Board name, model and hardware revision.
+      placeholder: e.g. mf800b-lcd, HMUF02-V5
+    validations:
+      required: false
+  - type: input
+    id: stock
+    attributes:
+      label: Stock firmware / base version (optional)
+      description: Original firmware or base version observed on the device.
+    validations:
+      required: false
+  - type: input
+    id: hardware
+    attributes:
+      label: SoC / RAM / eMMC (optional)
+      placeholder: e.g. msm8916, 512 MiB RAM, 4 GiB eMMC
+    validations:
+      required: false
+  - type: input
+    id: battery
+    attributes:
+      label: Battery (optional)
+      description: None, or capacity and charge limit.
+    validations:
+      required: false
+  - type: input
+    id: carrier_sim
+    attributes:
+      label: Carrier / SIM (optional)
+      description: Carrier, country, SIM slots and SIM type, if relevant.
+    validations:
+      required: false
+  - type: textarea
+    id: leds
+    attributes:
+      label: LEDs (optional)
+      description: LED labels and observed states, or what is missing.
+    validations:
+      required: false
+  - type: textarea
+    id: works
+    attributes:
+      label: What works and what is missing
+      description: Summarise working functions and unsupported or broken parts.
+    validations:
+      required: true
+  - type: dropdown
+    id: available
+    attributes:
+      label: Hardware available for testing (optional)
+      options:
+        - Yes, on this bench
+        - Yes, with remote access
+        - No, report only
+        - Unknown
+    validations:
+      required: false
+  - type: input
+    id: pr_link
+    attributes:
+      label: Existing PR / code link (optional)
+      description: Pull request, branch or code reference.
+      placeholder: "https://github.com/akbar-npj/msm8916-openwrt/pull/ or branch name"
+    validations:
+      required: false
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Logs or board-profile evidence (optional)
+      description: Paste logread, dmesg or mmcli output where relevant, and tests/board-profile/signoff.sh <board> output. Redact IMEI, ICCID, phone numbers, account data, Wi-Fi passphrases and private keys before posting.
+      render: shell
+    validations:
+      required: false

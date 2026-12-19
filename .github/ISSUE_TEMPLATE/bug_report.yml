@@ -1,0 +1,76 @@
+name: Bug report
+description: Report a problem with the firmware, scripts or packages.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: Describe the problem.
+    validations:
+      required: true
+  - type: input
+    id: board
+    attributes:
+      label: Board / model (optional)
+      description: Board name, model or modem hardware.
+      placeholder: e.g. mf800b-lcd, HMUF02-V5
+    validations:
+      required: false
+  - type: input
+    id: release
+    attributes:
+      label: Firmware release (optional)
+      description: Image version, package release or commit SHA.
+      placeholder: "<release version or commit>"
+    validations:
+      required: false
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce (optional)
+      description: Include steps if you know them.
+      placeholder: |
+        1. Flash or start from ...
+        2. Configure ...
+        3. Run ...
+    validations:
+      required: false
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour (optional)
+    validations:
+      required: false
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behaviour (optional)
+    validations:
+      required: false
+  - type: input
+    id: carrier
+    attributes:
+      label: Carrier / SIM (optional)
+      description: Carrier, country and SIM type, if the issue depends on the mobile network.
+    validations:
+      required: false
+  - type: dropdown
+    id: recovery
+    attributes:
+      label: Recovery / EDL status (optional)
+      options:
+        - Device boots normally
+        - Fails to boot, recovery possible
+        - EDL / 9008 only
+        - Unknown
+    validations:
+      required: false
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs (optional)
+      description: Paste logread, dmesg or mmcli output where relevant. Redact IMEI, ICCID, phone numbers, account data, Wi-Fi passphrases and private keys before posting.
+      render: shell
+    validations:
+      required: false

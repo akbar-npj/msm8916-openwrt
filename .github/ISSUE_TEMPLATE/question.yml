@@ -1,0 +1,41 @@
+name: Question
+description: Ask about the firmware, configuration or board support.
+labels: ["question"]
+body:
+  - type: input
+    id: board
+    attributes:
+      label: Board / firmware (optional)
+      description: Board name, model, image version or commit, if relevant.
+      placeholder: e.g. mf800b-lcd, HMUF02-V5, release or commit
+    validations:
+      required: false
+  - type: input
+    id: carrier
+    attributes:
+      label: Carrier / SIM (optional)
+      description: Carrier, country and SIM type, if relevant.
+    validations:
+      required: false
+  - type: textarea
+    id: question
+    attributes:
+      label: Question
+      description: What do you need help with?
+    validations:
+      required: true
+  - type: textarea
+    id: tried
+    attributes:
+      label: What was tried (optional)
+      description: Steps, settings or checks already attempted.
+    validations:
+      required: false
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs (optional)
+      description: Paste logread, dmesg or mmcli output where relevant. Redact IMEI, ICCID, phone numbers, account data, Wi-Fi passphrases and private keys before posting.
+      render: shell
+    validations:
+      required: false

@@ -1,0 +1,17 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Adding a device board
+    url: https://github.com/akbar-npj/msm8916-openwrt/blob/main/Docs/ADDING_A_DEVICE_BOARD.md
+    about: Board support, hardware evidence and the board profile signoff flow.
+  - name: Releasing firmware
+    url: https://github.com/akbar-npj/msm8916-openwrt/blob/main/Docs/RELEASING_FIRMWARE.md
+    about: Release process, versioning and firmware image publishing.
+  - name: Patches and packaging
+    url: https://github.com/akbar-npj/msm8916-openwrt/blob/main/Docs/PATCHES_AND_PACKAGING.md
+    about: How patches, packages and OpenWrt packaging are organised.
+  - name: Private branches
+    url: https://github.com/akbar-npj/msm8916-openwrt/blob/main/Docs/PRIVATE_BRANCHES.md
+    about: Which branches are private and how test and voice work is handled.
+  - name: Report a security vulnerability
+    url: https://github.com/akbar-npj/msm8916-openwrt/security/advisories/new
+    about: Private vulnerability reporting for this repository. Do not open a public issue.
