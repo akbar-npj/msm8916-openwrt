@@ -42,10 +42,10 @@ body:
     validations:
       required: false
   - type: input
-    id: sim_slots
+    id: carrier_sim
     attributes:
-      label: SIM slots (optional)
-      description: Number and type of SIM slots.
+      label: Carrier / SIM (optional)
+      description: Carrier, country, SIM slots and SIM type, if relevant.
     validations:
       required: false
   - type: textarea
@@ -84,8 +84,8 @@ body:
   - type: textarea
     id: evidence
     attributes:
-      label: Board-profile evidence (optional)
-      description: Paste tests/board-profile/signoff.sh <board> or board-profile output. Redact IMEI, ICCID, phone numbers, account data, Wi-Fi passphrases and private keys.
+      label: Logs or board-profile evidence (optional)
+      description: Paste logread, dmesg or mmcli output where relevant, and tests/board-profile/signoff.sh <board> output. Redact IMEI, ICCID, phone numbers, account data, Wi-Fi passphrases and private keys before posting.
       render: shell
     validations:
       required: false

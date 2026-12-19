@@ -10,6 +10,13 @@ body:
       placeholder: e.g. mf800b-lcd, HMUF02-V5, release or commit
     validations:
       required: false
+  - type: input
+    id: carrier
+    attributes:
+      label: Carrier / SIM (optional)
+      description: Carrier, country and SIM type, if relevant.
+    validations:
+      required: false
   - type: textarea
     id: question
     attributes:
@@ -28,7 +35,7 @@ body:
     id: logs
     attributes:
       label: Logs (optional)
-      description: Paste relevant output. Redact IMEI, ICCID, phone numbers, account data, Wi-Fi passphrases and private keys before posting.
+      description: Paste logread, dmesg or mmcli output where relevant. Redact IMEI, ICCID, phone numbers, account data, Wi-Fi passphrases and private keys before posting.
       render: shell
     validations:
       required: false

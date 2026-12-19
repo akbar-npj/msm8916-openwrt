@@ -9,7 +9,7 @@
 
 ## Tests run
 
-<!-- Commands and results, for example the relevant bash tests/ suite run with its self-check option. -->
+<!-- Commands and results, for example `bash tests/<suite>/run.sh --self-check`. -->
 
 ## Hardware tested / not tested
 
