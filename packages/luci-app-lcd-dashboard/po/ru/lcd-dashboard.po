@@ -158,8 +158,8 @@ msgstr "270 градусов по часовой"
 msgid "Notifications"
 msgstr "Уведомления"
 
-msgid "Show new SMS / missed call popups"
-msgstr "Показывать всплывающие окна о новых SMS и пропущенных вызовах"
+msgid "Show new SMS / incoming call popups"
+msgstr "Показывать всплывающие окна о новых СМС и входящих звонках"
 
 msgid "Popup duration (seconds)"
 msgstr "Длительность показа (сек)"

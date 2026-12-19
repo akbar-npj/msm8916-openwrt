@@ -87,10 +87,8 @@ if [ "$modem_ok" -eq 1 ]; then
 	fi
 fi
 
-# Calls: this MM firmware keeps no call history, so a missed-call COUNT is not
-# available (-1).  What it can report is a live call, which we expose as
-# call_active and use for an "Incoming call" popup + a lit CALL tile.
-missed_calls=-1
+# Calls: this MM firmware keeps no call history, so only a live call is
+# reported.  call_active drives the call tile and the hidden alert plate.
 call_active=0
 if [ "$modem_ok" -eq 1 ]; then
 	calls=$(safe $M --voice-list-calls 2>/dev/null)
@@ -100,6 +98,8 @@ fi
 # Wi-Fi mode and client count.
 wifi_mode=$(iw dev 2>/dev/null | awk '/type /{print $2; exit}')
 [ -z "$wifi_mode" ] && wifi_mode=none
+wifi_error=0
+iw dev 2>/dev/null | awk '/type /{print $2}' | grep -q '^AP$' || wifi_error=1
 clients=0
 for w in $(iw dev 2>/dev/null | awk '/Interface/{print $2}'); do
 	n=$(iw dev "$w" station dump 2>/dev/null | grep -c '^Station ')
@@ -170,9 +170,9 @@ custom1=$(cfg custom1); custom2=$(cfg custom2)
 	echo "operator=$operator"
 	echo "sim=$sim"
 	echo "sms_unread=$sms_unread"
-	echo "missed_calls=$missed_calls"
 	echo "call_active=$call_active"
 	echo "wifi_mode=$wifi_mode"
+	echo "wifi_error=$wifi_error"
 	echo "clients=$clients"
 	echo "ssid=$ssid"
 	echo "key=$key"
@@ -200,9 +200,24 @@ mv "$TMP" "$RUN/state"
 	co=$(cfg colour_order)
 	case "$co" in rgb) ;; *) co=bgr ;; esac
 	echo "colour_order=$co"
+	iset=$(cfg icon_set)
+	case "$iset" in modern) ;; *) iset=classic ;; esac
+	echo "icon_set=$iset"
 	lang=$(cfg lang)
 	case "$lang" in en|ru) ;; *) lang=en ;; esac
 	echo "lang=$lang"
+	tile_rot=$(cfg tile_rotate)
+	case "$tile_rot" in 1|true|on) tile_rot=1 ;; *) tile_rot=0 ;; esac
+	echo "tile_rotate=$tile_rot"
+	tpages=$(cfg tile_pages); echo "tile_pages=$tpages"
+	bot_rot=$(cfg bottom_rotate)
+	case "$bot_rot" in 1|true|on) bot_rot=1 ;; *) bot_rot=0 ;; esac
+	echo "bottom_rotate=$bot_rot"
+	bpages=$(cfg bottom_pages); echo "bottom_pages=$bpages"
+	rint=$(cfg rotate_interval)
+	case "$rint" in ''|*[!0-9]*) rint=10 ;; esac
+	[ "$rint" -ge 1 ] 2>/dev/null || rint=10
+	echo "rotate_interval=$rint"
 	for k in color_top_bg color_top_fg color_mid_bg color_bottom_bg \
 	         color_bottom_fg color_tile_on color_tile_off color_popup_bg \
 	         color_popup_fg; do

@@ -270,8 +270,12 @@ return view.extend({
 					{ value: 'en', title: 'English' },
 					{ value: 'ru', title: 'Русский' }
 				]),
+				selectField('icon_set', _('Icon set'), [
+					{ value: 'classic', title: _('Classic') },
+					{ value: 'modern', title: _('Modern (128x128 panels)') }
+				]),
 				E('h3', {}, _('Notifications')),
-				boolCheck('notification.enabled', _('Show new SMS / missed call popups'), ''),
+				boolCheck('notification.enabled', _('Show new SMS / incoming call popups'), ''),
 				numberField('notification.duration', _('Popup duration (seconds)'), '6')
 			]),
 
@@ -302,6 +306,17 @@ return view.extend({
 				})),
 				textInput('custom1', _('Custom line 1'), _('Shown when a zone is set to custom line 1')),
 				textInput('custom2', _('Custom line 2'), _('Shown when a zone is set to custom line 2'))
+			]),
+
+			E('div', { 'class': 'cbi-section' }, [
+				E('h3', {}, _('Rotating pages')),
+				E('p', { 'class': 'cbi-value-description' },
+					_('Pages are separated by semicolons and zones by commas. A middle page holds up to four sources; a bottom page holds up to two. Each list can be up to 255 bytes.')),
+				boolCheck('tile_rotate', _('Rotate middle tiles'), _('Use the middle page list instead of the fixed tile 1 to 4 sources.')),
+				textInput('tile_pages', _('Middle pages'), _('For example sms,missed,vpn,cpu_temp;sim,wifi,traffic,battery')),
+				boolCheck('bottom_rotate', _('Rotate bottom band'), _('Use the bottom page list instead of the fixed line 1 and 2 sources.')),
+				textInput('bottom_pages', _('Bottom pages'), _('For example ssid,key;ip,custom1')),
+				numberField('rotate_interval', _('Page interval (seconds)'), '10')
 			]),
 
 			E('div', { 'class': 'cbi-section' }, [

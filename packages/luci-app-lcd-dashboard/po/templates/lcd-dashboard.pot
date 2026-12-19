@@ -155,7 +155,7 @@ msgstr ""
 msgid "Notifications"
 msgstr ""
 
-msgid "Show new SMS / missed call popups"
+msgid "Show new SMS / incoming call popups"
 msgstr ""
 
 msgid "Popup duration (seconds)"

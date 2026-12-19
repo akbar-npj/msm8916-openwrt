@@ -39,8 +39,33 @@ matches the stock MADCTL value `0xC8` (`MY|MX|BGR`) with `rotation = <0>` and
 The dashboard has its own `colour_order` setting. Its `bgr` default swaps
 red and blue in software, which reverses those colours on `mf800b-lcd`.
 On a fresh flash, `94-lcd-colour-order` sets
-`lcd-dashboard.main.colour_order='rgb'` so the dashboard writes colours without
-the swap.
+`lcd-dashboard.main.colour_order='rgb'` and
+`lcd-dashboard.main.icon_set='modern'` so the dashboard writes colours without
+the swap and uses the 128x128 icon set. Restore defaults keeps both board
+defaults.
+
+## LCD dashboard
+
+The panel runs `lcd-dashboard`, configured from **System → LCD Dashboard** or
+`/etc/config/lcd-dashboard`:
+
+- `icon_set` selects `classic` or `modern`; boards without a board-specific
+  default keep `classic`
+- `tile_rotate=1` cycles the four middle tiles through `tile_pages`, with pages
+  separated by `;` and zones by `,` (up to four sources per page)
+- `bottom_rotate=1` cycles the bottom band through `bottom_pages`, with up to
+  two sources per page (for example `ssid,key;ip,custom1`)
+- `rotate_interval` sets the seconds per page (default 10); each page list is
+  limited to 255 bytes
+- the `missed` source shows live call status and incoming calls; this modem
+  firmware keeps no missed-call history
+- when an unread SMS or active call source is hidden from the middle tiles, a
+  high-contrast top-band plate shows `SMS <count>` or `CALL`; an active call
+  takes priority over SMS. A text `top_left` label that would reach the plate
+  is drawn at scale 1 and clipped to the space left of it
+
+Rotating pages are off by default, so `tile1` to `tile4` and `bottom1` to
+`bottom2` remain in use until enabled.
 
 ## Battery
 
@@ -97,13 +122,23 @@ the swap.
 ## Sign-off status
 
 Verified on the live unit (2026-12-14; A2 hold and dashboard fixes re-verified
-on 2026-12-15; OpenWrt 25.12.6-r10, kernel 6.12.112):
+on 2026-12-15; fresh-flash colour order and icon set verified on 2026-12-17;
+OpenWrt 25.12.6-r10, kernel 6.12.112):
 
 - boot, USB NCM network and `/dev/ttyACM0` console
 - Wi-Fi AP with WPA2 and client traffic
 - LTE attach on a test SIM, IPv4 bearer, ping and HTTP through the router
-- 128x128 panel: vendor init, offsets, framebuffer colour values, backlight,
+- 128x128 panel: vendor init, offsets, framebuffer colour order, backlight,
   MPP2 output
+- fresh flash set `colour_order=rgb` and `icon_set=modern` on first boot with
+  no pending dashboard changes; the dashboard framebuffer showed the modern
+  icons with the correct colour order
+- the colour-order panel test showed red, green, blue, white and black in
+  order, for five seconds each; the dashboard returned to its original
+  settings after the test
+- dashboard icon set and states captured from the live framebuffer on
+  2026-12-17: classic and modern icons, SIM present and absent, client counts,
+  active and idle traffic, charging, alert badges and rotated pages
 - battery gauge, 85 % charge limit, 4.2 V charge voltage
 - failsafe: reset held through power-on lands on `192.168.10.1`; SSH answers
 - three cold boots bring LTE back in about a minute via

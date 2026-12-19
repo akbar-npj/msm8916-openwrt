@@ -286,9 +286,13 @@ board_file=$(mktemp) || exit 1
 for board in $boards unknown; do
     printf '%s,generic\n' "$board" > "$board_file"
     case "$board" in
-        mf800b-lcd|jz08c-v50)
+        mf800b-lcd)
+            want=$'set lcd-dashboard.main.colour_order=rgb\ncommit lcd-dashboard\nset lcd-dashboard.main.icon_set=modern\ncommit lcd-dashboard'
+            label="rgb and modern icon set"
+            ;;
+        jz08c-v50)
             want=$'set lcd-dashboard.main.colour_order=rgb\ncommit lcd-dashboard'
-            label="rgb override"
+            label="rgb override, classic icons"
             ;;
         *) want=""; label="no override" ;;
     esac
@@ -301,6 +305,52 @@ for board in $boards unknown; do
 done
 rm -f "$board_file"
 
+section "LCD dashboard reset defaults"
+lcd_ctl_src=$ROOT/packages/lcd-dashboard/files/lcd-dashboard-ctl
+if [ -f "$lcd_ctl_src" ]; then
+    tmp=$(mktemp -d) || exit 1
+    mkdir -p "$tmp/bin"
+    printf '#!/bin/sh\nprintf "%%s\\n" "$*"\n' > "$tmp/bin/uci"
+    chmod +x "$tmp/bin/uci"
+    board_file=$tmp/board_name
+    bright_file=$tmp/brightness
+    printf '0\n' > "$bright_file"
+    for board in $boards unknown missing; do
+        if [ "$board" = missing ]; then
+            rm -f "$board_file"
+        else
+            printf '%s,generic\n' "$board" > "$board_file"
+        fi
+        sed -e "s|/tmp/sysinfo/board_name|$board_file|g" \
+            -e "s|/usr/sbin/lcd-dashboard-collect|true|g" \
+            -e "s|/usr/sbin/lcd-dashboard|true|g" \
+            -e "s|/sys/class/backlight/backlight-lcd/brightness|$bright_file|g" \
+            "$lcd_ctl_src" > "$tmp/lcd-dashboard-ctl"
+        out=$(PATH="$tmp/bin:$PATH" sh "$tmp/lcd-dashboard-ctl" --reset)
+        rc=$?
+        case "$board" in
+            mf800b-lcd) want_order=rgb; want_icons=modern; label="rgb and modern icons" ;;
+            jz08c-v50)  want_order=rgb; want_icons=classic; label="rgb and classic icons" ;;
+            missing)    want_order=bgr; want_icons=classic; label="bgr and classic icons (missing board name)" ;;
+            *)          want_order=bgr; want_icons=classic; label="bgr and classic icons" ;;
+        esac
+        order_line="set lcd-dashboard.main.colour_order=$want_order"
+        icons_line="set lcd-dashboard.main.icon_set=$want_icons"
+        if [ "$rc" -eq 0 ] &&
+           printf '%s\n' "$out" | grep -qxF "$order_line" &&
+           printf '%s\n' "$out" | grep -qxF "$icons_line" &&
+           [ "$(printf '%s\n' "$out" | grep -c '^set lcd-dashboard.main.colour_order=')" -eq 1 ] &&
+           [ "$(printf '%s\n' "$out" | grep -c '^set lcd-dashboard.main.icon_set=')" -eq 1 ]; then
+            ok "$board: reset restores $label"
+        else
+            bad "$board: reset did not restore $label"
+        fi
+    done
+    rm -rf "$tmp"
+else
+    skip "lcd-dashboard-ctl not present under packages/"
+fi
+
 # ---- self-check ------------------------------------------------------------
 if [ "$SELF_CHECK" -eq 1 ]; then
     section "self-check (mutants caught, valid gates accepted)"
@@ -311,6 +361,9 @@ if [ "$SELF_CHECK" -eq 1 ]; then
         rm -rf "$TMP/repo"; mkdir -p "$TMP/repo/.github/workflows"
         cp -a "$ROOT/diffconfigs" "$ROOT/msm89xx" "$TMP/repo/"
         cp "$BUILD_YML" "$TMP/repo/.github/workflows/"
+        mkdir -p "$TMP/repo/packages/lcd-dashboard/files"
+        cp "$ROOT/packages/lcd-dashboard/files/lcd-dashboard-ctl" \
+           "$TMP/repo/packages/lcd-dashboard/files/"
         ( cd "$TMP/repo" && git init -q . && git add -A &&
           git -c user.email=t@t -c user.name=t commit -qm base ) >/dev/null 2>&1
     }

@@ -63,7 +63,7 @@ and update it when a unit arrives, dies or is repaired.
 | `jz0145` | JZ0145 V33 Stick | `jz0145,v33` | @mskvortsov | bench (@mskvortsov) | patch 872; `diffconfigs/jz0145`; `Docs/Boards/JZ0145.md` |
 | `uf896` | UF896 (v1.1) | `uf896,v1.1` | @akbar-npj | **none — needs a tester** | patch 867; `diffconfigs/uf896` |
 | `mifid` | MIFID 4G MiFi | `mifid,generic` | @akbar-npj | **none — needs a tester** | patch 877; `diffconfigs/mifid` |
-| `mf800b-lcd` | MF800B-LCD 4G MiFi | `mf800b-lcd,generic` | @leonid-dalin | owner's unit, flashed 2026-12-14 (LTE, Wi-Fi, LCD, charge limit verified) | patches 883-886; `diffconfigs/mf800b-lcd`; `Docs/Boards/MF800B_LCD.md` |
+| `mf800b-lcd` | MF800B-LCD 4G MiFi | `mf800b-lcd,generic` | @leonid-dalin | bench | patches 883-886; `diffconfigs/mf800b-lcd`; `Docs/Boards/MF800B_LCD.md`; long-term field use planned |
 
 Boards with **no working unit** (`dead` or `none`) are still maintained — the
 code is kept current and the image builds — but nothing in a release has been
