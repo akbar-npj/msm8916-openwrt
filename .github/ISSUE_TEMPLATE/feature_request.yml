@@ -1,0 +1,56 @@
+name: Feature request
+description: Suggest an improvement or new capability.
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area (optional)
+      options:
+        - Modem / data connection
+        - LEDs / panel
+        - Power / battery
+        - Wi-Fi / repeater
+        - LuCI / interface
+        - Build / packaging
+        - Other
+    validations:
+      required: false
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem to solve
+      description: What limitation or workflow prompts this request?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: What change or behaviour would help?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered (optional)
+      description: Other approaches or workarounds you tried.
+    validations:
+      required: false
+  - type: input
+    id: boards
+    attributes:
+      label: Affected boards (optional)
+      placeholder: e.g. mf800b-lcd, HMUF02-V5, or all
+    validations:
+      required: false
+  - type: dropdown
+    id: test
+    attributes:
+      label: Willingness to test (optional)
+      options:
+        - Yes, I can test builds
+        - Yes, with guidance
+        - No, proposal only
+    validations:
+      required: false
