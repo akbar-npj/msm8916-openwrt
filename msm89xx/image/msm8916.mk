@@ -319,9 +319,8 @@ define Device/generic-mf601stc-v02
 	GPT_TOT_SECTORS := 7634944
 	# Battery MiFi with misc + recovery partitions.
 	GPT_RECOVERY := 1
-	# maxcpus=1 avoids the SMP memory-corruption issue seen with 4 CPUs.
 	# console=tty0 is omitted so fbcon cannot overwrite the LCD dashboard.
-	CMDLINE := "earlycon maxcpus=1 console=ttyMSM0,115200 root=/dev/mmcblk0p14 rootfstype=squashfs rootwait"
+	CMDLINE := "earlycon console=ttyMSM0,115200 root=/dev/mmcblk0p14 rootfstype=squashfs rootwait"
 	DEVICE_PACKAGES := msm89xx-scripts wpad-basic-wolfssl rmtfs uci-usb-gadget \
 		block-mount f2fs-tools tar \
 		msm-firmware-dumper reboot-edl qcom-carrier-autocfg \

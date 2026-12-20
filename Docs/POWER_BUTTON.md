@@ -7,6 +7,7 @@ These boards in this project have a power button:
 | `mifib-v12` | `pm8941_pwrkey` (PMIC PON) | GPIO 102, also the recovery key |
 | `mf800b` | `pm8941_pwrkey` (PMIC PON) | GPIO 102, also the recovery key |
 | `mf800b-lcd` | PMIC power key | GPIO 23, also the recovery key |
+| `mf601stc-v02` | `pm8941_pwrkey` (PMIC PON) | GPIO 34, also the EDL/recovery key |
 | `hmuf02v5`, `uf02`, `ufi001b`, `ufi003`, `uz801` | none | GPIO 37 / GPIO 23 — plain reset, no power key |
 
 On the buttonless boards `pwrkey-monitor` is not started and the handler is
@@ -18,7 +19,7 @@ never invoked; nothing else changes.
 
 | Press | Result |
 | :---- | :----- |
-| short press (released in under 2 s) | toggles the LCD on boards with `backlight-lcd` (`mifid`, `mf800b-lcd`); no-op on the other power-key boards |
+| short press (released in under 2 s) | toggles the LCD on boards with `backlight-lcd` (`mifid`, `mf800b-lcd`, `mf601stc-v02`); no-op on the other power-key boards |
 | **two** short presses within 800 ms | clean `sync; reboot`; the first short press toggles the LCD |
 | hold ≥ 4 s | `mf800b-lcd`: `poweroff` at the threshold, skipping the LED blink; other power-key boards: long action on release (`poweroff` on battery, clean reboot on VBUS) |
 | hold ≥ 2 s and < 4 s | nothing |

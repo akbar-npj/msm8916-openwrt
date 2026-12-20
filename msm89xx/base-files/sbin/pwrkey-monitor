@@ -1,5 +1,5 @@
 #!/bin/sh
-# BOARDS: mifib-v12 mf800b jz02 mf800b-lcd -- shared PMIC pwrkey bridge
+# BOARDS: mifib-v12 mf800b jz02 mf800b-lcd mf601stc-v02 -- shared PMIC pwrkey bridge
 # pwrkey-monitor: bridge the PMIC pwrkey (pm8941_pwrkey evdev) to the OpenWrt
 # button-hotplug handler /etc/rc.button/power.
 #

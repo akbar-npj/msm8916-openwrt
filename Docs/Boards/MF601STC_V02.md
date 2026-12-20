@@ -19,7 +19,7 @@ WCN3620 Wi-Fi, and a 128x128 ST7735S LCD on SPI3.
 | --- | --- |
 | LCD | ST7735S 128x128 on BLSP SPI3 (`&blsp_spi3`), 16 MHz |
 | LCD control | CS GPIO10, D/C GPIO23, RESET GPIO25 (active-high) |
-| Backlight | PM8916 LPG PWM (`pm8916_pwm`) + MPP4 current sink, `backlight-lcd` |
+| Backlight | PM8916 MPP4 current sink via `qcom,pm8916-mpp-led` + `led-backlight`, `backlight-lcd` (same as MIFID) |
 | Panel firmware | `/lib/firmware/st7735s-128128.bin`, `panel-mipi-dbi-spi` |
 | Reset button | GPIO34, active-low |
 | WPS button | GPIO107, active-low |
@@ -42,10 +42,24 @@ WCN3620 Wi-Fi, and a 128x128 ST7735S LCD on SPI3.
   this board rejects the default dynamic RA start rate, leaving no `wlan0`.
 - **`lcd-dashboard`** supports 16bpp RGB565, flushes `panel-mipi-dbi` by writing
   the framebuffer back, and paints immediately at service start.
-- **`95-lcd-control-mf601stc-v02`** sets the idle blank timeout to 86400 s.
+- **`95-lcd-control-mf601stc-v02`** sets the idle blank timeout to 45 s.
 - **`generate_firmware.sh` / lk2nd patch** define reset GPIO34 (active-low) as
   an EDL key: holding reset at power-on posts VOLUMEUP+VOLUMEDOWN and aboot
   enters EDL. The 3-strike recovery failover is unchanged.
+- **Power button** uses the shared `pwrkey-monitor` and `/etc/rc.button/power`
+  handler. A single short press toggles the LCD, two short presses within
+  800 ms reboot, and a hold of 4 s powers off.
+- **VoLTE and call audio** are enabled through `kmod-sound-msm8916-voice`,
+  `ufi-voice`, `ufi-voice-asterisk`, `qmi-raw` and `luci-app-ufi-voice`, with
+  the default `ufivoice.main.volte='1'`, `mode='both'` and `session='auto'`.
+  The MF601 DTS includes `msm8916-ufi-voice.dtsi`, so the `msm8916voice`
+  QDSP6 sound card (in-call record/playback and internal BT SCO) probes at
+  boot. `imsdcm`, `ims-profile`, `ufi-voiced` and Asterisk are enabled by the
+  package init scripts.
+- **Patch 893** uses `dev_err_probe()` for OPP power-domain attach and OPP
+  config errors. `qcom-cpufreq-nvmem` probes before `qcom-cpr` registers its
+  power domain, so the expected `-EPROBE_DEFER` retry no longer logs
+  `Couldn't attach to pm_domain: -517` or `Failed to set OPP config`.
 
 ## CPU OPP and interconnect
 
@@ -55,17 +69,23 @@ provider's RPM/SMD path prevents boot on this board, so patch 889 disables
 the CPU OPP table. The shared `CONFIG_INTERCONNECT*` options stay enabled. CPR
 and the 800 MHz cap remain enabled.
 
-`CMDLINE` sets `maxcpus=1`: all four CPUs hit an unresolved memory corruption
-on this board. `console=tty0` is omitted so fbcon cannot overwrite the LCD
-dashboard.
+`CMDLINE` keeps all four CPUs online: the 4-core boot was tested on the unit
+with CPUs 0-3 online at 200/400/800 MHz. `console=tty0` is omitted so fbcon
+cannot overwrite the LCD dashboard.
 
 ## Sign-off status
 
-The predecessor branch tested the same hardware with `maxcpus=1`: cpufreq
+The branch was tested on the unit with all four CPUs online: cpufreq
 200/400/800 MHz, CPR, modem and Wi-Fi attach, 16bpp dashboard, battery gauge
-and 85 % charge limit, with no oops during the soak. This branch folds in the
-board-scoped ICC provider disable; that exact combination, the EDL key and the
-final build are still to be verified on the unit.
+and 85 % charge limit. The 4-core boot stayed up for about 11 minutes with 60/60
+health samples and no oops, BUG or warning. The final build was flashed and
+verified on the unit: the 45 s idle blank fired, a simulated short press
+toggled brightness 8 <-> 0, dmesg had no OPP defer messages, and the
+`msm8916voice` sound card probed with the QDSP6 voice mixers. `volte-setup`
+wrote `IMS_enable=01`, `ims_hybrid_enable=01` and `voice_domain_pref=03`; the
+modem EFS on this unit still lacks `qp_ims_reg_config` and `ims_operation_mode`,
+so IMS registration and a real VoLTE call are not verified yet. The EDL key is
+still to be verified.
 
 ## Post-flash notes
 

@@ -1,17 +1,18 @@
 --- /dev/null
 +++ b/arch/arm64/boot/dts/qcom/msm8916-generic-mf601stc-v02.dts
-@@ -0,0 +1,458 @@
+@@ -0,0 +1,471 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * THWC MF601STC_V02 (MF601 family) - generic MSM8916 board.
 + *
-+ * 128x128 ST7735S panel on BLSP SPI3 (spi@78b7000), PMIC MPP4 PWM backlight,
++ * 128x128 ST7735S panel on BLSP SPI3 (spi@78b7000), PMIC MPP4 backlight,
 + * 3000 mAh battery, WCN3620 Wi-Fi.
 + */
 +
 +/dts-v1/;
 +
 +#include "msm8916-ufi.dtsi"
++#include "msm8916-ufi-voice.dtsi"
 +
 +#include <dt-bindings/gpio/gpio.h>
 +#include <dt-bindings/leds/common.h>
@@ -82,20 +83,18 @@
 +	};
 +
 +	/*
-+	 * Backlight on PMIC MPP4, same stack as Null-Spectra's Debian port:
-+	 * the PM8916 LPG PWM block (pm8916-pwm) drives the MPP4 current
-+	 * sink through pwm-backlight.  The node is named "backlight-lcd" so
-+	 * the sysfs device is /sys/class/backlight/backlight-lcd, which is
-+	 * what lcd-control and lcd-dashboard expect.  Nine brightness levels
-+	 * (max_brightness 8) match lcd-control's 0..8 index range.
++	 * Backlight on PMIC MPP4, same stack as the HM-MIFIB-V18 (MIFID):
++	 * patch 879 adds the PM8916 MPP current-sink LED driver and
++	 * led-backlight maps eight sysfs levels onto its 5..40 mA range.
++	 * The node is named "backlight-lcd" so the sysfs device is
++	 * /sys/class/backlight/backlight-lcd, which is what lcd-control and
++	 * lcd-dashboard expect.  Brightness 0 disables the MPP4 sink.
 +	 */
 +	lcd_backlight: backlight-lcd {
-+		compatible = "pwm-backlight";
-+		pwms = <&pm8916_pwm 0 1000000>;
-+		brightness-levels = <0 16 32 64 96 128 160 192 255>;
-+		default-brightness-level = <6>;
-+		pinctrl-names = "default";
-+		pinctrl-0 = <&pm8916_mpp4_sink>;
++		compatible = "led-backlight";
++		leds = <&lcd_wled>;
++		brightness-levels = <0 5 10 15 20 25 30 35 40>;
++		default-brightness-level = <8>;
 +	};
 +};
 +
@@ -324,10 +323,20 @@
 + * /lib/firmware/st7735s-128128.bin and uses 132x132 timing.  The panel
 + * consumes both pm8916_l17 and pm8916_l6 itself.
 + *
-+ * Backlight: PM8916 LPG PWM (pm8916_pwm) + MPP4 current sink.
++ * Backlight: PMIC MPP4 current sink.  Patch 879 adds the small LED-class
++ * driver and enables the led-backlight bridge, so brightness is available
++ * at /sys/class/backlight/backlight-lcd/brightness in eight 5 mA steps.
 + */
-+&pm8916_pwm {
-+	status = "okay";
++&pm8916_0 {
++	/* MPP4 (SPMI 0xa300) belongs to PMIC@0 / SID 0, the same slave as
++	 * &pm8916_mpps.  Putting this node on PMIC@1 makes every SPMI write
++	 * fail with -ENODEV and leaves the panel stuck at the pinctrl default. */
++	lcd_wled: lcd-wled@a300 {
++		compatible = "qcom,pm8916-mpp-led";
++		reg = <0xa300>;
++		label = "lcdwled-backlight";
++		status = "okay";
++	};
 +};
 +
 +&pm8916_rpm_regulators {
@@ -341,8 +350,9 @@
 +	pm8916_mpp4_sink: mpp4-sink-state {
 +		pins = "mpp4";
 +		function = "sink";
++		power-source = <1>;
++		drive-strength = <7>;
 +		output-high;
-+		drive-strength = <2>;
 +	};
 +};
 +
@@ -369,6 +379,9 @@
 +		write-only;
 +		width-mm = <26>;
 +		height-mm = <26>;
++
++		pinctrl-names = "default";
++		pinctrl-0 = <&pm8916_mpp4_sink>;
 +
 +		panel-timing {
 +			hactive = <132>;
