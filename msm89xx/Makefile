@@ -135,6 +135,9 @@ DEFAULT_PACKAGES += \
 # hotplug daemon run /etc/rc.button/failsafe (writing /tmp/failsafe_button) and
 # the post-boot /etc/rc.button/reset handler.  Without it the button is inert.
 DEFAULT_PACKAGES += kmod-gpio-button-hotplug
+# panel-mipi-dbi must be a module: a built-in driver probes before the rootfs
+# is mounted and cannot load its panel command firmware from /lib/firmware.
+DEFAULT_PACKAGES += kmod-drm-panel-mipi-dbi
 
 KERNELNAME:=Image
 

@@ -1,12 +1,12 @@
 From: OpenWrt MSM8916 Maintainers
 Subject: [PATCH] arm64: dts: qcom: Add generic MSM8916 devices to Makefile
 
-Add msm8916 generic modem sticks (hmuf02v5, uf02, ufi001b, mf800b) to
-the qcom Makefile.
+Add the generic MSM8916 modem boards, including MF601STC_V02, to the qcom
+Makefile.
 
 --- a/arch/arm64/boot/dts/qcom/Makefile
 +++ b/arch/arm64/boot/dts/qcom/Makefile
-@@ -50,6 +50,18 @@ dtb-$(CONFIG_ARCH_QCOM)	+= msm8916-samsu
+@@ -50,6 +50,19 @@ dtb-$(CONFIG_ARCH_QCOM)	+= msm8916-samsu
  dtb-$(CONFIG_ARCH_QCOM)	+= msm8916-samsung-gt58.dtb
  dtb-$(CONFIG_ARCH_QCOM)	+= msm8916-samsung-j3ltetw.dtb
  dtb-$(CONFIG_ARCH_QCOM)	+= msm8916-samsung-j5.dtb
@@ -22,6 +22,7 @@ the qcom Makefile.
 +dtb-$(CONFIG_ARCH_QCOM)	+= msm8916-generic-mifid.dtb
 +dtb-$(CONFIG_ARCH_QCOM)	+= msm8916-generic-jz08c-v50.dtb
 +dtb-$(CONFIG_ARCH_QCOM)	+= msm8916-generic-mf800b-lcd.dtb
++dtb-$(CONFIG_ARCH_QCOM)	+= msm8916-generic-mf601stc-v02.dtb
  dtb-$(CONFIG_ARCH_QCOM)	+= msm8916-samsung-j5x.dtb
  dtb-$(CONFIG_ARCH_QCOM)	+= msm8916-samsung-rossa.dtb
  dtb-$(CONFIG_ARCH_QCOM)	+= msm8916-samsung-serranove.dtb

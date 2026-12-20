@@ -1,0 +1,7 @@
+#!/bin/sh
+# BOARDS: mf601stc-v02 - dashboard unit: never idle-blank on its own.
+[ "$(cat /tmp/sysinfo/board_name 2>/dev/null)" = "mf601stc-v02,generic" ] || exit 0
+[ -x /etc/init.d/lcd-control ] || exit 0
+uci set lcd-control.general.timeout='86400'
+uci commit lcd-control
+exit 0

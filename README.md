@@ -71,6 +71,7 @@ Recent additions on top of the base port:
 | Board Target  | Profile Name      | Device Model               | SoC     | RAM    | Storage   | LED mapping             |
 | :------------ | :---------------- | :------------------------- | :------ | :----- | :-------- | :---------------------- |
 | **`mf800b-lcd`** | `generic-mf800b-lcd` | MF800B-LCD 4G MiFi | MSM8916 | 512 MB | 4 GB eMMC | None (no LEDs); 128x128 ST7735S SPI5 LCD |
+| **`mf601stc-v02`** | `generic-mf601stc-v02` | THWC MF601STC_V02 | MSM8916 | 512 MB | 4 GB eMMC | None (no LEDs); 128x128 ST7735S SPI3 LCD |
 | **`mifid`** | `generic-mifid` | HM-MIFIB-V18 | MSM8916 | 512 MB | 4 GB eMMC | None (no LEDs); 128x128 ST7735S SPI LCD |
 | **`jz08c-v50`** | `generic-jz08c-v50` | JZ08C V50 | MSM8916 | 512 MB | 4 GB eMMC | None (no LEDs); 128x128 ST7735S SPI4 LCD |
 | **`hmuf02v5`**   | `generic-hmuf02v5`   | HMUF02-V5 (was HMU05) (250605 V0S) | MSM8916 | 512 MB | 4 GB eMMC | Green / Blue / Red      |

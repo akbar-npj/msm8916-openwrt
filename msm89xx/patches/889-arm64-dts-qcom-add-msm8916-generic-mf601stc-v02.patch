@@ -1,0 +1,461 @@
+--- /dev/null
++++ b/arch/arm64/boot/dts/qcom/msm8916-generic-mf601stc-v02.dts
+@@ -0,0 +1,458 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * THWC MF601STC_V02 (MF601 family) - generic MSM8916 board.
++ *
++ * 128x128 ST7735S panel on BLSP SPI3 (spi@78b7000), PMIC MPP4 PWM backlight,
++ * 3000 mAh battery, WCN3620 Wi-Fi.
++ */
++
++/dts-v1/;
++
++#include "msm8916-ufi.dtsi"
++
++#include <dt-bindings/gpio/gpio.h>
++#include <dt-bindings/leds/common.h>
++#include <dt-bindings/input/linux-event-codes.h>
++
++/ {
++	model = "MF601STC_V02";
++	compatible = "mf601stc-v02,generic", "qcom,msm8916";
++
++	/*
++	 * OCV curve decoded from the stock profile 'qrd_skub_4v2_1400mAh'
++	 * (25 C column).  The vendor reference profile is for a 1400 mAh cell,
++	 * so only the design capacity is changed to the fitted 3000 mAh pack.
++	 */
++	battery: battery {
++		compatible = "simple-battery";
++		voltage-min-design-microvolt = <3300000>;
++		voltage-max-design-microvolt = <4200000>;
++		charge-full-design-microamp-hours = <3000000>;
++		charge-term-current-microamp = <100000>;
++		constant-charge-voltage-max-microvolt = <4200000>;
++		ocv-capacity-celsius = <(-20) 0 25 40 60>;
++		ocv-capacity-table-0 =
++			<4189000 100>, <4073000 95>, <4044000 90>, <4039000 85>,
++			<4032000 80>, <4025000 75>, <4008000 70>, <3974000 65>,
++			<3953000 60>, <3912000 55>, <3884000 50>, <3858000 45>,
++			<3849000 40>, <3839000 35>, <3816000 30>, <3774000 25>,
++			<3690000 20>, <3647000 16>, <3611000 13>, <3571000 11>,
++			<3556000 10>, <3542000 9>, <3529000 8>, <3507000 7>,
++			<3480000 6>, <3439000 5>, <3402000 4>, <3398000 3>,
++			<3367000 2>, <3336000 1>, <3300000 0>;
++		ocv-capacity-table-1 =
++			<4189000 100>, <4073000 95>, <4044000 90>, <4039000 85>,
++			<4032000 80>, <4025000 75>, <4008000 70>, <3974000 65>,
++			<3953000 60>, <3912000 55>, <3884000 50>, <3858000 45>,
++			<3849000 40>, <3839000 35>, <3816000 30>, <3774000 25>,
++			<3690000 20>, <3647000 16>, <3611000 13>, <3571000 11>,
++			<3556000 10>, <3542000 9>, <3529000 8>, <3507000 7>,
++			<3480000 6>, <3439000 5>, <3402000 4>, <3398000 3>,
++			<3367000 2>, <3336000 1>, <3300000 0>;
++		ocv-capacity-table-2 =
++			<4189000 100>, <4073000 95>, <4044000 90>, <4039000 85>,
++			<4032000 80>, <4025000 75>, <4008000 70>, <3974000 65>,
++			<3953000 60>, <3912000 55>, <3884000 50>, <3858000 45>,
++			<3849000 40>, <3839000 35>, <3816000 30>, <3774000 25>,
++			<3690000 20>, <3647000 16>, <3611000 13>, <3571000 11>,
++			<3556000 10>, <3542000 9>, <3529000 8>, <3507000 7>,
++			<3480000 6>, <3439000 5>, <3402000 4>, <3398000 3>,
++			<3367000 2>, <3336000 1>, <3300000 0>;
++		ocv-capacity-table-3 =
++			<4189000 100>, <4073000 95>, <4044000 90>, <4039000 85>,
++			<4032000 80>, <4025000 75>, <4008000 70>, <3974000 65>,
++			<3953000 60>, <3912000 55>, <3884000 50>, <3858000 45>,
++			<3849000 40>, <3839000 35>, <3816000 30>, <3774000 25>,
++			<3690000 20>, <3647000 16>, <3611000 13>, <3571000 11>,
++			<3556000 10>, <3542000 9>, <3529000 8>, <3507000 7>,
++			<3480000 6>, <3439000 5>, <3402000 4>, <3398000 3>,
++			<3367000 2>, <3336000 1>, <3300000 0>;
++		ocv-capacity-table-4 =
++			<4189000 100>, <4073000 95>, <4044000 90>, <4039000 85>,
++			<4032000 80>, <4025000 75>, <4008000 70>, <3974000 65>,
++			<3953000 60>, <3912000 55>, <3884000 50>, <3858000 45>,
++			<3849000 40>, <3839000 35>, <3816000 30>, <3774000 25>,
++			<3690000 20>, <3647000 16>, <3611000 13>, <3571000 11>,
++			<3556000 10>, <3542000 9>, <3529000 8>, <3507000 7>,
++			<3480000 6>, <3439000 5>, <3402000 4>, <3398000 3>,
++			<3367000 2>, <3336000 1>, <3300000 0>;
++	};
++
++	/*
++	 * Backlight on PMIC MPP4, same stack as Null-Spectra's Debian port:
++	 * the PM8916 LPG PWM block (pm8916-pwm) drives the MPP4 current
++	 * sink through pwm-backlight.  The node is named "backlight-lcd" so
++	 * the sysfs device is /sys/class/backlight/backlight-lcd, which is
++	 * what lcd-control and lcd-dashboard expect.  Nine brightness levels
++	 * (max_brightness 8) match lcd-control's 0..8 index range.
++	 */
++	lcd_backlight: backlight-lcd {
++		compatible = "pwm-backlight";
++		pwms = <&pm8916_pwm 0 1000000>;
++		brightness-levels = <0 16 32 64 96 128 160 192 255>;
++		default-brightness-level = <6>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&pm8916_mpp4_sink>;
++	};
++};
++
++&reserved_memory {
++	ramoops@8db00000 {
++		compatible = "ramoops";
++		reg = <0x0 0x8db00000 0x0 0x00100000>;
++		record-size = <0x00040000>;
++		console-size = <0x00040000>;
++		pmsg-size = <0x00040000>;
++		ecc-size = <16>;
++	};
++
++	/*
++	 * Vendor "peripheral" carve-out, 0x8bd00000..0x8c2fffff (6 MiB).
++	 * The stock bootloader removes this range from the memory map and
++	 * the vendor kernel re-adds it as a fixed CMA heap.  lk2nd hands
++	 * the kernel one contiguous 512 MiB region, so keep the range out
++	 * of the buddy allocator with no-map.
++	 */
++	peripheral_mem: peripheral@8bd00000 {
++		reg = <0x0 0x8bd00000 0x0 0x600000>;
++		no-map;
++	};
++};
++
++/*
++ * Keep the stock 18 gpio-leds entries.  Four are SIM rail controls; the other
++ * fourteen (LED_1..LED_14) are unused template pins.  SIM_EN (gpio24) must be
++ * high for the SIM to power up, so it defaults on.  The eSIM select lines stay
++ * low.
++ */
++&{/leds} {
++	/delete-node/ led-r;
++	/delete-node/ led-g;
++	/delete-node/ led-b;
++
++	led-1 {
++		label = "LED_1";
++		gpios = <&tlmm 110 GPIO_ACTIVE_HIGH>;
++		default-state = "off";
++		retain-state-suspended;
++	};
++
++	led-2 {
++		label = "LED_2";
++		gpios = <&tlmm 112 GPIO_ACTIVE_HIGH>;
++		default-state = "off";
++		retain-state-suspended;
++	};
++
++	led-3 {
++		label = "LED_3";
++		gpios = <&tlmm 113 GPIO_ACTIVE_HIGH>;
++		default-state = "off";
++		retain-state-suspended;
++	};
++
++	led-4 {
++		label = "LED_4";
++		gpios = <&tlmm 114 GPIO_ACTIVE_HIGH>;
++		default-state = "off";
++		retain-state-suspended;
++	};
++
++	led-5 {
++		label = "LED_5";
++		gpios = <&tlmm 115 GPIO_ACTIVE_HIGH>;
++		default-state = "off";
++		retain-state-suspended;
++	};
++
++	led-6 {
++		label = "LED_6";
++		gpios = <&tlmm 116 GPIO_ACTIVE_HIGH>;
++		default-state = "off";
++		retain-state-suspended;
++	};
++
++	led-7 {
++		label = "LED_7";
++		gpios = <&tlmm 117 GPIO_ACTIVE_HIGH>;
++		default-state = "off";
++		retain-state-suspended;
++	};
++
++	led-8 {
++		label = "LED_8";
++		gpios = <&tlmm 118 GPIO_ACTIVE_HIGH>;
++		default-state = "off";
++		retain-state-suspended;
++	};
++
++	led-9 {
++		label = "LED_9";
++		gpios = <&tlmm 119 GPIO_ACTIVE_HIGH>;
++		default-state = "off";
++		retain-state-suspended;
++	};
++
++	led-10 {
++		label = "LED_10";
++		gpios = <&tlmm 120 GPIO_ACTIVE_HIGH>;
++		default-state = "off";
++		retain-state-suspended;
++	};
++
++	led-11 {
++		label = "LED_11";
++		gpios = <&tlmm 121 GPIO_ACTIVE_HIGH>;
++		default-state = "off";
++		retain-state-suspended;
++	};
++
++	led-12 {
++		label = "LED_12";
++		gpios = <&tlmm 22 GPIO_ACTIVE_HIGH>;
++		default-state = "off";
++		retain-state-suspended;
++	};
++
++	led-13 {
++		label = "LED_13";
++		gpios = <&tlmm 21 GPIO_ACTIVE_HIGH>;
++		default-state = "off";
++		retain-state-suspended;
++	};
++
++	led-14 {
++		label = "LED_14";
++		gpios = <&tlmm 20 GPIO_ACTIVE_HIGH>;
++		default-state = "off";
++		retain-state-suspended;
++	};
++
++	led-sim-en {
++		label = "SIM_EN";
++		gpios = <&tlmm 24 GPIO_ACTIVE_HIGH>;
++		default-state = "on";
++		retain-state-suspended;
++	};
++
++	led-sim-sel {
++		label = "SIM_SEL";
++		gpios = <&tlmm 49 GPIO_ACTIVE_HIGH>;
++		default-state = "off";
++		retain-state-suspended;
++	};
++
++	led-esim-sel {
++		label = "ESIM_SEL";
++		gpios = <&tlmm 50 GPIO_ACTIVE_HIGH>;
++		default-state = "off";
++		retain-state-suspended;
++	};
++
++	led-esim2-sel {
++		label = "ESIM2_SEL";
++		gpios = <&tlmm 51 GPIO_ACTIVE_HIGH>;
++		default-state = "off";
++		retain-state-suspended;
++	};
++};
++
++&gpio_leds_default {
++	pins = "gpio20", "gpio21", "gpio22", "gpio24", "gpio49", "gpio50",
++	       "gpio51", "gpio110", "gpio112", "gpio113", "gpio114", "gpio115",
++	       "gpio116", "gpio117", "gpio118", "gpio119", "gpio120", "gpio121";
++};
++
++&{/gpio-keys} {
++	key-key-wps {
++		label = "key_wps";
++		gpios = <&tlmm 107 GPIO_ACTIVE_LOW>;
++		linux,code = <KEY_WPS_BUTTON>;
++	};
++};
++
++&button_restart {
++	gpios = <&tlmm 34 GPIO_ACTIVE_LOW>;
++};
++
++/*
++ * Bias both buttons.  An unconfigured GPIO107 (WPS) floats and causes an
++ * interrupt storm in gpio-button-hotplug during boot.
++ */
++&button_default {
++	pins = "gpio34", "gpio107";
++	bias-pull-up;
++};
++
++/*
++ * pm8916_usbin shares its SPMI address with pm8916_charger.  Disable the
++ * USIN node and use the charger as the USB extcon so charger and BMS probe.
++ */
++&pm8916_usbin {
++	status = "disabled";
++};
++
++&pm8916_charger {
++	status = "okay";
++	monitored-battery = <&battery>;
++	qcom,fast-charge-safe-current = <900000>;
++	qcom,fast-charge-safe-voltage = <4350000>;
++};
++
++&usb {
++	extcon = <&pm8916_charger>;
++	usb-role-switch;
++	dr_mode = "otg";
++};
++
++&usb_hs_phy {
++	extcon = <&pm8916_charger>;
++};
++
++&pm8916_bms {
++	status = "okay";
++	monitored-battery = <&battery>;
++	power-supplies = <&pm8916_charger>;
++};
++
++/*
++ * LCD: 1.44" 128x128 ST7735S on BLSP SPI3, 16 MHz.  Reset is TLMM 25 and
++ * D/C is TLMM 23, both active-high.  Mainline panel-mipi-dbi-spi loads
++ * /lib/firmware/st7735s-128128.bin and uses 132x132 timing.  The panel
++ * consumes both pm8916_l17 and pm8916_l6 itself.
++ *
++ * Backlight: PM8916 LPG PWM (pm8916_pwm) + MPP4 current sink.
++ */
++&pm8916_pwm {
++	status = "okay";
++};
++
++&pm8916_rpm_regulators {
++	pm8916_l17: l17 {
++		regulator-min-microvolt = <2850000>;
++		regulator-max-microvolt = <2850000>;
++	};
++};
++
++&pm8916_mpps {
++	pm8916_mpp4_sink: mpp4-sink-state {
++		pins = "mpp4";
++		function = "sink";
++		output-high;
++		drive-strength = <2>;
++	};
++};
++
++&blsp_spi3 {
++	status = "okay";
++
++	/*
++	 * The SoC dtsi muxes SPI3's chip-select pad (gpio10) as a GPIO held
++	 * high and expects the board to drive it.  Without this the QUP uses
++	 * its internal CS, which never reaches the pad, so the panel is
++	 * deselected for every transfer.
++	 */
++	cs-gpios = <&tlmm 10 GPIO_ACTIVE_LOW>;
++
++	panel@0 {
++		compatible = "st7735s-128128", "panel-mipi-dbi-spi";
++		reg = <0>;
++		spi-max-frequency = <16000000>;
++		dc-gpios = <&tlmm 23 GPIO_ACTIVE_HIGH>;
++		reset-gpios = <&tlmm 25 GPIO_ACTIVE_HIGH>;
++		power-supply = <&pm8916_l17>;
++		io-supply = <&pm8916_l6>;
++		backlight = <&lcd_backlight>;
++		write-only;
++		width-mm = <26>;
++		height-mm = <26>;
++
++		panel-timing {
++			hactive = <132>;
++			vactive = <132>;
++			hback-porch = <0>;
++			vback-porch = <0>;
++			clock-frequency = <0>;
++			hfront-porch = <0>;
++			hsync-len = <0>;
++			vfront-porch = <0>;
++			vsync-len = <0>;
++		};
++	};
++};
++
++/*
++ * Keep the modem's A2 (BAM) power domain alive.  The driver turns this
++ * property into pm_runtime_forbid() on &bam_dmux, so the A2 never powers down
++ * and the quiesce race cannot fire.
++ */
++&bam_dmux {
++	qcom,a2-pin;
++};
++
++/*
++ * eMMC: DDR52 with explicit vmmc/vqmmc supplies (pm8916_l8 / pm8916_l5),
++ * no HS200.
++ */
++&sdhc_1 {
++	mmc-ddr-1_8v;
++	vmmc-supply = <&pm8916_l8>;
++	vqmmc-supply = <&pm8916_l5>;
++};
++
++/*
++ * CPU OPP / interconnect override (board-scoped).
++ *
++ * Shared patch 834 adds a cpu-mem interconnect path and opp-peak-kBps to
++ * the CPU nodes.  The QCOM ICC provider's RPM/SMD path does not work on
++ * this board: enabling it prevents boot.  Disable the three ICC provider
++ * nodes here, then drop the CPU interconnect path and the matching
++ * opp-peak-kBps (they must be removed together) so the OPP table parses.
++ * CPR stays enabled, so qcom-cpufreq-nvmem can attach the CPU OPPs to the
++ * CPR power domain.
++ */
++&bimc {
++	status = "disabled";
++};
++
++&pcnoc {
++	status = "disabled";
++};
++
++&snoc {
++	status = "disabled";
++};
++
++&CPU0 {
++	/delete-property/ interconnects;
++	/delete-property/ interconnect-names;
++};
++
++&CPU1 {
++	/delete-property/ interconnects;
++	/delete-property/ interconnect-names;
++};
++
++&CPU2 {
++	/delete-property/ interconnects;
++	/delete-property/ interconnect-names;
++};
++
++&CPU3 {
++	/delete-property/ interconnects;
++	/delete-property/ interconnect-names;
++};
++
++&cpu_opp_table {
++	opp-200000000 {
++		/delete-property/ opp-peak-kBps;
++	};
++
++	opp-400000000 {
++		/delete-property/ opp-peak-kBps;
++	};
++
++	opp-800000000 {
++		/delete-property/ opp-peak-kBps;
++	};
++};

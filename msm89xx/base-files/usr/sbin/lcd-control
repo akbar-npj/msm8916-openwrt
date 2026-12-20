@@ -1,5 +1,5 @@
 #!/bin/sh
-# BOARDS: mifid mf800b-lcd
+# BOARDS: mifid mf800b-lcd mf601stc-v02
 # lcd-control - LCD idle blanking and power-button toggle.
 #
 # Sole writer of /sys/class/backlight/backlight-lcd/brightness.  That sysfs

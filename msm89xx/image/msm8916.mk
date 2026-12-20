@@ -308,4 +308,29 @@ define Device/generic-mf800b-lcd
 endef
 TARGET_DEVICES += generic-mf800b-lcd
 
+define Device/generic-mf601stc-v02
+	$(Device/msm8916)
+	DEVICE_VENDOR := Generic
+	DEVICE_MODEL := MF601STC_V02
+	DEVICE_DTS := msm8916-generic-mf601stc-v02
+	SUPPORTED_DEVICES := mf601stc-v02,generic
+	FILESYSTEMS := squashfs
+	# THWC MF601 (PCB silk MF601STC_V02), 4 GB eMMC.
+	GPT_TOT_SECTORS := 7634944
+	# Battery MiFi with misc + recovery partitions.
+	GPT_RECOVERY := 1
+	# maxcpus=1 avoids the SMP memory-corruption issue seen with 4 CPUs.
+	# console=tty0 is omitted so fbcon cannot overwrite the LCD dashboard.
+	CMDLINE := "earlycon maxcpus=1 console=ttyMSM0,115200 root=/dev/mmcblk0p14 rootfstype=squashfs rootwait"
+	DEVICE_PACKAGES := msm89xx-scripts wpad-basic-wolfssl rmtfs uci-usb-gadget \
+		block-mount f2fs-tools tar \
+		msm-firmware-dumper reboot-edl qcom-carrier-autocfg \
+		464xlat kmod-nat46 \
+		diag-efs diag-logtool msm89xx-firmware-upgrade luci-app-update-notify luci-app-led-setup \
+		luci-app-battery lcd-dashboard luci-app-lcd-dashboard \
+		kmod-sound-msm8916-voice alsa-utils ufi-voice ufi-voice-asterisk \
+		qmi-raw luci-app-ufi-voice wcn36xx-mf601
+endef
+TARGET_DEVICES += generic-mf601stc-v02
+
 endif

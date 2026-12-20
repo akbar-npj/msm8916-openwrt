@@ -4,10 +4,10 @@
  * Reads two plain key=value files produced by /usr/sbin/lcd-dashboard-collect:
  *   /var/run/lcd-dashboard/view   slot->source mapping, theme colours
  *   /var/run/lcd-dashboard/state  current values for every source
- * and paints /dev/fb0 (128x128, 32bpp) directly.  No libc font or
- * graphics library is used: a compact 5x7 bitmap font and a few rect icons are
- * embedded below.  After drawing, FBIOPAN_DISPLAY flushes the deferred-IO
- * pages to the panel.
+ * and paints /dev/fb0 (128x128 or larger, 32bpp XRGB8888 or 16bpp RGB565)
+ * directly.  No libc font or graphics library is used: a compact 5x7 bitmap
+ * font and a few rect icons are embedded below.  After drawing, fb_flush_panel()
+ * pushes the frame to the panel.
  *
  * This program never touches the backlight - that is owned by lcd-control.
  */
@@ -35,7 +35,7 @@
 
 /* ---- framebuffer -------------------------------------------------------- */
 
-static uint32_t *fb;
+static uint8_t *fb;
 static int fb_fd;
 static struct fb_var_screeninfo vinfo;
 static struct fb_fix_screeninfo finfo;
@@ -61,8 +61,10 @@ static int fb_open(void)
 		close(fb_fd);
 		return -1;
 	}
-	/* This dashboard is written for the 128x128 st7735r panel. */
-	if (vinfo.xres < W || vinfo.yres < H || vinfo.bits_per_pixel != 32) {
+	/* Support the tinydrm st7735r 32bpp fbdev and panel-mipi-dbi's 16bpp
+	 * RGB565 fbdev. */
+	if (vinfo.xres < W || vinfo.yres < H ||
+	    (vinfo.bits_per_pixel != 32 && vinfo.bits_per_pixel != 16)) {
 		close(fb_fd);
 		return -1;
 	}
@@ -98,9 +100,51 @@ static inline uint32_t rgb_to_panel(uint32_t c)
 	return ((c & 0x0000ffu) << 16) | (c & 0x00ff00u) | ((c & 0xff0000u) >> 16);
 }
 
+/*
+ * Flush the framebuffer to the panel.  The tinydrm st7735r fbdev needs
+ * FBIOPAN_DISPLAY for its deferred-IO pages.  panel-mipi-dbi marks the panel
+ * dirty on write(), not on mmap stores, so write the framebuffer back to the
+ * fbdev to trigger its update.
+ */
+static void fb_flush_panel(void)
+{
+	static uint8_t *buf;
+	static size_t size;
+	ssize_t n;
+
+	if (fb_fd < 0)
+		return;
+
+	if (vinfo.bits_per_pixel != 16) {
+		ioctl(fb_fd, FBIOPAN_DISPLAY, &vinfo);
+		return;
+	}
+
+	if (!buf && finfo.smem_len > 0) {
+		size = finfo.smem_len;
+		buf = malloc(size);
+		if (!buf)
+			return;
+	}
+	if (!buf || size == 0)
+		return;
+
+	if (lseek(fb_fd, 0, SEEK_SET) < 0)
+		return;
+	n = read(fb_fd, buf, size);
+	if (n != (ssize_t)size)
+		return;
+	if (lseek(fb_fd, 0, SEEK_SET) < 0)
+		return;
+	if (write(fb_fd, buf, size) < 0)
+		return;
+}
+
 static inline void pixel(int x, int y, uint32_t c)
 {
 	int px, py;
+	uint32_t col;
+	uint8_t *row;
 
 	if (x < 0 || y < 0 || x >= W || y >= H)
 		return;
@@ -125,7 +169,19 @@ static inline void pixel(int x, int y, uint32_t c)
 		break;
 	}
 
-	fb[(size_t)py * (finfo.line_length / 4) + px] = rgb_to_panel(c);
+	col = rgb_to_panel(c);
+	row = fb + (size_t)py * finfo.line_length;
+	if (vinfo.bits_per_pixel == 16) {
+		uint8_t r = (col >> 16) & 0xff;
+		uint8_t g = (col >> 8) & 0xff;
+		uint8_t b = col & 0xff;
+		uint16_t c565 = ((r >> 3) << 11) |
+				((g >> 2) << 5) |
+				(b >> 3);
+		((uint16_t *)row)[px] = c565;
+	} else {
+		((uint32_t *)row)[px] = col;
+	}
 }
 
 static void rect(int x, int y, int w, int h, uint32_t c)
@@ -862,7 +918,7 @@ int main(int argc, char **argv)
 		lang_ru = (argc > 3 && !strcmp(argv[3], "ru"));
 		colour_order_rgb = (argc > 4 && !strcmp(argv[4], "rgb"));
 		draw_logo(lang_ru);
-		ioctl(fb_fd, FBIOPAN_DISPLAY, &vinfo);
+		fb_flush_panel();
 		fb_close();
 		return 0;
 	}
@@ -1160,7 +1216,7 @@ int main(int argc, char **argv)
 		}
 	}
 
-	ioctl(fb_fd, FBIOPAN_DISPLAY, &vinfo);
+	fb_flush_panel();
 	fb_close();
 	return 0;
 
