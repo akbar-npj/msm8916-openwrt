@@ -73,7 +73,35 @@ and the 800 MHz cap remain enabled.
 with CPUs 0-3 online at 200/400/800 MHz. `console=tty0` is omitted so fbcon
 cannot overwrite the LCD dashboard.
 
-## Sign-off status
+## Sign-off status (2026-12-21 recovery build)
+
+After the bootloop was traced to the `maxcpus=1` SMP workaround (not the
+backlight change), the CMDLINE was restored to all four CPUs and the images
+were rebuilt with `./build.sh rebuild mf601stc-v02` and re-flashed via
+fastboot. The unit came up clean and the following were verified on the
+running device (LAN `192.168.1.1`):
+
+- **4 CPUs online** — `dmesg` reports `smp: Brought up 1 node, 4 CPUs`;
+  the boot image CMDLINE is
+  `earlycon console=ttyMSM0,115200 root=/dev/mmcblk0p14 rootfstype=squashfs
+  rootwait` with no `maxcpus`.
+- **No OPP error** — the `cpu0: Failed to set OPP config` / `-EPROBE_DEFER`
+  messages are gone from `dmesg` (patch 893). Only an unrelated
+  `psci: [Firmware Bug]: failed to set PC mode: -3` line remains.
+- **45 s idle blank** — `logread` shows `lcd-control: idle 45s - blanking
+  LCD` firing on schedule; `backlight-lcd` present, `bl_power` toggles.
+- **Power button** — `logread` shows `pwrkey-monitor: press detected` /
+  `released after 0 s`; single-press LCD toggle, 800 ms double-press reboot
+  and 4 s hold power-off are wired in `/etc/rc.button/power` + `lcd-control`.
+- **Services up** — `pwrkey-monitor` and `lcd-control` both report running;
+  `uci lcd-control.general.timeout='45'`.
+
+The build also surfaced and fixed an OOM bug: `build.sh` used `-j$(nproc)+1`,
+which OOM-killed gcc mid-compile on the 7 GB builder and surfaced as missing
+`.o` link errors; it now uses `-j$(nproc)`. Committed as `c41f563b` on
+`test/mf601-board`.
+
+## Prior sign-off (pre-recovery)
 
 The branch was tested on the unit with all four CPUs online: cpufreq
 200/400/800 MHz, CPR, modem and Wi-Fi attach, 16bpp dashboard, battery gauge
