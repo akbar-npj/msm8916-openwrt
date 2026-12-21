@@ -265,7 +265,7 @@ if [ ! -f "$BUILDDIR/lk2nd/build-lk1st-msm8916/emmc_appsboot.mbn" ]; then
             echo "DEFINES += RECOVERY_KEY_GPIO=${RECOVERY_KEY_GPIO}"
             echo "DEFINES += RECOVERY_KEY_ACTIVE_LOW=${RECOVERY_KEY_ACTIVE_LOW:-1}"
         fi
-        echo 'DEFINES += BOOT_FAILOVER_COUNT=3'
+        echo 'DEFINES += BOOT_FAILOVER_COUNT=2'
         cat project/lk1st-msm8916.mk
     } > project/lk1st-msm8916.mk.new
     mv project/lk1st-msm8916.mk.new project/lk1st-msm8916.mk

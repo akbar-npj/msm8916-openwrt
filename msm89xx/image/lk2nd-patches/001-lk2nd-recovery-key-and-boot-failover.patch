@@ -17,7 +17,7 @@
  #include <lk2nd/init.h>
  
  #include "device.h"
-@@ -82,6 +85,30 @@
+@@ -82,6 +85,30 @@ static void lk2nd_keys_publish(void)
  		keys_post_event(published_keys[i],
  				lk2nd_keys_pressed(published_keys[i]));
  	}
@@ -59,8 +59,8 @@
 + * partition (page 0 holds the FFBM cookie, page 1 the recovery BCB - the
 + * tail of the partition is unused).
 + *
-+ * aboot increments the counter on every normal boot attempt and boots the
-+ * recovery partition once it reaches BOOT_FAILOVER_COUNT. OpenWrt clears
++ * aboot increments the counter on every normal boot attempt and boots to
++ * fastboot mode once it reaches BOOT_FAILOVER_COUNT. OpenWrt clears
 + * the cookie once the system is up (S99recovery-bootcount), so a healthy
 + * system resets it on every boot and never trips the failover. This is the
 + * only automatic rescue path for a board whose boot partition is broken
@@ -121,9 +121,9 @@
 +
 +	ret = (cookie->count >= BOOT_FAILOVER_COUNT);
 +	if (ret) {
-+		/* Clear the counter as we hand over to recovery.  Otherwise the
++		/* Clear the counter as we hand over to fastboot.  Otherwise the
 +		 * count stays above the threshold and every later boot is forced
-+		 * into recovery again, even after the system has been repaired -
++		 * into fastboot again, even after the system has been repaired -
 +		 * the only thing that could clear it is the userspace hook that
 +		 * a broken system never reaches. */
 +		cookie->magic = 0;
@@ -147,15 +147,15 @@
 +#if defined(BOOT_FAILOVER_COUNT) && BOOT_FAILOVER_COUNT > 0
 +	/* Boot-failover: count consecutive boots that never reach userspace
 +	 * (OpenWrt clears the counter in S99recovery-bootcount once the
-+	 * system is up). After BOOT_FAILOVER_COUNT attempts, boot the
-+	 * recovery partition instead - the only rescue path for a board
++	 * system is up). After BOOT_FAILOVER_COUNT attempts, boot to
++	 * fastboot mode - the only rescue path for a board
 +	 * whose boot partition is broken and which has no dedicated key.
 +	 * Runs before the reboot-reason check so an explicit reboot into
 +	 * recovery is never counted. */
 +	if (!boot_into_recovery && !boot_into_fastboot)
 +	{
 +		if (boot_failover_check())
-+			boot_into_recovery = 1;
++			boot_into_fastboot = 1;
 +	}
 +#endif
 +
