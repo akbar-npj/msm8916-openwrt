@@ -51,6 +51,12 @@ jobs:
           DEVICE: ${{ inputs.device }}
           BASE: ${{ github.base_ref }}
           EVENT: ${{ github.event_name }}
+          # The files the pull request contributes, per the event payload.  The
+          # three-dot diff alone is not enough: for a board whose diffconfigs
+          # already equals main's (a re-cut branch, or a label added after the
+          # board landed), it is empty and the picker falls back to a sentinel.
+          # GitHub reports the PR's own file list here, which names the board.
+          PR_FILES: ${{ join(github.event.pull_request.files.*, ',') }}
         run: |
           set -euo pipefail
           if [ -n "$DEVICE" ]; then
@@ -58,11 +64,31 @@ jobs:
             REASON="dispatch: $DEVICE"
           elif [ "$EVENT" = "pull_request" ]; then
             git fetch -q --no-tags origin "+refs/heads/$BASE:refs/remotes/origin/$BASE"
-            changed=$(git diff --name-only "origin/$BASE...HEAD" -- diffconfigs |
-                      sed 's|diffconfigs/||' | sort -u)
+            # Prefer the event file list; fall back to the three-dot diff.
+            # grep exits 1 on no match, which set -e would turn into a failure,
+            # so every filter is guarded with "|| true".
+            changed=$(printf '%s\n' "${PR_FILES:-}" | tr ',' '\n' |
+                      { grep '^diffconfigs/' || true; } | sed 's|diffconfigs/||' |
+                      { grep -v '^$' || true; } | sort -u)
+            if [ -z "$changed" ]; then
+              changed=$(git diff --name-only "origin/$BASE...HEAD" -- diffconfigs |
+                        sed 's|diffconfigs/||' | sort -u)
+            fi
             if [ -n "$changed" ]; then
-              LIST=$(printf '%s\n' "$changed" | sed 's/.*/"&"/' | paste -sd, -)
-              REASON="diffconfigs touched: $(printf '%s' "$changed" | tr '\n' ' ')"
+              # Only build boards that exist in diffconfigs/ on this branch.
+              valid=""
+              for b in $changed; do
+                if [ -f "diffconfigs/$b" ]; then valid="$valid $b"; fi
+              done
+              valid=$(printf '%s\n' "$valid" | tr ' ' '\n' |
+                      { grep -v '^$' || true; } | sort -u)
+              if [ -n "$valid" ]; then
+                LIST=$(printf '%s\n' "$valid" | sed 's/.*/"&"/' | paste -sd, -)
+                REASON="diffconfigs touched: $(printf '%s' "$valid" | tr '\n' ' ')"
+              else
+                LIST='"hmuf02v5"'
+                REASON="no diffconfigs change - sentinel build of hmuf02v5"
+              fi
             else
               # A patch or package change usually targets one board, but we
               # cannot tell which: build one known-good board to prove the tree
