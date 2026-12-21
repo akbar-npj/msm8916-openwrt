@@ -224,7 +224,6 @@ if [ ! -f "$BUILDDIR/lk2nd/build-lk1st-msm8916/emmc_appsboot.mbn" ]; then
     FW_NAME="$(basename "${OUT_FILE%.zip}")"
     _auto_kind=""; _auto_gpio=""; _auto_low=""
     case "$FW_NAME" in
-        *mf601stc-v02*) _auto_kind=edl; _auto_gpio=34; _auto_low=1 ;;
         *mf800b-lcd*) _auto_kind=recovery; _auto_gpio=23; _auto_low=1 ;;
         *mifib-v12*|*mf800b*) _auto_kind=recovery; _auto_gpio=102; _auto_low=1 ;;
     esac
@@ -286,7 +285,7 @@ if [ ! -f "$BUILDDIR/lk2nd/build-lk1st-msm8916/emmc_appsboot.mbn" ]; then
                 echo "DEFINES += EDL_KEY_ACTIVE_LOW=${KEY_ACTIVE_LOW:-1}"
                 ;;
         esac
-        echo 'DEFINES += BOOT_FAILOVER_COUNT=3'
+        echo 'DEFINES += BOOT_FAILOVER_COUNT=2'
         cat project/lk1st-msm8916.mk
     } > project/lk1st-msm8916.mk.new
     mv project/lk1st-msm8916.mk.new project/lk1st-msm8916.mk
