@@ -656,7 +656,7 @@ modem.generic.supported-modes.value[1]        : allowed: 3g, 4g; preferred: 4g'
 t_jio_entry_honours_resolved_policy() {
     local desired="$1" flush_count
     setup
-    export STORED_IMSI_FILE="$TMP/stored-imsi" DESIRED_MODE="$desired" SCRIPT
+    export STORED_IMSI_FILE="$TMP/stored-imsi" DESIRED_MODE="$desired" SCRIPT TMP
     printf 'fixture-sim\n' > "$STORED_IMSI_FILE"
     printf 'mf800b,generic\n' > "$BOARD_NAME_FILE"
     printf '405861\tReliance Jio\tjionet\tipv4v6\t3g|4g\tgeneric/apac/reliance/commerci/mcfg_sw.mbn\n' > "$TMP/custom.tsv"
