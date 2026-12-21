@@ -432,6 +432,54 @@ modemmanager_set_allowed_mode() {
 	}
 }
 
+# ModemManager refuses a setter when it advertises exactly one supported
+# combination. Incomplete capability data must not suppress the setter.
+modemmanager_immutable_combination() {
+	local modemstatus="$1"
+	local count combo current
+
+	count=$(modemmanager_get_field "$modemstatus" "modem.generic.supported-modes.length")
+	[ "$count" = "1" ] || return 1
+	combo=$(modemmanager_get_field "$modemstatus" "modem.generic.supported-modes.value\[1\]")
+	current=$(modemmanager_get_field "$modemstatus" "modem.generic.current-modes")
+	case "$combo" in
+		allowed:*preferred:*) ;;
+		*) return 1 ;;
+	esac
+	case "$current" in
+		allowed:*) ;;
+		*) return 1 ;;
+	esac
+	return 0
+}
+
+modemmanager_mode_policy_satisfied() {
+	local combo="$1" allowedmode="$2" preferredmode="$3"
+	local supported supported_preferred token
+
+	supported=$(printf '%s\n' "$combo" | sed -n 's/^allowed:[[:space:]]*\([^;]*\).*/\1/p' | tr '|,' '  ')
+	supported_preferred=$(printf '%s\n' "$combo" | sed -n 's/.*preferred:[[:space:]]*\([^;]*\).*/\1/p')
+	supported_preferred=${supported_preferred%% *}
+	[ -n "$supported" ] || return 1
+
+	case "$allowedmode" in
+		""|any) ;;
+		*)
+			for token in $(printf '%s\n' "$allowedmode" | tr '|,' '  '); do
+				case " $supported " in
+					*" $token "*) ;;
+					*) return 1 ;;
+				esac
+			done
+			;;
+	esac
+
+	[ -z "$preferredmode" ] && return 0
+	[ "$supported_preferred" != "none" ] &&
+		[ "$preferredmode" = "$supported_preferred" ] || return 1
+	return 0
+}
+
 modemmanager_check_state_failed() {
 	local device="$1"
 	local interface="$2"
@@ -841,50 +889,56 @@ proto_modemmanager_setup() {
 		[ "$?" -ne "0" ] && return 1
 	fi
 
-	if [ -z "${allowedmode}" ]; then
-		modemmanager_set_allowed_mode "$device" "$interface" "any"
-	else
-		case "$allowedmode" in
-			"2g")
-				modemmanager_set_allowed_mode "$device" \
-					"$interface" "2g"
-				;;
-			"3g")
-				modemmanager_set_allowed_mode "$device" \
-					"$interface" "3g"
-				;;
-			"4g")
-				modemmanager_set_allowed_mode "$device" \
-					"$interface" "4g"
-				;;
-			"5g")
-				modemmanager_set_allowed_mode "$device" \
-					"$interface" "5g"
-				;;
-			"any")
-				modemmanager_set_allowed_mode "$device" \
-					"$interface" "any"
-				;;
-			*)
-				# A non-simple allowedmode token (e.g. the compound
-				# "3g|4g" written by qcom-carrier-autocfg) carries its
-				# own preference in ModemManager's syntax
-				# (--set-allowed-modes="3g|4g" => allowed 3g, preferred 4g).
-				# The separate `preferredmode` is only required when the
-				# caller actually supplies one; otherwise a missing
-				# `preferredmode` must not hard-block the interface.
-				if [ -z "${preferredmode}" ]; then
-					modemmanager_set_allowed_mode "$device" \
-						"$interface" "${allowedmode}"
-				else
-					modemmanager_set_preferred_mode "$device" \
-						"$interface" "${allowedmode}" "${preferredmode}"
-				fi
-				;;
-		esac
-		# check error for allowed_mode and preferred_mode function call
-		[ "$?" -ne "0" ] && return 1
+	# Capability can change during PIN unlock and enable, so take a fresh
+	# snapshot before deciding whether a setter is possible at all.
+	modemstatus=$(mmcli --modem="${device}" --output-keyvalue 2>/dev/null) || modemstatus=""
+	local mode_combo="" mode_rc=0
+	if modemmanager_immutable_combination "$modemstatus"; then
+		mode_combo=$(modemmanager_get_field "$modemstatus" "modem.generic.supported-modes.value\[1\]")
 	fi
+
+	if [ -n "$mode_combo" ] &&
+	   modemmanager_mode_policy_satisfied "$mode_combo" "$allowedmode" "$preferredmode"; then
+		echo "skipping mode change: the modem supports only ${mode_combo}"
+	else
+		if [ -z "${allowedmode}" ]; then
+			modemmanager_set_allowed_mode "$device" "$interface" "any"
+		else
+			case "$allowedmode" in
+				"2g")
+					modemmanager_set_allowed_mode "$device" \
+						"$interface" "2g"
+				;;
+				"3g")
+					modemmanager_set_allowed_mode "$device" \
+						"$interface" "3g"
+				;;
+				"4g")
+					modemmanager_set_allowed_mode "$device" \
+						"$interface" "4g"
+				;;
+				"5g")
+					modemmanager_set_allowed_mode "$device" \
+						"$interface" "5g"
+				;;
+				"any")
+					modemmanager_set_allowed_mode "$device" \
+						"$interface" "any"
+				;;
+				*)
+					if [ -z "${preferredmode}" ]; then
+						modemmanager_set_allowed_mode "$device" \
+							"$interface" "${allowedmode}"
+					else
+						modemmanager_set_preferred_mode "$device" \
+							"$interface" "${allowedmode}" "${preferredmode}"
+					fi
+				;;
+			esac
+		fi
+		mode_rc=$?
+	fi
+	[ "$mode_rc" -ne "0" ] && return 1
 
 	if [ -z "${plmn}" ]; then
 		modemmanager_set_plmn "$device" "$interface" "" "$force_connection"

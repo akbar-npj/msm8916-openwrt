@@ -52,6 +52,72 @@ CUSTOM_APN_DB="/etc/qcom-carrier-autocfg/custom-apns.tsv"
 SYSTEM_APN_DB="/usr/share/qcom-carrier-autocfg/apns.tsv"
 BOARD_NAME_FILE="${BOARD_NAME_FILE:-/tmp/sysinfo/board_name}"
 
+# mmcli values can contain ": " (mode strings). Split only on the first
+# separator and match the key without its padding.
+carrier_kv_get() {
+	local kv="$1" key="$2"
+	printf '%s\n' "$kv" | awk -v want="$key" '
+		{
+			i = index($0, ":")
+			if (!i) next
+			k = substr($0, 1, i - 1)
+			gsub(/^[[:space:]]+|[[:space:]]+$/, "", k)
+			if (k != want) next
+			v = substr($0, i + 1)
+			sub(/^[[:space:]]+/, "", v)
+			print v
+			exit
+		}'
+}
+
+CARRIER_MODE_IMMUTABLE=0
+CARRIER_MODE_ALLOWED=""
+CARRIER_MODE_PREFERRED=""
+
+carrier_read_mode_capability() {
+	local kv="$1" count combo
+	CARRIER_MODE_IMMUTABLE=0
+	CARRIER_MODE_ALLOWED=""
+	CARRIER_MODE_PREFERRED=""
+	count=$(carrier_kv_get "$kv" "modem.generic.supported-modes.length")
+	[ "$count" = "1" ] || return 0
+	combo=$(carrier_kv_get "$kv" "modem.generic.supported-modes.value[1]")
+	case "$combo" in
+		allowed:*preferred:*) ;;
+		*) return 0 ;;
+	esac
+	CARRIER_MODE_ALLOWED=$(printf '%s\n' "$combo" |
+		sed -n 's/^allowed:[[:space:]]*\([^;]*\).*/\1/p' | tr '|,' ' ')
+	CARRIER_MODE_PREFERRED=$(printf '%s\n' "$combo" |
+		sed -n 's/.*preferred:[[:space:]]*\([^;]*\).*/\1/p')
+	CARRIER_MODE_PREFERRED=${CARRIER_MODE_PREFERRED%% *}
+	CARRIER_MODE_IMMUTABLE=1
+}
+
+carrier_mode_policy_satisfied() {
+	local allowedmode="$1" preferredmode="$2" token
+	[ "$CARRIER_MODE_IMMUTABLE" = "1" ] || return 1
+	case "$allowedmode" in
+		""|any) ;;
+		*)
+			for token in $(printf '%s\n' "$allowedmode" | tr '|,' '  '); do
+				case " $CARRIER_MODE_ALLOWED " in
+					*" $token "*) ;;
+					*) return 1 ;;
+				esac
+			done
+			;;
+	esac
+	[ -z "$preferredmode" ] && return 0
+	[ "$CARRIER_MODE_PREFERRED" != "none" ] &&
+		[ "$preferredmode" = "$CARRIER_MODE_PREFERRED" ] || return 1
+	return 0
+}
+
+carrier_modem_kv() {
+	mmcli -m "${1:-qcom-soc}" -K 2>/dev/null
+}
+
 # Lookup optimal APN and settings based on MCC-MNC and Operator Name
 lookup_carrier_profile() {
 	local op_code="$1"
@@ -176,7 +242,14 @@ lookup_carrier_profile() {
 			CARRIER_APN="internet"
 		fi
 		CARRIER_NAME="Generic"
-		CARRIER_IPTYPE="ipv4v6"
+		# Keep an operator-selected IP family as the APN above. Only a
+		# first boot without a valid selection gets the dual-stack default.
+		local cur_iptype
+		cur_iptype=$(uci -q get network.modem.iptype 2>/dev/null || echo "")
+		case "$cur_iptype" in
+			ipv4|ipv6|ipv4v6) CARRIER_IPTYPE="$cur_iptype" ;;
+			*) CARRIER_IPTYPE="ipv4v6" ;;
+		esac
 		CARRIER_MODE="4g"
 		CARRIER_MBN="generic/common/row/gen_3gpp/mcfg_sw.mbn"
 	fi
@@ -615,6 +688,7 @@ provision_network() {
 	# routed into the VoLTE session and is silent in both directions.
 	local target_allowed target_preferred cfg_allowed cfg_preferred
 	cfg_allowed=$(uci -q get qcom-carrier-autocfg.main.allowed_mode || echo "")
+	cfg_preferred=$(uci -q get qcom-carrier-autocfg.main.preferred_mode || echo "")
 	case "$cfg_allowed" in
 		""|auto) target_allowed="$mode" ;;
 		*)       target_allowed="$cfg_allowed" ;;
@@ -627,7 +701,6 @@ provision_network() {
 	case "$target_allowed" in
 		*4g*)
 			if [ "${target_allowed#*|}" != "$target_allowed" ]; then
-				cfg_preferred=$(uci -q get qcom-carrier-autocfg.main.preferred_mode || echo "")
 				[ -n "$cfg_preferred" ] || cfg_preferred="4g"
 				case "|$target_allowed|" in
 					*"|$cfg_preferred|"*) target_preferred="$cfg_preferred" ;;
@@ -635,6 +708,28 @@ provision_network() {
 			fi
 			;;
 	esac
+
+	# A single supported combination cannot apply a different RAT policy.
+	# Generated policy follows the modem; an explicit incompatible policy is
+	# reported and left in place so the proto can report the failed setter.
+	local mode_kv=""
+	mode_kv=$(carrier_modem_kv) || mode_kv=""
+	carrier_read_mode_capability "$mode_kv"
+	if [ "$CARRIER_MODE_IMMUTABLE" = "1" ]; then
+		case "$cfg_allowed" in
+			""|auto)
+				target_allowed="$CARRIER_MODE_ALLOWED"
+				target_preferred=""
+				[ "$CARRIER_MODE_PREFERRED" = "none" ] ||
+					target_preferred="$CARRIER_MODE_PREFERRED"
+				;;
+			*)
+				if ! carrier_mode_policy_satisfied "$cfg_allowed" "$cfg_preferred"; then
+					log "Explicit RAT policy '$cfg_allowed' (preferred '${cfg_preferred:-none}') cannot be applied: the modem supports only '$CARRIER_MODE_ALLOWED' (preferred '$CARRIER_MODE_PREFERRED')."
+				fi
+				;;
+		esac
+	fi
 
 	local cur_apn cur_iptype cur_proto cur_allowed cur_preferred cur_eps
 	# `init_epsbearer=default` makes the modemmanager proto call
@@ -998,6 +1093,7 @@ check_and_flush_radio_cache() {
 	local target_op_code="$5"
 	local carrier_name="$6"
 	local is_jio="${7:-0}"
+	local target_mode="${8:-}"
 
 	local stored_imsi
 	stored_imsi=$(cat "$STORED_IMSI_FILE" 2>/dev/null || echo "")
@@ -1068,12 +1164,33 @@ check_and_flush_radio_cache() {
 				;;
 		esac
 
-		# 6. Radio Mode check
-		local cur_modes
-		cur_modes=$(echo "$modem_kv" | awk -F': ' '/modem.generic.current-modes/ {print $2}')
-		if [ "$preserve_ims" = "0" ] && [ "$is_jio" = "0" ] && [ -n "$cur_modes" ]; then
-			if ! echo "$cur_modes" | grep -qi '3g'; then
-				log "Radio mode mismatch: '$carrier_name' requires 3G fallback, but radio cache lacks 3G"
+		# 6. Radio Mode check. Compare the current combination with the
+		#    resolved policy and the modem's advertised capability. A modem
+		#    that cannot offer the requested RAT is not a stale cache.
+		local cur_modes resolved_mode cfg_mode want_3g=0
+		cur_modes=$(carrier_kv_get "$modem_kv" "modem.generic.current-modes")
+		resolved_mode="$target_mode"
+		[ -n "$resolved_mode" ] || resolved_mode="3g|4g"
+		cfg_mode=$(uci -q get qcom-carrier-autocfg.main.allowed_mode || echo "")
+		case "$cfg_mode" in
+			""|auto) ;;
+			*) resolved_mode="$cfg_mode" ;;
+		esac
+		case "$resolved_mode" in
+			*3g*) want_3g=1 ;;
+		esac
+		carrier_read_mode_capability "$modem_kv"
+		if [ "$preserve_ims" = "0" ] && [ -n "$cur_modes" ]; then
+			if [ "$is_jio" = "1" ]; then
+				if [ "$CARRIER_MODE_IMMUTABLE" != "1" ] &&
+				   echo "$cur_modes" | grep -qi -E '\<(3g|2g|utran|geran)'; then
+					log "Radio mode mismatch: Jio requires LTE-only, but radio cache allows 2G/3G"
+					need_flush=1
+				fi
+			elif [ "$want_3g" = "1" ] &&
+			     ! echo "$cur_modes" | grep -qi '3g' &&
+			     [ "$CARRIER_MODE_IMMUTABLE" != "1" ]; then
+				log "Radio mode mismatch: '$carrier_name' policy needs 3G, but radio cache lacks 3G"
 				need_flush=1
 			fi
 		fi
@@ -1106,7 +1223,7 @@ check_and_flush_radio_cache() {
 		log "Radio cache mismatch confirmed. Flushing bearer cache for '$carrier_name' (APN: $target_apn)..."
 		flush_bearer_cache "$m_path" "$target_apn" "$target_iptype"
 		local m_state
-		m_state=$(mmcli -m "$m_path" -K 2>/dev/null | awk -F': ' '$1 == "modem.generic.state" {print $2}' | tr -d ' \r\n')
+		m_state=$(carrier_kv_get "$(mmcli -m "$m_path" -K 2>/dev/null)" "modem.generic.state")
 		if [ "$m_state" != "connected" ]; then
 			reset_baseband_cache "$m_path"
 		fi
@@ -1319,7 +1436,7 @@ while true; do
 					# is what lets the modem start its IMS stack.
 					provision_carrier_mbn "$CARRIER_MBN"
 
-					check_and_flush_radio_cache "$MODEM_PATH" "$CARRIER_APN" "$CARRIER_IPTYPE" "$IMSI" "$OP_CODE" "$CARRIER_NAME" "$is_jio"
+					check_and_flush_radio_cache "$MODEM_PATH" "$CARRIER_APN" "$CARRIER_IPTYPE" "$IMSI" "$OP_CODE" "$CARRIER_NAME" "$is_jio" "$CARRIER_MODE"
 					provision_network "$CARRIER_APN" "$CARRIER_IPTYPE" "$CARRIER_MODE"
 					provision_carrier_bands "$MODEM_PATH" "$CARRIER_MODE" "$CARRIER_NAME" "$OP_CODE" "$OP_NAME" "$is_jio"
 
@@ -1342,7 +1459,7 @@ while true; do
 						# SIM is unchanged, but APN cache mismatch was detected and needs flush
 						log "========================================================"
 						log "RADIO CACHE MISMATCH DETECTED FOR CURRENT SIM ($CARRIER_NAME)"
-						check_and_flush_radio_cache "$MODEM_PATH" "$CARRIER_APN" "$CARRIER_IPTYPE" "$IMSI" "$OP_CODE" "$CARRIER_NAME" "$is_jio"
+						check_and_flush_radio_cache "$MODEM_PATH" "$CARRIER_APN" "$CARRIER_IPTYPE" "$IMSI" "$OP_CODE" "$CARRIER_NAME" "$is_jio" "$CARRIER_MODE"
 						provision_network "$CARRIER_APN" "$CARRIER_IPTYPE" "$CARRIER_MODE"
 						provision_carrier_bands "$MODEM_PATH" "$CARRIER_MODE" "$CARRIER_NAME" "$OP_CODE" "$OP_NAME" "$is_jio"
 						connect_bearer "$CARRIER_APN" "$CARRIER_IPTYPE" "$IMSI"
