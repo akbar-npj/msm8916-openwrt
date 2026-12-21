@@ -452,30 +452,38 @@ modemmanager_immutable_combination() {
 	return 0
 }
 
+modemmanager_mode_tokens() {
+	printf '%s\n' "$1" | tr '|,' '  ' | awk '
+		{ for (i = 1; i <= NF; i++) seen[$i] = 1 }
+		END {
+			split("2g 3g 4g 5g", order, " ")
+			out = ""
+			for (i = 1; i <= 4; i++)
+				if (seen[order[i]]) out = out (out ? "|" : "") order[i]
+			print out
+		}'
+}
+
 modemmanager_mode_policy_satisfied() {
 	local combo="$1" allowedmode="$2" preferredmode="$3"
-	local supported supported_preferred token
+	local supported supported_preferred wanted
 
-	supported=$(printf '%s\n' "$combo" | sed -n 's/^allowed:[[:space:]]*\([^;]*\).*/\1/p' | tr '|,' '  ')
+	supported=$(printf '%s\n' "$combo" | sed -n 's/^allowed:[[:space:]]*\([^;]*\).*/\1/p')
+	supported=$(modemmanager_mode_tokens "$supported")
+	[ -n "$supported" ] || return 1
 	supported_preferred=$(printf '%s\n' "$combo" | sed -n 's/.*preferred:[[:space:]]*\([^;]*\).*/\1/p')
 	supported_preferred=${supported_preferred%% *}
-	[ -n "$supported" ] || return 1
 
 	case "$allowedmode" in
 		""|any) ;;
 		*)
-			for token in $(printf '%s\n' "$allowedmode" | tr '|,' '  '); do
-				case " $supported " in
-					*" $token "*) ;;
-					*) return 1 ;;
-				esac
-			done
+			wanted=$(modemmanager_mode_tokens "$allowedmode")
+			[ -n "$wanted" ] && [ "$wanted" = "$supported" ] || return 1
 			;;
 	esac
 
 	[ -z "$preferredmode" ] && return 0
-	[ "$supported_preferred" != "none" ] &&
-		[ "$preferredmode" = "$supported_preferred" ] || return 1
+	[ "$preferredmode" = "$supported_preferred" ] || return 1
 	return 0
 }
 

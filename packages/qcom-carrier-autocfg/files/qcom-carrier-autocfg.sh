@@ -73,6 +73,18 @@ CARRIER_MODE_IMMUTABLE=0
 CARRIER_MODE_ALLOWED=""
 CARRIER_MODE_PREFERRED=""
 
+carrier_mode_tokens() {
+	printf '%s\n' "$1" | tr '|,' '  ' | awk '
+		{ for (i = 1; i <= NF; i++) seen[$i] = 1 }
+		END {
+			split("2g 3g 4g 5g", order, " ")
+			out = ""
+			for (i = 1; i <= 4; i++)
+				if (seen[order[i]]) out = out (out ? "|" : "") order[i]
+			print out
+		}'
+}
+
 carrier_read_mode_capability() {
 	local kv="$1" count combo
 	CARRIER_MODE_IMMUTABLE=0
@@ -86,7 +98,8 @@ carrier_read_mode_capability() {
 		*) return 0 ;;
 	esac
 	CARRIER_MODE_ALLOWED=$(printf '%s\n' "$combo" |
-		sed -n 's/^allowed:[[:space:]]*\([^;]*\).*/\1/p' | tr '|,' ' ')
+		sed -n 's/^allowed:[[:space:]]*\([^;]*\).*/\1/p')
+	CARRIER_MODE_ALLOWED=$(carrier_mode_tokens "$CARRIER_MODE_ALLOWED")
 	CARRIER_MODE_PREFERRED=$(printf '%s\n' "$combo" |
 		sed -n 's/.*preferred:[[:space:]]*\([^;]*\).*/\1/p')
 	CARRIER_MODE_PREFERRED=${CARRIER_MODE_PREFERRED%% *}
@@ -94,22 +107,17 @@ carrier_read_mode_capability() {
 }
 
 carrier_mode_policy_satisfied() {
-	local allowedmode="$1" preferredmode="$2" token
+	local allowedmode="$1" preferredmode="$2" wanted
 	[ "$CARRIER_MODE_IMMUTABLE" = "1" ] || return 1
 	case "$allowedmode" in
 		""|any) ;;
 		*)
-			for token in $(printf '%s\n' "$allowedmode" | tr '|,' '  '); do
-				case " $CARRIER_MODE_ALLOWED " in
-					*" $token "*) ;;
-					*) return 1 ;;
-				esac
-			done
+			wanted=$(carrier_mode_tokens "$allowedmode")
+			[ -n "$wanted" ] && [ "$wanted" = "$CARRIER_MODE_ALLOWED" ] || return 1
 			;;
 	esac
 	[ -z "$preferredmode" ] && return 0
-	[ "$CARRIER_MODE_PREFERRED" != "none" ] &&
-		[ "$preferredmode" = "$CARRIER_MODE_PREFERRED" ] || return 1
+	[ "$preferredmode" = "$CARRIER_MODE_PREFERRED" ] || return 1
 	return 0
 }
 
@@ -1174,9 +1182,10 @@ check_and_flush_radio_cache() {
 		carrier_read_mode_capability "$modem_kv"
 		if [ "$preserve_ims" = "0" ] && [ -n "$cur_modes" ]; then
 			if [ "$is_jio" = "1" ]; then
-				if [ "$CARRIER_MODE_IMMUTABLE" != "1" ] &&
+				if [ "$want_3g" = "0" ] &&
+				   [ "$CARRIER_MODE_IMMUTABLE" != "1" ] &&
 				   echo "$cur_modes" | grep -qi -E '\<(3g|2g|utran|geran)'; then
-					log "Radio mode mismatch: Jio requires LTE-only, but radio cache allows 2G/3G"
+					log "Radio mode mismatch: Jio LTE-only policy, but radio cache allows 2G/3G"
 					need_flush=1
 				fi
 			elif [ "$want_3g" = "1" ] &&

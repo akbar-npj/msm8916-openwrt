@@ -16,20 +16,30 @@ bad() { FAIL=$((FAIL + 1)); printf '  FAIL %s\n' "$1"; [ $# -gt 1 ] && printf ' 
 has()   { grep -q -- "$2" "$1" 2>/dev/null && ok "$3" || bad "$3" "missing: $2"; }
 lacks() { grep -q -- "$2" "$1" 2>/dev/null && bad "$3" "unexpected: $2" || ok "$3"; }
 
-IMMUTABLE_4G='modem.generic.supported-modes.length          : 1
-modem.generic.supported-modes.value[1]      : allowed: 4g; preferred: none
-modem.generic.current-modes                 : allowed: 4g; preferred: none'
-IMMUTABLE_MULTI='modem.generic.supported-modes.length          : 1
-modem.generic.supported-modes.value[1]      : allowed: 3g, 4g; preferred: 4g
-modem.generic.current-modes                 : allowed: 3g, 4g; preferred: 4g'
-CONFIGURABLE='modem.generic.supported-modes.length          : 2
-modem.generic.supported-modes.value[1]      : allowed: 4g; preferred: none
-modem.generic.supported-modes.value[2]      : allowed: 3g, 4g; preferred: 4g
-modem.generic.current-modes                 : allowed: 3g, 4g; preferred: 4g'
-MALFORMED='modem.generic.supported-modes.length          : 0
-modem.generic.supported-modes.value[1]      : allowed: 4g; preferred: none
-modem.generic.current-modes                 : allowed: 4g; preferred: none'
-MISSING='modem.generic.current-modes                 : allowed: 4g; preferred: none'
+BASE_KV='modem.dbus-path                           : /org/freedesktop/ModemManager1/Modem/0
+modem.generic.bearers.length                  : 0'
+IMMUTABLE_4G="$BASE_KV
+modem.generic.supported-modes.length          : 1
+modem.generic.supported-modes.value[1]        : allowed: 4g; preferred: none
+modem.generic.current-modes                   : allowed: 4g; preferred: none"
+IMMUTABLE_MULTI="$BASE_KV
+modem.generic.supported-modes.length          : 1
+modem.generic.supported-modes.value[1]        : allowed: 3g, 4g; preferred: 4g
+modem.generic.current-modes                   : allowed: 3g, 4g; preferred: 4g"
+CONFIGURABLE="$BASE_KV
+modem.generic.supported-modes.length          : 2
+modem.generic.supported-modes.value[1]        : allowed: 4g; preferred: none
+modem.generic.supported-modes.value[2]        : allowed: 3g, 4g; preferred: 4g
+modem.generic.current-modes                   : allowed: 3g, 4g; preferred: 4g"
+MALFORMED="$BASE_KV
+modem.generic.supported-modes.length          : 0
+modem.generic.supported-modes.value[1]        : allowed: 4g; preferred: none
+modem.generic.current-modes                   : allowed: 4g; preferred: none"
+MISSING="$BASE_KV
+modem.generic.current-modes                   : allowed: 4g; preferred: none"
+NO_COUNT="$BASE_KV
+modem.generic.supported-modes.value[1]        : allowed: 4g; preferred: none
+modem.generic.current-modes                   : allowed: 4g; preferred: none"
 
 setup() {
     TMP="$(mktemp -d)"
@@ -37,11 +47,11 @@ setup() {
     export CALLS="$TMP/calls" NOTIFY="$TMP/notify"
     : > "$CALLS"
     : > "$NOTIFY"
+    printf 0 > "$TMP/query_count"
+    unset SNAPSHOT_KV
     export MODEM_KV="$IMMUTABLE_4G" MODE_RC=0 SNAPSHOT_COUNT=0
     export fixture_device=qcom-soc fixture_apn=internet fixture_init_epsbearer=none
     export fixture_allowedmode= fixture_preferredmode=
-    # The real file exits on missing host binaries before INCLUDE_ONLY is
-    # reached; strip only those two environment guards.
     sed '/^\[ -x \/usr\/bin\/mmcli \]/d; /^\[ -x \/usr\/sbin\/pppd \]/d' \
         "$SCRIPT" > "$TMP/proto.sh"
 }
@@ -57,10 +67,7 @@ load_script() {
     }
 
     modemmanager_get_field() {
-        [ "$2" = modem.dbus-path ] && { printf '/org/freedesktop/ModemManager1/Modem/0\n'; return 0; }
-        [ "$2" = modem.generic.bearers.length ] && { printf '0\n'; return 0; }
-        FIELD_KV="${SNAPSHOT_KV:-$MODEM_KV}"
-        printf '%s\n' "$FIELD_KV" | awk -v want="$2" '
+        printf '%s\n' "$1" | awk -v want="$2" '
             { gsub(/\\/, "", want) }
             {
                 i = index($0, ":")
@@ -79,7 +86,11 @@ load_script() {
         printf 'MMCLI %s\n' "$*"
         case "$*" in
             *--output-keyvalue*)
-                SNAPSHOT_COUNT=$((SNAPSHOT_COUNT + 1))
+                local n
+                n=$(cat "$TMP/query_count")
+                n=$((n + 1))
+                printf '%s\n' "$n" > "$TMP/query_count"
+                printf 'QUERY %s\n' "$n" >> "$CALLS"
                 printf '%s\n' "${SNAPSHOT_KV:-$MODEM_KV}"
                 return 0
                 ;;
@@ -122,6 +133,14 @@ t_fixed_lte_with_absent_mode() {
     lacks "$NOTIFY" BLOCK_RESTART 'an absent mode setting does not block on a fixed modem'
 }
 
+t_fixed_lte_with_any_policy() {
+    setup
+    fixture_allowedmode=any
+    run_setup
+    lacks "$CALLS" 'MMCLI .*--set-allowed-modes' 'an any policy gets no setter on a fixed modem'
+    lacks "$NOTIFY" BLOCK_RESTART 'an any policy does not block on a fixed modem'
+}
+
 t_fixed_multi_rat_combination() {
     setup
     export MODEM_KV="$IMMUTABLE_MULTI"
@@ -131,6 +150,39 @@ t_fixed_multi_rat_combination() {
     lacks "$CALLS" 'MMCLI .*--set-allowed-modes' 'one combination with several RATs is immutable'
     lacks "$CALLS" 'MMCLI .*--set-preferred-mode' 'one combination with several RATs skips the preferred setter'
     lacks "$NOTIFY" BLOCK_RESTART 'one combination with several RATs does not block'
+}
+
+t_proper_subset_restriction_reported() {
+    local restriction
+    for restriction in 4g 3g; do
+        setup
+        export MODEM_KV="$IMMUTABLE_MULTI" MODE_RC=1
+        fixture_allowedmode="$restriction"
+        run_setup
+        has "$CALLS" "MMCLI .*--set-allowed-modes=$restriction" "a proper $restriction restriction still reaches the setter"
+        has "$NOTIFY" BLOCK_RESTART "a proper $restriction restriction is not a silent success"
+        lacks "$CALLS" 'skipping mode change' "a proper $restriction restriction is not skipped"
+    done
+}
+
+t_matching_preferred_none_skips() {
+    setup
+    fixture_allowedmode=4g
+    fixture_preferredmode=none
+    run_setup
+    lacks "$CALLS" 'MMCLI .*--set-allowed-modes' 'matching preferredmode none gets no setter'
+    lacks "$CALLS" 'MMCLI .*--set-preferred-mode' 'matching preferredmode none gets no preferred setter'
+    lacks "$NOTIFY" BLOCK_RESTART 'matching preferredmode none does not block'
+}
+
+t_wrong_preferred_reported() {
+    setup
+    export MODEM_KV="$IMMUTABLE_MULTI" MODE_RC=1
+    fixture_allowedmode='3g|4g'
+    fixture_preferredmode=none
+    run_setup
+    has "$CALLS" 'MMCLI .*--set-preferred-mode=none --set-allowed-modes=3g|4g' 'a mismatched preferred mode still reaches the setter'
+    has "$NOTIFY" BLOCK_RESTART 'a mismatched preferred mode is not a silent success'
 }
 
 t_configurable_policy_applied() {
@@ -174,7 +226,7 @@ t_unrelated_setter_failure_reported() {
 
 t_unreadable_capability_keeps_setter() {
     local kv
-    for kv in "$MALFORMED" "$MISSING" ''; do
+    for kv in "$MALFORMED" "$MISSING" "$NO_COUNT" "$BASE_KV"; do
         setup
         export MODEM_KV="$kv" MODE_RC=1
         fixture_allowedmode=4g
@@ -184,11 +236,22 @@ t_unreadable_capability_keeps_setter() {
     done
 }
 
+t_generated_value_with_unreadable_fresh_snapshot() {
+    setup
+    export MODEM_KV="$IMMUTABLE_MULTI" SNAPSHOT_KV="$BASE_KV" MODE_RC=1
+    fixture_allowedmode='3g|4g'
+    fixture_preferredmode=4g
+    run_setup
+    has "$CALLS" 'MMCLI .*--set-preferred-mode=4g --set-allowed-modes=3g|4g' 'a canonical generated value is forwarded when capability is unreadable'
+    has "$NOTIFY" BLOCK_RESTART 'an unreadable fresh snapshot keeps setter failures visible'
+}
+
 t_changed_modem_object_gets_fresh_snapshot() {
     setup
     export MODEM_KV="$CONFIGURABLE" SNAPSHOT_KV="$IMMUTABLE_4G"
     fixture_allowedmode=4g
     run_setup
+    has "$CALLS" 'QUERY 2' 'the fresh capability snapshot is read'
     has "$CALLS" 'skipping mode change' 'the mode decision uses the fresh snapshot'
     lacks "$CALLS" 'MMCLI .*--set-allowed-modes' 'a stale multi-combination snapshot does not trigger a setter'
 }
@@ -197,12 +260,17 @@ run_suite() {
     echo "== modem-proto-modes =="
     t_fixed_lte_with_stale_mode
     t_fixed_lte_with_absent_mode
+    t_fixed_lte_with_any_policy
     t_fixed_multi_rat_combination
+    t_proper_subset_restriction_reported
+    t_matching_preferred_none_skips
+    t_wrong_preferred_reported
     t_configurable_policy_applied
     t_configurable_preferred_applied
     t_incompatible_explicit_policy_reported
     t_unrelated_setter_failure_reported
     t_unreadable_capability_keeps_setter
+    t_generated_value_with_unreadable_fresh_snapshot
     t_changed_modem_object_gets_fresh_snapshot
     echo
     printf '%d passed, %d failed\n' "$PASS" "$FAIL"
@@ -210,37 +278,58 @@ run_suite() {
 }
 
 self_check() {
-    local mutant failed=0
+    local mutant failed=0 out rc first
     mutant="$(mktemp)"
 
     try_mutant() {
-        local label="$1"
+        local label="$1" expected="$2"
         if cmp -s "$SCRIPT" "$mutant"; then
             echo "  FAIL mutant '$label' did not apply"
             failed=$((failed + 1))
-        elif MODEM_PROTO="$mutant" bash "$0" >/dev/null 2>&1; then
+            return
+        fi
+        out=$(MODEM_PROTO="$mutant" bash "$0" '' 2>&1)
+        rc=$?
+        if [ "$rc" -eq 0 ]; then
             echo "  FAIL mutant '$label' was not caught"
             failed=$((failed + 1))
-        else
-            echo "  ok   mutant '$label' caught"
+            return
         fi
+        first=$(printf '%s\n' "$out" | grep -m1 '^  FAIL ' || true)
+        if ! printf '%s\n' "$out" | grep -q -- "FAIL $expected"; then
+            echo "  FAIL mutant '$label' failed a different assertion: ${first:-no assertion}"
+            failed=$((failed + 1))
+            return
+        fi
+        echo "  ok   mutant '$label' caught by '$expected'"
     }
+
+    if MODEM_PROTO="$SCRIPT" bash "$0" '' >/dev/null 2>&1; then
+        echo "  ok   unmodified recursive control passed"
+    else
+        echo "  FAIL unmodified recursive control failed"
+        failed=$((failed + 1))
+    fi
 
     cp "$SCRIPT" "$mutant"
     sed -i 's/if \[ -n "\$mode_combo" \] &&/if [ -z "$mode_combo" ] \&\&/' "$mutant"
-    try_mutant 'immutable combination still calls the setter'
+    try_mutant 'immutable combination still calls the setter' 'a fixed LTE modem gets no allowed-mode setter'
 
     cp "$SCRIPT" "$mutant"
     sed -i 's/\[ "\$count" = "1" \] || return 1/[ -z "$count" ] || [ "$count" = "1" ] || return 1/' "$mutant"
-    try_mutant 'zero-length capability treated as confirmed'
+    try_mutant 'zero-length capability treated as confirmed' 'unreadable capability does not suppress the setter'
 
     cp "$SCRIPT" "$mutant"
-    sed -i 's/\*" \$token "\*) ;;/*" $token "*) return 1 ;;/' "$mutant"
-    try_mutant 'explicit policy never checked against capability'
+    sed -i 's/supported=\$(modemmanager_mode_tokens "\$supported")/supported="$allowedmode"/' "$mutant"
+    try_mutant 'a proper subset passes as an exact policy' 'a proper 4g restriction still reaches the setter'
+
+    cp "$SCRIPT" "$mutant"
+    sed -i 's/\[ "\$preferredmode" = "\$supported_preferred" \] || return 1/:/' "$mutant"
+    try_mutant 'preferred mode comparison removed' 'a mismatched preferred mode still reaches the setter'
 
     cp "$SCRIPT" "$mutant"
     sed -i '/2>\/dev\/null) || modemstatus=""/d' "$mutant"
-    try_mutant 'stale snapshot reused'
+    try_mutant 'stale snapshot reused' 'the fresh capability snapshot is read'
 
     rm -f "$mutant"
     [ "$failed" -eq 0 ]

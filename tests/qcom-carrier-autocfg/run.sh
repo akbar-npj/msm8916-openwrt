@@ -628,6 +628,88 @@ run_mcfg() {
 # different size.  It must be left alone -- no upload, no activation, no NV
 # write.  Before the fix the size mismatch uploaded a second, higher-version
 # entry and the modem then ran a profile that baseband could not drive.
+t_generated_multi_rat_is_canonical() {
+    setup
+    export FIXTURE_MODEM_KV='modem.generic.supported-modes.length            : 1
+modem.generic.supported-modes.value[1]        : allowed: 3g, 4g; preferred: 4g'
+    run_provision_with_kv internet ipv4 '3g|4g'
+    local value
+    value=$(uci_get network.modem.allowedmode)
+    [ "$value" = '3g|4g' ] \
+        && ok 'an immutable multi-RAT combination is stored canonically' \
+        || bad 'an immutable multi-RAT combination is stored canonically' "$value"
+    case "$value" in
+        ''|*[!2345g|]*) bad 'the stored value parses as an mmcli mode list' "$value" ;;
+        *) ok 'the stored value parses as an mmcli mode list' ;;
+    esac
+}
+
+t_explicit_subset_not_accepted() {
+    setup
+    printf 'qcom-carrier-autocfg.main.allowed_mode=4g\n' >> "$UCI_FILE"
+    export FIXTURE_MODEM_KV='modem.generic.supported-modes.length            : 1
+modem.generic.supported-modes.value[1]        : allowed: 3g, 4g; preferred: 4g'
+    run_provision_with_kv internet ipv4 '3g|4g'
+    has "$LOG" 'cannot be applied' 'a proper 4g restriction is reported against a 3g|4g modem'
+}
+
+t_jio_entry_honours_resolved_policy() {
+    local desired="$1" flush_count
+    setup
+    export STORED_IMSI_FILE="$TMP/stored-imsi" DESIRED_MODE="$desired" SCRIPT
+    printf 'fixture-sim\n' > "$STORED_IMSI_FILE"
+    printf 'mf800b,generic\n' > "$BOARD_NAME_FILE"
+    printf '405861\tReliance Jio\tjionet\tipv4v6\t3g|4g\tgeneric/apac/reliance/commerci/mcfg_sw.mbn\n' > "$TMP/custom.tsv"
+    printf 'network.modem.apn=jionet\nnetwork.modem.iptype=ipv4v6\nnetwork.modem.proto=modemmanager\nnetwork.modem.allowedmode=%s\nnetwork.modem.preferredmode=4g\nnetwork.modem.init_epsbearer=default\nnetwork.modem.peerdns=1\nqcom-carrier-autocfg.main.allowed_mode=%s\n' \
+        "$desired" "$desired" > "$UCI_FILE"
+    export CUSTOM_APN_DB="$TMP/custom.tsv" SYSTEM_APN_DB="$TMP/none"
+    cat > "$TMP/jio-preamble" <<'EOF'
+QCOM_CARRIER_AUTOCFG_LIB_ONLY=1 . "$SCRIPT"
+STORED_IMSI_FILE="$TMP/stored-imsi"
+MODEM_KV='modem.generic.sim : /org/freedesktop/ModemManager1/SIM/0
+modem.generic.current-modes : allowed: 3g, 4g; preferred: 4g
+modem.generic.supported-modes.length : 2
+modem.generic.supported-modes.value[1] : allowed: 4g; preferred: none
+modem.generic.supported-modes.value[2] : allowed: 3g, 4g; preferred: 4g
+modem.3gpp.operator-code : 405861
+modem.3gpp.eps.initial-bearer.settings.apn : jionet
+modem.generic.bearers.length : 0
+modem.generic.state : connected'
+mmcli() {
+    case "$*" in
+        -L) printf '/org/freedesktop/ModemManager1/Modem/0\n' ;;
+        -i*) printf 'sim.properties.operator-code : 405861\nsim.properties.operator-name : Reliance Jio\nsim.properties.imsi : fixture-sim\n' ;;
+        *) printf '%s\n' "$MODEM_KV" ;;
+    esac
+}
+provision_carrier_mbn() { return 0; }
+provision_carrier_bands() { return 0; }
+connect_bearer() { printf 'connect %s\n' "$*" >> "$CALLS"; }
+flush_bearer_cache() { printf 'flush %s\n' "$*" >> "$CALLS"; }
+reset_baseband_cache() { printf 'reset %s\n' "$*" >> "$CALLS"; }
+sleep() {
+    [ "$1" = 10 ] || return 0
+    printf 'CLASSIFICATION carrier=%s jio=%s table_mode=%s configured=%s\n' \
+        "$CARRIER_NAME" "$is_jio" "$CARRIER_MODE" "$DESIRED_MODE"
+    cat "$CALLS"
+    exit 0
+}
+EOF
+    {
+        cat "$TMP/jio-preamble"
+        sed -n '/^INITIAL_BOOT_PROVISION=1/,$p' "$SCRIPT"
+    } | bash -s > "$TMP/jio-out" 2>&1
+    has "$TMP/jio-out" 'carrier=Reliance Jio jio=1' "mode $desired is classified as Jio"
+    flush_count=$(grep -c '^flush ' "$CALLS" || true)
+    if [ "$desired" = '3g|4g' ]; then
+        [ "$flush_count" -eq 0 ] \
+            && ok 'a matching explicit Jio policy requests no flush' \
+            || bad 'a matching explicit Jio policy requests no flush' "flushes=$flush_count"
+    else
+        has "$CALLS" '^flush ' 'a Jio LTE-only restriction still requests recovery'
+    fi
+}
+
 t_mcfg_factory_carrier_left_alone() {
     setup_mcfg
     cat > "$LISTFILE" <<'EOF'
@@ -966,6 +1048,10 @@ run_suite() {
     t_cache_real_mismatch_still_flushes
     t_cache_jio_control_still_flushes
     t_uz801_migration_two_passes
+    t_generated_multi_rat_is_canonical
+    t_explicit_subset_not_accepted
+    t_jio_entry_honours_resolved_policy '3g|4g'
+    t_jio_entry_honours_resolved_policy 4g
     t_mcfg_factory_carrier_left_alone
     t_mcfg_activates_existing_without_upload
     t_mcfg_prefers_factory_config
@@ -1060,6 +1146,18 @@ self_check() {
     cp "$SCRIPT" "$mutant"
     sed -i 's/target_allowed="$CARRIER_MODE_ALLOWED"/target_allowed="$mode"/' "$mutant"
     verify_mutant 'generated policy ignores the supported combination'
+
+    cp "$SCRIPT" "$mutant"
+    sed -i 's/\[ "$wanted" = "$CARRIER_MODE_ALLOWED" \]/[ -n "$wanted" ]/' "$mutant"
+    verify_mutant 'a proper subset passes as an exact policy'
+
+    cp "$SCRIPT" "$mutant"
+    sed -i 's#CARRIER_MODE_ALLOWED=$(carrier_mode_tokens "$CARRIER_MODE_ALLOWED")#CARRIER_MODE_ALLOWED=$(printf %s "$CARRIER_MODE_ALLOWED" | tr , " ")#' "$mutant"
+    verify_mutant 'a generated multi-RAT value loses its canonical form'
+
+    cp "$SCRIPT" "$mutant"
+    sed -i 's/\[ "$want_3g" = "0" \] &&/[ 1 = 1 ] \&\&/' "$mutant"
+    verify_mutant 'a matching Jio policy still flushes'
 
     rm -f "$mutant"
     return "$failed"
