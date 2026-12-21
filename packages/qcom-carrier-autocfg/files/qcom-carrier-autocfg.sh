@@ -52,8 +52,7 @@ CUSTOM_APN_DB="/etc/qcom-carrier-autocfg/custom-apns.tsv"
 SYSTEM_APN_DB="/usr/share/qcom-carrier-autocfg/apns.tsv"
 BOARD_NAME_FILE="${BOARD_NAME_FILE:-/tmp/sysinfo/board_name}"
 
-# mmcli values can contain ": " (mode strings). Split only on the first
-# separator and match the key without its padding.
+# mmcli mode values contain ": "; split on the first colon.
 carrier_kv_get() {
 	local kv="$1" key="$2"
 	printf '%s\n' "$kv" | awk -v want="$key" '
@@ -242,8 +241,6 @@ lookup_carrier_profile() {
 			CARRIER_APN="internet"
 		fi
 		CARRIER_NAME="Generic"
-		# Keep an operator-selected IP family as the APN above. Only a
-		# first boot without a valid selection gets the dual-stack default.
 		local cur_iptype
 		cur_iptype=$(uci -q get network.modem.iptype 2>/dev/null || echo "")
 		case "$cur_iptype" in
@@ -709,9 +706,6 @@ provision_network() {
 			;;
 	esac
 
-	# A single supported combination cannot apply a different RAT policy.
-	# Generated policy follows the modem; an explicit incompatible policy is
-	# reported and left in place so the proto can report the failed setter.
 	local mode_kv=""
 	mode_kv=$(carrier_modem_kv) || mode_kv=""
 	carrier_read_mode_capability "$mode_kv"
@@ -1164,9 +1158,7 @@ check_and_flush_radio_cache() {
 				;;
 		esac
 
-		# 6. Radio Mode check. Compare the current combination with the
-		#    resolved policy and the modem's advertised capability. A modem
-		#    that cannot offer the requested RAT is not a stale cache.
+		# 6. Radio Mode check
 		local cur_modes resolved_mode cfg_mode want_3g=0
 		cur_modes=$(carrier_kv_get "$modem_kv" "modem.generic.current-modes")
 		resolved_mode="$target_mode"

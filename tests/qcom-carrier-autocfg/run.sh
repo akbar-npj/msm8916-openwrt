@@ -326,8 +326,6 @@ t_lookup_mode_with_pipe() {
         || bad "a '3g|4g' mode survives the lookup" "$last"
 }
 
-# --- capability, cache and migration fixtures (issue #245) -------------------
-
 FIXED_LTE_KV='modem.generic.supported-modes.length            : 1
 modem.generic.supported-modes.value[1]        : allowed: 4g; preferred: none'
 MULTI_KV='modem.generic.supported-modes.length            : 2
@@ -384,8 +382,6 @@ run_cache_check() {
     ) >/dev/null 2>&1
 }
 
-# The unknown-carrier fallback used to overwrite a manually selected IP family
-# while claiming to preserve the APN.
 t_unknown_carrier_preserves_ip_type() {
     setup
     printf 'network.modem.apn=internet.tele2.ru\nnetwork.modem.iptype=ipv4\n' > "$UCI_FILE"
@@ -417,8 +413,6 @@ t_custom_row_ip_authoritative() {
         || bad 'an explicit custom row stays authoritative' "$out"
 }
 
-# A confirmed single combination drives the generated policy, and an
-# incompatible explicit policy is reported instead of being silently cleared.
 t_immutable_modem_drives_generated_policy() {
     setup
     export FIXTURE_MODEM_KV="$FIXED_LTE_KV"
@@ -451,7 +445,6 @@ t_unreadable_capability_keeps_generated_policy() {
         || bad 'unreadable capability leaves the generated policy alone' "$(uci_get network.modem.allowedmode)"
 }
 
-# Unchanged SIM and matching APN: none of the healthy mode states may flush.
 t_cache_fixed_lte_no_flush() {
     setup_cache
     export CACHE_KV="$(cache_kv 'allowed: 4g; preferred: none')
@@ -515,8 +508,6 @@ modem.generic.supported-modes.value[2]        : allowed: 3g, 4g; preferred: 4g"
     has "$CALLS" '^flush ' 'a configurable Jio modem with 3G still flushes'
 }
 
-# r15-shaped UZ801 fixture: stale EPS and generated preference must settle on
-# the first provisioning pass, with IPv4 untouched and no second reload.
 t_uz801_migration_two_passes() {
     setup
     printf 'yiming,uz801-v3\n' > "$BOARD_NAME_FILE"

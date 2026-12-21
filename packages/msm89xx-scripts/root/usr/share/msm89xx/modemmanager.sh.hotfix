@@ -432,8 +432,7 @@ modemmanager_set_allowed_mode() {
 	}
 }
 
-# ModemManager refuses a setter when it advertises exactly one supported
-# combination. Incomplete capability data must not suppress the setter.
+# ModemManager refuses a setter when one supported combination is advertised.
 modemmanager_immutable_combination() {
 	local modemstatus="$1"
 	local count combo current
@@ -889,8 +888,7 @@ proto_modemmanager_setup() {
 		[ "$?" -ne "0" ] && return 1
 	fi
 
-	# Capability can change during PIN unlock and enable, so take a fresh
-	# snapshot before deciding whether a setter is possible at all.
+	# The snapshot can change during unlock and enable.
 	modemstatus=$(mmcli --modem="${device}" --output-keyvalue 2>/dev/null) || modemstatus=""
 	local mode_combo="" mode_rc=0
 	if modemmanager_immutable_combination "$modemstatus"; then

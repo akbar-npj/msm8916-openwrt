@@ -1,8 +1,5 @@
 #!/usr/bin/env bash
-# Tests for the connection handler's mode decision. The real setup function is
-# sourced with INCLUDE_ONLY and driven with controlled modem and netifd I/O.
-#
-#   bash tests/modem-proto-modes/run.sh [--self-check]
+# bash tests/modem-proto-modes/run.sh [--self-check]
 
 set -u
 
@@ -49,8 +46,6 @@ setup() {
         "$SCRIPT" > "$TMP/proto.sh"
 }
 
-# The stub takes a fresh snapshot on every --output-keyvalue call, so a stale
-# snapshot cannot satisfy the immutable check after the modem object changes.
 load_script() {
     INCLUDE_ONLY=1 . "$TMP/proto.sh"
 
@@ -109,8 +104,6 @@ run_setup() {
     ( load_script; proto_modemmanager_setup modem ) >> "$CALLS" 2>/dev/null
     return 0
 }
-
-# --- tests -------------------------------------------------------------------
 
 t_fixed_lte_with_stale_mode() {
     setup
@@ -199,8 +192,6 @@ t_changed_modem_object_gets_fresh_snapshot() {
     has "$CALLS" 'skipping mode change' 'the mode decision uses the fresh snapshot'
     lacks "$CALLS" 'MMCLI .*--set-allowed-modes' 'a stale multi-combination snapshot does not trigger a setter'
 }
-
-# --- runner ------------------------------------------------------------------
 
 run_suite() {
     echo "== modem-proto-modes =="
