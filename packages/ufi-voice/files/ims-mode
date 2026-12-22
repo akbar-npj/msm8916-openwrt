@@ -1,0 +1,140 @@
+#!/bin/sh
+# ims-mode - choose which IMS stack registers VoLTE calls and SMS.
+#
+#   ims-mode status        which stack is selected and what is registered
+#   ims-mode modem         the modem's own IMS stack (imsdcm, ims-profile)
+#   ims-mode imsd          the AP-side IMS stack (imsd), needs the imsd package
+#   ims-mode auto          try the modem's stack, fall back to imsd when it
+#                          does not register within a minute
+#
+# "modem" is the default and the better one when the active MCFG profile of
+# the modem carries IMS for the SIM (qcom-carrier-autocfg loads a profile per
+# carrier): the call stays on LTE and the DSP voice path comes from the modem.
+# "imsd" is for modems whose profile has no IMS or never asks for the IMS PDN.
+#
+# Only one of them may run: two servers for the modem's IMS data service make
+# them fight over its requests and the IMS bearer is created and removed in a
+# loop.  This script switches the whole group at once.
+
+MODEM_SERVICES="ims-profile imsdcm ims-profile-watch"
+IMSD_SERVICES="imsd-bearer imsd"
+
+have() { [ -x "/etc/init.d/$1" ]; }
+
+qmi_dev() { ls /dev/wwan*qmi* 2>/dev/null | head -n 1; }
+
+modem_registered() {
+	local q
+	q=$(qmi_dev)
+	[ -n "$q" ] || return 1
+	timeout 8 qmicli -p -d "$q" --imsa-get-ims-registration-status 2>/dev/null |
+		grep -q "Status: 'registered'"
+}
+
+imsd_registered() {
+	grep -q '"registered":true' /var/run/imsd/status.json 2>/dev/null
+}
+
+selected() {
+	if [ "$(uci -q get ufivoice.main.ims_trunk)" = 1 ]; then
+		echo imsd
+	else
+		echo modem
+	fi
+}
+
+stop_group() {
+	local s
+	for s in "$@"; do
+		have "$s" || continue
+		"/etc/init.d/$s" stop >/dev/null 2>&1
+		"/etc/init.d/$s" disable >/dev/null 2>&1
+	done
+}
+
+start_group() {
+	local s
+	for s in "$@"; do
+		have "$s" || continue
+		"/etc/init.d/$s" enable >/dev/null 2>&1
+		"/etc/init.d/$s" restart >/dev/null 2>&1
+	done
+}
+
+set_modem() {
+	stop_group $IMSD_SERVICES
+	[ -f /etc/config/imsd ] && uci -q set imsd.general.enabled=0 && uci commit imsd
+	uci set ufivoice.main.volte=1
+	uci set ufivoice.main.ims_trunk=0
+	uci commit ufivoice
+	rm -f /etc/rc.d/S96imsdcm
+	start_group $MODEM_SERVICES
+	/usr/sbin/ufi-voice-apply
+}
+
+set_imsd() {
+	if ! have imsd; then
+		echo "ims-mode: the imsd package is not installed" >&2
+		return 1
+	fi
+	stop_group $MODEM_SERVICES
+	uci set ufivoice.main.volte=0
+	uci set ufivoice.main.ims_trunk=1
+	uci commit ufivoice
+	uci set imsd.general.enabled=1
+	uci commit imsd
+	start_group $IMSD_SERVICES
+	/usr/sbin/ufi-voice-apply
+}
+
+wait_registered() {
+	local check="$1" i
+	for i in $(seq 1 12); do
+		"$check" && return 0
+		sleep 5
+	done
+	return 1
+}
+
+status() {
+	local m=no i=no
+	modem_registered && m=registered
+	imsd_registered && i=registered
+	echo "selected: $(selected)"
+	echo "modem stack: $m"
+	if have imsd; then echo "imsd: $i"; else echo "imsd: not installed"; fi
+}
+
+case "$1" in
+status|"")
+	status
+	;;
+modem)
+	set_modem
+	wait_registered modem_registered && echo "modem stack registered" ||
+		echo "modem stack not registered yet (see: qmicli --imsa-get-ims-registration-status)"
+	;;
+imsd)
+	set_imsd || exit 1
+	wait_registered imsd_registered && echo "imsd registered" ||
+		echo "imsd not registered yet (a SIM that only has a USIM needs imsd-sim-setup <P-CSCF>)"
+	;;
+auto)
+	set_modem
+	if wait_registered modem_registered; then
+		echo "modem stack registered, staying on it"
+		exit 0
+	fi
+	if have imsd; then
+		echo "modem stack did not register, switching to imsd"
+		set_imsd
+	else
+		echo "modem stack did not register and imsd is not installed"
+		exit 1
+	fi
+	;;
+*)
+	echo "usage: ims-mode status|modem|imsd|auto" >&2
+	exit 2
+	;;
+esac

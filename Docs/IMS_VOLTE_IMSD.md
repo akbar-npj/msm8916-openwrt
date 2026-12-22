@@ -112,14 +112,22 @@ ims-mode imsd        # imsd (a USIM-only SIM also needs imsd-sim-setup <P-CSCF>)
 ims-mode auto        # try the modem's stack, fall back to imsd
 ```
 
-Use the modem's stack whenever it registers: `qmicli -d /dev/wwan0qmi0
---imsa-get-ims-registration-status` has to say `registered`. If it says
-`not-registered` while the IMS application service (qrtr 33) is published, the
-active MCFG profile has no IMS setup for the carrier. `qcom-carrier-autocfg`
-loads the profile named in the carrier table; add a row for the carrier to
-`/etc/qcom-carrier-autocfg/custom-apns.tsv` and point it at a profile that
-carries IMS (for example `generic/apac/reliance/commerci/mcfg_sw.mbn`, which
-is what a Mobiuz SIM needs on the HM-MIFIB-V18), or use `ims-mode imsd`.
+Use the modem's stack whenever it registers: `ims-mcfg status` (or
+`qmicli -d /dev/wwan0qmi0 --imsa-get-ims-registration-status`) has to say
+`registered`. If it says `not-registered` while the IMS application service
+(qrtr 33) is published, the active MCFG profile has no IMS setup for the
+carrier. `ims-mcfg load` uploads a profile that carries IMS and activates it
+(the modem restarts, about a minute without data):
+
+```sh
+ims-mcfg list                 # the profiles in the modem's PDC store
+ims-mcfg load                 # Commercial-Reliance, generic/apac/reliance/commerci
+ims-mcfg load PATH            # another profile below /lib/firmware/modem_pr/mcfg/configs/mcfg_sw
+ims-mcfg status
+```
+
+The Reliance profile is the one a Mobiuz SIM needs on the HM-MIFIB-V18. If no
+profile registers, use `ims-mode imsd`.
 
 A call is silent when the board has no voice sound card
 (`voicectl: no msm8916 sound card`): the device tree of the board must include
