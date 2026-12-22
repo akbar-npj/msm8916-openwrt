@@ -226,6 +226,46 @@ EOT
 	}
 	config_load ufivoice
 	config_foreach gen_endpoint phone
+
+	# IMS trunk: imsd (the AP-side IMS stack) sees Asterisk as one LAN device of the line.
+	if [ "$(uci -q get ufivoice.main.ims_trunk)" = 1 ]; then
+		cat <<'EOT'
+
+; --- IMS trunk (ufivoice.main.ims_trunk=1): imsd on 127.0.0.1:5070 ---
+[imsd-reg]
+type=registration
+transport=transport-udp
+server_uri=sip:127.0.0.1:5070
+client_uri=sip:asterisk@127.0.0.1:5070
+contact_user=asterisk
+expiration=600
+retry_interval=15
+forbidden_retry_interval=30
+fatal_retry_interval=30
+max_retries=100000
+
+[imsd]
+type=endpoint
+context=ufi-from-ims
+disallow=all
+allow=alaw
+direct_media=no
+rtp_symmetric=yes
+force_rport=yes
+rewrite_contact=yes
+timers=no
+aors=imsd
+
+[imsd]
+type=aor
+contact=sip:127.0.0.1:5070
+
+[imsd]
+type=identify
+endpoint=imsd
+match=127.0.0.1/32
+EOT
+	fi
 } > /etc/asterisk/pjsip.conf
 
 # --- extensions.conf -----------------------------------------------------
@@ -249,7 +289,21 @@ EOT
 	config_load ufivoice
 	config_foreach gen_exten phone
 
-	cat <<'EOT'
+	if [ "$(uci -q get ufivoice.main.ims_trunk)" = 1 ]; then
+		cat <<'EOT'
+; everything else: VoLTE through imsd first; when imsd cannot take the call, the mobile network (ufi-voiced)
+exten => _[0-9+*#].,1,Dial(PJSIP/${EXTEN}@imsd,60)
+ same => n,GotoIf($["${DIALSTATUS}" = "CHANUNAVAIL" | "${DIALSTATUS}" = "CONGESTION"]?cs)
+ same => n,Hangup()
+ same => n(cs),Set(UUID=${SHELL(/usr/sbin/ufi-voice-dial ${EXTEN})})
+ same => n,GotoIf($["${UUID}" = ""]?fail)
+ same => n,Answer()
+ same => n,AudioSocket(${UUID},127.0.0.1:9092)
+ same => n,Hangup()
+ same => n(fail),Congestion(5)
+EOT
+	else
+		cat <<'EOT'
 ; everything else goes out through the mobile network (ufi-voiced)
 exten => _[0-9+*#].,1,Set(UUID=${SHELL(/usr/sbin/ufi-voice-dial ${EXTEN})})
  same => n,GotoIf($["${UUID}" = ""]?fail)
@@ -257,6 +311,9 @@ exten => _[0-9+*#].,1,Set(UUID=${SHELL(/usr/sbin/ufi-voice-dial ${EXTEN})})
  same => n,AudioSocket(${UUID},127.0.0.1:9092)
  same => n,Hangup()
  same => n(fail),Congestion(5)
+EOT
+	fi
+	cat <<'EOT'
 
 ; incoming mobile calls: ufi-voiced originates Local/s@ufi-incoming.
 ; A phone whose client is suspended (iOS does this to any app in the
@@ -294,6 +351,24 @@ EOT
  same => n,GotoIf($[$[${EPOCH} - ${UFI_T0}] < 45]?retry)
  same => n(done),Hangup()
 EOT
+
+	if [ "$(uci -q get ufivoice.main.ims_trunk)" = 1 ]; then
+		ring=""
+		add_ring() {
+			local num
+			config_get num "$1" number
+			[ -n "$num" ] && ring="${ring:+$ring&}PJSIP/$num"
+		}
+		config_load ufivoice
+		config_foreach add_ring phone
+		cat <<EOT
+
+; incoming call from imsd (VoLTE): ring the phones, same retry loop as mobile calls
+[ufi-from-ims]
+exten => _.,1,Set(UFI_RING=$ring)
+ same => n,Goto(ufi-incoming,s,1)
+EOT
+	fi
 } > /etc/asterisk/extensions.conf
 
 # --- manager.conf --------------------------------------------------------
