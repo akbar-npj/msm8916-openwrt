@@ -103,6 +103,7 @@ EOF
 # subshell so the uci stub's file state is the only thing carried between them.
 load_script() {
     QCOM_CARRIER_AUTOCFG_LIB_ONLY=1 . "$SCRIPT"
+    carrier_modem_kv() { printf '%s\n' "${FIXTURE_MODEM_KV:-}"; }
 }
 
 # A configuration that provision_network considers already correct.
@@ -350,6 +351,17 @@ run_provision_with_kv() {
     (
         load_script
         carrier_modem_kv() { printf '%s\n' "$FIXTURE_MODEM_KV"; }
+        provision_network "$1" "$2" "$3"
+    ) >/dev/null 2>&1
+}
+
+run_provision_with_kv_flag() {
+    (
+        load_script
+        carrier_modem_kv() {
+            [ -f "$FIXTURE_KV_FAIL" ] && return 1
+            printf '%s\n' "$FIXTURE_MODEM_KV"
+        }
         provision_network "$1" "$2" "$3"
     ) >/dev/null 2>&1
 }
@@ -746,6 +758,77 @@ t_mcfg_mode_inventory_change_reprovisioned() {
     [ -z "$(uci_get network.modem.allowedmode)" ] \
         && ok 'a later MCFG inventory rechecks the pair' \
         || bad 'a later MCFG inventory rechecks the pair' "$(uci_get network.modem.allowedmode)"
+}
+
+t_failed_capability_read_keeps_valid_state_and_recovers() {
+    setup
+    printf 'yiming,uz801-v3\n' > "$BOARD_NAME_FILE"
+    cat > "$UCI_FILE" <<'EOF'
+network.modem.apn=internet.tele2.ru
+network.modem.iptype=ipv4
+network.modem.proto=modemmanager
+network.modem.allowedmode=4g
+network.modem.preferredmode=4g
+network.modem.init_epsbearer=default
+network.modem.peerdns=1
+EOF
+    export FIXTURE_MODEM_KV="$ELEVEN_MODE_KV"
+    export FIXTURE_KV_FAIL="$TMP/kv-fail"
+    rm -f "$FIXTURE_KV_FAIL"
+    run_provision_with_kv_flag internet.tele2.ru ipv4 4g
+    [ -z "$(uci_get network.modem.allowedmode)" ] \
+        && ok 'known eleven pairs migrate to unset allowedmode' \
+        || bad 'known eleven pairs migrate to unset allowedmode' "$(uci_get network.modem.allowedmode)"
+    [ "$(uci_get network.modem.iptype)" = ipv4 ] \
+        && ok 'known eleven pairs preserve IPv4' || bad 'known eleven pairs preserve IPv4' "$(uci_get network.modem.iptype)"
+    [ "$(grep -c reload "$CALLS")" -le 1 ] \
+        && ok 'known eleven pairs reload netifd once' \
+        || bad 'known eleven pairs reload netifd once' "$(grep -c reload "$CALLS")"
+    local before
+    before=$(wc -l < "$UCI_CALLS")
+    run_provision_with_kv_flag internet.tele2.ru ipv4 4g
+    [ "$(wc -l < "$UCI_CALLS")" = "$before" ] \
+        && ok 'the settled second pass writes nothing' \
+        || bad 'the settled second pass writes nothing' "$(wc -l < "$UCI_CALLS")"
+    : > "$FIXTURE_KV_FAIL"
+    run_provision_with_kv_flag internet.tele2.ru ipv4 4g
+    [ "$(wc -l < "$UCI_CALLS")" = "$before" ] \
+        && ok 'a failed capability read writes nothing' \
+        || bad 'a failed capability read writes nothing' "$(wc -l < "$UCI_CALLS")"
+    [ -z "$(uci_get network.modem.allowedmode)" ] \
+        && ok 'a failed capability read keeps unrestricted mode' \
+        || bad 'a failed capability read keeps unrestricted mode' "$(uci_get network.modem.allowedmode)"
+    [ "$(uci_get network.modem.iptype)" = ipv4 ] \
+        && ok 'a failed capability read preserves IPv4' \
+        || bad 'a failed capability read preserves IPv4' "$(uci_get network.modem.iptype)"
+    [ "$(grep -c reload "$CALLS")" -le 1 ] \
+        && ok 'a failed capability read does not reload netifd' \
+        || bad 'a failed capability read does not reload netifd' "$(grep -c reload "$CALLS")"
+    rm -f "$FIXTURE_KV_FAIL"
+    run_provision_with_kv_flag internet.tele2.ru ipv4 4g
+    [ "$(wc -l < "$UCI_CALLS")" = "$before" ] \
+        && ok 'a recovered read settles without a write' \
+        || bad 'a recovered read settles without a write' "$(wc -l < "$UCI_CALLS")"
+    export FIXTURE_MODEM_KV="$FIXED_LTE_KV"
+    run_provision_with_kv_flag internet.tele2.ru ipv4 4g
+    [ "$(uci_get network.modem.allowedmode)" = 4g ] \
+        && ok 'normal automatic selection resumes when the read recovers' \
+        || bad 'normal automatic selection resumes when the read recovers' "$(uci_get network.modem.allowedmode)"
+    [ -z "$(uci_get network.modem.init_epsbearer)" ] \
+        && ok 'the failed-read path keeps the UZ801 EPS exemption' \
+        || bad 'the failed-read path keeps the UZ801 EPS exemption' "$(uci_get network.modem.init_epsbearer)"
+}
+
+t_failed_capability_read_keeps_explicit_policy() {
+    setup
+    printf 'qcom-carrier-autocfg.main.allowed_mode=2g|3g\n' >> "$UCI_FILE"
+    export FIXTURE_MODEM_KV="$ELEVEN_MODE_KV"
+    export FIXTURE_KV_FAIL="$TMP/kv-fail"
+    : > "$FIXTURE_KV_FAIL"
+    run_provision_with_kv_flag internet ipv4 4g
+    [ "$(uci_get network.modem.allowedmode)" = '2g|3g' ] \
+        && ok 'an explicit operator restriction stays explicit on read failure' \
+        || bad 'an explicit operator restriction stays explicit on read failure' "$(uci_get network.modem.allowedmode)"
 }
 
 t_jio_entry_honours_resolved_policy() {
@@ -1146,6 +1229,8 @@ run_suite() {
     t_generated_multi_rat_is_canonical
     t_explicit_subset_not_accepted
     t_eleven_pair_unsupported_automatic_policy_unset
+    t_failed_capability_read_keeps_valid_state_and_recovers
+    t_failed_capability_read_keeps_explicit_policy
     t_eleven_pair_supported_automatic_policy_written
     t_eleven_pair_explicit_policy_not_relaxed
     t_mcfg_mode_inventory_change_reprovisioned
@@ -1265,6 +1350,10 @@ self_check() {
     cp "$SCRIPT" "$mutant"
     sed -i 's/uci -q delete network.modem.allowedmode/uci set network.modem.allowedmode=""/' "$mutant"
     verify_mutant 'unset mode is written as an empty value'
+
+    cp "$SCRIPT" "$mutant"
+    sed -i 's/if \[ "$capability_read_ok" = "0" \]; then/if false; then/' "$mutant"
+    verify_mutant 'a failed capability read overwrites known-good mode'
 
     rm -f "$mutant"
     return "$failed"

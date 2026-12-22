@@ -744,8 +744,8 @@ provision_network() {
 			;;
 	esac
 
-	local mode_kv=""
-	mode_kv=$(carrier_modem_kv) || mode_kv=""
+	local mode_kv="" capability_read_ok=1
+	mode_kv=$(carrier_modem_kv) || capability_read_ok=0
 	carrier_read_mode_capability "$mode_kv"
 	if [ "$CARRIER_MODE_IMMUTABLE" = "1" ]; then
 		case "$cfg_allowed" in
@@ -774,6 +774,15 @@ provision_network() {
 							;;
 					esac
 					fi
+
+	if [ "$capability_read_ok" = "0" ]; then
+		case "$cfg_allowed" in
+			""|auto)
+				target_allowed=$(uci -q get network.modem.allowedmode || echo "")
+				target_preferred=$(uci -q get network.modem.preferredmode || echo "")
+				;;
+		esac
+	fi
 
 					local cur_apn cur_iptype cur_proto cur_allowed cur_preferred cur_eps
 	# `init_epsbearer=default` makes the modemmanager proto call

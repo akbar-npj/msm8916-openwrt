@@ -1,8 +1,9 @@
 # IMS registration and VoLTE on MSM8916 sticks
 
 What it takes to get a Qualcomm MSM8916 modem stick registered on IMS and
-making VoLTE calls under OpenWrt, and what we learned on the way (October and
-November 2026). Two boards were worked on:
+making VoLTE calls under OpenWrt, and what we learned on the way. Two boards
+were worked on in October and November 2026; the UFI103S v03 report was added
+later in December 2026:
 
 | Board | Modem build | RF | Result |
 | --- | --- | --- | --- |
@@ -245,9 +246,10 @@ reported with the unit's own signed
 `voice_domain_pref=03`) and WDS profile #4 `IMCN=1` and `PCSCF-via-PCO=1`,
 `imsdcm` sent `start_connection apn='ims'` (`msg 0x20`), IMS registered, and
 a live MicroSIP call stayed on LTE throughout. The earlier
-`eu/ee/commerci` MCFG only sent `msg 0x23` and gave CSFB calls; its mode
-inventory was not recorded. Do not distribute a unit's MCFG; extract it from
-that unit's own modem partition.
+`eu/ee/commerci` MCFG only sent `msg 0x23` and gave CSFB calls; issue comment
+7939132675 records its eleven supported mode combinations. Issue comment
+7939438098 supplies no separate mode inventory for the Reliance profile. Do
+not distribute a unit's MCFG; extract it from that unit's own modem partition.
 
 ## 7. Safety and privacy
 
