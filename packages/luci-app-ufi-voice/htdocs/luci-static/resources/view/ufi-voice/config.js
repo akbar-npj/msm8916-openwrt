@@ -76,7 +76,10 @@ return view.extend({
 
 				rows.push(field(_('Modem'), modem));
 				rows.push(field(_('IMS registration'),
-					(st.ims === 'registered') ? good(st.ims) : bad(st.ims)));
+					E('span', {}, [
+						(st.ims === 'registered') ? good(st.ims) : bad(st.ims),
+						(st.ims_stack === 'imsd') ? ' \u00b7 VoLTE (imsd)' : ''
+					])));
 
 				/* The audio services live in the modem's firmware and stop
 				 * answering for good if they ever time out; the kernel logs
@@ -93,6 +96,8 @@ return view.extend({
 				[
 					['ufi_voiced', _('Call daemon')],
 					['imsdcm', _('IMS data service')],
+					['imsd', _('IMS stack (imsd)')],
+					['imsd_bearer', _('IMS bearer')],
 					['asterisk', 'Asterisk'],
 					['hfp_ag', _('Bluetooth HFP')],
 					['voicebridge', _('Audio bridge')]
@@ -118,6 +123,13 @@ return view.extend({
 		/* ---------------------------------------------------------------- */
 
 		s = m.section(form.NamedSection, 'main', 'ufivoice', _('Service'));
+
+		o = s.option(form.Flag, 'ims_trunk', _('VoLTE through imsd'),
+			_('Registers on IMS with the AP-side IMS stack (imsd) and sends outgoing calls through it; ' +
+			  'calls fall back to the mobile network when imsd cannot take them. Turn the IMS data ' +
+			  'service below off when this is on.'));
+		o.default = '0';
+		o.rmempty = false;
 
 		o = s.option(form.Flag, 'volte', _('Run the IMS data service'),
 			_('Lets the modem register for VoLTE. Without it the modem has no IMS ' +
