@@ -8,6 +8,7 @@ November 2026). Two boards were worked on:
 | --- | --- | --- | --- |
 | UFI003 MB V02 | `MPSS.DPM.2.0.2.c1-00178` | WTR4905 | **Works**: IMS registered, MO/MT VoLTE calls, call waiting, audio to a BT headset and SIP phones |
 | a compatible modem profile (HiMI) | `MPSS.DPM.1.0.c7-00193` | WTR1605 | **Not working**: IMS stack present, never asks for the IMS PDN |
+| UFI103S v03 | `MPSS.DPM.1.0.1.c1-00145` | not recorded | **Works**: native VoLTE on the unit's own signed Commercial-Reliance MCFG, IMS registered, LTE held through a live call |
 
 The rest of the call stack (audio, Bluetooth, Asterisk) is in
 [UFI003_VOICE.md](UFI003_VOICE.md); the watchdog interplay is in
@@ -23,10 +24,11 @@ Short version:
 - VoLTE needs a modem whose **MCFG carrier configuration has the IMS
   items**. On a DPM.2.0.2 modem (UFI003) the `a compatible modem profile` MCFG from the modem
   partition has them; five EFS items on top are enough.
-- On a DPM.1.0 modem (a compatible modem profile and other WTR1605 sticks) there is no
-  matching IMS configuration; donor MBNs from DPM.2.0.2 crash it. Treat
-  DPM.1.0 sticks as "no VoLTE" until someone finds what gates the PDN
-  request.
+- DPM.1.0 is not uniformly without VoLTE. `MPSS.DPM.1.0.c7-00193` never asked
+  for the IMS PDN, and donor MBNs from DPM.2.0.2 crash it. On UFI103S v03,
+  `MPSS.DPM.1.0.1.c1-00145` registered IMS and held a live VoLTE call using
+  the unit's own signed Commercial-Reliance MCFG plus the EFS and WDS settings
+  in section 6. The EU/EE MCFG on the same unit only gave CSFB calls.
 
 ## 1. Architecture
 
@@ -232,6 +234,20 @@ Modem firmware generations can use different profile formats and EFS layouts.
 A profile or EFS item from another device should not be copied blindly: check
 that it matches the modem firmware and intended service, and preserve a
 recoverable backup before making device-local changes.
+
+On UFI103S v03 (`MPSS.DPM.1.0.1.c1-00145`, TELE2 RU `25020`), native VoLTE was
+reported with the unit's own signed
+`generic/apac/reliance/commerci/mcfg_sw.mbn` (`Commercial-Reliance`,
+`0x2011B77`), extracted from that unit's `modem.bin`. It contains
+`/data/pdn_policy_db.txt` with `PDN_APN_String:ims; Override_Type:API;` and
+`ims_hybrid_enable=1`. With the `volte-setup` EFS items
+(`IMS_enable=01`, `ims_hybrid_enable=01`, `ims_operation_mode=02`,
+`voice_domain_pref=03`) and WDS profile #4 `IMCN=1` and `PCSCF-via-PCO=1`,
+`imsdcm` sent `start_connection apn='ims'` (`msg 0x20`), IMS registered, and
+a live MicroSIP call stayed on LTE throughout. The earlier
+`eu/ee/commerci` MCFG only sent `msg 0x23` and gave CSFB calls; its mode
+inventory was not recorded. Do not distribute a unit's MCFG; extract it from
+that unit's own modem partition.
 
 ## 7. Safety and privacy
 
