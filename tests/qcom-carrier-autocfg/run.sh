@@ -328,6 +328,20 @@ t_lookup_mode_with_pipe() {
 
 FIXED_LTE_KV='modem.generic.supported-modes.length            : 1
 modem.generic.supported-modes.value[1]        : allowed: 4g; preferred: none'
+ELEVEN_MODE_KV='modem.generic.supported-modes.length : 11
+modem.generic.supported-modes.value[1] : allowed: 2g; preferred: none
+modem.generic.supported-modes.value[2] : allowed: 3g; preferred: none
+modem.generic.supported-modes.value[3] : allowed: 2g, 3g; preferred: 3g
+modem.generic.supported-modes.value[4] : allowed: 2g, 3g; preferred: 2g
+modem.generic.supported-modes.value[5] : allowed: 2g, 4g; preferred: 4g
+modem.generic.supported-modes.value[6] : allowed: 2g, 4g; preferred: 2g
+modem.generic.supported-modes.value[7] : allowed: 3g, 4g; preferred: 4g
+modem.generic.supported-modes.value[8] : allowed: 3g, 4g; preferred: 3g
+modem.generic.supported-modes.value[9] : allowed: 2g, 3g, 4g; preferred: 4g
+modem.generic.supported-modes.value[10] : allowed: 2g, 3g, 4g; preferred: 3g
+modem.generic.supported-modes.value[11] : allowed: 2g, 3g, 4g; preferred: 2g
+modem.generic.current-modes : allowed: 2g, 3g, 4g; preferred: 2g'
+
 MULTI_KV='modem.generic.supported-modes.length            : 2
 modem.generic.supported-modes.value[1]        : allowed: 4g; preferred: none
 modem.generic.supported-modes.value[2]        : allowed: 3g, 4g; preferred: 4g'
@@ -651,6 +665,87 @@ t_explicit_subset_not_accepted() {
 modem.generic.supported-modes.value[1]        : allowed: 3g, 4g; preferred: 4g'
     run_provision_with_kv internet ipv4 '3g|4g'
     has "$LOG" 'cannot be applied' 'a proper 4g restriction is reported against a 3g|4g modem'
+}
+
+t_eleven_pair_unsupported_automatic_policy_unset() {
+    setup
+    printf 'yiming,uz801-v3\n' > "$BOARD_NAME_FILE"
+    cat > "$UCI_FILE" <<'EOF'
+network.modem.apn=internet.tele2.ru
+network.modem.iptype=ipv4
+network.modem.proto=modemmanager
+network.modem.allowedmode=4g
+network.modem.preferredmode=4g
+network.modem.init_epsbearer=default
+network.modem.peerdns=1
+EOF
+    export FIXTURE_MODEM_KV="$ELEVEN_MODE_KV"
+    run_provision_with_kv internet.tele2.ru ipv4 4g
+    [ -z "$(uci_get network.modem.allowedmode)" ] \
+        && ok 'unsupported automatic policy leaves allowedmode unset' \
+        || bad 'unsupported automatic policy leaves allowedmode unset' "$(uci_get network.modem.allowedmode)"
+    [ -z "$(uci_get network.modem.preferredmode)" ] \
+        && ok 'unsupported automatic policy leaves preferredmode unset' \
+        || bad 'unsupported automatic policy leaves preferredmode unset' "$(uci_get network.modem.preferredmode)"
+    [ "$(uci_get network.modem.iptype)" = ipv4 ] \
+        && ok 'the eleven-pair repair preserves IPv4' || bad 'the eleven-pair repair preserves IPv4' "$(uci_get network.modem.iptype)"
+    [ -z "$(uci_get network.modem.init_epsbearer)" ] \
+        && ok 'the eleven-pair repair keeps the UZ801 EPS exemption' \
+        || bad 'the eleven-pair repair keeps the UZ801 EPS exemption' "$(uci_get network.modem.init_epsbearer)"
+    has "$LOG" "not among the modem's supported combinations" 'an unsupported generated pair is reported'
+    lacks "$UCI_CALLS" '^network.modem.allowedmode$' 'an unsupported automatic policy deletes allowedmode'
+    lacks "$UCI_CALLS" '^network.modem.preferredmode$' 'an unsupported automatic policy deletes preferredmode'
+    local before
+    before=$(wc -l < "$UCI_CALLS")
+    run_provision_with_kv internet.tele2.ru ipv4 4g
+    [ "$(wc -l < "$UCI_CALLS")" = "$before" ] \
+        && ok 'the eleven-pair settled second pass writes nothing' \
+        || bad 'the eleven-pair settled second pass writes nothing' "$(wc -l < "$UCI_CALLS")"
+    [ "$(grep -c reload "$CALLS")" -le 1 ] \
+        && ok 'the eleven-pair settled second pass does not reload netifd' \
+        || bad 'the eleven-pair settled second pass does not reload netifd'
+}
+
+t_eleven_pair_supported_automatic_policy_written() {
+    setup
+    export FIXTURE_MODEM_KV="$ELEVEN_MODE_KV"
+    run_provision_with_kv internet ipv4 '3g|4g'
+    [ "$(uci_get network.modem.allowedmode)" = '3g|4g' ] \
+        && ok 'a supported generated pair is still written' \
+        || bad 'a supported generated pair is still written' "$(uci_get network.modem.allowedmode)"
+    [ "$(uci_get network.modem.preferredmode)" = 4g ] \
+        && ok 'a supported generated preference is still written' \
+        || bad 'a supported generated preference is still written' "$(uci_get network.modem.preferredmode)"
+}
+
+t_eleven_pair_explicit_policy_not_relaxed() {
+    setup
+    printf 'qcom-carrier-autocfg.main.allowed_mode=4g\n' >> "$UCI_FILE"
+    export FIXTURE_MODEM_KV="$ELEVEN_MODE_KV"
+    run_provision_with_kv internet ipv4 4g
+    [ "$(uci_get network.modem.allowedmode)" = 4g ] \
+        && ok 'an explicit unsupported operator restriction is not relaxed' \
+        || bad 'an explicit unsupported operator restriction is not relaxed' "$(uci_get network.modem.allowedmode)"
+}
+
+t_mcfg_mode_inventory_change_reprovisioned() {
+    setup
+    printf 'yiming,uz801-v3\n' > "$BOARD_NAME_FILE"
+    export FIXTURE_MODEM_KV="$ELEVEN_MODE_KV"
+    run_provision_with_kv internet.tele2.ru ipv4 4g
+    [ -z "$(uci_get network.modem.allowedmode)" ] \
+        && ok 'the first MCFG inventory leaves mode unset' \
+        || bad 'the first MCFG inventory leaves mode unset' "$(uci_get network.modem.allowedmode)"
+    export FIXTURE_MODEM_KV="$FIXED_LTE_KV"
+    run_provision_with_kv internet.tele2.ru ipv4 4g
+    [ "$(uci_get network.modem.allowedmode)" = 4g ] \
+        && ok 'a changed MCFG inventory can select LTE-only' \
+        || bad 'a changed MCFG inventory can select LTE-only' "$(uci_get network.modem.allowedmode)"
+    export FIXTURE_MODEM_KV="$ELEVEN_MODE_KV"
+    run_provision_with_kv internet.tele2.ru ipv4 4g
+    [ -z "$(uci_get network.modem.allowedmode)" ] \
+        && ok 'a later MCFG inventory rechecks the pair' \
+        || bad 'a later MCFG inventory rechecks the pair' "$(uci_get network.modem.allowedmode)"
 }
 
 t_jio_entry_honours_resolved_policy() {
@@ -1050,6 +1145,10 @@ run_suite() {
     t_uz801_migration_two_passes
     t_generated_multi_rat_is_canonical
     t_explicit_subset_not_accepted
+    t_eleven_pair_unsupported_automatic_policy_unset
+    t_eleven_pair_supported_automatic_policy_written
+    t_eleven_pair_explicit_policy_not_relaxed
+    t_mcfg_mode_inventory_change_reprovisioned
     t_jio_entry_honours_resolved_policy '3g|4g'
     t_jio_entry_honours_resolved_policy 4g
     t_mcfg_factory_carrier_left_alone
@@ -1158,6 +1257,14 @@ self_check() {
     cp "$SCRIPT" "$mutant"
     sed -i 's/\[ "$want_3g" = "0" \] &&/[ 1 = 1 ] \&\&/' "$mutant"
     verify_mutant 'a matching Jio policy still flushes'
+
+    cp "$SCRIPT" "$mutant"
+    sed -i 's/if ! carrier_mode_pair_supported "$target_allowed" "$target_preferred"; then/if false; then/' "$mutant"
+    verify_mutant 'generated pair support goes unchecked'
+
+    cp "$SCRIPT" "$mutant"
+    sed -i 's/uci -q delete network.modem.allowedmode/uci set network.modem.allowedmode=""/' "$mutant"
+    verify_mutant 'unset mode is written as an empty value'
 
     rm -f "$mutant"
     return "$failed"
