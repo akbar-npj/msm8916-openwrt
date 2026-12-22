@@ -95,7 +95,6 @@ return view.extend({
 
 				[
 					['ufi_voiced', _('Call daemon')],
-					['imsdcm', _('IMS data service')],
 					['imsd', _('IMS stack (imsd)')],
 					['imsd_bearer', _('IMS bearer')],
 					['asterisk', 'Asterisk'],
@@ -126,8 +125,7 @@ return view.extend({
 
 		o = s.option(form.Flag, 'ims_trunk', _('VoLTE through imsd'),
 			_('Registers on IMS with the AP-side IMS stack (imsd) and sends outgoing calls through it; ' +
-			  'calls fall back to the mobile network when imsd cannot take them. Turn the IMS data ' +
-			  'service below off when this is on.'));
+			  'calls fall back to the mobile network when imsd cannot take them.'));
 		o.default = '0';
 		o.rmempty = false;
 
@@ -137,6 +135,7 @@ return view.extend({
 			  '(which this device does not have on 4G).'));
 		o.default = '1';
 		o.rmempty = false;
+		o.depends('ims_trunk', '0');
 
 		o = s.option(form.ListValue, 'mode', _('Where calls go'));
 		o.value('both', _('Bluetooth headset and SIP phones'));
@@ -335,6 +334,7 @@ return view.extend({
 			  'long, doubling up to one hour while that does not help. 0 never.'));
 		o.datatype = 'range(0,3600)';
 		o.placeholder = '180';
+		o.depends('ims_trunk', '0');
 
 		/* ---------------------------------------------------------------- */
 		/* Apply                                                            */
