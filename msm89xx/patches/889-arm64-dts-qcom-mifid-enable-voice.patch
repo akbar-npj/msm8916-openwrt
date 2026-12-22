@@ -1,0 +1,19 @@
+From: Local build customization
+Subject: [PATCH] arm64: dts: qcom: msm8916-generic-mifid: enable call audio
+
+Opt in the HM-MIFIB-V18 (mifid) board to the shared MSM8916 QDSP6 voice
+sound card. The shared msm8916-ufi-voice.dtsi is introduced by patch 873.
+This exposes the existing q6voice PCM/BT-SCO audio routes; it does not
+change modem firmware, MCFG, or IMS EFS configuration.
+
+The audio routing has been validated upstream on mifib-v12 and UFI003,
+not on mifid, so this is an explicit experimental board opt-in.
+---
+diff --git a/arch/arm64/boot/dts/qcom/msm8916-generic-mifid.dts b/arch/arm64/boot/dts/qcom/msm8916-generic-mifid.dts
+--- a/arch/arm64/boot/dts/qcom/msm8916-generic-mifid.dts
++++ b/arch/arm64/boot/dts/qcom/msm8916-generic-mifid.dts
+@@ -3,4 +3,5 @@
+ /dts-v1/;
+ 
+ #include "msm8916-ufi.dtsi"
++#include "msm8916-ufi-voice.dtsi"
