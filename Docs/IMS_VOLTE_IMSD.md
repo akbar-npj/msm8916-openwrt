@@ -92,3 +92,35 @@ Incoming VoLTE calls, SMS over IMS (first attempts were rejected with the same i
 both directions on a real handset, and behaviour with the operator's other cells. Modem firmware from other boards
 does not boot here (`rflte_msm.c: Unable to get rx rsb data`): the RF calibration in `modemst`/`fsg` belongs to the
 original image.
+
+## Two IMS stacks, one switch
+
+VoLTE calls and SMS can be registered by either of two stacks. Only one of
+them runs at a time; `ims-mode` switches the whole group.
+
+| | modem's own stack | imsd (AP side) |
+| --- | --- | --- |
+| services | `imsdcm`, `ims-profile`, `ims-profile-watch` | `imsd`, `imsd-bearer` |
+| needs | an MCFG profile whose IMS setup fits the SIM | nothing from the modem profile |
+| call path | the DSP voice session comes from the modem; the call stays on LTE | calls go through Asterisk and imsd |
+| default | yes | no (`imsd.general.enabled=0`) |
+
+```sh
+ims-mode status      # what is selected and what is registered
+ims-mode modem       # the modem's stack
+ims-mode imsd        # imsd (a USIM-only SIM also needs imsd-sim-setup <P-CSCF>)
+ims-mode auto        # try the modem's stack, fall back to imsd
+```
+
+Use the modem's stack whenever it registers: `qmicli -d /dev/wwan0qmi0
+--imsa-get-ims-registration-status` has to say `registered`. If it says
+`not-registered` while the IMS application service (qrtr 33) is published, the
+active MCFG profile has no IMS setup for the carrier. `qcom-carrier-autocfg`
+loads the profile named in the carrier table; add a row for the carrier to
+`/etc/qcom-carrier-autocfg/custom-apns.tsv` and point it at a profile that
+carries IMS (for example `generic/apac/reliance/commerci/mcfg_sw.mbn`, which
+is what a Mobiuz SIM needs on the HM-MIFIB-V18), or use `ims-mode imsd`.
+
+A call is silent when the board has no voice sound card
+(`voicectl: no msm8916 sound card`): the device tree of the board must include
+`msm8916-ufi-voice.dtsi` (patch 889 does this for the mifid).
