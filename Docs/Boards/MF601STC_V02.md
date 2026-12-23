@@ -1,0 +1,886 @@
+# MF601STC_V02 — USB / Wi-Fi bring-up (headless boot)
+
+Status: **OPEN** — the board boots the kernel, mounts the eMMC rootfs and starts
+`/sbin/init`, but never brings up USB or Wi-Fi. This document records every
+test run so the next session can resume without repeating work.
+
+Build codename: `mf601stc-v02` · patch 889 (board DTS) + 890 (peripheral
+carve-out). Branch: `test/mf601stc-v02`.
+
+---
+
+## 0. Board identity: this is a THWC MF601, not an HM-MIFIB-V18 variant
+
+The PCB silk reads **`MF601STC_V02`** (with `Z8X 07-05`, `E465280 HF01 Z02
+94V-0`, `13U00004A`). That is the **Tong Heng Wei Chuang MF601** LTE/Wi-Fi
+dongle family, and upstream mainline already carries a device tree for it:
+
+| Source | What it gives |
+|---|---|
+| `msm8916-mainline/linux` commit `08065d5` ("arm64: dts: qcom: msm8916-thwc-mf601xx: Add initial device tree", Yang Xiwen) | `msm8916-thwc-mf601xx.dtsi` + `msm8916-thwc-mf601sl-v7.dts`. Declares USB device/host, modem, SDHC, buttons, LEDs, UART as **working**. |
+| `msm8916-mainline/linux` issue **#452** (2026-09-20) | Exactly this silk (`MF601STC_V02`) and the same `mdss_mdp.panel=1:spi:0:qcom,mdss_spi_st7735s_128128_cmd` cmdline match. Reporter: *"It boots and works fine (WiFi, USB, modem) using the generic-uf02 image, but the device actually has a physical display that isn't supported."* **The ST7735S panel GPIO map is still unpublished** — that gap is what patch 878/889 filled. |
+| `PTHyperdrive/MF800-H907Pro` teardown | MSM8916-6VV, SK Hynix H9TQ32A4GTMC (4 GB eMMC + 512 MB LPDDR3), PM8916, WCN3620, WTR4905, SMMI S5643-11 PA. |
+| `lk2nd` commit `ab827ab` (`msm8916-512mb-mtp.dts`) | The board matches `zhihe,various` / "Unknown 4G Modem Stick" (same cmdline as UFI_001B/C and UFI003_MB_V02). The shared node lists `edl`=GPIO37 (comment: UFI-001C only), `reset`=GPIO34 (active-low), `wps`=GPIO107 (active-low). On MF601 the real keys are RESET=GPIO34 and WPS=GPIO107 — see §15. |
+
+Consequences for this port:
+
+1. **The DTS base is wrong in one important way.** `msm8916-ufi.dtsi` enables
+   `pm8916_usbin` and gives both `&usb` and `&usb_hs_phy` that extcon. Patch 889
+   had overridden it — copied from the *mifid* port — to disable
+   `pm8916_usbin` and feed the PHY `pm8916_charger` instead, plus
+   `dr_mode = "peripheral"`. Upstream MF601 does the opposite:
+   `pm8916_usbin` **okay**, `extcon = <&pm8916_usbin>`, `usb-role-switch`, and
+   **no `dr_mode`**. That difference is now removed (see §11).
+2. **The "USB ID on GPIO110" theory in §5 is wrong for this board.** On MF601,
+   GPIO110 is the *battery red LED*, not a USB ID pin. GPIO38 (`exvbus`) may
+   still be real, but it is no longer the leading hypothesis.
+3. **The panel work is genuinely novel.** Upstream deliberately leaves the
+   display disabled (`&gcc` drops `dsi_phy0` "to make sure that gcc probes with
+   display disabled"), and issue #452 is still open for want of the pin map.
+   Patch 878/889 already solved it here.
+4. **Wi-Fi is WCN3620**, and `msm8916-ufi.dtsi` already sets
+   `&wcnss_iris { compatible = "qcom,wcn3620"; }`, so that part matches.
+
+**On-device state at time of writing (2026-12-04):** preinit is confirmed
+working; the box reaches `procd: - init -` and then stalls before the first
+init script paints anything. A second diagnostic build (rcS script logging +
+a 90 s post-boot status dump) was started to name the stalling service. The
+unit is hung and needs a power-cycle to reach fastboot again.
+
+---
+
+## 1. The symptom
+
+| | |
+|---|---|
+| USB | No gadget on the host. `lsusb` shows nothing but root hubs; `fastboot devices` empty after boot. |
+| Network | No reply on `192.168.8.1` or `192.168.10.1`. |
+| LCD | Kernel log renders through `procd: - init -` at ~14.8 s, then the screen stays static (no logo, no dashboard). |
+| Recovery (RAM) | Boots and reaches its own `/init`; gadget **binds** but the host still sees nothing. |
+
+**The boot is not stuck in preinit.** An earlier run froze the LCD at
+`[3.579777] init: - preinit -`, but that was an artifact (§4): with the
+instrumented image the log shows preinit finishing and procd starting at
+`[14.6]`:
+
+```
+[   14.609535] procd: - watchdog -
+[   14.610762] procd: - ubus -
+[   14.772377] procd: - init -
+```
+
+Immediately **before** that there is a kernel warning trace whose header has
+scrolled off the 128 px panel; only its tail is visible:
+
+```
+...iler+0xc0/0xe0
+...plot_64_sync+0x14c/0x150
+[   14.304478] ---[ end trace 0000000000000000 ]---
+```
+
+The warning header (file:line and the top frames) has **not** been read yet.
+
+After `procd: - init -` nothing else is printed and nothing starts: no boot
+splash (`S20lcd-logo`), no dashboard (`S96lcd-dashboard`), no USB gadget
+(`S99usb-gadget`), and never `procd: - init complete -`. About 60 s later the
+**PMIC watchdog resets the SoC**; lk2nd's 3-strike counter then lands the unit
+in fastboot.
+
+The kernel log ends at the preinit hand-off:
+
+```
+[14.735569] MIFID-DBG: hook-begin run_init
+[14.743860] MIFID-DBG: hook-end run_init rc=1     <-- benign, see §4
+[14.760978] procd: - early -
+[14.763662] procd: - watchdog -
+[14.767104] procd: Watchdog has previously reset the system
+```
+
+Test unit: lk2nd fastboot serial `fe41ca7`, `product: lk1st-msm8916`.
+A second, identical board is kept **Android-only** as the ground-truth reference.
+
+---
+
+## 2. Test matrix (2026-12-03 / 12-04)
+
+All OpenWrt runs below were flashed with `flash.sh --mode update` or `fastboot
+flash`, then rebooted. "No USB" means no device on the bus for ≥ 100 s.
+
+| # | Image | eMMC mode | Result |
+|---|---|---|---|
+| 1 | **r9** (`mifib-v12` build, boot 6462 KB / rootfs 27191 KB) | DDR52 (inherited) | No USB / no network after ~115 s. **FAIL** |
+| 2 | r10-era V18-3000 image (pre-HS200) | DDR52 | No USB after ~110 s. **FAIL** |
+| 3 | HEAD v18-3000 (patches 889 + 890) | DDR52 | No USB. **FAIL** |
+| 4 | v18-3000 + HS200 (`mmc-hs200-1_8v`, `max-frequency = <150000000>`) | HS200 @ 100 MHz (clock table floors 150 → 100 MHz) | No USB / no network. **FAIL** |
+| 5 | **Recovery initramfs** (`recovery-mifib-v18-3000.img`, `fastboot boot`, RAM only) | n/a (no eMMC rootfs) | Boots. `mmcblk0rpmb: mmc0:0001 H4G2a 4.0 MiB`; `configfs-gadget.g1 gadget.0: HOST MAC 02:1d:6b:00:00:02` / `MAC 02:1d:6b:00:00:01` at 3.37 s. **Gadget binds, host never enumerates.** |
+| 6 | **Android** spare unit (rooted, `debugfs`) | HS200 SDR200 @ 177.77 MHz | Works. Reference values below. |
+
+The HS200 DTB was verified in the shipped image:
+`mmc-hs200-1_8v` present and `max-frequency = 0x8f0d180` (150 MHz) in
+`image-msm8916-generic-mifib-v18-3000.dtb`.
+
+### Android ground truth (unit `30a7b8a4`, root)
+
+```
+mmc0: new HS200 MMC card
+timing spec: 8 (mmc high-speed SDR200)   max_clock 177770000   clk_delay 8
+32-bit ADMA                              no vqmmc/vmmc regulator found
+eMMC: H4G2a, 3.64 GiB, cid 90014a4834473261110230a7b8a46500
+regulator: LDO5 (VCCQ) = 1800000 uV   LDO8 (VCC) = 2900000 uV
+```
+
+> `ios` prints "signal voltage: 0 (3.30 V)" on this downstream kernel — that
+> field is stale. The authoritative `regulator` debugfs values above are
+> **identical** to OpenWrt's (L5 = 1.8 V, L8 = 2.9 V).
+
+---
+
+## 3. What is ruled out
+
+1. **A recent regression.** r9, the r10-era V18 image and current HEAD all fail
+   identically, while the RAM initramfs boots. The fault is common to every
+   version, not introduced by patches 889/890.
+2. **eMMC supply voltage.** LDO5/LDO8 are byte-identical between Android and
+   OpenWrt (1.8 V / 2.9 V).
+3. **eMMC timing mode as the sole cause.** Untuned DDR52, untuned high-speed
+   and tuned HS200 all fail. HS200 changed nothing.
+4. **eMMC read failure.** The squashfs rootfs on `mmcblk0p14` mounts, `/sbin/init`
+   runs, and the recovery kernel probes the same part (`H4G2a`) fine.
+5. **`mmc-ddr-1_8v` presence.** The r9 `mifib-v12` DTB also carries it.
+6. **`usb-role-switch` blocking the role.** Chipidea starts the gadget role
+   regardless: `ci_get_role()` returns `CI_ROLE_GADGET` for `dr_mode =
+   "peripheral"`, then `ci_role_start()` runs at probe. The role switch is not
+   the gate.
+7. **`role-switch-default-mode`.** Only `dwc3` reads that property; chipidea
+   ignores it. Adding it would be a no-op.
+8. **A DTS USB difference vs the working V12.** V12 uses the *identical* block
+   (`dr_mode = "peripheral"; extcon = <&pm8916_charger>;` on both `&usb` and
+   `&usb_hs_phy`) and its USB works.
+9. **devtmpfs for the USB failure.** The gadget binds on the recovery boot, so
+   the UDC/PHY probe path is alive.
+
+---
+
+## 4. The important new finding: the LCD "freeze" is partly an illusion
+
+The kernel is built **without `CONFIG_DEVTMPFS`**. `/dev` is a tmpfs that mdev
+fills from `/sys`, so during preinit **`/dev/tty0` does not exist**. Every
+`echo ... > /dev/tty0` that preinit makes (e.g. the "Press the [f] key" banner
+in `30_failsafe_wait`) is silently written to a *regular file*, never to the
+panel.
+
+Consequence: the screen stopping at `init: - preinit -` does **not** prove the
+boot is stuck there — preinit may be running invisibly. Any instrumentation
+must write to `/dev/kmsg` (with the node created explicitly):
+
+```sh
+[ -c /dev/kmsg ] || mknod /dev/kmsg c 1 11
+echo "marker" > /dev/kmsg
+```
+
+The production cmdline already carries `ignore_loglevel console=tty0`, so
+`/dev/kmsg` writes do render on the LCD.
+
+`MIFID-DBG: hook-end run_init rc=1` is **benign**: `run_init` is only the last
+preinit hook (`preinit_ip_deconfig`), whose `[ -n "$pi_ifname" ] && ...`
+returns 1 when there is no preinit interface. It is the preinit child's exit
+status, not a failure — procd (PID 1) continues normally.
+
+---
+
+## 5. USB hypothesis (⚠ conditional — see §8)
+
+> **Read §8 first.** rcS never runs while procd is stalled in `STATE_EARLY`, so
+> the gadget script never executes. The theory below only becomes testable once
+> procd reaches rcS; the "no USB" symptom may be entirely downstream.
+
+`drivers/phy/qualcomm/phy-qcom-usb-hs.c`:
+
+* `power_on()` reads `extcon_get_state(EXTCON_USB)` and drives
+  `ULPI_MISC_A_VBUSVLDEXT` accordingly.
+* `set_mode()` sets `ULPI_MISC_A_VBUSVLDEXTSEL` when an extcon is present.
+
+So with an extcon bound, the PHY trusts the **external VBUS valid** signal. If
+`pm8916_lbc` never reports `EXTCON_USB` (its `PM8916_LBC_USB_USBIN_VALID` bit
+stays clear), the PHY sees no session → no D+ pull-up → **the gadget binds in
+software but the host never enumerates**. That is exactly test #5.
+
+Why the charger might not see VBUS on this board — not yet measured. The vendor
+DTB carries hardware the mainline port does not model:
+
+```dts
+qcom,hsusb-otg-mode   = <3>;        /* OTG, not plain peripheral */
+qcom,dp-manual-pullup;              /* explicit D+ pull-up control */
+qcom,usbid-gpio       = <&tlmm 110 0>;
+qcom,exvbus_gpio      = <&tlmm  38 0>;
+/* pinctrl group "exotg_vbus_gpio" drives TLMM pin 38 as an output */
+```
+
+GPIO 38 ("external OTG VBUS") is a candidate for a VBUS switch/gate that the
+mainline driver never asserts. This is a hypothesis, not a conclusion.
+
+---
+
+## 6. Instrumentation added (temporary — remove before shipping)
+
+| File | What it does |
+|---|---|
+| `msm89xx/base-files/lib/preinit/00_mifid_diag` | Creates `/dev/kmsg` and `/dev/tty0`; redefines `boot_run_hook()` to log `hook-begin <fn>` / `hook-end <fn> rc=` for every preinit hook; dumps UDC, extcon, `power_supply`, `mmcblk0` size, **`/etc/inittab`, the `/etc/rc.d` listing and whether `/etc/rc.common` carries the marker**. A detached **pager** then re-wraps the previous boot's pstore log to the real fbcon geometry and shows it **one screen per 5 s**, looping, with a `P<n>/<total>` header. |
+| `msm89xx/base-files/etc/rc.common` | Two added lines log `RCS-BEGIN <script> <action>` to `/dev/kmsg` for **every** init script, so the LCD shows exactly how far rcS gets. |
+| `msm89xx/base-files/etc/init.d/mifid-marker` + `etc/rc.d/S00mifid-marker` | Plain `#!/bin/sh` script (no `rc.common` dependency) that logs `MIFID-RCS: S00 marker reached`. Proves whether procd's built-in rcS reaches `/etc/rc.d` at all. |
+| `msm89xx/recovery/irfs/init` | Adds `diag_dump pre` and `diag_dump post-udc` (same fields) via `say()` → `/dev/kmsg`. |
+
+How to read it: **the last `hook-begin` without a matching `hook-end` names the
+preinit function that blocks; if `MIFID-RCS: S00 marker reached` never appears,
+procd never queued any rcS script (the problem is in `STATE_INIT`/inittab, not
+in a service).**
+
+### The pager (2026-12-04)
+
+An 8-line, 16-column panel cannot show a kernel trace, so the pager pages the
+**previous** boot's log out of pstore instead:
+
+* source: `/sys/fs/pstore/console-ramoops-0` (see §8), **filtered to this
+  bring-up** — `usb|ci_hdrc|chipidea|ulpi|extcon|vbus|otg|gadget|udc|configfs|
+  dwc3|phy|wcnss|wcn36|wlan|wifi|rpmsg|remoteproc|pil_|mdt|smd|regulator|
+  warning:|bug:|call trace|oops|panic|fail|error|timeout`. If nothing matches,
+  it falls back to the warning block and then to the last 40 lines, so the
+  screen is never blank for no reason;
+* the `[  123.456789] ` timestamp prefix is stripped, tabs flattened, and the
+  text re-wrapped to the console width with `awk` (`fold` is not in this
+  busybox);
+* geometry comes from the kernel's own banner — `Console: switching to colour
+  frame buffer device WxH` — so a page is exactly `ROWS-1` text lines plus a
+  `P<n>/<total> <PID1-state>` header, i.e. one screen;
+* writes go to **`/dev/tty0`, not `/dev/kmsg`**: a `/dev/kmsg` write is
+  timestamped by the kernel and that prefix alone would consume a 16-column
+  line;
+* 5 s per page, looping, so the operator can photograph every page in order and
+  the header gives the ordering even if a page is missed;
+* the LCD backlight is toggled every 3 s by a **separate** child that starts
+  before anything else and does not depend on pstore or `/dev/tty0` — it is the
+  console-independent liveness signal. It previously sat after the pstore
+  check, so an empty pstore killed the blink too; that ordering is fixed.
+
+Note: `/dev` is swapped by procd's coldplug, so the pager re-creates
+`/dev/tty0` (`c 4 0`) at the top of every page.
+
+Recovery image for a one-shot diagnostic boot (production kernel + diagnostic
+initramfs, cmdline patched for the LCD):
+
+```sh
+./build-recovery.sh mf601stc-v02          # writes msm89xx/recovery/mf601stc-v02.img
+# then patch the 512-byte cmdline at offset 0x40 to add: console=tty0
+fastboot boot /tmp/rec_diag_lcd.img
+```
+
+---
+
+## 7. Wi-Fi status
+
+Wi-Fi has **not** been tested independently — it was never reachable because
+the board does not complete a normal boot, and the bench host has only one
+WLAN adapter so the recovery AP cannot be joined while staying online.
+
+What is known:
+
+* `wcn36xx`, `mac80211`, `cfg80211`, `compat`, `qcom_wcnss_pil`,
+  `qcom_common`, `qcom_pil_info`, `mdt_loader` are built as **modules** and are
+  present in both the rootfs and the recovery initramfs.
+* The recovery `/init` loads them in dependency order and tries to start
+  hostapd on `wlan0`; we never saw the banner that follows, so module load or
+  WCNSS firmware bring-up may also be stalling.
+* The WCNSS node is `status = "okay"` in the board DTB (inherited from
+  `msm8916-ufi.dtsi`).
+
+Wi-Fi cannot be closed out until userspace runs; treat it as blocked on §5/§6.
+
+---
+
+## 8. Where procd stops (read from the procd source, 2026-12-04)
+
+`/etc/init.d/rcS` being absent is a **red herring**. procd's `sysinit` handler
+(`inittab.c:runrc`) does not exec that path — it only splits the inittab line
+into argv and calls the **built-in** `rcS(argv[1], argv[2])`, i.e.
+`rcS("S", "boot")`. `rcS.c` then globs `/etc/rc.d/S*` and runs each script as
+`<script> boot`, one at a time (`max_running_tasks = 1`).
+
+The state machine (`state.c`) is:
+
+```
+STATE_EARLY   -> coldplug                       "- early -"
+STATE_UBUS    -> watchdog_init, start ubusd     "- ubus -"
+STATE_INIT    -> parse /etc/inittab
+                 run respawn/askconsole/askfirst/sysinit
+                 sysinit -> runrc -> rcS("S","boot", rcdone)
+STATE_RUNNING -> only entered from rcdone()      "- init complete -"
+```
+
+`procd_state_next()` (which prints `- init complete -`) is reached **only** via
+`rcdone()`, and `rcdone()` is the runqueue's empty callback. So procd stays in
+`STATE_INIT` forever if the `sysinit` action never queues any script.
+
+Observed: `- init -` prints, no `RCS-BEGIN`, no `- init complete -`. That means
+either
+
+* `/etc/inittab` is unreadable/unmatched at runtime → no `sysinit` action → no
+  `rcdone` (procd `ERROR`s and returns, leaving the queue empty but unarmed), or
+* the `sysinit` action ran but `rcS` queued zero scripts (glob miss).
+
+Both are now instrumented: the preinit dump prints `/etc/inittab`, the
+`/etc/rc.d` listing and whether `/etc/rc.common` carries the marker, and a
+plain `S00mifid-marker` (no `rc.common` dependency) logs to `/dev/kmsg` if the
+runqueue reaches `/etc/rc.d` at all.
+
+The boot order is:
+
+```
+S00mifid-marker → S20lcd-logo → S20sim-select → S60uf896-modem-online
+→ S61imsdcm → S94ims-profile → S94pwrkey-monitor → S95lcd-control
+→ S96lcd-dashboard → S97hfp-ag → S97himi-ok → S97ims-profile-watch
+→ S98sim-hotplug → S99recovery-bootcount → S99ufi-voiced → S99usb-gadget
+→ S99usb-gadget-probe
+```
+
+Checked and cleared:
+
+* `S20sim-select` exits unless the board is `jz02`.
+* `S60uf896-modem-online` returns immediately unless the board is `*uf896*`.
+* `S94ims-profile` is synchronous and can wait up to 60 s for `/dev/wwan0qmi0`,
+  but it runs *after* `S00`/`S20`, so it cannot explain the missing marker.
+
+### Why the stop point moves between boots — `procd_coldplug()`
+
+`STATE_EARLY` runs `procd_coldplug()` (`plug/coldplug.c:44`), which is not the
+harmless device-node pass it looks like:
+
+```c
+umount2("/dev/pts", MNT_DETACH);
+umount2("/dev/", MNT_DETACH);
+mount("tmpfs", "/dev", "tmpfs", ..., "mode=0755,size=512K");
+mknod("/dev/null", S_IFCHR | 0666, makedev(1, 3));   /* only this node */
+mkdir("/dev/pts", 0755);
+mount("devpts", "/dev/pts", "devpts", ...);
+...
+udevtrigger.pid = fork();  execvp("udevtrigger", argv);
+uloop_process_add(&udevtrigger);          /* callback on child exit */
+```
+
+Two consequences, both of which we hit:
+
+1. **`/dev/kmsg` is destroyed** a few seconds after preinit, because `/dev` is
+   replaced by a bare 512 KB tmpfs. Every later `echo > /dev/kmsg` — the
+   `RCS-BEGIN` lines, the `S00` marker, the `late-*` dump — silently writes
+   nowhere. This is why none of that instrumentation ever appeared on the LCD.
+2. **procd does not advance to `STATE_UBUS` until the `udevtrigger` child
+   exits** and a 500 ms `HOTPLUG_WAIT` timer expires (`hotplug_last_event()`).
+   If that child never exits, procd sits in `STATE_EARLY` forever: no
+   `- ubus -`, no `- init -`, no rcS, no services.
+
+This also explains the **variable stop point** between boots: one boot reached
+`- ubus -` and `- init -` (photo 31), another stopped immediately after
+`- watchdog -` (photo 33). A fixed missing file cannot do that; a race in the
+coldplug/udevtrigger hand-off can.
+
+**Reframing:** `S99usb-gadget`, `S96lcd-dashboard` and the Wi-Fi stack all live
+in rcS. If rcS never runs, "no USB, no dashboard, no Wi-Fi" is *one* symptom,
+not three. §5's PHY/extcon theory is therefore **not yet established** — it may
+be entirely downstream of this stall.
+
+### Watchdog reset chain
+
+The `/sbin/init` wrapper opens `/dev/watchdog` (60 s) at `- watchdog -`, hands
+the fd to procd, and procd re-opens it in `STATE_UBUS`. When procd stops
+advancing, nothing pets it, so the PMIC resets the SoC after ~60 s — that is the
+~80 s "self reboot into fastboot" observed. `procd: Watchdog has previously
+reset the system` is procd reporting exactly that on the next boot.
+
+**Correction (2026-12-04):** `watchdog_open()` is **single-open**
+(`drivers/watchdog/watchdog_dev.c:879`, `test_and_set_bit(_WDOG_DEV_OPEN)` →
+`-EBUSY`), so a second opener cannot pet it. And `watchdog_release()` **stops**
+the watchdog when `WDIOF_MAGICCLOSE` is not advertised — so a stray open/close
+can silently disarm the timer. Do not poke `/dev/watchdog` from diagnostics.
+
+The keepalive itself is `watchdog_timeout_cb`, a **userspace `uloop` timer**
+(`watchdog.c`) that pings and re-arms itself every `wdt_frequency` seconds. That
+gives a useful liveness probe: if the unit hangs and **never** resets, the
+kernel and the wrapper's userspace are still running — otherwise the 60 s timer
+would have fired. The 2026-12-04 heartbeat boot did exactly that (no reset for
+5+ min), so the kernel was alive and only the panel stopped updating.
+
+**Operational consequence:** because the wrapper keeps petting while it waits
+for `/etc/preinit`, a hang *inside preinit* is permanent. The watchdog never
+fires, the 3-strike failover never runs, and the unit does **not** return to
+fastboot on its own — it needs a power-cycle. Only a dead kernel (or a dead
+wrapper) trips the reset path.
+
+### pstore — the previous boot's log survives
+
+The board DTS already reserves a ramoops zone, and the kernel has
+`CONFIG_PSTORE_RAM=y`, `CONFIG_PSTORE_CONSOLE=y`, `CONFIG_PSTORE_PMSG=y`:
+
+```dts
+ramoops@8db00000 {
+	reg = <0x0 0x8db00000 0x0 0x00100000>;
+	record-size  = <0x00040000>;
+	console-size = <0x00040000>;
+	pmsg-size    = <0x00040000>;
+	ecc-size     = <16>;
+};
+```
+
+So **the complete kernel console log of the previous boot is readable on the
+next boot** at `/sys/fs/pstore/console-ramoops-0`, no mount required. This is
+how the WARNING header that scrolled off the 8-line panel can be recovered —
+grep it for `warning:`/`bug:` and print just the `at <file>:<line>` part.
+
+### The 7.7 s WARN (photo 35, 2026-12-04)
+```
+do_el0_svc+0x18/0x20
+el0_svc+0x18/0x6..
+el0t_64_sync_handler+0xc0/0xe0
+el0t_64_sync+0x14c/0x150
+[ 7.711041] ---[ end trace 0000000000000000 ]---
+```
+
+A WARN triggered by a **userspace syscall** during preinit (preinit runs
+~4.1–14.7 s, so 7.7 s is inside `30_failsafe_wait`'s 7 s sleep). Only the tail
+is visible; the header and the frames above it scrolled off. A WARN alone does
+not hang a kernel, so this is likely a symptom, not the stall — but its
+`file:line` is still worth having, hence the pstore dump.
+
+### Photo 37 — preinit reached 14.17 s and stopped in `preinit_apk_overlay_heal`
+
+The panel showed the hook trace cleanly:
+
+```
+hook-end do_urandom_seed rc=1          (benign: no seed file)
+[14.169] hook-end do_config_generate rc=0
+[14.175] hook-begin preinit_apk_overlay_heal   <-- nothing after
+```
+
+`preinit_apk_overlay_heal` runs `/usr/sbin/apk-overlay-heal --boot`, which scans
+`/overlay/upper`, drops stale kmods, and merges the apk database and world — all
+unrelated to USB or Wi-Fi, but a plausible place to stall on a preserved overlay
+after a flash.
+
+**Tested and refuted (2026-12-04):** `85_apk_overlay_heal` was made a no-op
+(`MIFID-DBG: apk-overlay-heal SKIPPED (diagnostic)`) and the image rebuilt,
+flashed and booted. **No USB after 2 minutes**, exactly as before. So the hook
+is not the blocker — like the 7.7 s WARN, it is most likely just where the panel
+stopped rendering.
+
+Also note the stop points seen so far are all different — 4.22 s, 7.71 s,
+14.18 s, and (earlier builds) procd's `- init -` at 14.7 s. A stall caused by a
+specific script would land at a fixed point; this spread points at the **panel /
+fbcon output path dying at a variable time**, not at a particular hook.
+
+## 9. Next steps (in order)
+
+1. **Watch the LCD backlight.** It is toggled every 5 s by the heartbeat,
+   independently of the panel's SPI/fbcon path. Blinking ⇒ kernel + userspace
+   alive and the panel output is the only casualty; steady ⇒ the heartbeat
+   never ran, and the stall is before/at preinit_main.
+2. **Read `MIFID-PS`** — the previous boot's WARNING header as
+   `at <file>:<line>`. That names the code path behind the 7.7 s trace.
+3. **Read `MIFID-HB p1=<state>/<wchan> sys=<nr>`**:
+   * `p1=S/do_wait` + a live `udevtrigger` in the task list → coldplug's child
+     never exits (see §8).
+   * `p1=S/poll_schedule_timeout` → procd is idle in `uloop`, waiting on an
+     event that never arrives.
+   * `t=` advancing with `p1=R` → not a wait; a kernel fault is more likely.
+4. If coldplug is confirmed, the cheapest experiment is to make
+   `udevtrigger` unnecessary: ship a stub `/sbin/udevtrigger` that exits 0
+   immediately, or pre-create the nodes it would create. Either one lets procd
+   reach rcS and tells us whether the rest of the boot is sound.
+5. Then read the `MIFID-RCS`/`RCS-BEGIN` sequence: the last one names the
+   stalling service. `S94ims-profile` can wait 60 s for `/dev/wwan0qmi0`; it
+   runs before the dashboard and gadget, so it may need to be backgrounded.
+6. Once rcS completes, check whether the gadget enumerates. Only then does
+   §5's PHY/extcon theory become testable.
+7. Only after USB works: validate Wi-Fi (WCNSS firmware load, `wlan0`, hostapd).
+
+### Getting bytes off the board
+
+**Solved 2026-12-04 — full oopses are now captured over USB device mode.** The
+`50_usb_console` preinit hook binds a CDC-ACM gadget and runs
+`cat /dev/kmsg > /dev/ttyGS0`; `/dev/kmsg` replays the ring buffer from the
+start, so an oops that fired at 4.16 s is still present when the gadget binds
+at 11.77 s. A host-side loop re-opens `/dev/ttyACM0` because the port vanishes
+whenever procd coldplugs `/dev`. The complete method, pitfalls and decoding
+steps are in **[`Docs/HEADLESS_OOPS_CAPTURE.md`](../HEADLESS_OOPS_CAPTURE.md)**.
+
+Two constraints:
+
+* The gadget only appears if the boot survives to `preinit_main` position 50,
+  i.e. past `preinit_ip`. When the crash happens before that, the panel and
+  pstore remain the only channels.
+* `fastboot reboot` / `fastboot boot` leave the USB PHY driven by the
+  bootloader, so a **cold boot (unplug/replug) is mandatory** before any
+  capture.
+
+pstore is *not* a reliable channel on this board: it needs a warm reset, and
+the board has no battery, so every recovery unplug loses DRAM. EDL
+(`05c6:90b4`) remains the last-resort channel.
+
+## 10. Reproduce a build
+
+```sh
+git checkout test/mf601stc-v02
+./build.sh build mf601stc-v02
+# boot  : openwrt/bin/targets/msm89xx/msm8916/*v18-3000-squashfs-boot.img
+# rootfs: openwrt/bin/targets/msm89xx/msm8916/*v18-3000-squashfs-system.img
+```
+
+A base-files-only change rebuilds in ~4 min; a DTS change recompiles the kernel
+(~20 min).
+
+## 11. 2026-12-04 — MF601 USB extcon test
+
+Patch 889's USB block was replaced with the upstream MF601 wiring:
+
+```dts
+&pm8916_usbin  { status = "okay"; };
+&pm8916_charger { status = "disabled"; };
+&usb          { extcon = <&pm8916_usbin>; usb-role-switch; };
+&usb_hs_phy   { extcon = <&pm8916_usbin>; };
+&pm8916_bms   { status = "disabled"; };
+```
+
+`pm8916_usbin` and `pm8916_charger` both claim SPMI `0x1300` and the VBUS
+interrupt, so enabling one means disabling the other. The charger and the gauge
+are therefore off for this test; **restore them once USB is confirmed**, either
+by keeping `pm8916_usbin` and moving the battery to a `simple-battery` +
+userspace gauge, or by finding out why the charger's extcon never reports
+`EXTCON_USB`.
+
+Also added, both temporary:
+
+* `msm89xx/base-files/lib/preinit/01_usb_console` — binds the gadget (ACM +
+  NCM) from the **first** `preinit_main` hook, in a detached subshell so preinit
+  is never delayed. This is the first test of "normal power-on boot + early
+  gadget bind": the only previous "gadget binds, host never enumerates" run
+  (test #5) used `fastboot boot`, i.e. after the bootloader had already driven
+  the PHY.
+* `00_mifid_diag` now paints a `LIVE-USB` page first:
+  `X<extcon>=<state>`, `P<power_supply>=<online><status>`, `UDC=`, `ST=` (the
+  UDC state). One photo of that page says whether the PMIC sees VBUS.
+
+Pass criterion: `lsusb` shows `1d6b:0104`, and `fastboot devices` stays empty
+(the gadget is bound, not the bootloader). If it enumerates, SSH is at
+`root@192.168.10.1` with no password and the ACM console is `/dev/ttyACM0`.
+
+## 12. Result — USB fixed; the early death is a floating button pin
+
+**USB device mode works with the MF601 extcon.** The board enumerated as
+`1d6b:0104 Multifunction Composite Gadget` (`Product: OpenWrt Preinit`), with
+`cdc_acm` → `/dev/ttyACM0` and `cdc_ncm` → `enu1i2`, carrier up. A root shell
+came up over ACM (`msm8916-openwrt 25.12.6-r10` banner), and `192.168.10.1`
+answered ICMP. `dropbear` started (`rc=0`). So the whole "no USB" family is
+closed: it was the extcon, exactly as §11 predicted.
+
+What remains is a **separate early-death bug**, and it is not the same thing:
+
+| Observation | Value |
+|---|---|
+| Panic (photo 38) | `[3.599251] init: - preinit -` → `[3.605298] Kernel panic - not syncing: Attempted to kill init! exitcode=0x0000000b` |
+| `0xb` | signal 11, **SIGSEGV in PID 1** (`/sbin/init`, procd's `initd`) |
+| Freeze (photo 39) | last line `[4.167316] MIFID-DBG: hook-begin preinit_ip`, nothing after |
+| Healthy boots | gadget binds at uptime ~17 s, then the board dies at 19–34 s |
+| Reset | PMIC watchdog at ~61 s (nothing pets it), then lk2nd 3-strike → fastboot |
+| pstore | **empty** — ramoops does not register on this board despite `compatible = "ramoops"`, so there is no post-mortem log |
+
+`initd` runs `kmodloader /etc/modules-boot.d/` **before** preinit. That
+directory contains ten entries, and the recovery initramfs loads none of them —
+which is why the same kernel in recovery is rock stable. One of them is
+`30-gpio-button-hotplug`.
+
+**Root cause found:** `button-default-state` configured only `gpio34`, but the
+WPS key is on **GPIO107** (`&{/gpio-keys}/key-key-wps`, active-low). An
+unconfigured button pin floats; `gpio-button-hotplug` arms it and the resulting
+interrupt storm starves the CPU, which matches the variable stop points (3.6 s,
+4.2 s, 19 s, 34 s) and the console dying mid-line. Upstream
+`msm8916-thwc-mf601xx.dtsi` biases both pins together
+(`pins = "gpio34", "gpio107"; bias-pull-up;`) — patch 889 only did gpio34.
+
+Fix applied: `&button_default { pins = "gpio34", "gpio107"; bias-pull-up; };`
+
+Also note for later: the pager was **disabled** (`#boot_hook_add preinit_main
+mifid_pager` in `00_mifid_diag`), because repainting `/dev/tty0` every 5 s was
+overwriting the panic text that is now the only late-boot evidence on the LCD.
+`01_usb_console` now also streams `/dev/kmsg` to the ACM port, so a panic that
+happens after the gadget is up is captured on the host.
+
+
+
+---
+
+## 13. 2026-12-04 — the oops is a wild jump, not a pointer bug
+
+The gpio107 bias fix did **not** close the failure. With the USB capture
+method (§8, `Docs/HEADLESS_OOPS_CAPTURE.md`) a complete oops was finally read
+from the board on a `nokaslr` cold boot:
+
+```text
+Unable to handle kernel paging request at virtual address ffff800082334590
+ESR = 0x0000000096000007   FSC = 0x07: level 3 translation fault
+pte = 0000000000000000
+Internal error: Oops: 0000000096000007 [#1] PREEMPT SMP
+Modules linked in: gpio_button_hotplug(O)
+CPU: 1 PID: 124 Comm: board_detect
+pc : exit_signals+0xe8/0x18c
+lr : do_signal+0xfc/0xcb4
+sp : ffff800082333d10
+Call trace:
+ exit_signals+0xe8
+ do_notify_resume+0xd0
+ el0_svc+0x44
+ el0t_64_sync_handler+0xc0
+ el0t_64_sync+0x14c
+```
+
+What it means:
+
+* `lr = do_signal+0xfc` is the instruction after `bl get_signal` at
+  `do_signal+0xf8`, so execution was inside `get_signal()` and then entered
+  `exit_signals+0xe8` **without a call**. `exit_signals` is not reachable from
+  `get_signal`; this is a wild jump into the middle of an unrelated function.
+* `x19` still held `get_signal()`'s stack-local `&ksig`. `exit_signals` treats
+  `x19` as a `task_struct *` and loads `[x19+0x6e0]`, which lands past the top
+  of the 16 KiB vmap stack → guard page → `pte=0`. The zero PTE is the guard
+  page working as designed, not page-table corruption.
+* The oops is **recoverable**: `hook-end preinit_ip rc=1`, and the boot went on
+  to `run_init` at 14.2 s.
+* An earlier boot produced the same class of fault in
+  `net_dim_get_def_tx_moderation+0x28` from `do_sys_openat2`, with `x1 = 0`.
+  That function's own prologue derives `x1` from `x0`, so `x1 = 0` is
+  impossible legitimately. Two different wild jumps on two boots ⇒ random
+  control-flow corruption.
+
+Still ruled out: reserved-memory overlap (the map is clean, §2), eMMC timing
+(HS200 changes nothing, test #4), `console=tty0` (the working `mifid` board uses
+the identical cmdline), and the boot image header.
+
+Remaining suspects, in order: the SPI3 ST7735S panel (the only new continuous
+DMA path on this board, active from 2.55 s — `spi@78b7000`, channels 8/9 of the
+BLSP1 BAM at `0x7884000`), `gpio_button_hotplug` (the only out-of-tree module
+loaded), and bad RAM (the recovery initramfs uses far less memory and is
+stable). Test by disabling `spi@78b7000`, then `gpio-keys`, then booting with
+`mem=256M`.
+
+Captured artifacts: `scratch/mf601/boot-nokaslr-2026-12-04.log` (8355 lines),
+`scratch/mf601/oops-exit_signals-2026-12-04.txt`.
+
+---
+
+## 14. 2026-12-04 — stock-Android reference measurements
+
+A second, identical unit runs the vendor's stock Android 4.4.4 and works
+end-to-end. It was measured read-only (adb port-forward + ssh, see
+[the comparison doc](MF601STC_V02_ANDROID_VS_OPENWRT.md)) to separate
+"hardware is broken" from "our software config is wrong".
+
+Headline results:
+
+* **The hardware is good.** Same eMMC part (`H4G2a`, serial `0x30a7b8a4`),
+  and Android runs it in **HS200 at 177 770 000 Hz** — *faster* than our
+  `max-frequency = <150000000>`. So HS200 is supported and is **not** the
+  cause. (Consistent with the earlier HS200 test showing no change.)
+* The eMMC timeout in §13 is therefore a **victim**, not the trigger: the
+  `nokaslr` and `spi3off-nokaslr` 4-CPU boots have zero mmc errors and still
+  oops.
+* **CPU/rail is the live asymmetry.** Android runs the A53 through the
+  downstream `msm` cpufreq driver with `8916_s2` at **1.05 V** and a PLL that
+  can reach 998.4 MHz. Our kernel logs `cpu cpu0: Failed to set OPP config`
+  twice, so **cpufreq never registers** — no DVFS at all, at 4 cores. If the
+  rail sits at the 533 MHz operating point while the cores run at the 998.4 MHz
+  PLL rate, that is an undervolt, which matches every symptom (SMP-only,
+  page-granularity reuse, recoverable oops, userspace SIGSEGV/SIGBUS).
+* Both stacks log an OPP-table failure (`rc=-22`); Android survives it because
+  its cpufreq driver has its own table. Ours does not.
+* PSCI: firmware refuses PC mode (`-3`) yet the kernel uses OSI mode with
+  PC-encoded `arm,psci-suspend-param` values. Real, but `cpuidle.off=1` still
+  hangs, so idle is not the corruption trigger.
+
+**Panel offsets are unverified on MF601.** The shared `sitronix,st7735s-128128`
+config in patch 878 uses `left_offset = 2, top_offset = 1`, measured on
+HM-MIFIB-V18 hardware. MF601 inherits those values; its own glass boundaries
+have not been measured (the vendor writes the full 132x132 window, so its
+sequence does not reveal them). If MF601 later shows a shifted or clipped image,
+add a dedicated compatible/variant with measured offsets — see
+[the comparison doc §8.2](MF601STC_V02_ANDROID_VS_OPENWRT.md).
+
+Full tables, raw register dumps and the tuning list:
+**[MF601STC_V02_ANDROID_VS_OPENWRT.md](MF601STC_V02_ANDROID_VS_OPENWRT.md)**.
+
+---
+
+## 15. Hardware EDL entry and board test pads (researched 2026-12-16)
+
+There is **no dedicated pad silkscreened "EDL"** on the MF601STC_V02 PCB.
+The entry methods are:
+
+### 15.1 Hardware PBL EDL — short D+ (DP) to GND (bootloader-independent)
+
+This is the only method that works with a dead or non-enumerating bootloader.
+The MSM8916 PBL samples USB D+ at power-on; pulling D+ low forces the ROM code
+into EDL (`05c6:9008`) instead of booting `sbl1`/`aboot`.
+
+On the component side of the MF601STC_V02 (SIM/shield side), immediately to the
+left of the micro-USB receptacle, the PCB exposes three gold test pads
+silkscreened **`VBUS`**, **`DM`**, **`DP`** (visible in the
+[`PTHyperdrive/MF800-H907Pro`](https://github.com/PTHyperdrive/MF800-H907Pro)
+board photos of the identical `MF601STC_V02` silk). `DM` and `DP` are a
+side-by-side pair; `DP` is the right-hand pad, closest to the connector.
+
+Procedure:
+
+1. Unplug USB. Short the **`DP`** pad to the **micro-USB metal shell (GND)**
+   with fine tweezers — do **not** touch `VBUS`.
+2. Plug USB into the host while holding the short for ~3 s, then release.
+3. The host should enumerate `05c6:9008` (Qualcomm HS-USB QDLoader 9008).
+
+Equivalent without opening the case: short D+ to GND on a USB cable/connector —
+USB-A: green (D+) to black (GND), i.e. pins 3–4; micro-USB: pin 3 (D+) to pin 5
+(GND) (pin 4 is ID, not GND). This D+/GND method is the standard MSM8916 /
+410-dongle hardware EDL trigger (confirmed on UZ801 v3.2, SP970 and UFI
+boards); it is **not** explicitly reported for MF601STC_V02 yet, so treat it as
+expected-but-unverified on this exact silk. The board's labeled `DP`/`DM` pads
+make it the lowest-risk physical entry to try.
+
+### 15.2 Reset button / `RES` pad — bootloader-dependent, not PBL
+
+The board has one white tactile reset switch on the bottom edge and exposes a
+gold **`RES`** pad next to the UART `TX`/`RX` pads. Per the stock MF601 DTS
+(Null-Spectra and Evsdrg MF601SL), the reset button is **GPIO34, active-low**
+(Null-Spectra `key-freset`, code `0xd8`; our port `button_restart`); the second
+key is **GPIO107** (`key-wps`, active-low).
+
+Holding reset while plugging USB enters EDL only if the bootloader maps it that
+way. Our lk2nd build does:
+
+- **Implemented for MF601STC_V02** (`EDL_KEY_GPIO=34`,
+  `EDL_KEY_ACTIVE_LOW=1` in `generate_firmware.sh` + lk2nd patch 001): lk2nd
+  samples GPIO34 at power-on and, when held, posts both `KEY_VOLUMEUP` and
+  `KEY_VOLUMEDOWN`. `aboot` takes that pair as the `dload mode key sequence`
+  and calls `reboot_device(EMERGENCY_DLOAD)` → `05c6:9008` EDL. So hold the
+  reset button (or short the `RES` pad to ground) while plugging USB.
+  The same convention is used by Null-Spectra's
+  `bootloader/patch_lk2nd_edl.py`, which maps GPIO34 in lk2nd's DTB to both
+  key codes.
+- **Recovery is still reachable**: WPS (GPIO107) is lk2nd's default
+  VOLUMEUP target, so holding WPS at power-on boots the recovery partition;
+  the 3-strike boot failover still drops into fastboot, and `fastboot oem edl`
+  / `fastboot reboot edl` / OpenWrt `reboot-edl` remain available.
+- **Plain upstream lk2nd** (or our build before this change) maps GPIO34 to
+  `KEY_HOME` / no key, which enters **fastboot**, not EDL. From lk2nd fastboot,
+  `fastboot oem edl` or `fastboot reboot edl` enters 9008.
+- Evsdrg's docs likewise say hold reset (or short the reset pad to ground)
+  while plugging USB to enter EDL, on their bootloader.
+
+**GPIO37 is not an MF601 button.** lk2nd's shared `zhihe-various` node also
+lists `edl { gpios = <&tlmm 37 ...>; }`, but its own comment says *"The EDL
+button is the only one available on UFI-001C"*; the MF601 keys are the `reset`
+(GPIO34) and `wps` (GPIO107) entries. Both the Null-Spectra stock DTS and our
+patch 889 have only GPIO34/GPIO107. Do not expect GPIO37 to do anything on
+MF601STC_V02.
+
+### 15.3 Software routes
+
+`adb reboot edl` (stock Android), `fastboot oem edl` / `fastboot reboot edl`
+(lk2nd), or OpenWrt `reboot-edl` (patch 813 + `packages/reboot-edl`).
+
+### 15.4 Other exposed test pads (same photos)
+
+| Pads | Location | Use |
+|---|---|---|
+| `VCC RES CLK DATA GND` | top edge, 5 round pads | SIM interface test points |
+| `TX RX RES` | bottom edge, right of the reset switch | UART (`ttyMSM0`) + reset line |
+| `VBUS DM DP` | left of micro-USB | USB power / D− / D+ test pads |
+
+Caution: the battery keeps the SoC powered, so a cable pull is not a power
+cycle; use one EDL command per power cycle (Sahara can otherwise be left in an
+error state). Use Miko's bundled MSM8916 loader; public Firehose loaders are
+rejected by these boards (Evsdrg).
+
+## 16. 2026-12-19 — Batch 1: battery (3000 mAh) + LCD driver port (build verified)
+
+Goal: port the battery/LCD stack that is already proven on the identical
+unit under Null-Spectra Debian (see `MF601STC_V02_NULL_SPECTRA_DEBIAN.md`).
+
+Null-Spectra rootfs audit confirmed it uses the same drivers we already
+have in the series — nothing new was needed from the image except the
+validation itself:
+
+- Battery: `pm8916_bms_vm` + `pm8916_lbc` (same authors, Nikita Travkin;
+  we carved `pm8916_bms_vm.ko` / `pm8916_lbc.ko` from the Null rootfs to
+  confirm the driver names).
+- LCD: `panel-mipi-dbi-spi` + ST7735R-class init, same as our
+  `kmod-drm-panel-mipi-dbi` path used by the E17 dashboard.
+
+### Changes (commit 24aac123)
+
+1. **864 (lbc battery presence) softened** — the `bat_pres` GPIO IRQ is
+   optional: probe warns (`dev_warn`) instead of failing. Matches how the
+   hardware actually presents on mf601.
+2. **886 (zero-OCV guard) dropped from series** — its logic is already
+   covered by 854 (capacity reporting) + 859 (honest charge status).
+   The patch file is kept as `*.superseded`.
+3. **Series restored to a complete, ordered set (37 patches)** — added
+   back 852 (ufi003 DTS, a prerequisite file for 873), 873 (q6voice
+   driver) and 888 (q6asm-dai teardown race fix). 873 is *required*:
+   every board diffconfig shares `CONFIG_PACKAGE_kmod-sound-msm8916-voice=m`
+   and the guard check enforces that the `=m` block stays identical on all
+   14 boards. Dropping the module from the mf601 diffconfig was tried and
+   failed the guard; the correct fix was the driver, not the config.
+   875 (mifib-v12 voice DTS) stays out — it touches files that do not
+   exist on this branch.
+
+### Build result (v8)
+
+- `./build.sh build mf601stc-v02` — **finished in 795 s, no failures**.
+- `kmod-sound-msm8916-voice-6.12.112-r1.apk`, `kmod-drm-mipi-dbi`,
+  `kmod-drm-panel-mipi-dbi` all packaged.
+- `./build.sh guard` — **clean** (`=m` block identical on every board,
+  no drift).
+- Images: `openwrt/bin/targets/msm89xx/msm8916/
+  msm8916-openwrt-msm89xx-msm8916-generic-mf601stc-v02-squashfs-sysupgrade.bin`
+  (35 M) and `recovery-mf601stc-v02.img` (13 M), 2026-12-19 12:55.
+
+### Pending on-device verification
+
+The unit must be plugged into the build machine over USB (gadget IP
+192.168.1.1) before flashing:
+
+```sh
+scp openwrt/bin/targets/msm89xx/msm8916/msm8916-openwrt-msm89xx-msm8916-generic-mf601stc-v02-squashfs-sysupgrade.bin root@192.168.1.1:/tmp/
+ssh root@192.168.1.1 'sysupgrade -n /tmp/msm8916-openwrt-msm89xx-msm8916-generic-mf601stc-v02-squashfs-sysupgrade.bin'
+```
+
+After reboot check: `cat /sys/class/power_supply/*/capacity`,
+`dmesg | grep -i "pm8916\|bms\|lbc"`, and the colour LCD dashboard at
+192.168.1.1. (192.168.9.1 is the main router — never flash or touch it.)
+
+### Flash result (2026-12-19, wifi at 192.168.1.1)
+
+Batch-1 image flashed via `sysupgrade -n` over wifi (SHA-256 verified on
+device before flashing). Post-flash checks:
+
+- Battery (`pm8916-bms-vm`): **98 %, 4.158 V, health Good, design
+  3 000 000 µAh (3000 mAh pack)**, Discharging — correct.
+- `pm8916-lbc-chgr`: present, online=0 (USB not connected at test time).
+- Panel: `st7735r` on `spi0.0`, `fb0` up, dashboard processes running.
+- **Blank-display bug found and fixed**: `lcd-control` blanks after its
+  idle timeout (60 s default), so the panel went dark whenever the unit
+  sat idle. mf800b-lcd already ships `timeout=86400` via uci-default;
+  mf601 lacked it. Fixed on-device (`uci set lcd-control.general.timeout
+  86400`) and permanently in `etc/uci-defaults/
+  95-lcd-control-mf601stc-v02` (commit 74973f81). After the fix:
+  brightness 8/8, PWM duty 1000000 ns (100 %), dashboard rendering.
+
+The blank-display fix (commit eafa3f51): the board CMDLINE carried
+`console=tty0`, which bound fbcon to the st7735r framebuffer; fbcon then
+repainted over every dashboard frame, so the panel was lit but blank.
+`console=tty0` removed from `msm89xx/image/msm8916.mk` (mf601 board only).
+Verified on device: cmdline ttyMSM0-only, fbcon unbound, dashboard visible,
+PWM duty 1000000 ns (100 %), battery 97 % Good 3000 mAh design.

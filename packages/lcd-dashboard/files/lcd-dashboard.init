@@ -27,3 +27,17 @@ start_service() {
 	procd_set_param stderr 1
 	procd_close_instance
 }
+
+# Stop (service stop / rcS K): paint a shutdown message and stop the
+# daemon so fbcon (console=tty0) draws kernel text over it.  Power-button
+# shutdowns do not reach here -- busybox reboot/poweroff are syscalls, no
+# K-scripts run -- so /etc/rc.button/power paints the same message before
+# the syscall.  This is the fallback for other stop paths.
+stop_service() {
+	[ -c /dev/fb0 ] || return 0
+	killall lcd-dashboardd 2>/dev/null || true
+	[ -x /usr/sbin/lcd-control ] && /usr/sbin/lcd-control on 2>/dev/null
+	/usr/sbin/lcd-dashboard --msg rebooting \
+		"$(uci -q get lcd-dashboard.main.lang 2>/dev/null)" >/dev/null 2>&1
+	sleep 1
+}

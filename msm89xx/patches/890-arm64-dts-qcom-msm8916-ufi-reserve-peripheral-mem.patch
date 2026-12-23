@@ -1,0 +1,27 @@
+--- a/arch/arm64/boot/dts/qcom/msm8916-ufi.dtsi
++++ b/arch/arm64/boot/dts/qcom/msm8916-ufi.dtsi
+@@ -210,3 +210,24 @@
+ 		};
+ 	};
+ };
++
++/*
++ * Vendor "peripheral" carve-out.
++ *
++ * The stock bootloader removes 0x8bd00000..0x8c2fffff (6 MiB, labelled
++ * "pheripheral_mem" in the vendor DTB) from the memory map before Linux
++ * starts, and the vendor kernel re-adds it as a fixed CMA heap.  lk2nd hands
++ * the kernel one contiguous 512 MiB region instead, so without this node the
++ * kernel hands those pages to the buddy allocator.  On the MF601STC_V02
++ * that was followed by page-table corruption and a wild jump into a
++ * non-executable page within a second of userspace starting, so keep the
++ * region out of the allocator exactly as the stock firmware does.
++ */
++/ {
++	reserved-memory {
++		peripheral_mem: peripheral@8bd00000 {
++			reg = <0x0 0x8bd00000 0x0 0x600000>;
++			no-map;
++		};
++	};
++};

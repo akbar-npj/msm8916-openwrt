@@ -21,6 +21,24 @@ endef
 
 $(eval $(call KernelPackage,qcom-rproc))
 
+define KernelPackage/drm-panel-mipi-dbi
+  SUBMENU:=$(VIDEO_MENU)
+  TITLE:=MIPI DBI panel driver (module, loads firmware from rootfs)
+  DEPENDS:=@TARGET_msm89xx
+  KCONFIG:=CONFIG_DRM_PANEL_MIPI_DBI=m
+  FILES:=$(LINUX_DIR)/drivers/gpu/drm/tiny/panel-mipi-dbi.ko
+  AUTOLOAD:=$(call AutoProbe,panel-mipi-dbi)
+endef
+
+define KernelPackage/drm-panel-mipi-dbi/description
+  Generic panel-mipi-dbi-spi DRM driver.  Kept as a module because a
+  built-in driver probes before the root filesystem is mounted and cannot
+  load its panel command firmware (e.g. st7735s-128128.bin) from
+  /lib/firmware.
+endef
+
+$(eval $(call KernelPackage,drm-panel-mipi-dbi))
+
 define KernelPackage/video-qcom-venus
   SUBMENU:=$(VIDEO_MENU)
   TITLE:=Qualcomm Venus video encoder/decoder
