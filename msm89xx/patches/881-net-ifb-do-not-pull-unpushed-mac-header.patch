@@ -1,0 +1,47 @@
+From: akbar-npj <akbar-npj@users.noreply.github.com>
+Subject: [PATCH] net: ifb: do not pull a MAC header that was never pushed
+
+ifb_ri_tasklet() re-injects a redirected ingress skb with
+skb_pull_rcsum(skb, skb->mac_len) and then netif_receive_skb(). The pull
+undoes the header mirred pushed when handing the skb to the ifb.
+
+On an L3 ingress (raw-IP wwan, tunnels, PPP) there is no L2 header in
+front of the network header: __netif_receive_skb_core() runs
+skb_reset_mac_len(), which computes mac_len as network_header -
+mac_header. With mac_header still at the never-set sentinel 0xFFFF that
+wraps to a bogus small value (73 for a 72-byte headroom), and mirred now
+pushes nothing for such a source. Pulling 73 bytes then trips
+BUG_ON(len > skb->len) in skb_pull():
+
+  kernel BUG at net/core/skbuff.c
+  pc : skb_pull_rcsum+0xa8/0xb0
+  Call trace: skb_pull_rcsum <- tasklet_action_common <- handle_softirqs
+
+Seen on an HM-MIFIB-V12 (6.12.112) with wwan0 as ARPHRD_RAWIP and an
+ingress matchall mirred redirect into an ifb: the box panics within a
+second of installing the rule, with or without CAKE.
+
+Only pull when the data pointer really sits behind the network header,
+i.e. when something was pushed, and never pull more than the skb holds.
+
+--- a/drivers/net/ifb.c
++++ b/drivers/net/ifb.c
+@@ -127,7 +127,17 @@
+ 		if (!skb->from_ingress) {
+ 			dev_queue_xmit(skb);
+ 		} else {
+-			skb_pull_rcsum(skb, skb->mac_len);
++			/*
++			 * Pull back the L2 header mirred pushed for us, if it
++			 * pushed one at all. On an L3 ingress (raw-IP wwan,
++			 * tunnels, PPP) skb->data already points at the network
++			 * header and skb->mac_len is the wrapped
++			 * network_header - mac_header value; pulling that many
++			 * bytes walks off the buffer and BUGs in skb_pull().
++			 */
++			if (skb->data != skb_network_header(skb) &&
++			    skb->mac_len <= skb->len)
++				skb_pull_rcsum(skb, skb->mac_len);
+ 			netif_receive_skb(skb);
+ 		}
+ 	}

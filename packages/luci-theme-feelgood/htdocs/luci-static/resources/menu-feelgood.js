@@ -1354,7 +1354,7 @@ return baseclass.extend({
 			const navLabel = navBtn.querySelector('.nav-label');
 			const navIcon = navBtn.querySelector('.toggle-icon');
 			const updateNavUI = (nav) => {
-				if (navLabel) navLabel.textContent = nav === 'vertical' ? 'Vertical' : 'Horizontal';
+				if (navLabel) navLabel.textContent = nav === 'vertical' ? _('Vertical') : _('Horizontal');
 				if (navIcon) navIcon.textContent = nav === 'vertical' ? '⬍' : '⬌';
 				navBtn.setAttribute('title', nav === 'vertical' ? _('Switch to Horizontal Navigation') : _('Switch to Vertical Navigation'));
 			};

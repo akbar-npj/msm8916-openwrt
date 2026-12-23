@@ -1,0 +1,807 @@
+#!/usr/bin/env bash
+# Tests for provision_network() in
+# packages/qcom-carrier-autocfg/files/qcom-carrier-autocfg.sh.
+#
+# The daemon is a while-true loop, so the suite sources it with
+# QCOM_CARRIER_AUTOCFG_LIB_ONLY=1 (functions only) and drives provision_network
+# against a stub uci.  No modem, no root, no OpenWrt.
+#
+# The case that matters is the one in issue #112: a device whose operator
+# deleted network.modem.dns must not have it written back, and a device still
+# carrying the pair this script used to write must lose it.
+#
+#   bash tests/qcom-carrier-autocfg/run.sh [--self-check]
+#
+# --self-check mutates the script and requires the suite to notice.
+
+set -u
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$HERE/../.." && pwd)"
+SCRIPT="${CARRIER_AUTOCFG:-$ROOT/packages/qcom-carrier-autocfg/files/qcom-carrier-autocfg.sh}"
+
+PASS=0
+FAIL=0
+
+ok()  { PASS=$((PASS + 1)); printf '  ok   %s\n' "$1"; }
+bad() { FAIL=$((FAIL + 1)); printf '  FAIL %s\n' "$1"; [ $# -gt 1 ] && printf '       %s\n' "$2"; }
+
+# --- fixture -----------------------------------------------------------------
+
+setup() {
+    TMP="$(mktemp -d)"
+    trap 'rm -rf "$TMP"' EXIT
+    mkdir -p "$TMP/bin"
+
+    export UCI_FILE="$TMP/uci"
+    export UCI_CALLS="$TMP/ucicalls"
+    export LOG="$TMP/log"
+    export NETWORK_INIT="$TMP/network"
+    export BOARD_NAME_FILE="$TMP/board_name"
+    printf 'mf800b,generic\n' > "$BOARD_NAME_FILE"
+    : > "$UCI_FILE"
+    : > "$UCI_CALLS"
+    : > "$LOG"
+
+    # uci stub: "conf.sec.opt=value" lines.  get/delete/commit only.
+    cat > "$TMP/bin/uci" <<'EOF'
+#!/bin/sh
+[ "${1:-}" = "-q" ] && shift
+cmd="${1:-}"
+shift || true
+case "$cmd" in
+    get)
+        line="$(grep -m1 "^${1}=" "$UCI_FILE" 2>/dev/null)" || exit 1
+        [ -n "$line" ] || exit 1
+        printf '%s\n' "${line#*=}"
+        ;;
+    set)
+        key="${1%%=*}"
+        val="${1#*=}"
+        printf '%s\n' "$key" >> "$UCI_CALLS"
+        grep -v "^${key}=" "$UCI_FILE" > "$UCI_FILE.tmp" 2>/dev/null
+        mv "$UCI_FILE.tmp" "$UCI_FILE"
+        printf '%s=%s\n' "$key" "$val" >> "$UCI_FILE"
+        ;;
+    delete)
+        grep -v "^${1}=" "$UCI_FILE" > "$UCI_FILE.tmp" 2>/dev/null
+        mv "$UCI_FILE.tmp" "$UCI_FILE"
+        ;;
+    commit)
+        ;;
+esac
+exit 0
+EOF
+
+    # logger stub: record the message, like the log() echo.
+    cat > "$TMP/bin/logger" <<'EOF'
+#!/bin/sh
+shift 2 2>/dev/null || true
+printf '%s\n' "$*" >> "$LOG"
+EOF
+
+    # sleep stub: provision_network waits 3 s after a reload.
+    cat > "$TMP/bin/sleep" <<'EOF'
+#!/bin/sh
+exit 0
+EOF
+
+    # network init stub, so the suite never touches the host's networking.
+    cat > "$NETWORK_INIT" <<'EOF'
+#!/bin/sh
+printf 'network %s\n' "$*" >> "$CALLS"
+EOF
+    chmod +x "$TMP/bin/uci" "$TMP/bin/logger" "$TMP/bin/sleep" "$NETWORK_INIT"
+    export CALLS="$TMP/calls"
+    : > "$CALLS"
+
+    PATH="$TMP/bin:$PATH"
+    export PATH
+}
+
+# Load the functions into this shell.  Each test calls provision_network in a
+# subshell so the uci stub's file state is the only thing carried between them.
+load_script() {
+    QCOM_CARRIER_AUTOCFG_LIB_ONLY=1 . "$SCRIPT"
+}
+
+# A configuration that provision_network considers already correct.
+seed_good() {
+    cat > "$UCI_FILE" <<'EOF'
+network.modem.apn=3gnet
+network.modem.iptype=ipv4v6
+network.modem.proto=modemmanager
+network.modem.allowedmode=3g|4g
+network.modem.preferredmode=4g
+network.modem.init_epsbearer=default
+network.modem.peerdns=1
+EOF
+}
+
+run_provision() {
+    ( load_script; provision_network "$1" "$2" "$3" ) >/dev/null 2>&1
+}
+
+uci_get() {
+    grep -m1 "^$1=" "$UCI_FILE" 2>/dev/null | sed 's/^[^=]*=//'
+}
+
+has()  { if grep -q -- "$2" "$1" 2>/dev/null; then ok "$3"; else bad "$3" "missing: $2"; fi; }
+lacks() { if grep -q -- "$2" "$1" 2>/dev/null; then bad "$3" "unexpected: $2"; else ok "$3"; fi; }
+
+# --- tests -------------------------------------------------------------------
+
+# A fresh device gets an interface, and no static resolver pair.
+t_fresh() {
+    setup
+    : > "$UCI_FILE"
+    run_provision 3gnet ipv4v6 '3g|4g'
+    [ "$(uci_get network.modem.apn)" = 3gnet ] \
+        && ok "a fresh device gets its APN" || bad "a fresh device gets its APN" "$(cat "$UCI_FILE")"
+    [ "$(uci_get network.modem.peerdns)" = 1 ] \
+        && ok "a fresh device gets peerdns=1" || bad "a fresh device gets peerdns=1"
+    [ -z "$(uci_get network.modem.dns)" ] \
+        && ok "a fresh device gets no static DNS" || bad "a fresh device gets no static DNS" "dns=$(uci_get network.modem.dns)"
+    lacks "$UCI_CALLS" "network.modem.dns" "the script never writes network.modem.dns"
+}
+
+# Issue #112: deleting the DNS must survive.  Before the fix, the empty value
+# was itself a trigger, so every boot re-entered the block.
+t_empty_dns_is_stable() {
+    setup
+    seed_good
+    run_provision 3gnet ipv4v6 '3g|4g'
+    lacks "$LOG" "Configuring" "an empty dns does not force a reconfigure"
+    [ -z "$(uci_get network.modem.dns)" ] \
+        && ok "an empty dns stays empty" || bad "an empty dns stays empty" "dns=$(uci_get network.modem.dns)"
+    lacks "$CALLS" "reload" "an empty dns does not reload netifd"
+}
+
+# A real change still reconfigures.
+t_change_reconfigures() {
+    setup
+    seed_good
+    run_provision other.apn ipv4v6 4g
+    has "$LOG" "Configuring" "a changed APN reconfigures"
+    [ "$(uci_get network.modem.apn)" = other.apn ] \
+        && ok "a changed APN is written" || bad "a changed APN is written"
+}
+
+# The pair this script used to write is removed from units that still have it.
+t_legacy_pair_removed() {
+    setup
+    seed_good
+    printf 'network.modem.dns=8.8.8.8 1.1.1.1\n' >> "$UCI_FILE"
+    run_provision 3gnet ipv4v6 '3g|4g'
+    [ -z "$(uci_get network.modem.dns)" ] \
+        && ok "the shipped DNS pair is removed" || bad "the shipped DNS pair is removed" "dns=$(uci_get network.modem.dns)"
+    has "$LOG" "Removed the fixed DNS pair" "the removal is logged"
+}
+
+# The operator's own resolvers are not the script's to remove.
+t_user_dns_kept() {
+    setup
+    seed_good
+    printf 'network.modem.dns=222.85.85.85 222.88.88.88\n' >> "$UCI_FILE"
+    run_provision 3gnet ipv4v6 '3g|4g'
+    [ "$(uci_get network.modem.dns)" = "222.85.85.85 222.88.88.88" ] \
+        && ok "an operator's own DNS is kept" || bad "an operator's own DNS is kept" "dns=$(uci_get network.modem.dns)"
+    lacks "$LOG" "Removed the fixed DNS pair" "no removal is logged for a foreign DNS"
+}
+
+# With peerdns off the static list is load-bearing, even if it is our old pair.
+t_peerdns_off_keeps_pair() {
+    setup
+    seed_good
+    sed -i 's/^network\.modem\.peerdns=1$/network.modem.peerdns=0/' "$UCI_FILE"
+    printf 'network.modem.dns=8.8.8.8 1.1.1.1\n' >> "$UCI_FILE"
+    run_provision 3gnet ipv4v6 '3g|4g'
+    [ "$(uci_get network.modem.dns)" = "8.8.8.8 1.1.1.1" ] \
+        && ok "the pair is kept when peerdns is off" || bad "the pair is kept when peerdns is off"
+}
+
+# The carrier table's Mode column is the per-carrier policy: '4g' pins the
+# modem to LTE (a CS call would be silent -- the DSP session follows the IMS
+# registration), '3g|4g' keeps the fallback.
+t_table_mode_pins_lte() {
+    setup
+    : > "$UCI_FILE"
+    run_provision 3gnet ipv4v6 4g
+    [ "$(uci_get network.modem.allowedmode)" = 4g ] \
+        && ok "a '4g' row pins allowedmode" \
+        || bad "a '4g' row pins allowedmode" "$(uci_get network.modem.allowedmode)"
+    [ -z "$(uci_get network.modem.preferredmode)" ] \
+        && ok "a '4g' row drops the preferred mode" \
+        || bad "a '4g' row drops the preferred mode" "$(uci_get network.modem.preferredmode)"
+}
+
+# The default row keeps 4G preferred with 3G fallback.
+t_table_mode_allows_3g() {
+    setup
+    : > "$UCI_FILE"
+    run_provision 3gnet ipv4v6 '3g|4g'
+    [ "$(uci_get network.modem.allowedmode)" = "3g|4g" ] \
+        && ok "a '3g|4g' row allows the fallback" \
+        || bad "a '3g|4g' row allows the fallback" "$(uci_get network.modem.allowedmode)"
+    [ "$(uci_get network.modem.preferredmode)" = 4g ] \
+        && ok "a '3g|4g' row prefers 4G" \
+        || bad "a '3g|4g' row prefers 4G" "$(uci_get network.modem.preferredmode)"
+}
+
+# allowed_mode in uci wins over the table for every carrier.
+t_uci_overrides_table() {
+    setup
+    : > "$UCI_FILE"
+    printf 'qcom-carrier-autocfg.main.allowed_mode=4g\n' >> "$UCI_FILE"
+    run_provision 3gnet ipv4v6 '3g|4g'
+    [ "$(uci_get network.modem.allowedmode)" = 4g ] \
+        && ok "allowed_mode overrides the table" \
+        || bad "allowed_mode overrides the table" "$(uci_get network.modem.allowedmode)"
+    [ -z "$(uci_get network.modem.preferredmode)" ] \
+        && ok "an overriding single-RAT policy drops the preferred mode" \
+        || bad "an overriding single-RAT policy drops the preferred mode" "$(uci_get network.modem.preferredmode)"
+}
+
+# allowed_mode=auto leaves the decision to the table.
+t_uci_auto_uses_table() {
+    setup
+    : > "$UCI_FILE"
+    printf 'qcom-carrier-autocfg.main.allowed_mode=auto\n' >> "$UCI_FILE"
+    run_provision 3gnet ipv4v6 4g
+    [ "$(uci_get network.modem.allowedmode)" = 4g ] \
+        && ok "allowed_mode=auto follows the table" \
+        || bad "allowed_mode=auto follows the table" "$(uci_get network.modem.allowedmode)"
+}
+
+# A preferred mode outside the allowed set is dropped, not written.
+t_bad_preferred_dropped() {
+    setup
+    : > "$UCI_FILE"
+    printf 'qcom-carrier-autocfg.main.preferred_mode=2g\n' >> "$UCI_FILE"
+    run_provision 3gnet ipv4v6 '3g|4g'
+    [ -z "$(uci_get network.modem.preferredmode)" ] \
+        && ok "an invalid preferred mode is dropped" \
+        || bad "an invalid preferred mode is dropped" "$(uci_get network.modem.preferredmode)"
+}
+
+# UZ801 / UF02 share the HiMI baseband family whose firmware rejects
+# mmcli --3gpp-set-initial-eps-bearer-settings with QMI error 81.  The
+# provisioner must remove init_epsbearer instead of writing 'default', or the
+# modemmanager proto keeps rejecting it on every connect.
+t_himi_board_drops_init_epsbearer() {
+    local board
+    for board in 'yiming,uz801-v3' 'uz801' 'uf02,250605v0s'; do
+        setup
+        printf '%s\n' "$board" > "$BOARD_NAME_FILE"
+        seed_good
+        run_provision 3gnet ipv4v6 '3g|4g'
+        [ -z "$(uci_get network.modem.init_epsbearer)" ] \
+            && ok "$board drops init_epsbearer" \
+            || bad "$board drops init_epsbearer" "init_epsbearer=$(uci_get network.modem.init_epsbearer)"
+        has "$LOG" "Configuring" "$board reconfigures the stale default EPS setting"
+        lacks "$UCI_CALLS" "network.modem.init_epsbearer=default" "$board never writes init_epsbearer=default"
+    done
+}
+
+# Once removed, the missing init_epsbearer is the settled state and must not
+# make the daemon reload netifd every 10 seconds.
+t_himi_board_settled_without_init_epsbearer() {
+    setup
+    printf 'yiming,uz801-v3\n' > "$BOARD_NAME_FILE"
+    seed_good
+    sed -i '/^network\.modem\.init_epsbearer=/d' "$UCI_FILE"
+    run_provision 3gnet ipv4v6 '3g|4g'
+    lacks "$LOG" "Configuring" "a settled UZ801 does not reconfigure"
+    lacks "$CALLS" "reload" "a settled UZ801 does not reload netifd"
+}
+
+# Boards outside the HiMI/HM02 family keep the upstream default behaviour.
+t_other_board_keeps_init_epsbearer() {
+    setup
+    printf 'mf800b-lcd,generic\n' > "$BOARD_NAME_FILE"
+    seed_good
+    run_provision 3gnet ipv4v6 '3g|4g'
+    [ "$(uci_get network.modem.init_epsbearer)" = default ] \
+        && ok "a non-HiMI board keeps init_epsbearer=default" \
+        || bad "a non-HiMI board keeps init_epsbearer=default" "init_epsbearer=$(uci_get network.modem.init_epsbearer)"
+    lacks "$LOG" "Configuring" "a seeded non-HiMI board needs no reconfigure"
+}
+
+# lookup_carrier_profile() must not confuse a '3g|4g' mode with a field
+# separator.  It used to join the columns with '|' and cut them apart again,
+# which made the MBN path the fifth pipe-field -- "4g".
+t_lookup_mode_with_pipe() {
+    setup
+    printf '42902\tNcell\tweb\tipv4\t3g|4g\tgeneric/x/mcfg_sw.mbn\n' > "$TMP/custom.tsv"
+    out="$(
+        load_script
+        CUSTOM_APN_DB="$TMP/custom.tsv"
+        SYSTEM_APN_DB="$TMP/none"
+        lookup_carrier_profile 42902 "Ncell" ""
+        printf '%s|%s|%s\n' "$CARRIER_APN" "$CARRIER_MODE" "$CARRIER_MBN"
+    )"
+    last="$(printf '%s\n' "$out" | tail -n1)"
+    [ "$last" = "web|3g|4g|generic/x/mcfg_sw.mbn" ] \
+        && ok "a '3g|4g' mode survives the lookup" \
+        || bad "a '3g|4g' mode survives the lookup" "$last"
+}
+
+# --- carrier MCFG fixtures (issue #206) --------------------------------------
+
+# Stubs for provision_carrier_mbn(): a QMI device, a PDC list, the NV item and
+# the IMS service.  The test rewrites $LISTFILE to describe the store.
+setup_mcfg() {
+    setup
+    export LISTFILE="$TMP/pdc" NVDIR="$TMP/nv"
+    export MCFG_DIR="$TMP/mcfg" MCFG_ATTEMPTS="$TMP/attempts" MCFG_OWNED="$TMP/owned"
+    export MCFG_UPLOADED="$TMP/uploaded"
+    mkdir -p "$NVDIR" "$MCFG_DIR/mcfg_sw/generic/china/cu/csfb/ss/commerci"
+    echo 05 > "$NVDIR/val"
+    : > "$LISTFILE"
+    : > "$LOG"
+    # The packaged MBN: 19132 bytes, as on the reporting unit.
+    dd if=/dev/zero of="$MCFG_DIR/mcfg_sw/generic/china/cu/csfb/ss/commerci/mcfg_sw.mbn" \
+        bs=19132 count=1 2>/dev/null
+
+    cat > "$TMP/bin/ls" <<'EOF'
+#!/bin/sh
+printf '/dev/wwan0qmi0\n'
+EOF
+    cat > "$TMP/bin/qmicli" <<'EOF'
+#!/bin/sh
+for a in "$@"; do
+    case "$a" in
+        --pdc-list-configs=software) cat "$LISTFILE"; exit 0 ;;
+        --pdc-load-config=*)
+            echo "LOAD" >> "$LOG"
+            printf '\tDescription: Commercial-CSFB-SS-CU\n\tSize:        19132\n\tStatus:      Inactive\n\tVersion:     0x2011555\n\tID:          33:33\n' >> "$LISTFILE"
+            ;;
+        --pdc-activate-config=*) echo "ACTIVATE ${a#*=}" >> "$LOG" ;;
+        --pdc-deactivate-config=*) echo "DEACTIVATE ${a#*=}" >> "$LOG" ;;
+        --pdc-delete-config=*)
+            id="${a#*=}"; id="${id#software,}"
+            awk -v id="$id" '
+                /^[[:space:]]*Description:/ { blk = ""; keep = 1 }
+                { blk = blk $0 "\n" }
+                /^[[:space:]]*ID:/ { if ($2 == id) keep = 0; if (keep) printf "%s", blk }
+            ' "$LISTFILE" > "$LISTFILE.new" && mv "$LISTFILE.new" "$LISTFILE"
+            echo "DELETE software,$id" >> "$LOG"
+            ;;
+    esac
+done
+exit 0
+EOF
+    cat > "$TMP/bin/diag_efs" <<'EOF'
+#!/bin/sh
+case "$1" in
+    get) echo "value == $(cat "$NVDIR/val")" ;;
+    put)
+        # The written byte is the new value: 0x05 restores, 0x00 disables.
+        if [ "$(od -An -tu1 "$2" 2>/dev/null | tr -d ' ')" = 5 ]; then
+            printf '05' > "$NVDIR/val"
+        else
+            printf '00' > "$NVDIR/val"
+        fi
+        echo "PUT" >> "$LOG"
+        ;;
+esac
+exit 0
+EOF
+    cat > "$TMP/bin/diag_logtool" <<'EOF'
+#!/bin/sh
+exit 0
+EOF
+    cat > "$TMP/bin/qrtr-lookup" <<'EOF'
+#!/bin/sh
+[ "${IMS:-0}" = 1 ] && echo "33 0 0 0 ims"
+exit 0
+EOF
+    chmod +x "$TMP/bin/ls" "$TMP/bin/qmicli" "$TMP/bin/diag_efs" \
+        "$TMP/bin/diag_logtool" "$TMP/bin/qrtr-lookup"
+}
+
+run_mcfg() {
+    ( load_script; provision_carrier_mbn "$1" ) >/dev/null 2>&1
+}
+
+# Issue #206: the board already runs a factory config for this carrier, at a
+# different size.  It must be left alone -- no upload, no activation, no NV
+# write.  Before the fix the size mismatch uploaded a second, higher-version
+# entry and the modem then ran a profile that baseband could not drive.
+t_mcfg_factory_carrier_left_alone() {
+    setup_mcfg
+    cat > "$LISTFILE" <<'EOF'
+	Description: ROW_Generic_3GPP
+	Size:        8984
+	Status:      Inactive
+	Version:     0x2010801
+	ID:          11:11
+	Description: Commercial-CSFB-SS-CU
+	Size:        19024
+	Status:      Active
+	Version:     0x2011550
+	ID:          22:22
+EOF
+    run_mcfg generic/china/cu/csfb/ss/commerci/mcfg_sw.mbn
+    lacks "$LOG" "LOAD" "no upload when the carrier config is already active"
+    lacks "$LOG" "ACTIVATE" "no activation when the carrier config is already active"
+    [ "$(cat "$NVDIR/val")" = 05 ] \
+        && ok "auto-selection is left alone" || bad "auto-selection is left alone" "$(cat "$NVDIR/val")"
+    has "$LOG" "already serves this carrier" "the decision is logged"
+}
+
+# A carrier config exists but is not Active: activate it, never upload.
+t_mcfg_activates_existing_without_upload() {
+    setup_mcfg
+    cat > "$LISTFILE" <<'EOF'
+	Description: ROW_Generic_3GPP
+	Size:        8984
+	Status:      Active
+	Version:     0x2010801
+	ID:          11:11
+	Description: Commercial-CSFB-SS-CU
+	Size:        19024
+	Status:      Inactive
+	Version:     0x2011550
+	ID:          22:22
+EOF
+    run_mcfg generic/china/cu/csfb/ss/commerci/mcfg_sw.mbn
+    lacks "$LOG" "LOAD" "no upload when the carrier config exists"
+    has "$LOG" "ACTIVATE software,22:22" "the existing config is activated"
+}
+
+# Two entries for the carrier (an older build's duplicate): the factory one,
+# which is the lower version, is the one that gets activated.
+t_mcfg_prefers_factory_config() {
+    setup_mcfg
+    cat > "$LISTFILE" <<'EOF'
+	Description: ROW_Generic_3GPP
+	Size:        8984
+	Status:      Active
+	Version:     0x2010801
+	ID:          11:11
+	Description: Commercial-CSFB-SS-CU
+	Size:        19024
+	Status:      Inactive
+	Version:     0x2011550
+	ID:          22:22
+	Description: Commercial-CSFB-SS-CU
+	Size:        19132
+	Status:      Inactive
+	Version:     0x2011555
+	ID:          33:33
+EOF
+    run_mcfg generic/china/cu/csfb/ss/commerci/mcfg_sw.mbn
+    lacks "$LOG" "LOAD" "no upload when any carrier config exists"
+    has "$LOG" "ACTIVATE software,22:22" "the lower (factory) version is activated"
+    lacks "$LOG" "ACTIVATE software,33:33" "the higher (uploaded) version is not"
+}
+
+# Issue #206 follow-up: on the China Telecom board the entry r10 uploaded
+# carries the *lower* version (factory 0x2011389, upload 0x2011360), so
+# "lowest version" picks the upload.  Provenance must win instead.
+t_mcfg_provenance_beats_version() {
+    setup_mcfg
+    mkdir -p "$MCFG_DIR/mcfg_sw/generic/china/ct/srlte/ss/commerci"
+    dd if=/dev/zero of="$MCFG_DIR/mcfg_sw/generic/china/ct/srlte/ss/commerci/mcfg_sw.mbn" \
+        bs=24952 count=1 2>/dev/null
+    printf '55:55 0x2011360 24952\n' > "$MCFG_UPLOADED"
+    cat > "$LISTFILE" <<'EOF'
+	Description: ROW_Generic_3GPP
+	Size:        8984
+	Status:      Active
+	Version:     0x2010801
+	ID:          11:11
+	Description: Commercial-SRLTE-SS-CT
+	Size:        25008
+	Status:      Inactive
+	Version:     0x2011389
+	ID:          44:44
+	Description: Commercial-SRLTE-SS-CT
+	Size:        24952
+	Status:      Inactive
+	Version:     0x2011360
+	ID:          55:55
+EOF
+    run_mcfg generic/china/ct/srlte/ss/commerci/mcfg_sw.mbn
+    lacks "$LOG" "LOAD" "no upload when the carrier config exists"
+    has "$LOG" "ACTIVATE software,44:44" "the factory config wins over the recorded upload"
+    lacks "$LOG" "ACTIVATE software,55:55" "the recorded upload is not activated"
+}
+
+# With every matching entry uploaded by this package there is nothing to
+# prefer: activate the lowest of ours instead of uploading a duplicate.
+t_mcfg_all_ours_activates_ours() {
+    setup_mcfg
+    printf '33:33 0x2011555 19132\n' > "$MCFG_UPLOADED"
+    cat > "$LISTFILE" <<'EOF'
+	Description: ROW_Generic_3GPP
+	Size:        8984
+	Status:      Active
+	Version:     0x2010801
+	ID:          11:11
+	Description: Commercial-CSFB-SS-CU
+	Size:        19132
+	Status:      Inactive
+	Version:     0x2011555
+	ID:          33:33
+EOF
+    run_mcfg generic/china/cu/csfb/ss/commerci/mcfg_sw.mbn
+    lacks "$LOG" "LOAD" "an uploaded entry is reused, not uploaded again"
+    has "$LOG" "ACTIVATE software,33:33" "the recorded upload is activated"
+}
+
+# The upload is recorded with its version and size, so a recycled ID cannot
+# be mistaken for ours later.
+t_mcfg_records_upload() {
+    setup_mcfg
+    cat > "$LISTFILE" <<'EOF'
+	Description: ROW_Generic_3GPP
+	Size:        8984
+	Status:      Active
+	Version:     0x2010801
+	ID:          11:11
+EOF
+    run_mcfg generic/china/cu/csfb/ss/commerci/mcfg_sw.mbn
+    [ "$(cat "$MCFG_UPLOADED" 2>/dev/null)" = "33:33 0x2011555 19132" ] \
+        && ok "the upload is recorded with version and size" \
+        || bad "the upload is recorded with version and size" "$(cat "$MCFG_UPLOADED" 2>/dev/null)"
+}
+
+# --restore-mcfg must delete what this package uploaded, never the factory
+# entry, even when the factory one is the higher version.
+t_mcfg_restore_names_only_uploaded() {
+    setup_mcfg
+    : > "$MCFG_OWNED"
+    echo 00 > "$NVDIR/val"
+    printf '55:55 0x2011360 24952\n' > "$MCFG_UPLOADED"
+    cat > "$LISTFILE" <<'EOF'
+	Description: Commercial-SRLTE-SS-CT
+	Size:        25008
+	Status:      Inactive
+	Version:     0x2011389
+	ID:          44:44
+	Description: Commercial-SRLTE-SS-CT
+	Size:        24952
+	Status:      Active
+	Version:     0x2011360
+	ID:          55:55
+EOF
+    out=$(sh "$SCRIPT" --restore-mcfg 2>&1)
+    printf '%s' "$out" | grep -q "uploaded: Commercial-SRLTE-SS-CT 0x2011360 (55:55)" \
+        && ok "the recorded upload is reported" || bad "the recorded upload is reported" "$out"
+    printf '%s' "$out" | grep -Eq '^(duplicate|uploaded):.*44:44' \
+        && bad "the factory entry is not a deletion candidate" "$out" \
+        || ok "the factory entry is not a deletion candidate"
+}
+
+# --restore-mcfg --delete removes only what this package uploaded: the
+# factory entry survives, the record is dropped and the NV item goes back.
+t_mcfg_restore_deletes_only_uploaded() {
+    setup_mcfg
+    : > "$MCFG_OWNED"
+    echo 00 > "$NVDIR/val"
+    printf '55:55 0x2011360 24952\n' > "$MCFG_UPLOADED"
+    cat > "$LISTFILE" <<'EOF'
+	Description: Commercial-SRLTE-SS-CT
+	Size:        25008
+	Status:      Inactive
+	Version:     0x2011389
+	ID:          44:44
+	Description: Commercial-SRLTE-SS-CT
+	Size:        24952
+	Status:      Active
+	Version:     0x2011360
+	ID:          55:55
+EOF
+    out=$(sh "$SCRIPT" --restore-mcfg --delete 2>&1)
+    grep -q "deleted (uploaded): Commercial-SRLTE-SS-CT 0x2011360 (55:55)" <<EOF2 \
+        && ok "the recorded upload is deleted" || bad "the recorded upload is deleted" "$out"
+$out
+EOF2
+    grep -q "44:44" "$LISTFILE" \
+        && ok "the factory entry survives" || bad "the factory entry survives"
+    grep -q "55:55" "$LISTFILE" \
+        && bad "the deleted entry is gone from the store" || ok "the deleted entry is gone from the store"
+    [ ! -f "$MCFG_UPLOADED" ] \
+        && ok "the record is dropped with the entry" || bad "the record is dropped with the entry"
+    [ "$(cat "$NVDIR/val")" = 05 ] \
+        && ok "auto-selection is restored" || bad "auto-selection is restored" "$(cat "$NVDIR/val")"
+}
+
+# No config for the carrier at all: upload the packaged MBN and activate it.
+t_mcfg_uploads_when_absent() {
+    setup_mcfg
+    cat > "$LISTFILE" <<'EOF'
+	Description: ROW_Generic_3GPP
+	Size:        8984
+	Status:      Active
+	Version:     0x2010801
+	ID:          11:11
+EOF
+    run_mcfg generic/china/cu/csfb/ss/commerci/mcfg_sw.mbn
+    has "$LOG" "LOAD" "the packaged MBN is uploaded"
+    has "$LOG" "ACTIVATE software,33:33" "the uploaded config is activated"
+    [ "$(cat "$NVDIR/val")" = 00 ] \
+        && ok "auto-selection is cleared for the activation" || bad "auto-selection is cleared for the activation" "$(cat "$NVDIR/val")"
+    [ -f "$MCFG_OWNED" ] \
+        && ok "the cleared NV item is recorded as ours" || bad "the cleared NV item is recorded as ours"
+}
+
+# mcfg_profile=off is the r9 behaviour: the store is never touched.
+t_mcfg_off_is_noop() {
+    setup_mcfg
+    printf 'qcom-carrier-autocfg.main.mcfg_profile=off\n' >> "$UCI_FILE"
+    cat > "$LISTFILE" <<'EOF'
+	Description: ROW_Generic_3GPP
+	Size:        8984
+	Status:      Active
+	Version:     0x2010801
+	ID:          11:11
+EOF
+    run_mcfg generic/china/cu/csfb/ss/commerci/mcfg_sw.mbn
+    lacks "$LOG" "LOAD" "mcfg_profile=off never uploads"
+    lacks "$LOG" "ACTIVATE" "mcfg_profile=off never activates"
+    [ "$(cat "$NVDIR/val")" = 05 ] \
+        && ok "mcfg_profile=off leaves auto-selection alone" || bad "mcfg_profile=off leaves auto-selection alone"
+}
+
+# With IMS already running there is nothing to do.
+t_mcfg_ims_present_skips() {
+    setup_mcfg
+    export IMS=1
+    cat > "$LISTFILE" <<'EOF'
+	Description: ROW_Generic_3GPP
+	Size:        8984
+	Status:      Active
+	Version:     0x2010801
+	ID:          11:11
+EOF
+    run_mcfg generic/china/cu/csfb/ss/commerci/mcfg_sw.mbn
+    lacks "$LOG" "LOAD" "IMS present means no upload"
+    has "$LOG" "already runs its IMS stack" "the skip is logged"
+    unset IMS
+}
+
+# The NV item is only restored when this package is the one that cleared it.
+t_mcfg_restore_only_when_owned() {
+    setup_mcfg
+    echo 00 > "$NVDIR/val"
+    ( load_script; restore_mcfg_autoselect ) >/dev/null 2>&1
+    [ "$(cat "$NVDIR/val")" = 00 ] \
+        && ok "a factory 00 is not rewritten" || bad "a factory 00 is not rewritten" "$(cat "$NVDIR/val")"
+
+    : > "$MCFG_OWNED"
+    ( load_script; restore_mcfg_autoselect ) >/dev/null 2>&1
+    [ "$(cat "$NVDIR/val")" = 05 ] \
+        && ok "an owned 00 is restored to 05" || bad "an owned 00 is restored to 05" "$(cat "$NVDIR/val")"
+    [ ! -f "$MCFG_OWNED" ] \
+        && ok "the ownership marker is dropped" || bad "the ownership marker is dropped"
+
+    # stop_service passes "keep": 05 is written but the marker stays, so the
+    # next start re-clears 00 and a restart cannot lose the pin.
+    : > "$MCFG_OWNED"
+    echo 00 > "$NVDIR/val"
+    ( load_script; restore_mcfg_autoselect keep ) >/dev/null 2>&1
+    [ "$(cat "$NVDIR/val")" = 05 ] && [ -f "$MCFG_OWNED" ] \
+        && ok "a stop restores 05 and keeps the marker" \
+        || bad "a stop restores 05 and keeps the marker" "nv=$(cat "$NVDIR/val") marker=$([ -f "$MCFG_OWNED" ] && echo yes || echo no)"
+}
+
+# The recovery command names the duplicate and puts the factory NV back.
+t_mcfg_restore_command() {
+    setup_mcfg
+    : > "$MCFG_OWNED"
+    echo 00 > "$NVDIR/val"
+    cat > "$LISTFILE" <<'EOF'
+	Description: Commercial-CSFB-SS-CU
+	Size:        19024
+	Status:      Active
+	Version:     0x2011550
+	ID:          22:22
+	Description: Commercial-CSFB-SS-CU
+	Size:        19132
+	Status:      Inactive
+	Version:     0x2011555
+	ID:          33:33
+EOF
+    out=$(sh "$SCRIPT" --restore-mcfg 2>&1)
+    printf '%s' "$out" | grep -q "duplicate: Commercial-CSFB-SS-CU 0x2011555" \
+        && ok "the duplicate is reported" || bad "the duplicate is reported" "$out"
+    [ "$(cat "$NVDIR/val")" = 05 ] \
+        && ok "--restore-mcfg restores 05" || bad "--restore-mcfg restores 05" "$(cat "$NVDIR/val")"
+    [ ! -f "$MCFG_OWNED" ] \
+        && ok "--restore-mcfg drops the marker" || bad "--restore-mcfg drops the marker"
+}
+
+# --- runner ------------------------------------------------------------------
+
+run_suite() {
+    echo "== qcom-carrier-autocfg =="
+    t_fresh
+    t_empty_dns_is_stable
+    t_change_reconfigures
+    t_legacy_pair_removed
+    t_user_dns_kept
+    t_peerdns_off_keeps_pair
+    t_table_mode_pins_lte
+    t_table_mode_allows_3g
+    t_uci_overrides_table
+    t_uci_auto_uses_table
+    t_bad_preferred_dropped
+    t_himi_board_drops_init_epsbearer
+    t_himi_board_settled_without_init_epsbearer
+    t_other_board_keeps_init_epsbearer
+    t_lookup_mode_with_pipe
+    t_mcfg_factory_carrier_left_alone
+    t_mcfg_activates_existing_without_upload
+    t_mcfg_prefers_factory_config
+    t_mcfg_provenance_beats_version
+    t_mcfg_all_ours_activates_ours
+    t_mcfg_records_upload
+    t_mcfg_uploads_when_absent
+    t_mcfg_off_is_noop
+    t_mcfg_ims_present_skips
+    t_mcfg_restore_only_when_owned
+    t_mcfg_restore_command
+    t_mcfg_restore_names_only_uploaded
+    t_mcfg_restore_deletes_only_uploaded
+    echo
+    printf '%d passed, %d failed\n' "$PASS" "$FAIL"
+    [ "$FAIL" -eq 0 ]
+}
+
+self_check() {
+    local mutant failed=0
+    mutant="$(mktemp)"
+
+    cp "$SCRIPT" "$mutant"
+    sed -i 's/ || \[ "\$cur_eps" != "\$target_eps" \]; then/ || [ "$cur_eps" != "$target_eps" ] || [ -z "$(uci -q get network.modem.dns || echo "")" ]; then/' "$mutant"
+    if CARRIER_AUTOCFG="$mutant" bash "$0" >/dev/null 2>&1; then
+        echo "  FAIL mutant 'empty dns re-triggers the block' was not caught"
+        failed=$((failed + 1))
+    else
+        echo "  ok   mutant 'empty dns re-triggers the block' caught"
+    fi
+
+    cp "$SCRIPT" "$mutant"
+    sed -i 's/^\t\tuci set network.modem.peerdns=.1.$/&\n\t\tuci set network.modem.dns="8.8.8.8 1.1.1.1"/' "$mutant"
+    if CARRIER_AUTOCFG="$mutant" bash "$0" >/dev/null 2>&1; then
+        echo "  FAIL mutant 'the pair is written again' was not caught"
+        failed=$((failed + 1))
+    else
+        echo "  ok   mutant 'the pair is written again' caught"
+    fi
+
+    cp "$SCRIPT" "$mutant"
+    sed -i 's/^\tif \[ "\$(uci -q get network.modem.peerdns)" = "1" \] &&$/\tif [ -n "$(uci -q get network.modem.peerdns)" ] \&\&/' "$mutant"
+    if CARRIER_AUTOCFG="$mutant" bash "$0" >/dev/null 2>&1; then
+        echo "  FAIL mutant 'the pair is removed with peerdns off' was not caught"
+        failed=$((failed + 1))
+    else
+        echo "  ok   mutant 'the pair is removed with peerdns off' caught"
+    fi
+
+    cp "$SCRIPT" "$mutant"
+    sed -i 's/^\t   \[ "\$(uci -q get network.modem.dns)" = "8.8.8.8 1.1.1.1" \]; then$/\t   [ -n "$(uci -q get network.modem.dns)" ]; then/' "$mutant"
+    if CARRIER_AUTOCFG="$mutant" bash "$0" >/dev/null 2>&1; then
+        echo "  FAIL mutant 'any DNS is removed' was not caught"
+        failed=$((failed + 1))
+    else
+        echo "  ok   mutant 'any DNS is removed' caught"
+    fi
+
+    rm -f "$mutant"
+    return "$failed"
+}
+
+if [ "${1:-}" = "--self-check" ]; then
+    echo "== self-check =="
+    run_suite || exit 1
+    echo
+    self_check || exit 1
+    echo "self-check passed"
+    exit 0
+fi
+
+run_suite

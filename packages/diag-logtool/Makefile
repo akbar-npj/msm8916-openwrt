@@ -4,7 +4,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=diag-logtool
 PKG_VERSION:=1.0
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 
 PKG_LICENSE:=GPL-2.0-only
 
@@ -33,6 +33,9 @@ and /dev/rpmsg1 (control).
 
   selftest / raw              -- round-trip and raw-payload probes
   listen / capture            -- decode or capture the DIAG stream
+  capture-rotate              -- roll output files WITHOUT closing the device
+                              (safe for a long rolling capture: repeated
+                              open/close of /dev/rpmsg0 can panic the kernel)
   log-config / set-mask / get-mask / log-enable / log-disable
                               -- DIAG_LOG_CONFIG_F (0x73) log-mask control
   cntl-enable / cntl-enable-range / cntl-disable / cntl-dump

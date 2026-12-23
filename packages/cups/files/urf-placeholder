@@ -1,0 +1,12 @@
+#!/bin/sh
+# AirPrint requires "image/urf" to appear in document-format-supported: the
+# client lists the printer from the DNS-SD record (pdl=...,image/urf) but
+# refuses to submit a job when the IPP format list does not also advertise it
+# (the printer stays selectable and Print silently does nothing - no
+# Create-Job ever arrives).  This CUPS build has no URF decoder and needs
+# none: application/pdf is advertised too and document-format-preferred is
+# application/pdf, so iOS sends PDF, which this queue renders.  This filter
+# exists only so CUPS lists image/urf; if it ever runs the client ignored the
+# preferred format, so fail loudly rather than emit blank pages.
+echo "urf-placeholder: invoked with $* - client sent URF, not PDF" >&2
+exit 1

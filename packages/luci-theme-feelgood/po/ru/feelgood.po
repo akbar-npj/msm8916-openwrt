@@ -1,0 +1,140 @@
+msgid ""
+msgstr ""
+"Language: ru\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+
+msgid "CPU / SoC"
+msgstr "CPU / SoC"
+
+msgid "CPU Cores 0-1"
+msgstr "Ядра CPU 0-1"
+
+msgid "CPU Cores 2-3"
+msgstr "Ядра CPU 2-3"
+
+msgid "Camera Sensor"
+msgstr "Сенсор камеры"
+
+msgid "Cellular Modem (LTE)"
+msgstr "Сотовый модем (LTE)"
+
+msgid "GPU (Graphics)"
+msgstr "GPU (графика)"
+
+msgid "PMIC (Power Management)"
+msgstr "PMIC (контроллер питания)"
+
+msgid "Sensor"
+msgstr "Датчик"
+
+msgid "Switch to Horizontal Navigation"
+msgstr "Переключить на горизонтальное меню"
+
+msgid "Switch to Vertical Navigation"
+msgstr "Переключить на вертикальное меню"
+
+msgid "System Board"
+msgstr "Системная плата"
+
+msgid "Thermal Status"
+msgstr "Температуры"
+
+msgid "Wireless (Wi-Fi)"
+msgstr "Wi-Fi"
+
+msgid "Reboot to EDL"
+msgstr "Перезагрузить в EDL"
+
+msgid "Reboot to Recovery"
+msgstr "Перезагрузить в Recovery"
+
+msgid "Expected tool:"
+msgstr "Ожидаемая утилита:"
+
+msgid "The device will reboot into "
+msgstr "Устройство перезагрузится в "
+
+msgid "Network access and LuCI will go down and will not come back until the device is power-cycled, flashed over USB, or booted again by hand."
+msgstr "Доступ по сети и LuCI отключатся и не вернутся, пока устройство не будет перезагружено по питанию, прошито по USB или запущено вручную."
+
+msgid "Proceed"
+msgstr "Продолжить"
+
+msgid "Rebooting. The device will not answer on the network again until it is power-cycled."
+msgstr "Перезагрузка. Устройство не будет отвечать по сети до повторной подачи питания."
+
+msgid "Qualcomm EDL (9008) download mode"
+msgstr "режим загрузки Qualcomm EDL (9008)"
+
+msgid "the recovery system"
+msgstr "режим восстановления (Recovery)"
+
+msgid "The reboot tool is not installed on this device."
+msgstr "Утилита перезагрузки не установлена на этом устройстве."
+
+msgid "This device has no recovery partition, so there is nothing to boot into."
+msgstr "На этом устройстве нет раздела recovery, загружать нечего."
+
+msgid "The device will reboot into"
+msgstr "Устройство перезагрузится в"
+
+msgid "Colour theme"
+msgstr "Цветовая тема"
+
+msgid "Colourful"
+msgstr "Цветная"
+
+msgid "Dark"
+msgstr "Тёмная"
+
+msgid "Light"
+msgstr "Светлая"
+
+msgid "Toggle Navigation: Horizontal / Vertical"
+msgstr "Переключить меню: горизонтальное / вертикальное"
+
+msgid "Log out"
+msgstr "Выйти"
+
+msgid "Loading..."
+msgstr "Загрузка..."
+
+msgid "Auto Refresh"
+msgstr "Автообновление"
+
+msgid "on"
+msgstr "вкл"
+
+msgid "off"
+msgstr "выкл"
+
+msgid "Go to firmware upgrade..."
+msgstr "Перейти к обновлению прошивки..."
+
+msgid "Go to password configuration..."
+msgstr "Перейти к настройке пароля..."
+
+msgid "JavaScript required!"
+msgstr "Требуется JavaScript!"
+
+msgid "No password set!"
+msgstr "Пароль не задан!"
+
+msgid "There is no password set on this router. Please configure a root password to protect the web interface and enable SSH."
+msgstr "На этом роутере не задан пароль. Пожалуйста, установите пароль root для защиты веб-интерфейса и включения SSH."
+
+msgid "You must enable JavaScript in your browser or LuCI will not work properly."
+msgstr "Включите JavaScript в браузере, иначе LuCI не сможет работать корректно."
+
+msgid "System running in recovery (initramfs) mode."
+msgstr "Система запущена в режиме восстановления (initramfs)."
+
+msgid "No changes to settings will be stored and are lost after rebooting. This mode should only be used to install a firmware upgrade"
+msgstr "Изменения настроек не сохраняются и будут потеряны после перезагрузки. Этот режим следует использовать только для установки обновления прошивки."
+
+msgid "Horizontal"
+msgstr "Горизонтальное"
+
+msgid "Vertical"
+msgstr "Вертикальное"

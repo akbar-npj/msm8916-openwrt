@@ -242,16 +242,36 @@ jobs:
 
       # The package feed is target-wide, not board-specific, so it is built once
       # here instead of in a separate job that would have to pay for a full
-      # prepare again.  CUPS is not in DEFAULT_PACKAGES, hence the explicit
-      # compile before the index is regenerated.
-      - name: Compile Extra Packages (CUPS Print Server & Drivers)
+      # prepare again.  None of these are in DEFAULT_PACKAGES.
+      #
+      # `make package/<name>/compile` only produces an .apk for a package that
+      # is selected in .config: package-pack.mk wraps the ipkg target in
+      # `ifneq ($(CONFIG_PACKAGE_<name>),)`.  So the stack is first selected as
+      # =m -- built into the feed, never installed into the image -- and
+      # `make defconfig` resolves the `select` closure (libcups, freetype,
+      # fontconfig, sane, ...).  Without this the step built the libraries into
+      # staging and published nothing.
+      #
+      # km1590mf is the pagepro 1590MF filter/PPDs plus the SANE backend and
+      # eSCL shim.  ghostscript is the PDF interpreter the CUPS raster path
+      # needs; it is a large build, so it happens once here and the tarball is
+      # kept in the dl/ cache.
+      - name: Compile Extra Packages (CUPS print stack)
         if: matrix.board == needs.setup.outputs.first
         run: |
           set -euo pipefail
           docker compose -f devenv/docker-compose.yml exec -T builder bash -c "
             umask 022
             cd /repo/openwrt
-            make package/msm8916/cups/compile package/index V=s
+            for p in cups-daemon cups-client ghostscript \
+                     km1590mf km1590mf-sane km1590mf-escl; do
+              grep -q \"^CONFIG_PACKAGE_\$p=\" .config || echo \"CONFIG_PACKAGE_\$p=m\" >> .config
+            done
+            make defconfig
+            make package/msm8916/cups/compile \
+                 package/msm8916/ghostscript/compile \
+                 package/msm8916/km1590mf/compile \
+                 package/index V=s
           "
 
       - name: Save OpenWrt Cache
@@ -351,7 +371,11 @@ jobs:
           set -euo pipefail
           BIN=openwrt/bin/targets/msm89xx/msm8916
           # Only boards with a recovery partition AND a hardware-verified image.
-          for b in mifib-v12 hmuf02v5 jz0145; do
+          # mifid was added on 2026-12-12: its image was built on the bench unit
+          # on 2026-11-28 and is now on the source tag.  flash.sh --mode migrate
+          # aborts at the recovery step without it, because generic-mifid sets
+          # GPT_RECOVERY=1.
+          for b in mifib-v12 hmuf02v5 jz0145 mifid; do
             gh release download "$RECOVERY_SOURCE_TAG" -p "recovery-$b.img" \
               -O "$BIN/recovery-$b.img" --clobber
           done
@@ -373,6 +397,8 @@ jobs:
             *-msm89xx-msm8916-*-squashfs-system.img
             *-msm89xx-msm8916-*-squashfs-sysupgrade.bin
             *-msm89xx-msm8916-*-squashfs-gpt_both0.bin
+            *-msm89xx-msm8916-*-squashfs-gpt-7405568.bin
+            *-msm89xx-msm8916-*-squashfs-gpt-7400000.bin
             *-msm89xx-msm8916-*-flash.sh
             *-msm89xx-msm8916-*-firmware.zip
             recovery-*.img
@@ -523,6 +549,8 @@ jobs:
             openwrt/bin/targets/msm89xx/msm8916/*-msm89xx-msm8916-*-squashfs-system.img
             openwrt/bin/targets/msm89xx/msm8916/*-msm89xx-msm8916-*-squashfs-sysupgrade.bin
             openwrt/bin/targets/msm89xx/msm8916/*-msm89xx-msm8916-*-squashfs-gpt_both0.bin
+            openwrt/bin/targets/msm89xx/msm8916/*-msm89xx-msm8916-*-squashfs-gpt-7405568.bin
+            openwrt/bin/targets/msm89xx/msm8916/*-msm89xx-msm8916-*-squashfs-gpt-7400000.bin
             openwrt/bin/targets/msm89xx/msm8916/*-msm89xx-msm8916-*-flash.sh
             openwrt/bin/targets/msm89xx/msm8916/*-msm89xx-msm8916-*-firmware.zip
             openwrt/bin/targets/msm89xx/msm8916/kmods-msm8916-${{ needs.setup.outputs.version }}.tar.gz

@@ -8,20 +8,42 @@
 -- remounts the filesystems read-only and only then hands the reboot reason to
 -- the bootloader.  That teardown is why the command has to run last and why
 -- the page is rendered before it starts.
+--
+-- BOARDS: all - both entries appear wherever the reboot tool or the recovery
+-- partition exists; the check is at runtime, so no board list is needed, and
+-- the controller is loaded by the same dispatcher on every board.
+--
+-- The strings below are wrapped in _() only to mark them for build/i18n-scan.pl
+-- (it is a pass-through that returns its argument).  The page is translated at
+-- render time with translate(), so the catalogs must carry these msgids before
+-- the pages actually change language.
+--
+-- Neither _() nor translate() can be taken from luci.dispatcher here.  The
+-- ucode dispatcher loads a controller with a plain require() and installs the
+-- luci.dispatcher environment on index() alone (process_lua_controller does
+-- setfenv(idx, ...)); everything else, including the module body above and
+-- every action function, runs with the module environment, where those two
+-- names do not exist.  Using them unqualified there is what produced
+-- "attempt to call global '_' (a nil value)" on the menu build, i.e. a LuCI
+-- that answered every page with a runtime error.
 
 module("luci.controller.reboot-modes", package.seeall)
 
 local fs = require "nixio.fs"
+local i18n = require "luci.i18n"
+
+local function _(s) return s end
+local translate = i18n.translate
 
 local MODES = {
     edl = {
-        title = "Reboot to EDL",
-        what  = "Qualcomm EDL (9008) download mode",
+        title = _("Reboot to EDL"),
+        what  = _("Qualcomm EDL (9008) download mode"),
         tool  = "/sbin/reboot-edl",
     },
     recovery = {
-        title = "Reboot to Recovery",
-        what  = "the recovery system",
+        title = _("Reboot to Recovery"),
+        what  = _("the recovery system"),
         tool  = "/sbin/reboot-recovery",
         -- Only meaningful where the 16-partition layout was actually written.
         needs_recovery_partition = true,
@@ -81,15 +103,15 @@ function action_reboot_mode(mode)
     -- offers to reboot into nothing.
     local reason
     if not fs.access(m.tool) then
-        reason = "The reboot tool is not installed on this device."
+        reason = _("The reboot tool is not installed on this device.")
     elseif m.needs_recovery_partition and not has_recovery_partition() then
-        reason = "This device has no recovery partition, so there is nothing to boot into."
+        reason = _("This device has no recovery partition, so there is nothing to boot into.")
     end
 
     local available = (reason == nil)
 
     if available and http.formvalue("confirm") == "1" then
-        luci.template.render("reboot_mode_go", { title = m.title })
+        luci.template.render("reboot_mode_go", { title = translate(m.title) })
         -- Detach: reboot-mode kills this CGI along with everything else, and
         -- the two second delay lets the response reach the browser first.
         sys.call("(sleep 2; " .. m.tool .. ") >/dev/null 2>&1 &")
@@ -97,10 +119,10 @@ function action_reboot_mode(mode)
     end
 
     luci.template.render("reboot_mode", {
-        title     = m.title,
-        what      = m.what,
+        title     = translate(m.title),
+        what      = translate(m.what),
         tool      = m.tool,
         available = available,
-        reason    = reason,
+        reason    = reason and translate(reason),
     })
 end

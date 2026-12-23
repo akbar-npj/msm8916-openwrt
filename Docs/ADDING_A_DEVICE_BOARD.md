@@ -38,6 +38,13 @@ guide assumes the common ufi stick/MiFi form factor.
 
 ## 1. The Device Tree source (a new kernel patch)
 
+> **Generator.** `scripts/new-board.py --dtb stock.dtb --inspect` reads the
+> stock device tree and reports the LEDs, buttons, battery profile and SIM
+> control lines it can map. `--write` emits the DTS patch, the 801 line, the
+> Device profile, the diffconfig and the `build.yml` entry, then runs the
+> board harness. Review every TODO it leaves: a vendor DTB describes GPIOs,
+> not the board's real LED colours or its battery cell.
+
 Create a new patch:
 
 ```
@@ -275,8 +282,8 @@ class names, either rename the DTS node to match, or add a board branch.
 
 ### 4b. Power button — `etc/rc.button/power`
 
-This handler powers the device off on a long press and blinks a "goodbye"
-LED first. It falls back through a *list* of LED names:
+This handler handles a long press and blinks a "goodbye" LED before powering
+off. It falls back through a *list* of LED names:
 
 ```sh
 LED="/sys/class/leds/red:power"
@@ -287,23 +294,20 @@ LED="/sys/class/leds/red:power"
 [ -d "$LED" ] || LED="/sys/class/leds/blue:wan"
 ```
 
-If none of those LEDs exist on your board, the handler still powers off — it
-just skips the blink. **No change strictly required**, but if your board names
-its power/charging LED something else, add it to this fallback chain so users
-get the visual confirmation.
+**No change strictly required**, but if your board names its power/charging LED
+something else, add it to this fallback chain so users get the visual
+confirmation.
 
 Two behaviours worth knowing:
 
-* **A long press while VBUS is present reboots instead of powering off.** On a
-  battery board a power-off would look like a dead stick while it is still
-  plugged in, so the handler checks every `/sys/class/power_supply/*/online`
-  first and does a clean `sync; reboot` when one reads `1`.
-* **The handler only runs if the PMIC power key reaches userspace.**
-  `sbin/pwrkey-monitor` (started by `init.d/pwrkey-monitor`) finds the
-  `pm8941_pwrkey` input device, decodes keycode `0x74` (`KEY_POWER`) and writes
-  the hold duration to `/etc/rc.button/power`. It waits up to 60 s for the
-  input node, so it must **not** exit early on a slow boot — procd would
-  respawn it in a loop. Boards without a power key simply never trigger it.
+* **`mf800b-lcd` is the exception.** `pwrkey-monitor` fires the long action at
+  `LONG_HOLD` while the key is held, the handler runs `poweroff` even on VBUS,
+  and it clears the LED fallback so the blink is skipped when no listed LED
+  exists. Other boards keep the default release-only action and the VBUS
+  clean-reboot policy.
+* **`pwrkey-monitor` waits up to 60 s for the `pm8941_pwrkey` input node.** It
+  must **not** exit early on a slow boot because procd would respawn it in a
+  loop. Boards without a power key simply never trigger it.
 
 ### 4c. Services that already key off `board_name`
 

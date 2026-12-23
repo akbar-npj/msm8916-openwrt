@@ -1,0 +1,17 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Reapply the cake shaper when the modem WAN comes up.
+#
+# Every new bearer gets a fresh device with no qdisc, so the shaper has to be
+# reinstalled on each ifup, not just once at boot.  The apply script reads
+# /etc/config/sqm-cake and exits immediately while the service is disabled.
+
+[ "$ACTION" = "ifup" ] || exit 0
+[ "$INTERFACE" = "modem" ] || exit 0
+
+# The proto reports the interface up slightly before the device is usable.
+sleep 2
+/usr/sbin/sqm-cake-apply
+
+exit 0

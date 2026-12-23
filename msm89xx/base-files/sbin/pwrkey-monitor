@@ -1,4 +1,5 @@
 #!/bin/sh
+# BOARDS: mifib-v12 mf800b jz02 mf800b-lcd -- shared PMIC pwrkey bridge
 # pwrkey-monitor: bridge the PMIC pwrkey (pm8941_pwrkey evdev) to the OpenWrt
 # button-hotplug handler /etc/rc.button/power.
 #
@@ -13,9 +14,10 @@
 #   (The /sys/class/input/input0/capabilities/key bitmap is NOT a reliable decoder
 #    here; trust the captured bytes.  Do NOT match 0x34.)
 #
-# STRUCT SIZE: this kernel uses 16-byte input_event structs (8-byte timeval +
-# 8-byte payload).  To stay robust we read 32-byte chunks and scan a sliding
-# window for the press/release byte patterns (also tolerates 24-byte structs).
+# STRUCT SIZE: Linux 6.12 on arm64 uses a 24-byte struct input_event
+# (16-byte timeval plus type, code and value).  To stay robust we read
+# 32-byte chunks and scan a sliding window for the press/release byte
+# patterns; the match does not depend on the timestamp width.
 
 log() { logger -t pwrkey-monitor "$1"; }
 
@@ -41,7 +43,30 @@ done
 
 log "monitoring $DEV (pwrkey keycode 0x74 / KEY_POWER)"
 
+BOARD=$(cat /tmp/sysinfo/board_name 2>/dev/null)
+BOARD=${BOARD%%,*}
+MF800B_LCD=0
+[ "$BOARD" = "mf800b-lcd" ] && MF800B_LCD=1
+
+DOWN=/var/run/pwrkey-monitor.down
+HELD=/var/run/pwrkey-monitor.held
+LONG_HOLD=4
+SHORT_MAX=2
+if [ "$MF800B_LCD" = 1 ]; then
+    LONG_HOLD=$(sed -n 's/^LONG_HOLD=\([0-9][0-9]*\).*/\1/p' /etc/rc.button/power 2>/dev/null | head -1)
+    case "$LONG_HOLD" in
+        ''|*[!0-9]*) LONG_HOLD=4 ;;
+    esac
+    SHORT_MAX=$(sed -n 's/^SHORT_MAX=\([0-9][0-9]*\).*/\1/p' /etc/rc.button/power 2>/dev/null | head -1)
+    case "$SHORT_MAX" in
+        ''|*[!0-9]*) SHORT_MAX=2 ;;
+    esac
+    rm -f "$DOWN" "$HELD"
+fi
+
 press_ms=0
+press_seq=0
+timer_pid=""
 buf=""
 
 exec 3<"$DEV" || { log "cannot open $DEV"; exit 1; }
@@ -54,19 +79,53 @@ while true; do
         case "$buf" in
             *"01 00 74 00 01 00 00 00"*)
                 buf=$(echo "$buf" | sed 's/01 00 74 00 01 00 00 00//')
-                press_ms=$(awk '{ printf "%d", $1 * 1000 }' /proc/uptime)
+                press_ms=$(awk '{ printf "%.0f", $1 * 1000 }' /proc/uptime)
                 log "press detected"
+                if [ "$MF800B_LCD" = 1 ]; then
+                    press_seq=$((press_seq + 1))
+                    echo "$press_seq" > "$DOWN"
+                    rm -f "$HELD"
+                    (
+                        exec 3<&-
+                        sleep "$LONG_HOLD"
+                        [ "$(cat "$DOWN" 2>/dev/null)" = "$press_seq" ] || exit 0
+                        echo "$press_seq" > "$HELD"
+                        rm -f "$DOWN"
+                        log "held ${LONG_HOLD}s"
+                        ACTION=long SEEN="$LONG_HOLD" BUTTON=power /etc/rc.button/power
+                    ) &
+                    timer_pid=$!
+                fi
                 ;;
             *"01 00 74 00 00 00 00 00"*)
                 buf=$(echo "$buf" | sed 's/01 00 74 00 00 00 00 00//')
                 if [ "$press_ms" -gt 0 ]; then
-                    now_ms=$(awk '{ printf "%d", $1 * 1000 }' /proc/uptime)
+                    now_ms=$(awk '{ printf "%.0f", $1 * 1000 }' /proc/uptime)
                     dur_ms=$((now_ms - press_ms))
                     press_ms=0
                     dur_s=$(( (dur_ms + 500) / 1000 ))
                     [ "$dur_s" -lt 1 ] && dur_s=0
-                    log "released after $dur_s s"
-                    ACTION=released SEEN=$dur_s BUTTON=power /etc/rc.button/power
+                    if [ "$MF800B_LCD" = 1 ]; then
+                        log "released after ${dur_ms} ms"
+                        if [ "$(cat "$HELD" 2>/dev/null)" = "$press_seq" ]; then
+                            rm -f "$HELD"
+                        else
+                            rm -f "$DOWN"
+                            [ -n "$timer_pid" ] && kill "$timer_pid" 2>/dev/null
+                            if [ "$dur_ms" -ge $((LONG_HOLD * 1000)) ]; then
+                                echo "$press_seq" > "$HELD"
+                                ACTION=long SEEN="$LONG_HOLD" BUTTON=power /etc/rc.button/power
+                            elif [ "$dur_ms" -lt $((SHORT_MAX * 1000)) ]; then
+                                ACTION=released SEEN=$((dur_ms / 1000)) BUTTON=power /etc/rc.button/power
+                            else
+                                ACTION=dead SEEN=0 BUTTON=power /etc/rc.button/power
+                            fi
+                        fi
+                        timer_pid=""
+                    else
+                        log "released after $dur_s s"
+                        ACTION=released SEEN="$dur_s" BUTTON=power /etc/rc.button/power
+                    fi
                 fi
                 ;;
             *) break ;;

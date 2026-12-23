@@ -1,0 +1,160 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "Wi-Fi status lamp"
+msgstr ""
+
+msgid "Wi-Fi fault (red half)"
+msgstr ""
+
+msgid "LTE / WAN signal lamp"
+msgstr ""
+
+msgid "Modem fault (red)"
+msgstr ""
+
+msgid "Data activity (blue)"
+msgstr ""
+
+msgid "Battery charge (green)"
+msgstr ""
+
+msgid "Battery fault (red)"
+msgstr ""
+
+msgid "auto (board default: %s)"
+msgstr ""
+
+msgid "auto (board default)"
+msgstr ""
+
+msgid "%s (not present)"
+msgstr ""
+
+msgid "Pick a lamp for this role first."
+msgstr ""
+
+msgid "Blink"
+msgstr ""
+
+msgid "off"
+msgstr ""
+
+msgid "on (steady)"
+msgstr ""
+
+msgid "blink fast (100 / 100 ms)"
+msgstr ""
+
+msgid "blink rapid (150 / 150 ms)"
+msgstr ""
+
+msgid "blink (250 / 250 ms)"
+msgstr ""
+
+msgid "blink slow (500 / 500 ms)"
+msgstr ""
+
+msgid "blink very slow (1 / 1 s)"
+msgstr ""
+
+msgid "beacon (0.5 s every 10 s)"
+msgstr ""
+
+msgid "default (%s)"
+msgstr ""
+
+msgid "default"
+msgstr ""
+
+msgid "%s (custom)"
+msgstr ""
+
+msgid "custom…"
+msgstr ""
+
+msgid "Pattern for %s must be off, on or blink:ON_MS:OFF_MS."
+msgstr ""
+
+msgid "LED mapping saved and the monitors restarted."
+msgstr ""
+
+msgid "Saving failed:"
+msgstr ""
+
+msgid "Every role lamp reset to auto."
+msgstr ""
+
+msgid "Role"
+msgstr ""
+
+msgid "Now"
+msgstr ""
+
+msgid "After applying"
+msgstr ""
+
+msgid "Nothing has been written yet. Applying sets these lamps:"
+msgstr ""
+
+msgid "Preview failed:"
+msgstr ""
+
+msgid "Applying the table failed:"
+msgstr ""
+
+msgid "Table applied. Reloading so the roles above show it."
+msgstr ""
+
+msgid "Known-good tables"
+msgstr ""
+
+msgid "For a unit whose LEDs are wired differently from its board default — on HMUF02-V5, the population with green and blue the other way round. Pick the table that matches what you see, preview it, then apply."
+msgstr ""
+
+msgid "Table"
+msgstr ""
+
+msgid "Preview"
+msgstr ""
+
+msgid "Apply table"
+msgstr ""
+
+msgid "LED Setup"
+msgstr ""
+
+msgid "This is the configuration in effect now. If a unit has its Wi-Fi and LTE lamps swapped, point the roles at the correct labels; \"auto\" follows the board default, shown next to it. \"Blink\" lights the selected lamp for three seconds so you can see which one it is. Leave everything as it is and nothing changes."
+msgstr ""
+
+msgid "Lamp"
+msgstr ""
+
+msgid "Reset lamps to auto"
+msgstr ""
+
+msgid "Save & apply"
+msgstr ""
+
+msgid "Patterns"
+msgstr ""
+
+msgid "Pick a pattern for each scenario. \"default\" keeps the built-in timing shown next to it; pick a preset to pin it, or \"custom…\" to type your own blink:ON_MS:OFF_MS."
+msgstr ""
+
+msgid "Scenario"
+msgstr ""
+
+msgid "Pattern"
+msgstr ""
+
+
+msgid "Saving failed: "
+msgstr ""
+
+msgid "Preview failed: "
+msgstr ""
+
+msgid "Applying the table failed: "
+msgstr ""

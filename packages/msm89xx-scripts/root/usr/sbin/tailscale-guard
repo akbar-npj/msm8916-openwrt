@@ -1,0 +1,92 @@
+#!/bin/sh
+# tailscale-guard: recover tailscaled when it keeps its control-plane
+# connection but loses the data plane.
+#
+# Observed 2026-12-09 on hbl-mifib-v12: `tailscale status` showed every peer
+# Online, the netmap was current and `tailscale ping` answered -- while
+# tailscale0 had lost its 100.x/32 and table 52 was empty.  The accepted subnet
+# route (192.168.8.0/24) was therefore never installed, `ip route get
+# 192.168.8.1` fell through to the carrier default route, and the peer's LAN
+# was unreachable even though the tailnet looked healthy.  A restart fixed it;
+# the address takes ~20-30 s to reappear, so a short check right after the
+# restart is not evidence of failure.
+#
+# The guard acts only on that signature: tailscaled running, logged in, and
+# either no 100.x address on tailscale0 or an empty table 52.  A deliberate
+# logout is not touched (tailscale status fails there), and restarts are
+# rate-limited so a persistent fault cannot become a restart loop.
+
+. /lib/functions.sh
+
+CONFIG=tailscale-guard
+LAST=/var/run/tailscale-guard.last
+
+log() { logger -t tailscale-guard "$*"; }
+
+load_config() {
+	enabled=1
+	interval=60
+	cooldown=300
+	startup_delay=60
+
+	config_load "$CONFIG"
+	config_get_bool enabled general enabled 1
+	config_get interval general interval 60
+	config_get cooldown general cooldown 300
+	config_get startup_delay general startup_delay 60
+}
+
+ts_addr() {
+	ip -4 addr show dev tailscale0 2>/dev/null |
+		sed -n 's/.*inet \(100\.[0-9.]*\)\/.*/\1/p' | head -1
+}
+
+table52_count() {
+	ip route show table 52 2>/dev/null | grep -c .
+}
+
+healthy() {
+	[ -n "$(ts_addr)" ] || return 1
+	[ "$(table52_count)" -gt 0 ] || return 1
+	return 0
+}
+
+# tailscaled present and logged in.  `tailscale status` succeeds through a
+# data-plane desync, which is what separates "broken" from "logged out".
+wanted() {
+	[ "$enabled" = 1 ] || return 1
+	pidof tailscaled >/dev/null 2>&1 || return 1
+	tailscale status >/dev/null 2>&1 || return 1
+	return 0
+}
+
+recover() {
+	local i
+	log "desync: addr='$(ts_addr)' table52=$(table52_count) routes; restarting tailscaled"
+	/etc/init.d/tailscale restart >/dev/null 2>&1
+	i=0
+	while [ "$i" -lt 45 ]; do
+		sleep 2
+		if healthy; then
+			log "recovered: addr=$(ts_addr) table52=$(table52_count)"
+			return 0
+		fi
+		i=$((i + 1))
+	done
+	log "still desynced after restart: addr='$(ts_addr)' table52=$(table52_count)"
+	return 1
+}
+
+sleep "$startup_delay"
+while :; do
+	load_config
+	if wanted && ! healthy; then
+		now=$(date +%s)
+		last=$(cat "$LAST" 2>/dev/null || echo 0)
+		if [ $((now - last)) -ge "$cooldown" ]; then
+			echo "$now" >"$LAST"
+			recover
+		fi
+	fi
+	sleep "$interval"
+done

@@ -1,0 +1,18 @@
+# Recovery for a tailscaled data-plane desync: the control plane stays up and
+# `tailscale status` looks healthy, but tailscale0 loses its 100.x address and
+# table 52 (the accepted subnet routes) goes empty, so peer LANs become
+# unreachable.  The guard restarts tailscaled when it sees that signature.
+# See Docs/TAILSCALE_DIRECT_IPV6.md, "When the data plane desyncs".
+
+config tailscale-guard 'general'
+	option enabled '1'
+
+	# Seconds between checks.
+	option interval '60'
+
+	# Minimum seconds between two restart attempts.
+	option cooldown '300'
+
+	# Grace period after boot before the first check (tailscaled needs ~20-30 s
+	# to bring tailscale0 up, and judging it earlier would restart a healthy one).
+	option startup_delay '60'

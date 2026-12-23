@@ -1,0 +1,137 @@
+msgid ""
+msgstr "Content-Type: text/plain; charset=UTF-8\n"
+
+msgid "CPU / SoC"
+msgstr ""
+
+msgid "CPU Cores 0-1"
+msgstr ""
+
+msgid "CPU Cores 2-3"
+msgstr ""
+
+msgid "Camera Sensor"
+msgstr ""
+
+msgid "Cellular Modem (LTE)"
+msgstr ""
+
+msgid "GPU (Graphics)"
+msgstr ""
+
+msgid "PMIC (Power Management)"
+msgstr ""
+
+msgid "Sensor"
+msgstr ""
+
+msgid "Switch to Horizontal Navigation"
+msgstr ""
+
+msgid "Switch to Vertical Navigation"
+msgstr ""
+
+msgid "System Board"
+msgstr ""
+
+msgid "Thermal Status"
+msgstr ""
+
+msgid "Wireless (Wi-Fi)"
+msgstr ""
+
+msgid "Reboot to EDL"
+msgstr ""
+
+msgid "Reboot to Recovery"
+msgstr ""
+
+msgid "Expected tool:"
+msgstr ""
+
+msgid "The device will reboot into "
+msgstr ""
+
+msgid "Network access and LuCI will go down and will not come back until the device is power-cycled, flashed over USB, or booted again by hand."
+msgstr ""
+
+msgid "Proceed"
+msgstr ""
+
+msgid "Rebooting. The device will not answer on the network again until it is power-cycled."
+msgstr ""
+
+msgid "Qualcomm EDL (9008) download mode"
+msgstr ""
+
+msgid "the recovery system"
+msgstr ""
+
+msgid "The reboot tool is not installed on this device."
+msgstr ""
+
+msgid "This device has no recovery partition, so there is nothing to boot into."
+msgstr ""
+
+msgid "The device will reboot into"
+msgstr ""
+
+msgid "Colour theme"
+msgstr ""
+
+msgid "Colourful"
+msgstr ""
+
+msgid "Dark"
+msgstr ""
+
+msgid "Light"
+msgstr ""
+
+msgid "Toggle Navigation: Horizontal / Vertical"
+msgstr ""
+
+msgid "Log out"
+msgstr ""
+
+msgid "Loading..."
+msgstr ""
+
+msgid "Auto Refresh"
+msgstr ""
+
+msgid "on"
+msgstr ""
+
+msgid "off"
+msgstr ""
+
+msgid "Go to firmware upgrade..."
+msgstr ""
+
+msgid "Go to password configuration..."
+msgstr ""
+
+msgid "JavaScript required!"
+msgstr ""
+
+msgid "No password set!"
+msgstr ""
+
+msgid "There is no password set on this router. Please configure a root password to protect the web interface and enable SSH."
+msgstr ""
+
+msgid "You must enable JavaScript in your browser or LuCI will not work properly."
+msgstr ""
+
+msgid "System running in recovery (initramfs) mode."
+msgstr ""
+
+msgid "No changes to settings will be stored and are lost after rebooting. This mode should only be used to install a firmware upgrade"
+msgstr ""
+
+msgid "Horizontal"
+msgstr ""
+
+msgid "Vertical"
+msgstr ""

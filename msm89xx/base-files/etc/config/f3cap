@@ -1,0 +1,45 @@
+# BOARDS: all - ships everywhere, inert by default (enabled '0') and refuses
+# to run on a HiMI board unless allow_himi=1.
+#
+# f3cap -- rolling modem F3 (DIAG) capture.  See /usr/sbin/f3cap.
+#
+# This is a DIAGNOSTIC: it keeps the newest few short F3 windows in tmpfs and
+# preserves them when a modem reset is detected, so the reset's reason (which the
+# firmware otherwise suppresses: "THIS IS INTENTIONAL RESET, NO RAMDUMP EXPECTED")
+# can be read from the modem's own log.  It is idle-silent and storage-bounded.
+# It holds /dev/rpmsg0 for the whole run, so set enabled '0' on a production
+# image unless you are actively debugging a modem reset.
+
+config f3cap 'general'
+	option enabled '0'
+
+	# Seconds per OUTPUT file before rotation, and how many rolling files to
+	# retain (the active file is never pruned).
+	#
+	# Capture uses `diag_logtool capture-rotate`, which opens /dev/rpmsg0 ONCE
+	# and holds the fd open for the whole run, rotating only the output files.
+	# That avoids the rpmsg_char use-after-free that panicked the kernel when a
+	# loop of short `capture` calls opened and closed the endpoint repeatedly
+	# (2026-12-06: "Oops ... rpmsg_ept_cb -> __alloc_skb -> kmalloc_reserve", no
+	# modem reset; patch 819 guards only priv==NULL, not this UAF).  A long
+	# window is still preferred -- fewer, larger files -- but is no longer a
+	# panic-avoidance requirement.
+	option window '1800'
+	option keep '3'
+
+	# diag_logtool cntl-enable nssid (F3 SSID sweep width).  64 covers the
+	# message classes we care about; a 256-SSID sweep gave the same file set.
+	option mask '64'
+
+	# Where windows (and cap.log, and captured/ on reset) are written.  /tmp is
+	# a tmpfs -- captures do NOT survive an AP reboot (a modem SSR keeps them).
+	option dir '/tmp/f3'
+
+	# Seconds to release the shared DIAG lock between capture-rotate restarts,
+	# so other DIAG users (diag_nv, a status probe) are not starved.
+	option gap '1'
+
+	# The init script does NOT start f3cap on the HiMI boards (hmuf02v5, uz801,
+	# uf02), where himi-ok-guard must own /dev/rpmsg0.  Set to 1 only to override
+	# that guard for debugging -- it risks starving the HiMI_OK rewrite.
+	option allow_himi '0'

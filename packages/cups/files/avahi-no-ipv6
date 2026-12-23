@@ -1,0 +1,31 @@
+#!/bin/sh
+# Force "use-ipv6=no" in avahi-daemon.conf.
+#
+# avahi publishes every address of the host in its mDNS records, including
+# the LAN IPv6 GUA.  This router's uplink is a mobile bearer, so the carrier
+# hands out a new /64 on every reconnect and the previously announced
+# address stops existing.  A client that cached it keeps sending print jobs
+# to a dead address and fails silently - Android's print service does exactly
+# that, and the CUPS log never shows the request.  Announcing only IPv4
+# keeps the address at the LAN IP, which is stable and also reachable
+# through the tailnet subnet route.
+#
+# avahi has no per-service address-family switch, so its global config is
+# the only lever.  Called from /etc/init.d/avahi-no-ipv6 before avahi-daemon
+# starts; safe to run any number of times.
+#
+# usage: avahi-no-ipv6 [conf]
+
+conf=${1:-/etc/avahi/avahi-daemon.conf}
+
+[ -f "$conf" ] || exit 0
+
+# Leave an already-correct file alone so its mtime does not change on every
+# boot.
+grep -qx 'use-ipv6=no' "$conf" && exit 0
+
+if grep -q '^use-ipv6=' "$conf"; then
+	sed -i 's/^use-ipv6=.*/use-ipv6=no/' "$conf"
+else
+	printf 'use-ipv6=no\n' >> "$conf"
+fi

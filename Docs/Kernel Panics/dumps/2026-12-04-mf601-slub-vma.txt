@@ -1,0 +1,77 @@
+1,367,23518265,-;Unable to handle kernel NULL pointer dereference at virtual address 000000000000007f
+
+1,368,23519979,-;Mem abort info:
+
+1,369,23526766,-;  ESR = 0x0000000096000004
+
+1,370,23529538,-;  EC = 0x25: DABT (current EL), IL = 32 bits
+
+1,371,23533551,-;  SET = 0, FnV = 0
+
+1,372,23538735,-;  EA = 0, S1PTW = 0
+
+1,373,23541589,-;  FSC = 0x04: level 0 translation fault
+
+1,374,23544933,-;Data abort info:
+
+1,375,23549296,-;  ISV = 0, ISS = 0x00000004, ISS2 = 0x00000000
+
+1,376,23552932,-;  CM = 0, WnR = 0, TnD = 0, TagAccess = 0
+
+1,377,23558151,-;  GCS = 0, Overlay = 0, DirtyBit = 0, Xs = 0
+
+1,378,23563251,-;user pgtable: 4k pages, 48-bit VAs, pgdp=0000000084671000
+
+1,379,23569107,-;[000000000000007f] pgd=0000000000000000, p4d=0000000000000000
+
+0,380,23575256,-;Internal error: Oops: 0000000096000004 [#2] PREEMPT SMP
+
+4,381,23581859,-;Modules linked in: gpio_button_hotplug(O)
+
+4,382,23587793,-;CPU: 3 UID: 0 PID: 218 Comm: ifconfig Tainted: G      D    O       6.12.112 #0
+
+4,383,23593384,-;Tainted: [D]=DIE, [O]=OOT_MODULE
+
+4,384,23600982,-;Hardware name: HM-MIFIB-V18-3000 (DT)
+
+4,385,23605549,-;pstate: 60000005 (nZCv daif -PAN -UAO -TCO -DIT -SSBS BTYPE=--)
+
+4,386,23610422,-;pc : vma_interval_tree_insert+0x40/0xd4
+
+4,387,23616910,-;lr : vma_link_file+0x4c/0x80
+
+4,388,23621629,-;sp : ffff800081433830
+
+4,389,23625725,-;x29: ffff800081433830 x28: ffff8000814338f8 x27: 0000000000467000
+
+4,390,23629402,-;x26: 0000000000000000 x25: ffff800081433940 x24: 0000000000000005
+
+4,391,23636562,-;x23: ffff1b2b04542500 x22: ffff1b2b02f317c8 x21: ffff1b2b032ab9b8
+
+4,392,23643697,-;x20: ffff1b2b032ab928 x19: ffff1b2b02f317c8 x18: ffff800081433940
+
+4,393,23650732,-;x17: 0000000000000001 x16: ffffffffffffffff x15: 0000000000000001
+
+4,394,23657914,-;x14: 0000000000000004 x13: 0000ffffee083fff x12: 0000000000000001
+
+4,395,23665053,-;x11: ffff1b2b04542541 x10: 0000000000000002 x9 : 0000000000000000
+
+4,396,23672098,-;x8 : ffff1b2b02f317c8 x7 : 0000000000000000 x6 : ffff1b2b02f846f8
+
+4,397,23679270,-;x5 : 0000000000000066 x4 : ffff1b2b0296e808 x3 : 0000000000000067
+
+4,398,23686316,-;x2 : 0000000000000067 x1 : ffff1b2b032ab970 x0 : ffffffffffffffff
+
+4,399,23693505,-;Call trace:
+
+4,400,23699926,-; vma_interval_tree_insert+0x40/0xd4
+
+4,401,23702653,-; vma_link_file+0x4c/0x80
+
+4,402,23706889,-; __mmap_region+0x580/0x73c
+
+4,403,23710710,-; mmap_region+0x4c/0xd8
+
+4,404,23714317,-; do_mmap+0x2f8/0x540
+
+4,405,23717636,-; vm_mmap_pgoff+0xb8/0x100

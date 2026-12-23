@@ -3,7 +3,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=reboot-edl
-PKG_RELEASE:=4
+PKG_RELEASE:=5
 
 PKG_LICENSE:=GPL-2.0-only
 
@@ -42,6 +42,15 @@ define Package/reboot-edl/install
 	ln -sf reboot-mode $(1)/sbin/reboot-recovery
 	$(INSTALL_DIR) $(1)/etc/init.d
 	$(INSTALL_BIN) ./files/recovery-bootcount.init $(1)/etc/init.d/recovery-bootcount
+	# Ship the rc.d symlink in the package, not only via the build-time
+	# postinst enable.  The image's package list recorded the symlink, so an
+	# in-place "apk upgrade" to a package that listed only the init script
+	# removed it -- leaving a whiteout that hid the image's symlink and
+	# silently disabled the boot-failover counter reset.  Other packages here
+	# (lcd-dashboard, uci-usb-gadget, ufi-voice) ship their symlinks the same
+	# way.  START=99 in the init script matches S99.
+	$(INSTALL_DIR) $(1)/etc/rc.d
+	$(LN) ../init.d/recovery-bootcount $(1)/etc/rc.d/S99recovery-bootcount
 endef
 
 $(eval $(call BuildPackage,reboot-edl))

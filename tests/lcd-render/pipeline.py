@@ -1,0 +1,443 @@
+#!/usr/bin/env python3
+"""Exercise the controller, collector and daemon scheduling offline.
+
+The scripts run against a small fake uci, stubbed external tools and a
+controlled clock; rendering uses the shim-wrapped renderer built by run.sh.
+No device path is touched.
+"""
+import json
+import os
+import pathlib
+import signal
+import subprocess
+import sys
+import tempfile
+
+ROOT = pathlib.Path(os.environ.get("ROOT", pathlib.Path(__file__).resolve().parents[2]))
+BIN = os.environ.get("BIN")
+if not BIN:
+    sys.exit("BIN must point to the shim-wrapped renderer binary")
+BIN = str(BIN)
+FILES = ROOT / "packages" / "lcd-dashboard" / "files"
+
+FAKE_UCI = '''#!/usr/bin/env python3
+import json
+import os
+import sys
+
+path = os.environ["UCI_FAKE"]
+try:
+    with open(path) as handle:
+        data = json.load(handle)
+except FileNotFoundError:
+    data = {}
+args = sys.argv[1:]
+while args and args[0].startswith("-"):
+    option = args.pop(0)
+    if option in ("-P", "-c", "-t", "-C"):
+        args.pop(0)
+command = args[0] if args else ""
+if command == "get" and len(args) >= 2:
+    if args[1] in data:
+        print(data[args[1]])
+        sys.exit(0)
+    sys.exit(1)
+if command == "set":
+    for item in args[1:]:
+        key, _, value = item.partition("=")
+        data[key] = value
+    with open(path, "w") as handle:
+        json.dump(data, handle)
+    sys.exit(0)
+if command == "delete":
+    for name in args[1:]:
+        for key in [k for k in data if k == name or k.startswith(name + ".")]:
+            del data[key]
+    with open(path, "w") as handle:
+        json.dump(data, handle)
+    sys.exit(0)
+if command == "commit":
+    sys.exit(0)
+if command == "show":
+    sys.exit(0)
+sys.exit(1)
+'''
+
+
+FAKE_MMCLI = '''#!/usr/bin/env python3
+import os
+import sys
+
+args = sys.argv[1:]
+if "-L" in args:
+    print("/org/freedesktop/ModemManager1/Modem/0 [TEST]")
+    sys.exit(0)
+if "--messaging-list-sms" in args:
+    count = int(os.environ.get("FAKE_SMS_COUNT", "0"))
+    if count == 0:
+        print("No SMS found")
+    for index in range(count):
+        print(f"/org/freedesktop/ModemManager1/SMS/{index} (received)")
+    sys.exit(0)
+if "--voice-list-calls" in args:
+    if os.environ.get("FAKE_ACTIVE_CALL", "0") == "1":
+        print("/org/freedesktop/ModemManager1/Call/0 (ringing)")
+    sys.exit(0)
+if len(args) == 2 and args[0] == "-m":
+    print("  |     primary sim path: /org/freedesktop/ModemManager1/SIM/0")
+    print("  |                  operator name: TEST")
+    sys.exit(0)
+sys.exit(0)
+'''
+
+
+def executable(path, text):
+    path.write_text(text)
+    path.chmod(0o755)
+
+
+def replace_once(text, old, new, count=1):
+    assert text.count(old) == count, (old, text.count(old))
+    return text.replace(old, new)
+
+
+class Harness:
+    def __init__(self, tmp):
+        self.tmp = tmp
+        self.bin = tmp / "bin"
+        self.bin.mkdir()
+        self.run = tmp / "run"
+        self.run.mkdir()
+        self.scratch = tmp / "tmp"
+        self.scratch.mkdir()
+        self.uci_file = tmp / "uci.json"
+        self.uci_file.write_text("{}")
+        self.brightness = tmp / "brightness"
+        self.brightness.write_text("1\n")
+        executable(self.bin / "uci", FAKE_UCI)
+        for tool in ("mmcli", "qmicli", "iw", "ip"):
+            executable(self.bin / tool, "#!/bin/sh\nexit 1\n")
+        self.renderer_stub = tmp / "lcd-dashboard-stub"
+        executable(self.renderer_stub, "#!/bin/sh\nexit 0\n")
+
+        self.collector = tmp / "lcd-dashboard-collect"
+        source = (FILES / "lcd-dashboard-collect").read_text()
+        source = replace_once(source, "RUN=/var/run/lcd-dashboard",
+                              "RUN=" + str(self.run))
+        executable(self.collector, source)
+
+        self.ctl = tmp / "lcd-dashboard-ctl"
+        source = (FILES / "lcd-dashboard-ctl").read_text()
+        source = replace_once(source, "/usr/sbin/lcd-dashboard-collect",
+                              str(self.collector), 3)
+        source = replace_once(source, "/usr/sbin/lcd-dashboard\n",
+                              str(self.renderer_stub) + "\n", 3)
+        source = replace_once(source,
+                              "/sys/class/backlight/backlight-lcd/brightness",
+                              str(self.brightness), 3)
+        executable(self.ctl, source)
+
+        self.env = dict(os.environ,
+                        PATH=str(self.bin) + ":" + os.environ["PATH"],
+                        UCI_FAKE=str(self.uci_file),
+                        TMPDIR=str(self.scratch))
+
+    def ctl_set(self, *pairs):
+        result = subprocess.run(["sh", str(self.ctl), "--set", *pairs],
+                                env=self.env, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, timeout=30)
+        summary = result.stdout.decode(errors="replace")
+        assert result.returncode == 0, summary
+        assert "saved" in summary, summary
+
+    def uci_get(self, key):
+        result = subprocess.run([str(self.bin / "uci"), "-q", "get", key],
+                                env=self.env, stdout=subprocess.PIPE,
+                                stderr=subprocess.DEVNULL)
+        if result.returncode != 0:
+            return None
+        return result.stdout.decode().strip()
+
+    def read_view(self):
+        values = {}
+        for line in (self.run / "view").read_text().splitlines():
+            if "=" in line:
+                key, value = line.split("=", 1)
+                values[key] = value
+        return values
+
+    def render(self, view, state, at=None):
+        run_dir = self.tmp / "render-run"
+        run_dir.mkdir(exist_ok=True)
+        if isinstance(view, dict):
+            view = "".join(f"{key}={value}\n" for key, value in view.items())
+        (run_dir / "view").write_text(view)
+        (run_dir / "state").write_text(state)
+        (run_dir / "notify").unlink(missing_ok=True)
+        fb = self.tmp / "fb"
+        fb.write_bytes(bytes(65536))
+        command = ["bwrap", "--die-with-parent", "--ro-bind", "/", "/",
+                   "--dev", "/dev", "--bind", str(fb), "/dev/fb0",
+                   "--tmpfs", "/run",
+                   "--ro-bind", str(run_dir), "/run/lcd-dashboard"]
+        if at is not None:
+            command += ["--setenv", "LCD_PREVIEW_TIME", str(at)]
+        command.append(BIN)
+        result = subprocess.run(command, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, timeout=30)
+        assert result.returncode == 0, result.stdout
+        return fb.read_bytes()
+
+
+LONG_PAGES = ("operator,cpu_temp,custom1,custom2;sim,wifi,traffic,battery;"
+              "sms,missed,vpn,cpu_temp;operator,custom1,custom2,cpu_temp")
+
+
+def test_long_page_list(harness):
+    assert len(LONG_PAGES.encode()) == 116
+    harness.ctl_set("tile_rotate=1", "tile_pages=" + LONG_PAGES,
+                    "rotate_interval=10", "icon_set=modern",
+                    "colour_order=rgb", "custom1=ALPHA", "custom2=BETA")
+    assert harness.uci_get("lcd-dashboard.main.tile_pages") == LONG_PAGES
+    view = harness.read_view()
+    assert view["tile_pages"] == LONG_PAGES
+    assert len(view["tile_pages"].encode()) == 116
+
+    state = (harness.run / "state").read_text()
+    actual = harness.render(view, state, at=30)
+    control = dict(view)
+    control.update(tile_rotate="0", tile1="operator", tile2="custom1",
+                   tile3="custom2", tile4="cpu_temp")
+    expected = harness.render(control, state, at=30)
+    assert actual == expected, "long page list did not render its fourth page"
+
+    overlong = LONG_PAGES + ",custom1" * 20
+    result = subprocess.run(["sh", str(harness.ctl), "--set",
+                             "tile_pages=" + overlong], env=harness.env,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            timeout=30)
+    assert result.returncode != 0
+    assert b"too long" in result.stdout
+    assert harness.uci_get("lcd-dashboard.main.tile_pages") == LONG_PAGES
+    print("ok long-page-list")
+
+
+def test_rotation_booleans(harness):
+    for key, other in (("tile_rotate", "bottom_rotate"),
+                       ("bottom_rotate", "tile_rotate")):
+        for flag, expected in (("1", "1"), ("true", "1"), ("on", "1"),
+                               ("0", "0"), ("false", "0"), ("off", "0")):
+            harness.ctl_set(f"{key}={flag}", f"{other}=0")
+            assert harness.uci_get("lcd-dashboard.main." + key) == flag
+            view = harness.read_view()
+            assert view[key] == expected, (key, flag, view[key])
+            assert view[other] == "0", (key, flag, view[other])
+    print("ok rotation-booleans")
+
+
+def test_collector_sources(harness):
+    executable(harness.bin / "mmcli", FAKE_MMCLI)
+    cases = (
+        ({"FAKE_SMS_COUNT": "0", "FAKE_ACTIVE_CALL": "0"}, "0", "0"),
+        ({"FAKE_SMS_COUNT": "2", "FAKE_ACTIVE_CALL": "0"}, "2", "0"),
+        ({"FAKE_SMS_COUNT": "0", "FAKE_ACTIVE_CALL": "1"}, "0", "1"),
+        ({"FAKE_SMS_COUNT": "2", "FAKE_ACTIVE_CALL": "1"}, "2", "1"),
+    )
+    for extra, sms, call in cases:
+        env = dict(harness.env, **extra)
+        result = subprocess.run([str(harness.collector)], env=env,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                timeout=30)
+        assert result.returncode == 0, result.stdout
+        state = {}
+        for line in (harness.run / "state").read_text().splitlines():
+            if "=" in line:
+                key, value = line.split("=", 1)
+                state[key] = value
+        assert state.get("sms_unread") == sms, state
+        assert state.get("call_active") == call, state
+        assert "missed_calls" not in state, state
+    print("ok collector-sources")
+
+
+DAEMON_DATE = '''#!/usr/bin/env python3
+import os
+import pathlib
+
+print(pathlib.Path(os.environ["LCD_TEST_CLOCK"]).read_text().strip())
+'''
+
+DAEMON_SLEEP = '''#!/usr/bin/env python3
+import os
+import pathlib
+import signal
+import sys
+
+clock = pathlib.Path(os.environ["LCD_TEST_CLOCK"])
+now = int(clock.read_text().strip()) + int(sys.argv[1])
+clock.write_text(str(now) + "\\n")
+if now >= int(os.environ["LCD_TEST_LIMIT"]):
+    os.kill(os.getppid(), signal.SIGTERM)
+'''
+
+DAEMON_RENDER = '''#!/usr/bin/env python3
+import os
+import pathlib
+import subprocess
+import sys
+
+clock = pathlib.Path(os.environ["LCD_TEST_CLOCK"]).read_text().strip()
+with open("/dev/fb0", "wb") as handle:
+    handle.write(bytes(65536))
+result = subprocess.run([os.environ["LCD_TEST_RENDERER"]],
+                        env=dict(os.environ, LCD_PREVIEW_TIME=clock),
+                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+if result.returncode:
+    sys.stderr.write(result.stdout.decode(errors="replace"))
+    sys.exit(result.returncode)
+pathlib.Path(os.environ["LCD_TEST_FRAMES"], clock + ".raw").write_bytes(
+    pathlib.Path("/dev/fb0").read_bytes())
+'''
+
+DAEMON_STATE = {
+    "operator": "TEST", "signal": "4", "sim": "present", "wifi_mode": "AP",
+    "wifi_error": "0", "clients": "2", "rx_active": "1", "tx_active": "1",
+    "battery": "80", "charging": "0", "sms_unread": "0",
+    "call_active": "0", "vpn": "on", "cpu_temp": "47", "ssid": "SSID-TEST",
+    "key": "KEY-TEST", "ip": "192.0.2.7", "custom1": "ALPHA",
+    "custom2": "BETA",
+}
+
+
+def daemon_cadence(base_tmp, name, which, refresh, interval, middle_pages,
+                   bottom_pages, limit, expected_times):
+    tmp = base_tmp / name
+    tmp.mkdir()
+    harness = Harness(tmp)
+    daemon_bin = tmp / "daemon-bin"
+    daemon_bin.mkdir()
+    executable(daemon_bin / "uci", FAKE_UCI)
+    executable(daemon_bin / "date", DAEMON_DATE)
+    executable(daemon_bin / "sleep", DAEMON_SLEEP)
+    clock = tmp / "clock"
+    clock.write_text("0\n")
+    frames = tmp / "frames"
+    frames.mkdir()
+    fb = tmp / "daemon-fb"
+    fb.write_bytes(bytes(65536))
+    brightness = tmp / "daemon-brightness"
+    brightness.write_text("1\n")
+
+    view = {
+        "rotation": "0", "colour_order": "rgb", "icon_set": "modern",
+        "lang": "en", "top_left": "none", "top_right": "none",
+        "tile1": "none", "tile2": "none", "tile3": "none", "tile4": "none",
+        "bottom1": "none", "bottom2": "none", "tile_rotate": "0",
+        "bottom_rotate": "0", "tile_pages": "", "bottom_pages": "",
+        "rotate_interval": str(interval),
+    }
+    pages = []
+    if which in ("middle", "both"):
+        view["tile_rotate"] = "1"
+        view["tile_pages"] = ";".join(middle_pages)
+        pages = middle_pages
+    if which in ("bottom", "both"):
+        view["bottom_rotate"] = "1"
+        view["bottom_pages"] = ";".join(bottom_pages)
+        pages = bottom_pages
+    view_text = "".join(f"{k}={v}\n" for k, v in view.items())
+    state_text = "".join(f"{k}={v}\n" for k, v in DAEMON_STATE.items())
+
+    run_dir = tmp / "daemon-run"
+    run_dir.mkdir()
+    (run_dir / "view").write_text(view_text)
+    (run_dir / "state").write_text(state_text)
+    collector_stub = tmp / "collector-stub"
+    executable(collector_stub, "#!/bin/sh\nexit 0\n")
+    renderer = tmp / "renderer-wrapper"
+    executable(renderer, DAEMON_RENDER)
+    source = (FILES / "lcd-dashboardd").read_text()
+    source = replace_once(source, "RUN=/var/run/lcd-dashboard",
+                          "RUN=" + str(run_dir))
+    source = replace_once(source,
+                          "BL=/sys/class/backlight/backlight-lcd/brightness",
+                          "BL=" + str(brightness))
+    source = replace_once(source, "/usr/sbin/lcd-dashboard-collect",
+                          str(collector_stub))
+    source = replace_once(source, "/usr/sbin/lcd-dashboard", str(renderer))
+    daemon = tmp / "lcd-dashboardd"
+    executable(daemon, source)
+    harness.uci_file.write_text(json.dumps(
+        {"lcd-dashboard.main.refresh": str(refresh)}))
+
+    command = ["bwrap", "--die-with-parent", "--ro-bind", "/", "/",
+               "--tmpfs", "/sys", "--tmpfs", "/tmp", "--tmpfs", "/run",
+               "--bind", str(tmp), str(tmp),
+               "--dev", "/dev", "--bind", str(fb), "/dev/fb0",
+               "--bind", str(run_dir), "/run/lcd-dashboard",
+               "--dir", "/sys/class/backlight/backlight-lcd",
+               "--ro-bind", str(brightness),
+               "/sys/class/backlight/backlight-lcd/brightness",
+               "--setenv", "PATH", str(daemon_bin) + ":" + os.environ["PATH"],
+               "--setenv", "UCI_FAKE", str(harness.uci_file),
+               "--setenv", "LCD_TEST_CLOCK", str(clock),
+               "--setenv", "LCD_TEST_LIMIT", str(limit),
+               "--setenv", "LCD_TEST_RENDERER", BIN,
+               "--setenv", "LCD_TEST_FRAMES", str(frames),
+               "sh", str(daemon)]
+    result = subprocess.run(command, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, timeout=60)
+    (tmp / "daemon.log").write_bytes(result.stdout)
+    assert result.returncode in (-signal.SIGTERM, 128 + signal.SIGTERM), (
+        name, result.returncode, result.stdout.decode(errors="replace"))
+
+    frame_files = sorted(frames.glob("*.raw"), key=lambda p: int(p.stem))
+    observed_times = [int(p.stem) for p in frame_files]
+    assert observed_times == expected_times, (name, observed_times)
+
+    controls = [harness.render(view_text, state_text, at=i * interval)
+                for i in range(len(pages))]
+    indexes = []
+    for frame in frame_files:
+        index = (int(frame.stem) // interval) % len(pages)
+        assert frame.read_bytes() == controls[index], (name, frame.stem, index)
+        indexes.append(index)
+    assert set(indexes) == set(range(len(pages))), (name, indexes)
+    first_seen = []
+    for index in indexes:
+        if index not in first_seen:
+            first_seen.append(index)
+    assert first_seen == list(range(len(pages))), (name, first_seen)
+    print(f"ok daemon-{name}")
+
+
+def test_daemon_cadence(base_tmp):
+    middle_five = ["sim", "wifi", "traffic", "battery", "vpn"]
+    bottom_five = ["ssid,key", "ip,custom1", "custom2,ssid", "key,ip",
+                   "custom1,custom2"]
+    middle_two = ["sms,missed,vpn,cpu_temp", "sim,wifi,traffic,battery"]
+    bottom_two = ["ssid,key", "ip,custom1"]
+    daemon_cadence(base_tmp, "middle-interval-1", "middle", 5, 1,
+                   middle_five, [], 11, list(range(11)))
+    daemon_cadence(base_tmp, "bottom-interval-1", "bottom", 5, 1,
+                   [], bottom_five, 11, list(range(11)))
+    daemon_cadence(base_tmp, "middle-default", "middle", 5, 10,
+                   middle_two, [], 26, list(range(0, 26, 5)))
+    daemon_cadence(base_tmp, "bottom-default", "bottom", 5, 10,
+                   [], bottom_two, 26, list(range(0, 26, 5)))
+
+
+def main():
+    with tempfile.TemporaryDirectory(prefix="lcd-pipeline-") as tmp:
+        tmp = pathlib.Path(tmp)
+        (tmp / "ctl").mkdir()
+        harness = Harness(tmp / "ctl")
+        test_long_page_list(harness)
+        test_rotation_booleans(harness)
+        test_collector_sources(harness)
+        test_daemon_cadence(tmp)
+    print("pipeline checks passed")
+
+
+if __name__ == "__main__":
+    main()

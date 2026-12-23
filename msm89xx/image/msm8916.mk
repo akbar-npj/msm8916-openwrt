@@ -15,6 +15,18 @@ define Build/generate-squashfs-gpt
 	$(TOPDIR)/target/linux/$(BOARD)/image/generate_squashfs_gpt.sh $@
 endef
 
+# Same generator, size given as an argument.  Every board ships a second table
+# for the smaller eMMC population: the sticks come with 7,569,408 / 7,634,944 /
+# 7,405,568 sectors, and some uz801v3 units report 7,400,000 (#173), so which
+# one a unit has is only known at flash time.  flash.sh picks the board's own
+# table when it fits the medium and the largest one that fits otherwise (#103);
+# on a large unit the extra files are simply unused.
+define Build/generate-squashfs-gpt-size
+	chmod +x $(TOPDIR)/target/linux/$(BOARD)/image/generate_squashfs_gpt.sh
+	TOT_SECTORS="$(1)" RECOVERY="$(GPT_RECOVERY)" \
+	$(TOPDIR)/target/linux/$(BOARD)/image/generate_squashfs_gpt.sh $@
+endef
+
 define Build/install-flasher
 	$(CP) $(TOPDIR)/target/linux/$(BOARD)/image/flash.sh $@
 	chmod +x $@
@@ -38,8 +50,9 @@ define Device/msm8916
 	CMDLINE := "earlycon console=tty0 console=ttyMSM0,115200 root=/dev/mmcblk0p14 rootfstype=squashfs rootwait"
 	FEATURES := squashfs
 	IMAGE/system.img := append-rootfs | append-metadata
-	ARTIFACTS := squashfs-gpt_both0.bin flash.sh firmware.zip
+	ARTIFACTS := squashfs-gpt_both0.bin squashfs-gpt-7405568.bin flash.sh firmware.zip
 	ARTIFACT/squashfs-gpt_both0.bin := generate-squashfs-gpt
+	ARTIFACT/squashfs-gpt-7405568.bin := generate-squashfs-gpt-size 7405568
 	ARTIFACT/flash.sh := install-flasher
 	ARTIFACT/firmware.zip := generate-firmware
 endef
@@ -53,7 +66,13 @@ define Device/yiming-uz801v3
 	DEVICE_PACKAGES := msm89xx-scripts wpad-basic-wolfssl rmtfs uci-usb-gadget \
 		block-mount f2fs-tools tar \
 		msm-firmware-dumper reboot-edl qcom-carrier-autocfg \
+		464xlat kmod-nat46 \
 		diag-efs diag-logtool msm89xx-firmware-upgrade luci-app-update-notify luci-app-led-setup
+	# Some uz801v3 sticks report 7,400,000 sectors from `edl printgpt` (#173);
+	# the other tables do not fit those and flash.sh refuses rather than
+	# writing a backup header past the last sector.
+	ARTIFACTS += squashfs-gpt-7400000.bin
+	ARTIFACT/squashfs-gpt-7400000.bin := generate-squashfs-gpt-size 7400000
 endef
 TARGET_DEVICES += yiming-uz801v3
 
@@ -66,6 +85,7 @@ define Device/generic-uf02
 	DEVICE_PACKAGES := msm89xx-scripts wpad-basic-wolfssl rmtfs uci-usb-gadget \
 		block-mount f2fs-tools tar \
 		msm-firmware-dumper reboot-edl qcom-carrier-autocfg \
+		464xlat kmod-nat46 \
 		diag-efs diag-logtool msm89xx-firmware-upgrade luci-app-update-notify luci-app-led-setup
 endef
 TARGET_DEVICES += generic-uf02
@@ -80,6 +100,7 @@ define Device/generic-ufi001b
 	DEVICE_PACKAGES := msm89xx-scripts wpad-basic-wolfssl rmtfs uci-usb-gadget \
 		block-mount f2fs-tools tar \
 		msm-firmware-dumper reboot-edl qcom-carrier-autocfg \
+		464xlat kmod-nat46 \
 		diag-efs diag-logtool msm89xx-firmware-upgrade luci-app-update-notify luci-app-led-setup
 endef
 TARGET_DEVICES += generic-ufi001b
@@ -95,7 +116,9 @@ define Device/generic-ufi003-mb-v02
 	DEVICE_PACKAGES := msm89xx-scripts wpad-basic-wolfssl rmtfs uci-usb-gadget \
 		block-mount f2fs-tools tar \
 		msm-firmware-dumper reboot-edl qcom-carrier-autocfg \
-		diag-efs diag-logtool msm89xx-firmware-upgrade luci-app-update-notify luci-app-led-setup
+		464xlat kmod-nat46 \
+		diag-efs diag-logtool msm89xx-firmware-upgrade luci-app-update-notify luci-app-led-setup \
+		kmod-sound-msm8916-voice alsa-utils ufi-voice ufi-voice-asterisk
 endef
 TARGET_DEVICES += generic-ufi003-mb-v02
 
@@ -119,6 +142,7 @@ define Device/generic-hmuf02v5
 	DEVICE_PACKAGES := msm89xx-scripts wpad-basic-wolfssl rmtfs uci-usb-gadget \
 		block-mount f2fs-tools tar \
 		msm-firmware-dumper reboot-edl qcom-carrier-autocfg qcom-time-daemon \
+		464xlat kmod-nat46 \
 		diag-efs diag-logtool msm89xx-firmware-upgrade luci-app-update-notify luci-app-led-setup
 endef
 TARGET_DEVICES += generic-hmuf02v5
@@ -137,6 +161,7 @@ define Device/generic-mf800b
 	DEVICE_PACKAGES := msm89xx-scripts wpad-basic-wolfssl rmtfs uci-usb-gadget \
 		block-mount f2fs-tools tar \
 		msm-firmware-dumper reboot-edl qcom-carrier-autocfg \
+		464xlat kmod-nat46 \
 		diag-efs diag-logtool msm89xx-firmware-upgrade luci-app-update-notify luci-app-led-setup luci-app-battery
 endef
 TARGET_DEVICES += generic-mf800b
@@ -155,7 +180,9 @@ define Device/generic-mifib-v12
 	DEVICE_PACKAGES := msm89xx-scripts wpad-basic-wolfssl rmtfs uci-usb-gadget \
 		block-mount f2fs-tools tar \
 		msm-firmware-dumper reboot-edl qcom-carrier-autocfg \
-		diag-efs diag-logtool msm89xx-firmware-upgrade luci-app-update-notify luci-app-led-setup luci-app-battery
+		464xlat kmod-nat46 \
+		diag-efs diag-logtool msm89xx-firmware-upgrade luci-app-update-notify luci-app-led-setup luci-app-battery \
+		kmod-sound-msm8916-voice alsa-utils ufi-voice ufi-voice-asterisk luci-app-ufi-voice
 endef
 TARGET_DEVICES += generic-mifib-v12
 
@@ -168,13 +195,15 @@ define Device/generic-uf896
     SUPPORTED_DEVICES := uf896,v1.1
     FILESYSTEMS   := squashfs
     # Batteryless UFI-family stick (same 4 GB eMMC as ufi003); the build
-    # default GPT_TOT_SECTORS is used.  flash.sh reads the real size at
-    # flash time, so a mismatch only leaves a little unused space.
+    # default GPT_TOT_SECTORS is used.  flash.sh refuses to write a table that
+    # does not fit the medium, so a unit with the smaller eMMC population stops
+    # before the first write instead of being left in EDL (#71).
     # qmi-utils provides qmicli, needed by etc/init.d/uf896-modem-online
     # to switch the modem out of factory-test mode at boot.
     DEVICE_PACKAGES := msm89xx-scripts wpad-basic-wolfssl rmtfs uci-usb-gadget \
         block-mount f2fs-tools tar \
         msm-firmware-dumper reboot-edl qcom-carrier-autocfg qmi-utils \
+        464xlat kmod-nat46 \
         diag-efs diag-logtool msm89xx-firmware-upgrade luci-app-update-notify luci-app-led-setup
 endef
 TARGET_DEVICES += generic-uf896
@@ -193,6 +222,7 @@ define Device/generic-jz02
 	DEVICE_PACKAGES := msm89xx-scripts wpad-basic-wolfssl rmtfs uci-usb-gadget \
 		block-mount f2fs-tools tar \
 		msm-firmware-dumper reboot-edl qcom-carrier-autocfg \
+		464xlat kmod-nat46 \
 		diag-efs diag-logtool msm89xx-firmware-upgrade luci-app-update-notify luci-app-led-setup \
 		luci-app-battery
 endef
@@ -210,8 +240,72 @@ define Device/generic-jz0145
 	DEVICE_PACKAGES := msm89xx-scripts wpad-basic-wolfssl rmtfs uci-usb-gadget \
 		block-mount f2fs-tools tar \
 		msm-firmware-dumper reboot-edl qcom-carrier-autocfg \
-		diag-efs diag-logtool msm89xx-firmware-upgrade luci-app-update-notify luci-app-led-setup
+		464xlat kmod-nat46 \
+		diag-efs diag-logtool msm89xx-firmware-upgrade luci-app-update-notify luci-app-led-setup \
+		kmod-sound-msm8916-voice alsa-utils ufi-voice ufi-voice-asterisk qmi-raw
 endef
 TARGET_DEVICES += generic-jz0145
+
+define Device/generic-mifid
+	$(Device/msm8916)
+	DEVICE_VENDOR := Generic
+	DEVICE_MODEL := HM-MIFIB-V18
+	DEVICE_DTS := msm8916-generic-mifid
+	SUPPORTED_DEVICES := mifid,generic
+	FILESYSTEMS := squashfs
+	# misc + recovery, like the other battery boards (no rescue image yet).
+	# 3-SIM battery MiFi; same 4 GB eMMC as the other boards.
+	GPT_TOT_SECTORS := 7634944
+	GPT_RECOVERY := 1
+	DEVICE_PACKAGES := msm89xx-scripts wpad-basic-wolfssl rmtfs uci-usb-gadget \
+		block-mount f2fs-tools tar \
+		msm-firmware-dumper reboot-edl qcom-carrier-autocfg \
+		464xlat kmod-nat46 \
+		diag-efs diag-logtool msm89xx-firmware-upgrade luci-app-update-notify luci-app-led-setup \
+		luci-app-battery lcd-dashboard luci-app-lcd-dashboard \
+		kmod-sound-msm8916-voice alsa-utils ufi-voice ufi-voice-asterisk \
+		qmi-raw luci-app-ufi-voice
+endef
+TARGET_DEVICES += generic-mifid
+
+define Device/generic-jz08c-v50
+	$(Device/msm8916)
+	DEVICE_VENDOR := Generic
+	DEVICE_MODEL := JZ08C V50 4G LTE MiFi
+	DEVICE_DTS := msm8916-generic-jz08c-v50
+	SUPPORTED_DEVICES := jz08c-v50,generic
+	FILESYSTEMS := squashfs
+	# 4 GB eMMC (0x748000 sectors, verified via /sys/block/mmcblk0/size).
+	GPT_TOT_SECTORS := 7634944
+	# Battery MiFi with misc + recovery partitions.
+	GPT_RECOVERY := 1
+	DEVICE_PACKAGES := msm89xx-scripts wpad-basic-wolfssl rmtfs uci-usb-gadget \
+		block-mount f2fs-tools tar \
+		msm-firmware-dumper reboot-edl qcom-carrier-autocfg \
+		464xlat kmod-nat46 \
+		diag-efs diag-logtool msm89xx-firmware-upgrade luci-app-update-notify luci-app-led-setup \
+		luci-app-battery lcd-dashboard luci-app-lcd-dashboard
+endef
+TARGET_DEVICES += generic-jz08c-v50
+
+define Device/generic-mf800b-lcd
+	$(Device/msm8916)
+	DEVICE_VENDOR := Generic
+	DEVICE_MODEL := MF800B-LCD 4G MiFi
+	DEVICE_DTS := msm8916-generic-mf800b-lcd
+	SUPPORTED_DEVICES := mf800b-lcd,generic
+	FILESYSTEMS := squashfs
+	# No EDL push-button: needs the recovery + misc partitions.
+	# Slightly larger eMMC than the sticks (cat /sys/block/mmcblk0/size).
+	GPT_TOT_SECTORS := 7634944
+	GPT_RECOVERY := 1
+	DEVICE_PACKAGES := msm89xx-scripts wpad-basic-wolfssl rmtfs uci-usb-gadget \
+		block-mount f2fs-tools tar \
+		msm-firmware-dumper reboot-edl qcom-carrier-autocfg \
+		464xlat kmod-nat46 \
+		diag-efs diag-logtool msm89xx-firmware-upgrade luci-app-update-notify luci-app-led-setup luci-app-battery \
+		lcd-dashboard luci-app-lcd-dashboard
+endef
+TARGET_DEVICES += generic-mf800b-lcd
 
 endif

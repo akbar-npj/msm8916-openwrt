@@ -9,7 +9,7 @@ A production-ready, fully open-source OpenWrt port for Qualcomm Snapdragon 410 (
 
 Features a modern **Linux 6.12 mainline kernel**, **ModemManager 1.24**, **Qualcomm WCN36xx Wi-Fi with WPA3-SAE**, **Bluetooth (BlueZ 5.83 + SPP)**, **USB ConfigFS CDC NCM/ACM**, **mainline CPR CPU-rail scaling**, **true persistent eMMC EXT4 overlay storage**, and working **reboot-to-EDL and reboot-to-Fastboot recovery paths**.
 
-> 📚 **Docs:** [Wiki](https://github.com/akbar-npj/msm8916-openwrt/wiki) · [Build & Flashing Reference](https://github.com/akbar-npj/msm8916-openwrt/wiki/Build-and-Flashing-Reference) · [Architecture](Docs/ARCHITECTURE.md) · [Upstreaming Strategy](Docs/OPENWRT_UPSTREAMING_STRATEGY.md) · [BBR](Docs/BBR_TCP_CONGESTION_CONTROL.md) · [Stock Android Debug Toolkit](Docs/STOCK_ANDROID_SSH_AND_DEBUG_TOOLKIT_GUIDE.md) · [CI/CD Pipelines](Docs/Github%20Actions/README.md) · [LED Setup](Docs/LED_SETUP.md) · [LED hotfix for r8](Docs/LED_HOTFIX.md) · [Releasing Firmware](Docs/RELEASING_FIRMWARE.md) · [Releases & Hotfixes](https://github.com/akbar-npj/msm8916-openwrt/wiki/How-Releases-and-Hotfixes-Work) · [Release notes](RELEASE_NOTES.md)
+> 📚 **Docs:** [Wiki](https://github.com/akbar-npj/msm8916-openwrt/wiki) · [Build & Flashing Reference](https://github.com/akbar-npj/msm8916-openwrt/wiki/Build-and-Flashing-Reference) · [Architecture](Docs/ARCHITECTURE.md) · [Upstreaming Strategy](Docs/OPENWRT_UPSTREAMING_STRATEGY.md) · [BBR](Docs/BBR_TCP_CONGESTION_CONTROL.md) · [Stock Android Debug Toolkit](Docs/STOCK_ANDROID_SSH_AND_DEBUG_TOOLKIT_GUIDE.md) · [CI/CD Pipelines](Docs/Github%20Actions/README.md) · [LED Setup](Docs/LED_SETUP.md) · [LED hotfix for r8](Docs/LED_HOTFIX.md) · [Printing &amp; scanning](Docs/Printing.md) · [Releasing Firmware](Docs/RELEASING_FIRMWARE.md) · [Releases & Hotfixes](https://github.com/akbar-npj/msm8916-openwrt/wiki/How-Releases-and-Hotfixes-Work) · [Release notes](RELEASE_NOTES.md)
 
 ---
 
@@ -31,7 +31,7 @@ Recent additions on top of the base port:
 * **🔐 HTTPS on by default** — every board ships `px5g-mbedtls` and generates a per-device self-signed certificate on first boot, so LuCI answers on `https://192.168.8.1` as well as HTTP. **Reboot to EDL** and **Reboot to Recovery** are now in the System menu. See [`Docs/HTTPS.md`](Docs/HTTPS.md).
 * **🎨 Feelgood theme** — the vendored **Feelgood** theme is the default UI, with a fixed horizontal-nav drawer (no more frozen page scroll) and a login page whose icon no longer covers the form.
 * **📡 Carrier auto-provisioning** — automatic SIM/carrier MBN deployment with the QMI time daemon anchoring the modem clock before LTE attach.
-* **🔋 Battery, power button and LEDs** — `mifib-v12`, `mf800b` and `jz02` report real capacity, battery temperature and charge status, with an 85 % charge limit and a `luci-app-battery` page; on `mifib-v12`/`mf800b`/`jz02`, `pwrkey-monitor` also gives double-press reboot and long-press power-off.
+* **🔋 Battery, power button and LEDs** — `mifib-v12`, `mf800b`, `jz02` and `mf800b-lcd` report real capacity and charge status, with an 85 % charge limit and a `luci-app-battery` page (battery temperature too, except on `mf800b-lcd`, which has no thermistor); on `mifib-v12`/`mf800b`/`jz02`/`mf800b-lcd`, `pwrkey-monitor` also gives double-press reboot and long-press power-off.
 * **🚦 BBR TCP congestion control is the default** — the image no longer uses CUBIC. BBR is model-based (it measures the bearer's bandwidth and RTT) instead of loss-based, so it does not mistake LTE radio loss for congestion and does not fill the base station's buffer. Result: **latency stays near idle under a full-speed download** instead of climbing to hundreds of milliseconds. See [BBR](Docs/BBR_TCP_CONGESTION_CONTROL.md).
 
 ---
@@ -41,7 +41,7 @@ Recent additions on top of the base port:
 * **⚡ Plug-and-Play USB Networking**: High-speed **CDC NCM Ethernet** automatically bound to `br-lan` at `192.168.8.1/24` with a built-in DHCP server (avoids `192.168.1.x` subnet collisions with upstream home routers).
 * **📟 Built-in USB Serial Console**: Instant root shell on `/dev/ttyACM0` (115200 baud) over USB via CDC ACM for zero-setup terminal access, debugging, and recovery.
 * **📶 First-Boot Wi-Fi Auto-Start**: Automatically extracts Qualcomm WCNSS blobs, starts the remoteproc in-place, binds the physical radio path, and broadcasts an open `OpenWrt` 2.4 GHz AP (Channel 1, 2.412 GHz) on clean first boot.
-* **🔐 WPA3-SAE and Multi-SSID**: The wcn36xx driver advertises WPA3-SAE (PMF/IGTK), and the radio can host **two AP interfaces** at once. See [Wi-Fi](#-wi-fi).
+* **🔐 WPA3-SAE and Multi-SSID**: The wcn36xx driver advertises WPA3-SAE (PMF/IGTK), and the radio can host **two AP interfaces** at once. WPA3 costs throughput on this chip — see [Wi-Fi](#-wi-fi).
 * **🔵 Bluetooth + Serial Port Profile**: WCNSS Bluetooth over SMD with BlueZ 5.83, an SSP pairing-repair guard, and an SPP server/client for a Bluetooth serial console or TCP bridge. Bluetooth is not usable on UZ801 v3 because that board has no Bluetooth antenna. See [Bluetooth](#-bluetooth).
 * **🌡️ Thermal & Power Management**: Mainline **CPR** CPU-rail scaling (Android-parity voltage), an 800 MHz CPU OPP cap, and Wi-Fi/PMIC thermal mitigation on the HMUF02-V5. See [Thermal & Power Management](#-thermal--power-management).
 * **🛡️ Modem Stability Guard**: The A2 power rail is pinned on (`a2_pin=1`), the modem's `HiMI_OK` NV marker is rewritten after every modem boot, and `modem-bearer-watchdog` performs pre-emptive SSR recovery. See [Modem Stability](#-modem-stability).
@@ -70,9 +70,12 @@ Recent additions on top of the base port:
 
 | Board Target  | Profile Name      | Device Model               | SoC     | RAM    | Storage   | LED mapping             |
 | :------------ | :---------------- | :------------------------- | :------ | :----- | :-------- | :---------------------- |
+| **`mf800b-lcd`** | `generic-mf800b-lcd` | MF800B-LCD 4G MiFi | MSM8916 | 512 MB | 4 GB eMMC | None (no LEDs); 128x128 ST7735S SPI5 LCD |
+| **`mifid`** | `generic-mifid` | HM-MIFIB-V18 | MSM8916 | 512 MB | 4 GB eMMC | None (no LEDs); 128x128 ST7735S SPI LCD |
+| **`jz08c-v50`** | `generic-jz08c-v50` | JZ08C V50 | MSM8916 | 512 MB | 4 GB eMMC | None (no LEDs); 128x128 ST7735S SPI4 LCD |
 | **`hmuf02v5`**   | `generic-hmuf02v5`   | HMUF02-V5 (was HMU05) (250605 V0S) | MSM8916 | 512 MB | 4 GB eMMC | Green / Blue / Red      |
 | **`ufi001b`** | `generic-ufi001b` | Generic UFI001B 4G Stick   | MSM8916 | 512 MB | 4 GB eMMC | Green / Blue / Red      |
-| **`ufi003`**  | `generic-ufi003-mb-v02` | UFI003 MB V02 | MSM8916 | 512 MB | 4 GB eMMC | Green / Blue / Red      |
+| **`ufi003`**  | `generic-ufi003-mb-v02` | UFI003 MB V02 (also sold as QRZL903-01) | MSM8916 | 512 MB | 4 GB eMMC | Green / Blue / Red      |
 | **`uz801`**   | `yiming-uz801v3`  | YiMing UZ801 v3 Dongle     | MSM8916 | 512 MB | 4 GB eMMC | Green / Blue / Red      |
 | **`uf02`**    | `generic-uf02`    | Generic UF02 / UF2 Stick   | MSM8916 | 512 MB | 4 GB eMMC | Green / Blue / Red      |
 | **`mf800b`**  | `generic-mf800b`  | Generic MF800B 4G MiFi     | MSM8916 | 512 MB | 4 GB eMMC | Bi-colour WLAN/WAN      |
@@ -95,6 +98,7 @@ Recent additions on top of the base port:
 | `uf896` |    ✅       |    ✅     |          ✅           |          ✅           |           ✅            |         ✅          |         —          |
 | `jz02` |    —       |    ✅     |          ✅           |          ✅           |           ✅            |         ✅          |         —          |
 | `jz0145` |    ✅    |    ✅    |          ✅           |          ✅           |           ✅            |         ✅          |         —          |
+| `mf800b-lcd` |    ✅    |    ✅    |          ✅           |          ✅           |           ✅            |         ✅          |         —          |
 
 * UZ801 v3 has no Bluetooth antenna; its image includes the software, but Bluetooth is unavailable on that board.
 * **Concurrent AP+STA** (Station Mode) is available on **every board** — the service, the mac80211 patches and `luci-app-wifi-sta` are all target-wide; see [the guide](Docs/WiFi/AP_STA_AND_LUCI_APP.md).
@@ -113,13 +117,14 @@ Recent additions on top of the base port:
 | `uf896` |         —           |      —      |         —         |      —      |
 | `jz02` |         ✅           |      ✅      |         ✅         |      —      |
 | `jz0145` |       —            |      —       |         ✅         |      —      |
+| `mf800b-lcd` |           ✅           |      ✅      |         ✅         |      —      |
 
 * **Recovery partition** — the 17-partition layout (`misc` + `recovery`).  A `—` means the board keeps the 15-partition layout; see [`Docs/RECOVERY/`](Docs/RECOVERY/).
 * **3-SIM selection** — the JZ02 has three SIM switch lines (GPIO 1 / 22 / 23) but only the external slot (3) is accessible on the tested unit; the `sim-select` init script picks the slot from `uci sim.slot` (default 3). It is not automatic hot-swap.
-* **Power button** — mifib-v12, mf800b and jz02 have a `pm8941_pwrkey`; see [`Docs/POWER_BUTTON.md`](Docs/POWER_BUTTON.md).
+* **Power button** — mifib-v12, mf800b, jz02 and mf800b-lcd have a PMIC power key; see [`Docs/POWER_BUTTON.md`](Docs/POWER_BUTTON.md).
 * **SIM hot-swap** — the `sim-hotplug` service ships and is enabled on **every** board.  The table marks where the `sim_hotplug` line has been **confirmed**: HMUF02-V5 (verified end-to-end, ~15 s) and mifib-v12 (same modem family, enabled, not yet soaked).  A `—` means the line is untested on that board, not that the service is missing — see [`Docs/SIM_HOT_SWAP.md`](Docs/SIM_HOT_SWAP.md).
 
-> The Wi-Fi/PMIC cooling maps are in the **shared `msm8916-ufi.dtsi`** (patch 861), which every board in the target includes, so all boards get them. The `a2_pin` modem-rail hold is enabled on the **HMUF02-V5, UZ801, UF02, HM-MIFIB-V12, JZ02 and UFI003** boards — the first four carry the same HiMI baseband family (`HIMI_U01_MODEM_V1.0`) exposed to the `a2_power.c:1189` quiesce wedge, the JZ02 (`M8936FAAAANUZM`) hit the same SSR loop (`modem pc-ack timeout during resume`), and UFI003's board DTS sets `qcom,a2-pin` on `&bam_dmux`; `UFI001B` (modem `MPSS.DPM.2.0.2`, V2.0) and `MF800B` do not set it, and **UF896 does not need it** (field-tested on real hardware — no `a2_power.c:1189` quiesce wedge was observed). Everything else applies to every board. Failsafe mode is enabled on **every board except the JZ02**, whose reset pinhole is not software-visible (hardware test: no GPIO, PMIC-GPIO or power-key event), so it has no button-triggered rescue mode; failsafe has been **live-verified on the HMUF02-V5 and JZ0145**.
+> The Wi-Fi/PMIC cooling maps are in the **shared `msm8916-ufi.dtsi`** (patch 861), which every board in the target includes, so all boards get them. The `a2_pin` modem-rail hold is enabled on the **HMUF02-V5, UZ801, UF02, HM-MIFIB-V12, JZ02, UFI003, MIFID and MF800B-LCD** boards — the first four carry the same HiMI baseband family (`HIMI_U01_MODEM_V1.0`) exposed to the `a2_power.c:1189` quiesce wedge, the JZ02 (`M8936FAAAANUZM`) hit the same SSR loop (`modem pc-ack timeout during resume`), and UFI003's board DTS sets `qcom,a2-pin` on `&bam_dmux`; `UFI001B` (modem `MPSS.DPM.2.0.2`, V2.0) and `MF800B` do not set it, and **UF896 does not need it** (field-tested on real hardware — no `a2_power.c:1189` quiesce wedge was observed). Everything else applies to every board. Failsafe mode is enabled on **every board except the JZ02**, whose reset pinhole is not software-visible (hardware test: no GPIO, PMIC-GPIO or power-key event), so it has no button-triggered rescue mode; failsafe has been **live-verified on the HMUF02-V5 and JZ0145**.
 
 ### 🛠️ Adding a new board
 
@@ -132,8 +137,9 @@ Want to port a new MSM8916 device? See **[`Docs/ADDING_A_DEVICE_BOARD.md`](Docs/
 OpenWrt provides both an in-band rescue shell (**failsafe mode**) and
 software-triggered reboot paths for Qualcomm recovery modes.
 
-On the five boards with the 17-partition layout (**hmuf02v5**, **mf800b**,
-**mifib-v12**, **jz02**, **jz0145**) there is also a real **recovery partition**: run
+On the eight boards with the 17-partition layout (**hmuf02v5**, **jz02**,
+**jz0145**, **jz08c-v50**, **mf800b**, **mf800b-lcd**, **mifib-v12**, **mifid**)
+there is also a real **recovery partition**: run
 `reboot-recovery`, use **System → Reboot to Recovery** in LuCI, or let the
 bootloader fall back to it after three failed boots. The physical recovery key
 is board-specific. See
@@ -226,7 +232,7 @@ Put the USB modem into **Qualcomm Emergency Download (EDL) Mode** using any of t
 * Short the hardware **EDL test points** while plugging the stick into a USB port.
 * From Android shell (where ADB is available): `adb reboot edl`
 * From OpenWrt shell: `reboot-edl`
-* From LuCI: **System → Reboot to EDL** (installed by the `reboot-edl` package). On boards with a recovery partition (`hmuf02v5` / `mf800b` / `mifib-v12` / `jz02` / `jz0145`) the same menu also offers **System → Reboot to Recovery**.
+* From LuCI: **System → Reboot to EDL** (installed by the `reboot-edl` package). On boards with a recovery partition (`hmuf02v5` / `jz02` / `jz0145` / `jz08c-v50` / `mf800b` / `mf800b-lcd` / `mifib-v12` / `mifid`) the same menu also offers **System → Reboot to Recovery**.
 
 Verify that the host detects the device in Qualcomm EDL mode:
 
@@ -274,7 +280,7 @@ Choice [1/2/3/4]:
 
 * **Full-Device Dump (recommended first)**: `./...flash.sh --mode backup` reads the **whole device** over EDL — either as one raw image (`edl rf` → `./<device>-dump.bin`) or partition-wise (`edl rl` → `./<device>-dump/`, restore one partition with `edl w <part> <file>`). The dump is **named after the device**: the name comes from `--device-name`, a remembered `.flash-device-name`, or a prompt at backup time, so a dump from one unit is never mistaken for another's. Before any destructive mode the script checks for a dump **for this device** and, unless `--yes`, refuses to continue without one.
 * **Safety Backup**: Backs up all critical device-unique radio/calibration partitions (`fsc`, `fsg`, `modemst1`, `modemst2`, `modem`, `persist`, `sec`) into a local `saved/` directory. Every read is validated; if any backup fails (error, or an empty/short file) the script **aborts before writing anything**, leaving the device untouched.
-* **GPT Repartitioning**: Flashes the OpenWrt partition table (`*-squashfs-gpt_both0.bin`) via raw sector writes (`primary.bin`, `backup_entries.bin`, `backup_header.bin`) to repartition the eMMC safely.
+* **GPT Repartitioning**: Flashes the OpenWrt partition table (`*-squashfs-gpt_both0.bin`) via raw sector writes (`primary.bin`, `backup_entries.bin`, `backup_header.bin`) to repartition the eMMC safely. Units that shipped with the smaller 7,405,568-sector eMMC get the board's `*-squashfs-gpt-7405568.bin` table instead — the script reads the medium's real size first and never writes a table past its end.
 * **Firmware Extraction & Flashing**: Extracts `aboot.mbn`, `hyp.mbn`, `rpm.mbn`, `sbl1.mbn`, and `tz.mbn` from the board's `*-firmware.zip` and flashes them to the newly repartitioned layout.
 * **OpenWrt Installation**: Flashes the OpenWrt kernel/boot image (`*-squashfs-boot.img`), the rootfs system image (`*-squashfs-system.img`), and wipes `rootfs_data` (fast 2 MiB superblock wipe, reformatted on next boot).
 * **Partition Restoration**: Restores all previously backed-up calibration and radio partitions back to the device.
@@ -339,9 +345,9 @@ this mode rewrites the GPT to add `misc` + `recovery` and flashes the rescue
 image **without touching `boot`/`rootfs`**.
 
 > **Only applies to boards whose image ships a `recovery` partition** —
-> `hmuf02v5`, `mf800b`, `mifib-v12`, `jz02` and `jz0145` are built with
-> `GPT_RECOVERY=1`. On the other five boards the script aborts before writing
-> anything.
+> `hmuf02v5`, `jz02`, `jz0145`, `jz08c-v50`, `mf800b`, `mf800b-lcd`, `mifib-v12`
+> and `mifid` are built with `GPT_RECOVERY=1`. On the other five boards the
+> script aborts before writing anything.
 
 It is menu `3` (`--mode repartition`): it rewrites the GPT, wipes the overlay
 (fast 2 MiB superblock wipe), and flashes `recovery-<board>.img`. Because
@@ -427,6 +433,26 @@ The WCN36xx 2.4 GHz radio comes up automatically on first boot and broadcasts an
 * **Multi-SSID** is supported: up to **two AP interfaces** on the same radio (for example a main SSID and a guest SSID).
 * **Concurrent AP + STA** is supported: the radio keeps beaconing its AP **and** joins another network as a client. Configure it from **Network → Station Mode** (or `/etc/config/wifista`) — see [Concurrent AP+STA and the Station Mode LuCI app](Docs/WiFi/AP_STA_AND_LUCI_APP.md). The station is created by a service **after** the AP is up; it is deliberately *not* a `wifi-iface`, because netifd restarts the phy on every wireless change and a phy restart with a station interface configured crashes the WCNSS firmware.
 
+> [!IMPORTANT]
+> **WPA3 costs throughput on this chip.** PMF — which WPA3 requires — and A-MPDU aggregation are
+> mutually exclusive in the WCN3620 firmware: with PMF on, the AP never completes an ADDBA handshake,
+> so there is no aggregation *and* the firmware rate adaptation never leaves MCS 0–1. Measured on the
+> same client and channel: **~8–13 Mbit/s with WPA3/PMF** versus **~35–40 Mbit/s on WPA2** with
+> aggregation active. The shipped default is therefore `psk2` with PMF off; enable WPA3 only if you
+> need it. Full analysis: [WPA3 (PMF) versus aggregation](Docs/WiFi/WPA3_PMF_AND_AGGREGATION.md).
+
+> [!WARNING]
+> **Do not disable U-APSD.** Leave `wireless.default_radio0.uapsd_advertisement_enabled` at `1`.
+> With it off, an Android client falls back to legacy PS-Poll: the AP buffers frames until the DTIM
+> and the client wakes in a narrow window, which pins the link at MCS0 and gives second-scale
+> latency. The misleading part is that `tx retries`, `tx failed` and interface drops all stay at
+> **zero** — nothing is being retried, the frames are simply waiting for the client's next wake
+> window. Measured on one UFI003, same phone, same spot, same traffic: with `uapsd=0`, ping loss
+> AP→phone 16–100 % and RTT 2.8–3.8 s at 6.5 Mbit/s MCS0; with `uapsd=1`, 0 % loss over 9/9 samples
+> across 5 minutes, RTT 4–93 ms, 65–72 Mbit/s MCS7. A re-association clears the symptom, so it looks
+> fixed for a few minutes and sends you looking at rate control, RF and the driver instead of the
+> flag you changed.
+
 > [!NOTE]
 > Saving anything under *Network → Wireless* restarts the phy — the very thing that crashes the firmware. That is handled: netifd's wireless driver is wrapped by `wifi-sta-guard` (`openwrt-patches/811`), which stops the station before the phy is touched and restarts it afterwards, so **`wifi reload` and Save & Apply are safe with station mode up**. Only a radio reset that bypasses netifd (a raw `iw dev del`, `rmmod wcn36xx`, a driver rebind) still needs the manual sequence:
 > ```sh
@@ -489,8 +515,8 @@ These devices run hot in a small enclosure, and the modem's behaviour is sensiti
 * **CPU rail (mainline CPR)** — the CPU voltage is managed by mainline **CPR** (Core Power Reduction) rather than a fixed rail, matching Android's voltage for the silicon's fused speed bin. This lowers idle and mid-load CPU voltage versus a static setting.
 * **CPU OPP cap** — the top 998.4 MHz operating point is removed, so the CPUs run at up to **800 MHz** (matching Android's cap on these parts).
 * **Wi-Fi + PMIC thermal mitigation (HMUF02-V5)** — the `wcn36xx` driver exposes a cooling device that throttles the Wi-Fi transmit path, and the PMIC's thermal zone is bound to the CPU cooling device. Trips are triggered from the CPU cluster sensor, mirroring Android's `thermal-engine` "wlan" action.
-* **Battery and charge limit (mifib-v12, mf800b, jz02)** — the PM8916 fuel gauge and charger are enabled (capacity, temperature, honest charge status) and charging is capped at **85 %** (resume at 80 %) to spare the cell.  A LuCI page, a battery LED monitor and `battery-ctl` ship in `luci-app-battery`.  See **[`Docs/BATTERY.md`](Docs/BATTERY.md)**.
-* **Power button (mifib-v12, mf800b)** — a long press powers off (or reboots cleanly while plugged in), a double press reboots.  See **[`Docs/POWER_BUTTON.md`](Docs/POWER_BUTTON.md)**.
+* **Battery and charge limit (mifib-v12, mf800b, jz02, mifid, jz08c-v50, mf800b-lcd)** — the PM8916 fuel gauge and charger are enabled (capacity, honest charge status; temperature where the PCB wires a thermistor, `mf800b-lcd` reports `-ENODATA`) and charging is capped at **85 %** (resume at 80 %) to spare the cell.  A LuCI page, a battery LED monitor and `battery-ctl` ship in `luci-app-battery`.  See **[`Docs/BATTERY.md`](Docs/BATTERY.md)**.
+* **Power button (mifib-v12, mf800b, jz02, mf800b-lcd)** — a long press powers off (or reboots cleanly while plugged in), a double press reboots.  See **[`Docs/POWER_BUTTON.md`](Docs/POWER_BUTTON.md)**.
 
 ```bash
 # Inspect the thermal zones and their cooling devices
@@ -646,6 +672,32 @@ logread -f -e carrier-autocfg
 
 ---
 
+## 🌐 IPv6 on the LAN
+
+`network.lan.ip6assign='60'` is the **stock OpenWrt default**, and the LAN bridge
+advertises an IPv6 prefix by router advertisement. On a carrier that routes only
+the modem's own `/128` — no prefix delegation, no NAT66 — clients still configure
+a global address from that advertisement, prefer it over IPv4, and stall. On
+Android the network shows "connected, no internet" and stops auto-reconnecting.
+
+This is documented rather than changed: a carrier that *does* delegate a routable
+prefix must keep working, and the two cases look identical in configuration. If
+you see the symptom, stop advertising on the LAN:
+
+```sh
+uci set dhcp.lan.ra='disabled'
+uci set dhcp.lan.dhcpv6='disabled'
+uci set dhcp.lan.ndp='disabled'
+uci commit dhcp
+/etc/init.d/odhcpd restart
+```
+
+The router keeps its own IPv6; clients fall back to IPv4 only. The full
+explanation, the stronger `network.lan.ipv6='0'` variant, and how to re-enable
+it are in [`Docs/IPV6_ON_LAN.md`](Docs/IPV6_ON_LAN.md).
+
+---
+
 ## 📂 Partition Layout (eMMC /dev/mmcblk0)
 
 | Partition    | Label               | Size     | Type     | Purpose                                                              |
@@ -666,17 +718,22 @@ This repository hosts a live APK feed on GitHub Pages with all pre-compiled Qual
 
 The feed is **signed with a pinned key**. Every image ships the matching public key and a boot service (`apk-key-refresh`) that re-syncs it from a stable URL, so a device flashed with an older image can never be left rejecting the feed with `UNTRUSTED signature`.
 
-### Enable Custom Feeds on Device
+### Package Feeds (already configured)
+
+Every feed URL this project serves is written into
+`/etc/apk/repositories.d/distfeeds.list` at build time, from the release the
+image was built for, so a device tracks its own release with no help:
 
 ```bash
-cat << 'EOF' > /etc/apk/repositories.d/customfeeds.list
-https://akbar-npj.github.io/msm8916-openwrt/releases/25.12.6/targets/msm89xx/msm8916/packages/packages.adb
-https://akbar-npj.github.io/msm8916-openwrt/releases/25.12.6/packages/aarch64_generic/base/packages.adb
-https://akbar-npj.github.io/msm8916-openwrt/releases/25.12.6/packages/aarch64_generic/packages/packages.adb
-EOF
-
 apk update
+cat /etc/apk/repositories.d/distfeeds.list
 ```
+
+`customfeeds.list` is the upstream placeholder for feeds *you* add, and
+`msm89xx-customfeeds.list` carries the upstream `download.openwrt.org` packages
+(telephony, video, …). Do not add this project's URLs to `customfeeds.list` by
+hand: they are already in `distfeeds.list`, and a hand-copied line pins one
+release version and silently stops tracking it at the next firmware update.
 
 ### Install Extra Drivers & Packages
 
@@ -703,6 +760,21 @@ apk upgrade luci-app-firmware-upgrade  # the upgrade page
 
 CI rebuilds the one changed package against the **same toolchain and kernel** as the released firmware, splices it into this feed and re-signs the index with the pinned key — so no repository line and no key ever change on the device. `luci-app-update-notify` puts a *"N package updates are available"* notice on the dashboard.
 
+`apk upgrade` also ends with an error that is expected, not a fault:
+
+```
+The following packages are no longer available from a repository:
+  base-files
+1 error; 309 packages
+```
+
+`base-files` is pinned in `/etc/apk/world` (every OpenWrt image does this) and the
+shared feed deliberately does not carry it, so a device on an older revision is
+never offered an update it cannot apply. The upgrades listed above the message
+are still applied — only the exit status is affected. Do **not** reach for
+`apk upgrade --prune` to silence it: apk treats the unavailable `base-files` as
+prunable and deletes it.
+
 What a hotfix **cannot** carry is anything baked into the image — the kernel, a driver, a preinit hook, `base-files`. Those need a firmware release, which the device then installs itself (see [Upgrading from the device](#-upgrading-from-the-device-r3-and-later)). The full process is in [Releases & Hotfixes](https://github.com/akbar-npj/msm8916-openwrt/wiki/How-Releases-and-Hotfixes-Work).
 
 The packages authored and vendored in this repo (DIAG tools, carrier autoconfig,
@@ -712,6 +784,24 @@ Bluetooth SPP, LuCI apps, …) are documented in
 Every custom on-device program answers `--help` (or `-h`) with its options, the
 `uci` keys it reads, and the `logread` tag to watch — for example
 `diag-bind --help`, `modem-bearer-watchdog --help`, `diag_nv --help`.
+
+---
+
+## 🙏 Acknowledgements
+
+**VoLTE and call audio** exist here because of
+**[@isprogrammer](https://github.com/isprogrammer)**, whose
+[`voice_calls_new`](https://github.com/isprogrammer/msm8916-openwrt/tree/voice_calls_new) branch
+we ported rather than reinvented: the `q6voice` kernel patch, the `ufi-voice` package
+(`imsdcm` verbatim, `ufi-voiced` as the base), the voice-aware `modem-bearer-watchdog` gate and
+its test suite, and the LuCI watchdog options. The `q6voice` driver inside that patch is
+**Stephan Gerhold**'s work from [msm8916-mainline](https://github.com/msm8916-mainline/linux).
+The exact file-by-file record is in
+[`Docs/Modem Stability/221_VOLTE_GUIDE.md`](Docs/Modem%20Stability/221_VOLTE_GUIDE.md#17-acknowledgements-and-provenance).
+
+Board bring-up, the failsafe console, the modem-stability investigation and the DIAG tooling are
+the work of this repo's maintainers and contributors; per-board credits are listed in
+[`MAINTAINERS.md`](MAINTAINERS.md).
 
 ---
 

@@ -108,7 +108,7 @@
 						<div id="indicators" class="pull-right"></div>
 						<span id="nav_layout_btn" class="label theme-toggle-btn nav-toggle" title="{{ _('Toggle Navigation: Horizontal / Vertical') }}">
 							<span class="toggle-icon">⬌</span>
-							<span class="nav-label">Horizontal</span>
+							<span class="nav-label">{{ _('Horizontal') }}</span>
 						</span>
 						<span id="theme_switch" class="theme-switch" role="group" aria-label="{{ _('Colour theme') }}">
 							<button type="button" data-style="dark" aria-pressed="true" title="{{ _('Dark') }}"><span class="switch-icon" aria-hidden="true">◐</span><span class="switch-label">{{ _('Dark') }}</span></button>

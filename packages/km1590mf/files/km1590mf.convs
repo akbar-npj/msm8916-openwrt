@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Let CUPS turn a PDF job into the CUPS raster that the pagepro 1590MF PPD
+# filter consumes.  Without this, a PDF job reaches cupsd with no filter
+# able to produce application/vnd.cups-raster, and the queue rejects it.
+
+application/pdf	application/vnd.cups-raster	0	pdftoraster

@@ -1,0 +1,43 @@
+From: OpenWrt msm8916 feed
+Subject: [PATCH] sane: do not fail sane_init when libusb is unavailable
+
+sane_km1590mf_init() returned an error as soon as libusb_init() failed.
+The SANE dll layer treats a failed sane_init() as "backend unusable" and
+never calls sane_get_devices(), so the brscan "net <host>" targets in
+km1590mf.conf were never listed.
+
+That makes the backend unusable on any host without a USB host
+controller.  On the msm8916 routers there is no /dev/bus/usb at all, so
+libusb_init() always fails with LIBUSB_ERROR_OTHER and scanimage -L
+printed
+
+    km1590mf: libusb_init failed: LIBUSB_ERROR_OTHER
+    No scanners were identified
+
+even with a reachable printer on TCP 54921.
+
+USB enumeration is already best effort in sane_get_devices(), which
+skips it when usb_ctx is NULL.  Treat the libusb failure the same way in
+sane_init(): warn and continue.  The message is logged at debug level 1
+so it does not appear on every scanimage invocation on USB-less hosts.
+
+--- a/scanner/km1590mf.c
++++ b/scanner/km1590mf.c
+@@ -871,9 +871,15 @@
+     if (!usb_ctx) {
+         int rc = libusb_init(&usb_ctx);
+         if (rc < 0) {
+-            DBG(0, "libusb_init failed: %s", libusb_error_name(rc));
++            /* USB is optional.  A host with no /dev/bus/usb (e.g. an
++             * OpenWrt router with no USB host controller) must still be
++             * able to use the brscan targets from km1590mf.conf, so do
++             * not fail sane_init here.  Logged at level 1: the failure is
++             * expected on such hosts and would otherwise appear on every
++             * scanimage invocation. */
++            DBG(1, "libusb_init failed: %s (USB unavailable, network only)",
++                libusb_error_name(rc));
+             usb_ctx = NULL;
+-            return map_usb_error(rc);
+         }
+     }
+ 

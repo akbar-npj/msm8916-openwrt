@@ -1,50 +1,39 @@
 --- a/drivers/net/wireless/ath/wcn36xx/main.c
 +++ b/drivers/net/wireless/ath/wcn36xx/main.c
-@@ -515,6 +515,17 @@
- 			 key_conf->key,
- 			 key_conf->keylen);
- 
-+	/*
-+	 * Management Frame Protection (802.11w / WPA3).
-+	 *
-+	 * The BIP key (IGTK, AES-CMAC) is kept and used entirely in
-+	 * software by mac80211: the firmware has no transmit path for
-+	 * protecting group-addressed robust management frames.
-+	 * Returning 1 tells mac80211 to handle this key in software.
-+	 */
-+	if (key_conf->cipher == WLAN_CIPHER_SUITE_AES_CMAC)
-+		return 1;
-+
- 	mutex_lock(&wcn->conf_mutex);
- 
- 	switch (key_conf->cipher) {
-@@ -526,6 +537,17 @@
- 		break;
- 	case WLAN_CIPHER_SUITE_CCMP:
- 		vif_priv->encrypt_type = WCN36XX_HAL_ED_CCMP;
-+		/*
-+		 * Management Frame Protection (802.11w / WPA3).
-+		 *
-+		 * wcn36xx_set_tx_mgmt() always marks management frames
-+		 * with dpu_ne=1 (no hardware encryption), so the firmware
-+		 * cannot protect robust management frames for us. Ask
-+		 * mac80211 to CCMP-encrypt management frames in software
-+		 * while the firmware keeps doing data-frame crypto.
-+		 */
-+		if (key_conf->flags & IEEE80211_KEY_FLAG_PAIRWISE)
-+			key_conf->flags |= IEEE80211_KEY_FLAG_SW_MGMT_TX;
- 		break;
+@@ -530,6 +530,13 @@ static int wcn36xx_set_key(struct ieee80211_hw *hw, enum set_key_cmd cmd,
  	case WLAN_CIPHER_SUITE_TKIP:
  		vif_priv->encrypt_type = WCN36XX_HAL_ED_TKIP;
-@@ -1422,6 +1444,7 @@
+ 		break;
++	case WLAN_CIPHER_SUITE_AES_CMAC:
++	case WLAN_CIPHER_SUITE_BIP_CMAC_256:
++	case WLAN_CIPHER_SUITE_BIP_GMAC_128:
++	case WLAN_CIPHER_SUITE_BIP_GMAC_256:
++		/* Handled in software by mac80211 */
++		ret = -EOPNOTSUPP;
++		goto out;
+ 	default:
+ 		wcn36xx_err("Unsupported key type 0x%x\n",
+ 			      key_conf->cipher);
+@@ -540,5 +540,7 @@ static int wcn36xx_set_key(struct ieee80211_hw *hw, enum set_key_cmd cmd,
+ 	switch (cmd) {
+ 	case SET_KEY:
++		if (key_conf->cipher == WLAN_CIPHER_SUITE_CCMP)
++			key_conf->flags |= IEEE80211_KEY_FLAG_SW_MGMT_TX;
+ 		if (WCN36XX_HAL_ED_TKIP == vif_priv->encrypt_type) {
+ 			/*
+ 			 * Supplicant is sending key in the wrong order:
+@@ -1422,6 +1431,10 @@ static int wcn36xx_init_ieee80211(struct wcn36xx *wcn)
  		WLAN_CIPHER_SUITE_WEP104,
  		WLAN_CIPHER_SUITE_TKIP,
  		WLAN_CIPHER_SUITE_CCMP,
 +		WLAN_CIPHER_SUITE_AES_CMAC,
++		WLAN_CIPHER_SUITE_BIP_CMAC_256,
++		WLAN_CIPHER_SUITE_BIP_GMAC_128,
++		WLAN_CIPHER_SUITE_BIP_GMAC_256,
  	};
  
  	ieee80211_hw_set(wcn->hw, TIMING_BEACON_ONLY);
-@@ -1431,6 +1454,7 @@
+@@ -1431,6 +1444,7 @@ static int wcn36xx_init_ieee80211(struct wcn36xx *wcn)
  	ieee80211_hw_set(wcn->hw, HAS_RATE_CONTROL);
  	ieee80211_hw_set(wcn->hw, SINGLE_SCAN_ON_ALL_BANDS);
  	ieee80211_hw_set(wcn->hw, REPORTS_TX_ACK_STATUS);

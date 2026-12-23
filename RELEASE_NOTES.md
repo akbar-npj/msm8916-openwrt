@@ -1,51 +1,79 @@
 > 📖 **Full build & flashing guide →** <https://github.com/akbar-npj/msm8916-openwrt/wiki/Build-and-Flashing-Reference>
 
-## v25.12.6-r9 — Feature highlights
+## v25.12.6-r10 (2026-12-06) — built from `main`
 
-- 🛡️ **A raw-IP redirect to an IFB could reboot the router.** With `tc` ingress `mirred` on
-  `wwan0` (what SQM/CAKE does when it shapes the LTE interface through an IFB) and inbound
-  traffic, the kernel panicked with `skb_under_panic` and the unit rebooted; disabling CAKE did
-  not help, because `mirred` runs first. On an L3 device there is no L2 header, so `skb->mac_len`
-  holds a buffer offset rather than a header length, and the push walked one byte past the
-  headroom. `act_mirred` now asks the source device whether it has an L2 header at all, and drops
-  a packet it cannot fit instead of panicking.
+> 🆕 **Rebuilt r10.** This test image rolls up every fix merged since the first r10
+> build (2026-11-24): Wi-Fi defaults and stability, the LCD dashboard, VoLTE
+> provisioning, flow offload and Tailscale. Devices on r9 are unaffected until it
+> is promoted.
 
-- 🎧 **The voice audio path is in the kernel now.** The q6voice stack (MVM, CVS, CVP) over APR,
-  internal BT-SCO ports, in-call record taps and playback, as `kmod-sound-msm8916-voice` in the
-  feed for every board, with the card enabled on `mifib-v12` and `ufi003-mb-v02`. This is the
-  kernel half only — the userspace voice packages are not part of this release.
+- 🆕 **New board: HM-MIFIB-V18** (`mifid`) — a battery MiFi with a 1.8" ST7735R LCD on SPI5,
+  a PM8916 MPP backlight and SIM-rail GPIO hogs. It ships a framebuffer status dashboard
+  (signal, battery, SIM/SMS/call tiles and popups) with a LuCI editor; the LuCI page is gated
+  on the framebuffer, so boards without an LCD do not show it. The VoLTE stack is enabled on
+  this image by default, and the modem's A2 power domain is pinned so the quiesce race that
+  dropped the bearer on the V12 cannot fire on this board.
 
-- 🔧 **A modem assertion during calls.** `bam_dmux_pc_irq()` compared the power-control line
-  against `pc_state` before taking the lock; the RX watchdog can resync the same edge first, and
-  the double ack left the A2 handshake one toggle off, which the modem answers with
-  `a2_power.c:3017:A2 Assertion Failed`. The state is re-checked under the lock.
+- 📶 **Wi-Fi: faster, and it no longer wedges.**
+  - **WPA2 by default.** A secured AP now comes up as WPA2 (`psk2`, `ieee80211w=0`). The WCN3620
+    firmware refuses AP Action frames to a keyed peer while PMF is on, so ADDBA never completes
+    and downlink collapses from ~31.8 to ~6.6 Mbit/s. WPA3 stays opt-in; the LuCI update-notify
+    page warns while a WPA3/PMF AP is active and remembers the dismissed config.
+  - **20 dBm TX power on every board** (was mac80211 `auto`, which settled at the 25 dBm
+    regulatory maximum). An existing override is kept.
+  - **RA start rate is MCS 7 (135) on the WCN3620**, so rate adaptation no longer sticks at
+    MCS 1 under PMF; an A/B on a WPA2 AP shows no regression.
+  - **The A-MPDU start latch is released on a failed BA start**, so a refused aggregation no
+    longer disables that TID until the station is re-added.
+  - **A stale scan message no longer blocks the whole radio.** A scan in flight when the STA
+    interface was recreated left `scan_msg` set forever and every later scan returned `-EBUSY`;
+    it is now flushed when the interface is removed.
+  - **Station recovery** (from the first r10): a wedged 4-way handshake recovers in ~30 s
+    instead of nine minutes, and a default-on probe-TX recovery keeps the WCN3620 TX path alive.
 
-- 💡 **LED setup was rebuilt around roles.** Lamps are mapped by role (WAN, WLAN, battery) instead
-  of by stock name, patterns are chosen from a dropdown instead of typed, the stock LED page is
-  hidden, the battery roles are only offered on boards that have a battery, and the `hmuf02v5`
-  colours are corrected (green is LTE, blue is Wi-Fi).
+- 📞 **VoLTE works on weak 4G and provisions out of the box.**
+  - **Silent calls on a 3G fallback** (first r10): the voice daemon now picks the DSP session
+    from the call's actual radio access, not the IMS registration state, so a call that drops
+    to 3G no longer routes into an unregistered VoLTE session and goes silent both ways.
+  - **IMS-capable carrier profile.** Carrier rows that shipped a data-only MCFG profile never
+    published the IMS service, so VoLTE could never register. They now use the IMS-capable
+    profile and pin the RAT to 4G. Verified on the MFIB-V12: IMS registers and the bearer comes
+    up dual-stack.
+  - **Default SIP password `1234567890`** for the built-in `100`/`101` accounts, so phones are
+    trivial to provision. An existing password (UCI or `pjsip.conf`) is left alone and can be
+    changed per account.
+  - **Clean call teardown** (first r10): the DSP's benign STOP status `1` is no longer logged as
+    `q6voice ... command 0x11239 failed with error 1`.
 
-- 📶 **A Wi-Fi station that wedged in the 4-way handshake took nine minutes to come back.** The
-  station interface is now re-armed in about 30 seconds, `DELETE_BSS` is retried and its handle
-  dropped when it fails, and handshake-timeout reloads are counted so the recovery can tell a
-  stubborn AP from a dead driver.
+- 🔋 **Battery charge-limit logging** (first r10). The monitor logs every state transition
+  (waiting / hold / charge / idle / unplugged) instead of only once at startup, and a stop or
+  restart while holding restores the real charge current instead of capturing the 90 mA hold
+  floor. It is in the shared `luci-app-battery` package, so it applies to **HM-MIFIB-V12** and
+  HM-MIFIB-V18 alike.
 
-- 🎬 **Hardware H.264.** `kmod-video-qcom-venus` and the Venus 1.8 firmware ship on every board,
-  so encode and decode run on the video core instead of the CPU. It is a module, not part of the
-  default image payload, on every board including `jz0145`.
+- 🌐 **Networking.**
+  - **Software flow offloading is on by default** — the only offload this SoC can do (no
+    forwarding engine, and no driver in the path implements `ndo_setup_tc`). A user who turned
+    it off keeps that value.
+  - **Tailscale exit nodes work** — `tailscale0` is added to the LAN zone so fw4 forwards peer
+    traffic out the uplink instead of dropping it.
+  - **IPv4 policy routing is enabled** (`IP_ADVANCED_ROUTER`, `IP_MULTIPLE_TABLES`,
+    `IP_MROUTE_MULTIPLE_TABLES`), fixing builds that relied on multiple routing tables (#149).
+  - **IPv6-only carriers get native IPv4 via CLAT (464XLAT)** (first r10): a bearer that comes up
+    without an IPv4 address gets a NAT64/IPv4 translation path.
 
-- 🆕 **New board `jz0145`** (`jz0145-v33`) — a UFI003-class stick, with the A2 power domain held
-  active so its modem stays up.
+- 🖥️ **LCD dashboard (`mifid`).**
+  - **Correct colours** — the ST7735R panels are BGR-wired but the driver programs MADCTL in RGB
+    order, so red and blue were swapped; converted once in the renderer.
+  - **Rotation** 0/90/180/270 via UCI and a LuCI selector, and the fbcon blinking cursor at the
+    panel corner is hidden.
+  - **New tiles: VPN state and CPU temperature**, plus a boot logo.
+  - **128×128 panel offset fixed** (GRAM `(2,1)`) and the border noise cleared.
 
-- 💾 **Recovery images**: UZ801 is now buildable, the `dropbearkey` multicall symlink is included,
-  and UFI003 image names keep their hyphens.
-
-- ⚠️ **Reflash to move to r9 — do not mix it with r8 packages.** The kernel config changed, so the
-  kernel's ABI tag changed with it. The LuCI Firmware Upgrade page is the normal path and handles
-  this; what does not work is `apk add` of a kmod on an r8 unit after r9 is published, because the
-  feed then carries only r9's kmods.
-
-- 🧰 **Also**: filesystem, netfilter, QoS, storage, misc and sound kmods are enabled; Israeli APNs
-  added; the firmware-upgrade page clears its hotfix banner after installing; one hotfix entry per
-  package; CI moved off Node 20 onto `ubuntu-24.04` and keeps board-build images as a 7-day
-  artifact; redundant BFQ settings dropped from the target config.
+- 🧰 **Also**: mac80211 `kmod` release r4, and `hmuf02v5` keeps `kmod-wcn36xx` in the shipped
+  image; a `cfgwrite` debugfs node (`echo "226 0" > .../wcn36xx/cfgwrite`) for the #122
+  power-save sweep (a diagnostic, not a default); carrier provisioning provisions the modem's
+  default profile, refreshes the LTE attach context and activates the carrier MCFG; the
+  VoLTE/IMS stack ships on `jz0145` too; the publish-kmod workflow bumps the package that owns
+  each kmod; a per-unit baseband identity recorder and manifests are added; and shared LCD
+  base-files changes carry board markers so the board-profile gate stays accurate.

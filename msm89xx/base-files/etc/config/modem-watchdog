@@ -90,6 +90,21 @@ config recovery 'recovery'
 	option data_plan '1'
 	option drop_default_route '0'
 
+	# --- 464XLAT/CLAT fallback for a carrier-side IPv4 outage ---
+	# BOARDS: all - a carrier that black-holes IPv4 affects every board the
+	# same way; the feature is off unless clat_fallback is set.
+	# Observed 2026-12-06: the carrier kept the bearer's IPv4 ADDRESS but its
+	# IPv4 PATH was black-holed (TX>0, RX=0) while IPv6 worked.  No modem restart
+	# can fix that, and IPv4-only LAN clients are stranded.  When the watchdog
+	# sees that state it brings up network.clat (464xlat) and routes IPv4 over
+	# the carrier's NAT64, then releases it when the native IPv4 path recovers.
+	# Requires NAT64/DNS64 on the carrier; without it the CLAT fails to come up
+	# and the native path is left untouched (logged, retried at most every 2 min).
+	# clat_prefix forces the NAT64 prefix (e.g. 64:ff9b::/96) for a carrier that
+	# runs NAT64 but not DNS64; leave empty to discover it via ipv4only.arpa.
+	option clat_fallback '0'
+	option clat_prefix ''
+
 	# NOTE: the pre-emptive SSR (preemptive_ssr_enabled / preemptive_ssr_interval)
 	# and the himi_ok_* keys are GONE.  The pre-emptive SSR existed only to defer
 	# the ~900 s lte_ml1 fatal; the root-cause fix is the HMUF02-V5-only HiMI_OK guard

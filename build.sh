@@ -323,6 +323,25 @@ ensure_openwrt() {
 }
 
 
+# Project packages live in packages/ and are COPIED into the OpenWrt tree by
+# openwrt-prepare.sh.  The copy is not covered by the prepared-state
+# fingerprint, which only watches openwrt-patches/ and openwrt-overlay/, so a
+# tree prepared on an older branch keeps building the older code.  Measured
+# 2026-12-09: openwrt/package/msm8916/cups still held cups 2.2.12, and
+# "make package/cups/compile" rebuilt 2019 code while the repository said
+# 2.4.20 -- the only clue was the .apk filename.
+sync_project_packages() {
+
+    [ -d "$REPO_DIR/packages" ] || return 0
+
+    rm -rf "$OPENWRT_DIR/package/msm8916"
+
+    mkdir -p "$OPENWRT_DIR/package"
+
+    cp -a "$REPO_DIR/packages" "$OPENWRT_DIR/package/msm8916"
+}
+
+
 prepared_version() {
 
     [ -f "$OPENWRT_DIR/.builder-state" ] || return
@@ -539,6 +558,15 @@ ensure_prepared() {
 
     ensure_openwrt
 
+    # The project packages are copied into the tree, and that copy is not
+    # covered by the prepared-state fingerprint (which only watches
+    # openwrt-patches/ and openwrt-overlay/).  Re-sync it on every build: a
+    # leftover copy silently builds the old version.  Measured 2026-12-09:
+    # openwrt/package/msm8916/cups still held cups 2.2.12 from an earlier
+    # branch, so "make package/cups/compile" rebuilt 2019 code while the
+    # repository said 2.4.20, and the only clue was the .apk filename.
+    sync_project_packages
+
     prepared="$(prepared_version || true)"
 
     if [ "$prepared" = "$version" ] && prepared_tree_in_sync; then
@@ -680,6 +708,20 @@ guard_check() {
     fi
 
     ok "In sync: msm89xx/ and packages/ match the live OpenWrt tree."
+
+    # The hooks are per-clone (core.hooksPath), so a fresh clone silently runs
+    # without them -- and a hook that is not installed looks exactly like a
+    # hook with nothing to do.
+    if git -C "$REPO_DIR" rev-parse --git-dir >/dev/null 2>&1; then
+        if [ "$(git -C "$REPO_DIR" config core.hooksPath 2>/dev/null)" != ".githooks" ]; then
+            warn "The repository hooks are not installed: core.hooksPath is not .githooks."
+            warn "  .githooks/pre-push keeps a private branch off the public remote, and"
+            warn "  refuses to publish it while it is behind main."
+            warn "  Install them with: scripts/install-hooks.sh"
+            return 1
+        fi
+        ok "Repository hooks installed (.githooks)."
+    fi
 
     [ "$deep" -eq 1 ] || return 0
 
@@ -1020,6 +1062,43 @@ build_kernel() {
     report_new_artifacts "$start" "kernel modules" "*.ko"
 }
 
+# A package is only packaged when its CONFIG_PACKAGE_<name> symbol is set:
+# package-pack.mk guards the ipkg/apk target on it, so "make package/x/compile"
+# compiles the code and produces nothing else.  The board diffconfig selects
+# what ships in the image, and a hotfix target usually does not ship there
+# (cups, km1590mf are feed-only), so a single-package publish built nothing
+# and the workflow refused with "The build produced no cups-daemon .apk"
+# (measured 2026-12-09).
+#
+# Select every package the Makefile defines -- a directory such as cups or
+# km1590mf builds several -- and let `make defconfig` resolve the rest.
+select_package_symbols() {
+
+    local path="$1"
+    local mk="$OPENWRT_DIR/$path/Makefile"
+    local names name added=0
+
+    [ -f "$mk" ] || return 0
+
+    # Only the real definitions: "define Package/foo", not
+    # "define Package/foo/install" or "define Package/foo/Default".
+    names="$(sed -n 's/^define Package\/\([A-Za-z0-9._-]*\)$/\1/p' "$mk")"
+
+    [ -n "$names" ] || return 0
+
+    for name in $names; do
+
+        grep -qx "CONFIG_PACKAGE_$name=m" "$OPENWRT_DIR/.config" 2>/dev/null && continue
+
+        echo "CONFIG_PACKAGE_$name=m" >> "$OPENWRT_DIR/.config"
+        added=1
+    done
+
+    [ "$added" = "1" ] || return 0
+
+    run_openwrt_make "make defconfig V=sc"
+}
+
 # Build an already-resolved package path. Assumes ensure_prepared has run.
 build_package_path() {
 
@@ -1029,11 +1108,13 @@ build_package_path() {
 
     ensure_config "$board"
 
+    select_package_symbols "$path"
+
     start="$(date +%s)"
 
     run_openwrt_make "make $path/compile V=s"
 
-    report_new_artifacts "$start" "packages" "*.ipk"
+    report_new_artifacts "$start" "packages" "*.apk"
 }
 
 # Rebuild one package: ./build.sh package <name|path> [board]
@@ -1205,6 +1286,33 @@ run_builds() {
         echo
 
         timed build_target "$BOARD" "$clean"
+
+        if "$REPO_DIR/build-recovery.sh" --help 2>/dev/null | grep -qw "$BOARD" &&
+           awk -v b="$BOARD" '$1=="define" && $2 ~ ("Device/.*-" b "$") {f=1} f && /GPT_RECOVERY := 1/ {ok=1} $1=="endef" && f {exit} END {exit !ok}' "$REPO_DIR/msm89xx/image/msm8916.mk"; then
+            rm -f "$OPENWRT_DIR/bin/targets/msm89xx/msm8916/recovery-$BOARD.img"
+            if [ ! -d "$REPO_DIR/msm89xx/recovery/blobs/$BOARD" ]; then
+                echo "    recovery: skipped (run msm89xx/recovery/fetch-device-blobs.sh $BOARD root@<device> first)"
+            else
+                rec_log=$(mktemp)
+                rec_ok=0
+                if "$REPO_DIR/build-recovery.sh" "$BOARD" >"$rec_log" 2>&1 &&
+                   [ -f "$REPO_DIR/msm89xx/recovery/$BOARD.img" ]; then
+                    cp -f "$REPO_DIR/msm89xx/recovery/$BOARD.img" \
+                          "$OPENWRT_DIR/bin/targets/msm89xx/msm8916/recovery-$BOARD.img"
+                    ok "Recovery image: recovery-$BOARD.img"
+                    rec_ok=1
+                fi
+                if [ "$rec_ok" -eq 0 ]; then
+                    echo "    recovery: build failed:"
+                    tail -5 "$rec_log" | sed 's/^/      /'
+                fi
+                rm -f "$rec_log"
+                if [ "$rec_ok" -eq 0 ]; then
+                    echo "ERROR: recovery image failed for $BOARD" >&2
+                    exit 1
+                fi
+            fi
+        fi
 
     done
 }

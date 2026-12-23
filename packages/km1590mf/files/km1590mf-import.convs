@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# CUPS has no filter for text or bitmaps on this feed: texttopdf,
+# imagetoraster and psftoraster all live in cups-filters, which is not
+# packaged, and ghostscript cannot read JPEG or PNG.  km1590mf-topdf turns
+# all three into a PDF, which km1590mf-postscript.convs then rasterises
+# through ghostscript's pdftoraster.
+#
+# The cost is 50 so this route loses to any cheaper chain that exists.
+
+text/plain	application/pdf	50	km1590mf-topdf
+image/jpeg	application/pdf	50	km1590mf-topdf
+image/png	application/pdf	50	km1590mf-topdf

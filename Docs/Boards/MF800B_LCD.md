@@ -1,0 +1,178 @@
+# MF800B-LCD (H807 Pro, MF800B-E)
+
+OpenWrt profile and hardware notes for the **MF800B-LCD** 4G LTE battery MiFi:
+an MF800B / H807 Pro variant on the HM-MIFIB-V18 PCB with a 128x128 SPI LCD
+and no discrete status LEDs.
+
+## Build identity and storage
+
+- Build alias: `mf800b-lcd`
+- OpenWrt device profile: `generic-mf800b-lcd`
+- DTS: `msm8916-generic-mf800b-lcd` (patch 883)
+- Board compatible: `mf800b-lcd,generic`
+- eMMC: 7,634,944 sectors × 512 bytes (`GPT_TOT_SECTORS := 7634944`)
+- Recovery partition: **yes** (`misc` + `recovery`)
+
+## How the pins were established
+
+Taken from the stock Android device tree (`boot.img` DTB, firmware
+MF800-V4.3.7, panel node `jspider`) and confirmed on the live unit through
+`/sys/kernel/debug/gpio` and a working stock status screen:
+
+| Signal | Stock DT | Mainline node |
+| --- | --- | --- |
+| Bus | `spi@78b9000` (BLSP SPI5) native CS | `&blsp_spi5`, CS pad GPIO18 driven as GPIO |
+| D/C | `jspider,dc-gpio` = TLMM 24 | `dc-gpios = <&tlmm 24 GPIO_ACTIVE_HIGH>` |
+| RESET | `jspider,reset-gpio` = TLMM 25 | `reset-gpios = <&tlmm 25 GPIO_ACTIVE_HIGH>` |
+| Backlight | `jspider,bkl-gpio` = TLMM 36 | `gpio-backlight` on GPIO36 |
+| Panel enable | `jspider,external-gpio` = PMIC MPP2, active low | pinctrl `mpp2-en-state` |
+| Panel size | 128x128, RGB565 | `sitronix,st7735s-128128-o32` |
+
+The stock init sequence programs **CASET 0..127** and **RASET 32..159**, so the
+visible window sits 32 GRAM rows below the top of the 132x162 controller
+memory. That is a different module from the `mifid` board (offsets 2/1) and
+from the `jz08c-v50` board (offsets 2/3), hence the dedicated
+`sitronix,st7735s-128128-o32` panel variant in patch 884. The kernel driver
+matches the stock MADCTL value `0xC8` (`MY|MX|BGR`) with `rotation = <0>` and
+`.rgb = true`.
+
+The dashboard has its own `colour_order` setting. Its `bgr` default swaps
+red and blue in software, which reverses those colours on `mf800b-lcd`.
+On a fresh flash, `94-lcd-colour-order` sets
+`lcd-dashboard.main.colour_order='rgb'` and
+`lcd-dashboard.main.icon_set='modern'` so the dashboard writes colours without
+the swap and uses the 128x128 icon set. Restore defaults keeps both board
+defaults.
+
+## LCD dashboard
+
+The panel runs `lcd-dashboard`, configured from **System → LCD Dashboard** or
+`/etc/config/lcd-dashboard`:
+
+- `icon_set` selects `classic` or `modern`; boards without a board-specific
+  default keep `classic`
+- `tile_rotate=1` cycles the four middle tiles through `tile_pages`, with pages
+  separated by `;` and zones by `,` (up to four sources per page)
+- `bottom_rotate=1` cycles the bottom band through `bottom_pages`, with up to
+  two sources per page (for example `ssid,key;ip,custom1`)
+- `rotate_interval` sets the seconds per page (default 10); each page list is
+  limited to 255 bytes
+- the `missed` source shows live call status and incoming calls; this modem
+  firmware keeps no missed-call history
+- when an unread SMS or active call source is hidden from the middle tiles, a
+  high-contrast top-band plate shows `SMS <count>` or `CALL`; an active call
+  takes priority over SMS. A text `top_left` label that would reach the plate
+  is drawn at scale 1 and clipped to the space left of it
+
+Rotating pages are off by default, so `tile1` to `tile4` and `bottom1` to
+`bottom2` remain in use until enabled.
+
+## Battery
+
+- **Fitted pack: DC3650, 3.7 V nominal, 3650 mAh (13.505 Wh).**
+- The stock firmware ships the generic `qrd_skui_4v35_2100mah` profile and
+  charges to about 4.34 V. That profile does not match this cell; the DTS sets
+  the charger to **4.2 V** and 3650 mAh instead.
+- PM8916 linear charger, 1 A constant-charge current, 85 % charge limit from
+  `luci-app-battery`.
+- The gauge reports a stored OCV of 0 right after power-on. Patch 886 ignores
+  a zero sample and uses the live voltage, so capacity no longer reads 0 % for
+  the first three minutes and the charge limit engages immediately. This is a
+  shared `pm8916-bms-vm` fix and changes only the first OCV timeout window:
+  while `last_ocv` is zero, capacity comes from `vbat_now` and `VOLTAGE_OCV`
+  returns no data; once a sample is stored, behaviour is unchanged. Other
+  boards with this gauge hit the same three-minute 0 % window on cold boot.
+- The OCV table tops out at 4.15 V while a charged cell reads higher, but
+  `power_supply_ocv2cap_simple()` already returns the endpoint capacity
+  outside the table; no core change is needed.
+- A pack left over-charged by stock firmware (4.3 V or more) will read
+  `Over voltage`; the charge limit keeps it off charge until the voltage
+  falls below the 4.2 V design maximum. Charge voltage is 4.2 V, not 4.35 V.
+- No battery thermistor is wired to the PMIC VADC on this PCB. The gauge
+  reports no temperature (`-ENODATA`) and its thermal zone disables itself at
+  boot; capacity uses the 25 C OCV table.
+
+## Notes
+
+- **No LEDs.** The stock `gpio-leds` node is `status = "disabled"`; GPIO24/25
+  (stock `bat_red`/`bat_green`) are the panel D/C and RESET lines on this
+  variant.
+- **Panel supplies.** VDD 2.85 V on `pm8916_l17` and VDDIO 1.8 V on
+  `pm8916_l6`, both held always-on in the DTS. This was the white-screen
+  cause on the first live boot: the bootloader left `l17` on, the kernel then
+  disabled the unclaimed rail, and the panel kept the boot text until the
+  frame memory was lost.
+- **Reset polarity.** The mainline `mipi_dbi_hw_reset()` ends with
+  `gpiod_set_value(reset, 1)`. The DT therefore declares GPIO25
+  `GPIO_ACTIVE_HIGH` so the pin ends physically high; with `GPIO_ACTIVE_LOW`
+  it ends physically low and the panel stays in reset.
+- **Panel init.** The module needs the vendor `jspider` frame-rate, power,
+  VCOM and gamma values, not the generic ST7735R defaults; patch 885 selects
+  them for the `-o32` variant.
+- **Backlight levels.** GPIO36 is a 0/1 gpio-backlight, not the mifid board's
+  0..8 PMIC sink. `lcd-control` now clamps its restore level to
+  `max_brightness`, otherwise a restore writes 8, gets `EINVAL` and leaves
+  the panel dark.
+- Restart/failsafe button reuses the stock `key_reset` line (GPIO23, active
+  low). Holding it through power-on lands in failsafe at `192.168.10.1`.
+- Single micro-SIM slot. GPIO12/112/114/119 are unclaimed; GPIO119 reads low
+  on this unit and the modem still sees the SIM in slot 1, so the `sim*_en`
+  hogs used on `mifid` are not needed here.
+
+## Sign-off status
+
+Verified on the live unit (2026-12-14; A2 hold and dashboard fixes re-verified
+on 2026-12-15; fresh-flash colour order and icon set verified on 2026-12-17;
+OpenWrt 25.12.6-r10, kernel 6.12.112):
+
+- boot, USB NCM network and `/dev/ttyACM0` console
+- Wi-Fi AP with WPA2 and client traffic
+- LTE attach on a test SIM, IPv4 bearer, ping and HTTP through the router
+- 128x128 panel: vendor init, offsets, framebuffer colour order, backlight,
+  MPP2 output
+- fresh flash set `colour_order=rgb` and `icon_set=modern` on first boot with
+  no pending dashboard changes; the dashboard framebuffer showed the modern
+  icons with the correct colour order
+- the colour-order panel test showed red, green, blue, white and black in
+  order, for five seconds each; the dashboard returned to its original
+  settings after the test
+- dashboard icon set and states captured from the live framebuffer on
+  2026-12-17: classic and modern icons, SIM present and absent, client counts,
+  active and idle traffic, charging, alert badges and rotated pages
+- battery gauge, 85 % charge limit, 4.2 V charge voltage
+- failsafe: reset held through power-on lands on `192.168.10.1`; SSH answers
+- three cold boots bring LTE back in about a minute via
+  `base-files/etc/init.d/modem-autoconnect` and netifd
+- dashboard arrows and operator label fit the top band; `lcd-control` clamps
+  the restore level to `max_brightness`
+- 20 minute soak on the A2-fixed boot: 240 pings, 0 failures, 20/20 HTTP 200,
+  no A2 assertion or crash at 27 minutes uptime; the `bam_dmux: SSR` lines in
+  dmesg are the normal boot-time powerup sequence (the earlier kernel crashed
+  at 790 s)
+- modem recovers to connected within 20 s after a forced disable; the retry
+  loop logs state changes
+- recovery image boot-tested on 2026-12-15: boots the initramfs, SSH
+  `root@192.168.10.1` answers on kernel 6.12.112, and a reboot returns to
+  production with the settings intact
+
+Open:
+
+- upload of `recovery-mf800b-lcd.img` to the upstream release tag (the asset
+  is staged on the fork release `v25.12.6-r4`; the upstream upload needs
+  maintainer rights)
+- longer term modem stability beyond the 20 minute soak
+
+## Post-flash user settings
+
+These are not in the image; a fresh flash returns to the defaults:
+
+- `https-dns-proxy` (Quad9 DoH on 127.0.0.1:5053/5054, `force_dns_port=53`
+  only), dnsmasq `noresolv=1` and IPv4-only `filter_aaaa=1`
+- IPv6 off (lan/modem/stawan, dhcpv6/ra/ndp, ula_prefix, clat, odhcpd,
+  `disable_ipv6=1`, plus a hotplug script that keeps `wwan0.disable_ipv6=1`)
+- Wi-Fi country, channel and transmit power for the local regulatory domain
+- `kernel.printk=1 4 1 7` in `/etc/sysctl.conf` to keep the boot log quiet on
+  the panel console
+- a carrier APN entry in `/etc/qcom-carrier-autocfg/custom-apns.tsv` when the
+  carrier is not in the stock `apns.tsv`
+- root password and SSH key

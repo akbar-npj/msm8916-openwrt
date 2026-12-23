@@ -1,0 +1,79 @@
+msgid ""
+msgstr ""
+"Language: ru\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "Upgrade firmware"
+msgstr "Обновить прошивку"
+
+msgid "Dismiss"
+msgstr "Скрыть"
+
+msgid "Firmware upgrade complete: %s -> %s. Your settings were kept."
+msgstr "Обновление прошивки завершено: %s -> %s. Настройки сохранены."
+
+msgid "Firmware upgrade complete. You are now running %s."
+msgstr "Обновление прошивки завершено. Текущая версия: %s."
+
+msgid "Firmware update available: %s -> %s"
+msgstr "Доступно обновление прошивки: %s -> %s"
+
+msgid "Last checked %s."
+msgstr "Последняя проверка: %s."
+
+msgid "This downloads the new firmware and reboots the device. Your settings are kept. The image checksum is verified before flashing. Continue?"
+msgstr "Будет загружена новая прошивка и устройство перезагрузится. Ваши настройки сохранятся. Перед прошивкой проверяется контрольная сумма. Продолжить?"
+
+msgid "Cancel"
+msgstr "Отмена"
+
+msgid "Upgrade"
+msgstr "Обновить"
+
+msgid "Confirm firmware upgrade"
+msgstr "Подтвердить обновление прошивки"
+
+msgid "Upgrading..."
+msgstr "Обновление..."
+
+msgid "Downloading firmware and verifying checksum..."
+msgstr "Загрузка прошивки и проверка контрольной суммы..."
+
+msgid "Checksum verified. Rebooting to apply..."
+msgstr "Контрольная сумма верна. Перезагрузка для применения..."
+
+msgid "Download failed - check network and system log."
+msgstr "Ошибка загрузки — проверьте сеть и системный журнал."
+
+msgid "Retry upgrade"
+msgstr "Повторить обновление"
+
+msgid "Install"
+msgstr "Установить"
+
+msgid "A fix for your build is available: %s."
+msgstr "Доступно исправление для вашей сборки: %s."
+
+msgid "%d fixes for your build are available."
+msgstr "Доступны исправления (%d) для вашей сборки."
+
+msgid "Review and install"
+msgstr "Просмотреть и установить"
+
+msgid "Could not save the setting: %s"
+msgstr "Не удалось сохранить настройку: %s"
+
+msgid "1 package update is available."
+msgstr "Доступно обновление 1 пакета."
+
+msgid "%d package updates are available."
+msgstr "Доступно обновлений пакетов: %d."
+
+
+msgid "WPA3/PMF reduces Wi-Fi speed by about 5x"
+msgstr "WPA3/PMF снижает скорость Wi-Fi примерно в 5 раз"
+
+msgid "The WCN3620 firmware cannot send AP Action frames with PMF enabled, so Block Ack never forms and downlink drops from ~32 Mbit/s to ~6 Mbit/s. Use WPA2-PSK (encryption psk2, ieee80211w 0) for full speed; WPA3 remains available if you need it. See Docs/WiFi/WPA3_PMF_AND_AGGREGATION.md."
+msgstr "Прошивка WCN3620 не может отправлять кадры AP Action при включённом PMF, из-за чего не формируется Block Ack и скорость загрузки падает с ~32 Мбит/с до ~6 Мбит/с. Используйте WPA2-PSK (encryption psk2, ieee80211w 0) для полной скорости; WPA3 остаётся доступным при необходимости. См. Docs/WiFi/WPA3_PMF_AND_AGGREGATION.md."

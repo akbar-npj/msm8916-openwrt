@@ -1,0 +1,17 @@
+config sqm-cake 'general'
+	# Off by default: shaping is only correct once the rates below match the
+	# carrier actually in use.  Set to '1' after measuring the uplink.
+	option enabled '0'
+
+	# The LTE bearer device and the intermediate device used for download
+	# shaping.  Leave these alone unless the board names its WAN differently.
+	option wan 'wwan0'
+	option ifb 'ifb0'
+
+	# Shaping rates in kbit/s, per direction.  Each must be about 90% of what
+	# the link really delivers, measured with the modem idle: too high and the
+	# queue still builds up inside the modem, too low and capacity is wasted.
+	# The values below are the Airtel bench unit (down ~1.6 Mbit/s, up
+	# ~2.3 Mbit/s); they mean nothing on another carrier or in another cell.
+	option download_kbit '1440'
+	option upload_kbit '2040'

@@ -1,0 +1,89 @@
+12,335,12193465,-;MIFID-DBG: hook-begin do_config_generate
+
+1,336,12375543,-;Unable to handle kernel paging request at virtual address ffff800080d8f628
+
+1,337,12375759,-;Mem abort info:
+
+1,338,12382861,-;  ESR = 0x0000000096000007
+
+1,339,12385177,-;  EC = 0x25: DABT (current EL), IL = 32 bits
+
+1,340,12389122,-;  SET = 0, FnV = 0
+
+1,341,12394619,-;  EA = 0, S1PTW = 0
+
+1,342,12397421,-;  FSC = 0x07: level 3 translation fault
+
+1,343,12400429,-;Data abort info:
+
+1,344,12405341,-;  ISV = 0, ISS = 0x00000007, ISS2 = 0x00000000
+
+1,345,12408389,-;  CM = 0, WnR = 0, TnD = 0, TagAccess = 0
+
+1,346,12413787,-;  GCS = 0, Overlay = 0, DirtyBit = 0, Xs = 0
+
+1,347,12418804,-;swapper pgtable: 4k pages, 48-bit VAs, pgdp=0000000080d0d000
+
+1,348,12424306,-;[ffff800080d8f628] pgd=1000000080f8d003, p4d=1000000080f8d003, pud=1000000080f8e003, pmd=1000000080f91003, pte=0000000000000000
+
+0,349,12431013,-;Internal error: Oops: 0000000096000007 [#2] PREEMPT SMP
+
+4,350,12443100,-;Modules linked in: gpio_button_hotplug(O)
+
+4,351,12449401,-;CPU: 3 UID: 0 PID: 253 Comm: touch Tainted: G      D    O       6.12.112 #0
+
+4,352,12454642,-;Tainted: [D]=DIE, [O]=OOT_MODULE
+
+4,353,12462350,-;Hardware name: HM-MIFIB-V18-3000 (DT)
+
+4,354,12466865,-;pstate: 60000005 (nZCv daif -PAN -UAO -TCO -DIT -SSBS BTYPE=--)
+
+4,355,12471549,-;pc : kmem_cache_free_bulk.part.0+0x278/0x54c
+
+4,356,12478247,-;lr : kmem_cache_free_bulk+0x10/0x1c
+
+4,357,12483849,-;sp : ffff80008296bae0
+
+4,358,12488030,-;x29: ffff80008296bae0 x28: ffff000003339100 x27: 00000000000053db
+
+4,359,12491603,-;x26: ffff000003339a00 x25: fffffdffc0000000 x24: fffffdffc00cce40
+
+4,360,12498660,-;x23: ffff000003339250 x22: 0000000000000000 x21: ffff000001004b00
+
+4,361,12505843,-;x20: ffff000003339100 x19: 0000000000000000 x18: ffff80008296bc58
+
+4,362,12512958,-;x17: 0000000000000001 x16: ffffffffffffffff x15: 0000ffffb56da000
+
+4,363,12520017,-;x14: ffff800080afb3e8 x13: 0000ffffb56d9fff x12: 0000000000000000
+
+4,364,12527197,-;x11: 1fffe00000667341 x10: ffff00000333921e x9 : 0000000000000000
+
+4,365,12534251,-;x8 : 0000000000000000 x7 : 0000000000000000 x6 : 0000000000000001
+
+4,366,12541371,-;x5 : 0001000000000000 x4 : 0000000000000080 x3 : fe7782448dde000f
+
+4,367,12548548,-;x2 : ffff7fff9f131000 x1 : 0000000000000080 x0 : ffff800080d8f600
+
+4,368,12555605,-;Call trace:
+
+4,369,12562735,-; kmem_cache_free_bulk.part.0+0x278/0x54c
+
+4,370,12564959,-; kmem_cache_free_bulk+0x10/0x1c
+
+4,371,12570159,-; mt_destroy_walk.isra.0+0x2d4/0x428
+
+4,372,12574129,-; __mt_destroy+0x78/0x7c
+
+4,373,12578568,-; exit_mmap+0x194/0x238
+
+4,374,12582044,-; __mmput+0x2c/0x148
+
+4,375,12585571,-; mmput+0x34/0x3c
+
+4,376,12588548,-; do_exit+0x270/0x8e8
+
+4,377,12591680,-; do_group_exit+0x30/0x8c
+
+4,378,12594953,-; pid_child_should_wake+0x0/0x60
+
+4,379,12598457,-; invoke_syscall+0x50/0xf0

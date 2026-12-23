@@ -1,0 +1,218 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# BOARDS: all - ships everywhere; refuses to run on a HiMI board unless
+# allow_himi=1, because there the DIAG link is shared with himi-ok.
+#
+# f3cap -- rolling modem F3 (DIAG) capture, to catch a modem reset's reason.
+#
+# WHY (2026-12-06):
+#   The modem sometimes does its own controlled reset -- the AP sees
+#   "sys_m.c:603: THIS IS INTENTIONAL RESET, NO RAMDUMP EXPECTED" in dmesg and a
+#   fresh "remote processor ... is now up", with NO coredump (the firmware
+#   suppresses it).  The AP therefore has no record of WHICH internal task
+#   decided to reset.  The only place that reason exists is the modem's own F3
+#   (DIAG) log.  This service keeps a short ROLLING buffer of F3 windows and
+#   preserves them the moment a reset is detected, so the reset's final messages
+#   are captured without needing a multi-GB continuous log.
+#
+# WHY ROLLING, NOT CONTINUOUS:
+#   Idle F3 is SILENT (0-byte windows) -- the modem only emits F3 when it logs
+#   something, and a reset produces a burst in the window open at that moment.
+#   So a small ring of short windows is enough and costs ~nothing while idle.
+#   (`cntl-enable` also flushes the modem's buffered boot history once, ~18-22 MB;
+#   that lands in the first window and is bounded like any other.)
+#
+# HOW IT CAPTURES SAFELY (capture-rotate):
+#   The naive rolling capture -- a loop of short `diag_logtool capture` calls --
+#   OPENS and CLOSES /dev/rpmsg0 on every window.  Closing frees the rpmsg_char
+#   endpoint while the SMD DIAG interrupt can still deliver an F3 message to it:
+#   a use-after-free that PANICS the kernel (observed 2026-12-06: "Oops ...
+#   rpmsg_ept_cb -> __alloc_skb -> kmalloc_reserve", with NO modem reset in that
+#   boot).  Kernel patch 819 guards only priv==NULL, not this UAF.
+#
+#   So this worker uses `diag_logtool capture-rotate`, which opens the device
+#   ONCE and holds the fd open for the whole run, rotating only the OUTPUT files.
+#   The endpoint is torn down only when the process exits (read error after an
+#   SSR, or a stop), which is exactly when we re-bind and restart.  One long-lived
+#   open, no open/close churn => no panic.
+#
+# DIAG SHARING:
+#   /dev/rpmsg0 is exclusive-open.  The capture runs under the SHARED DIAG lock
+#   /var/lock/himi-ok-diag.lock (same lock himi-ok-guard and diag_nv use), so a
+#   concurrent DIAG user is serialised, not corrupted.  The lock is held for as
+#   long as capture-rotate runs; it is released for `gap` seconds between
+#   restarts.  On the HiMI boards himi-ok-guard must own DIAG for its NV rewrite
+#   (the ~900 s fatal fix), so the INIT script does not start f3cap there
+#   (see /etc/init.d/f3cap; override with allow_himi=1).
+#
+# UCI (/etc/config/f3cap, section general):
+#   enabled    default 1     -- master switch (also gated by the init script)
+#   window     default 1800  -- seconds per OUTPUT file before rotation
+#   keep       default 3     -- rolling files to retain (the active one is never pruned)
+#   mask       default 64    -- diag_logtool cntl-enable nssid (SSID sweep width)
+#   dir        default /tmp/f3 -- where files + cap.log + captured/ live
+#   gap        default 1     -- seconds to release the DIAG lock between restarts
+#
+# Output:  $dir/f3-<epoch>.bin (rolling)  +  $dir/captured/reset-<epoch>/ (preserved)
+# Log:     logread -e f3cap
+
+DIR=""
+WIN=1800
+KEEP=3
+MASK=64
+GAP=1
+DIAG_DEV=""
+CNTL_DEV=""
+DIAG_LOCK=/var/lock/himi-ok-diag.lock
+cap_pid=""
+
+cfg() { uci -q get "f3cap.general.$1" 2>/dev/null; }
+
+log() { logger -t f3cap "$1"; }
+
+# --- DIAG bind ---------------------------------------------------------------
+# NOTE: there is deliberately NO forced unbind/rebind here.  Rebinding the DIAG
+# edges re-creates the rpmsg endpoints and opens the SAME use-after-free window
+# that panics the kernel (see "HOW IT CAPTURES SAFELY" above).  A boot service never needs
+# it -- the SIGKILL-wedge recovery is a manual operation.  `diag-bind` (idempotent,
+# also run by /etc/init.d/diag-bind) is enough.
+
+# Bind (or confirm) the DIAG bridge and set DIAG_DEV / CNTL_DEV from diag-bind's
+# output.  The rpmsg<id> index comes from an ida allocation, so it is NOT always
+# rpmsg0/rpmsg1 -- never hardcode it.  Polls up to ~120 s for the device (the
+# modem boots asynchronously from a kernel deferred probe).
+wait_bind() {
+    local i=0 out
+    while [ "$i" -lt 120 ]; do
+        out=$(diag-bind 2>/dev/null)
+        case "$out" in
+            *DIAG=/dev/rpmsg*)
+                DIAG_DEV=$(printf '%s\n' "$out" | sed -n 's/^DIAG=//p')
+                CNTL_DEV=$(printf '%s\n' "$out" | sed -n 's/^CNTL=//p')
+                return 0 ;;
+        esac
+        sleep 1
+        i=$((i + 1))
+    done
+    return 1
+}
+
+rearm() { [ -n "$CNTL_DEV" ] && diag_logtool cntl-enable "$CNTL_DEV" "$MASK" >/dev/null 2>&1; }
+
+# Count the reset signatures.  Any increase between checks = a modem reset.
+resets() {
+    dmesg 2>/dev/null | \
+        grep -cE 'INTENTIONAL RESET|fatal error received|4080000.remoteproc is now up|handling crash'
+}
+
+dir_kb() { du -sk "$DIR" 2>/dev/null | awk '{print $1}'; }
+
+# Newest rolling file (the one capture-rotate is writing right now).
+active_file() { ls -1t "$DIR"/f3-*.bin 2>/dev/null | head -n1; }
+
+# Keep the newest $KEEP rolling files, then a hard 120 MB cap.  The ACTIVE file
+# (newest) is never removed.  Snapshots under captured/ are never auto-deleted.
+prune() {
+    ls -1t "$DIR"/f3-*.bin 2>/dev/null | tail -n +$((KEEP + 1)) | while read -r x; do rm -f "$x"; done
+    while [ "$(dir_kb)" -gt 122880 ]; do
+        act=$(active_file)
+        old=$(ls -1t "$DIR"/f3-*.bin 2>/dev/null | tail -n1)
+        [ -n "$old" ] && [ "$old" != "$act" ] || break
+        rm -f "$old"
+    done
+}
+
+# Preserve every current rolling file under captured/reset-<epoch>/.  Uses cp,
+# not mv: capture-rotate may still be writing the active file when the reset
+# signature appears in dmesg.
+snapshot() {
+    local snap="$DIR/captured/reset-$(date +%s)" x
+    mkdir -p "$snap"
+    for x in "$DIR"/f3-*.bin; do
+        [ -e "$x" ] && cp -f "$x" "$snap/" 2>/dev/null
+    done
+    printf '%s\n' "$snap"
+}
+
+cleanup() { [ -n "$cap_pid" ] && kill "$cap_pid" 2>/dev/null; }
+trap 'cleanup; exit 0' TERM INT
+
+# --- main --------------------------------------------------------------------
+
+ENABLED=$(cfg enabled); ENABLED=${ENABLED:-1}
+[ "$ENABLED" = 1 ] || exit 0
+
+WIN=$(cfg window);  WIN=${WIN:-1800}
+KEEP=$(cfg keep);   KEEP=${KEEP:-3}
+MASK=$(cfg mask);   MASK=${MASK:-64}
+GAP=$(cfg gap);     GAP=${GAP:-1}
+DIR=$(cfg dir);     DIR=${DIR:-/tmp/f3}
+
+command -v diag_logtool >/dev/null 2>&1 || { log "diag_logtool not present; exiting"; exit 0; }
+command -v diag-bind    >/dev/null 2>&1 || { log "diag-bind not present; exiting"; exit 0; }
+
+mkdir -p "$DIR"
+
+wait_bind || { log "DIAG device never appeared; exiting"; exit 0; }
+rearm
+BASE=$(resets)
+log "started; diag=$DIAG_DEV cntl=$CNTL_DEV mask=$MASK win=${WIN}s keep=$KEEP dir=$DIR"
+
+# Hold the shared DIAG lock fd for the lifetime of the worker; take/release it
+# around each capture-rotate run (busybox flock, as himi-ok-guard does).
+exec 200>"$DIAG_LOCK"
+
+while true; do
+    RESET=0
+
+    flock -x 200
+    # DIAG_DEV overrides the compiled-in /dev/rpmsg0 so the resolved rpmsg<id>
+    # path (which is not always rpmsg0) is used.  total=0 => run until the
+    # device goes away (SSR) or we stop it.
+    DIAG_DEV="$DIAG_DEV" diag_logtool capture-rotate "$WIN" "$DIR" 0 >>"$DIR/cap.log" 2>&1 &
+    cap_pid=$!
+
+    while kill -0 "$cap_pid" 2>/dev/null; do
+        prune
+        u=$(resets)
+        if [ "$u" -gt "$BASE" ]; then
+            snap=$(snapshot)
+            log "MODEM RESET detected (reset-line count $BASE -> $u); F3 windows preserved in $snap"
+            BASE=$u
+            RESET=1
+            # The SSR has torn the endpoint down; capture-rotate may just spin on
+            # select() timeouts against the dead fd and never exit, so stop it
+            # here (the device is already gone, so closing the fd cannot race a
+            # live F3 delivery) before waiting on it.
+            kill "$cap_pid" 2>/dev/null
+            break
+        fi
+        usleep 500000          # 0.5 s: BusyBox sleep has no fractional seconds
+    done
+
+    wait "$cap_pid" 2>/dev/null
+    cap_pid=""
+    flock -u 200
+    prune
+
+    # The capture may have ended on a read error before the reset signature was
+    # visible; check once more so a late-detected reset still triggers a re-bind.
+    if [ "$RESET" != 1 ]; then
+        u=$(resets)
+        if [ "$u" -gt "$BASE" ]; then
+            snap=$(snapshot)
+            log "MODEM RESET detected (reset-line count $BASE -> $u); F3 windows preserved in $snap"
+            BASE=$u
+            RESET=1
+        fi
+    fi
+
+    # A modem SSR destroys the rpmsg binding; diag-bind re-establishes it (no
+    # forced rebind -- see the DIAG bind note above), then re-arm the F3 masks.
+    if [ "$RESET" = 1 ]; then
+        wait_bind || log "DIAG did not return after reset (modem may be down)"
+        rearm
+    fi
+
+    [ "$GAP" -gt 0 ] && sleep "$GAP"
+done

@@ -14,3 +14,9 @@ start_service() {
 	procd_set_param stderr 1
 	procd_close_instance
 }
+
+stop_service() {
+	# Restores mcfg_autoselect_by_uim to the factory 05, but only when this
+	# package is the one that cleared it (see issue #206).
+	[ -x "$PROG" ] && "$PROG" --stop
+}
