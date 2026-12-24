@@ -1,0 +1,433 @@
+# mf601stc-v02 — porting progress log
+
+**Branch:** `feat/mf601stc-v02-main-port`
+**Purpose:** running, test-by-test log of the porting/debugging work so a
+later session can see exactly what was tried, what the device did, and what
+came next. One entry per test; newest at the bottom.
+
+Related:
+- [`MF601STC_V02.md`](MF601STC_V02.md) — main board document (hardware
+  verified state)
+- [`MF601STC_V02_REBOOT_DIAGNOSIS.md`](MF601STC_V02_REBOOT_DIAGNOSIS.md) —
+  ramoops signature table + runbook
+- [`MF601STC_V02_FIRST_BOOT_RESET_FINDING.md`](MF601STC_V02_FIRST_BOOT_RESET_FINDING.md)
+  — first-boot reset finding (actual oops trace + ICC-provider correction)
+
+---
+
+## Current status (summary)
+
+**RESOLVED 2026-12-25** — root cause of the first-boot reset found and fixed:
+the main-port branch had re-enabled the QCOM interconnect provider
+(`CONFIG_INTERCONNECT_QCOM_MSM8916=y` / `SMD_RPM=y`). Disabling the three
+provider nodes (`bimc`, `pcnoc`, `snoc`) in the MF601 board DTS stops the
+early random-memory-corruption oops/panic. The rebuilt image also restores
+the missed `wcn36xx-mf601` package and fixes the diffconfig/`tr` drift.
+Verified on hardware via `sysupgrade -n` to 192.168.1.1.
+
+---
+
+## Test log
+
+### T0 — 2026-12-25: initial state snapshot
+
+Commands / observations:
+
+```text
+git branch --show-current        -> feat/mf601stc-v02-main-port (clean tree)
+git log --oneline -1             -> 6355fb66 mf601stc-v02: restore panel firmware blob; document first-boot reset root cause
+lsusb                            -> 18d1:d00d Google Inc. fastboot (device is in lk2nd fastboot)
+ssh 192.168.1.1 / 192.168.8.1    -> unreachable
+devices on host /dev/ttyACM*     -> none
+latest build output              -> 2026-12-25 03:03
+```
+
+Interpretation: the unit is in fastboot, as the finding document said. No
+SSH/network until it is recovered. Next test: try the documented fastboot
+software EDL routes (`fastboot oem edl`, `fastboot getvar`) with timeouts,
+then fall back to the hardware reset-button / D+ to GND recovery methods in
+`MF601STC_V02.md` §15.
+
+### T1 — 2026-12-25: fastboot probe (non-destructive)
+
+```text
+timeout 8  fastboot devices        -> fe41ca7  fastboot
+timeout 10 fastboot getvar version -> version: 0.5
+timeout 10 fastboot getvar product -> product: lk1st-msm8916
+```
+
+Interpretation: contrary to the phone-side note in the finding (where
+`fastboot getvar` hung), the unit answers fastboot cleanly right now. lk2nd
+fastboot is alive, so the documented software EDL route is available.
+
+### T2 — 2026-12-25: enter EDL from fastboot, read GPT
+
+```text
+timeout 10 fastboot oem edl       -> OKAY, then USB shows 05c6:9008
+timeout 60 edl printgpt           -> rc=0, loader uploaded, GPT parsed
+```
+
+Key GPT facts (OpenWrt layout, total 0x748000 sectors):
+
+```text
+boot         offset 0x06a04400  length 0x04000000 (64 MiB)
+rootfs       offset 0x0aa04400  length 0x08000000 (128 MiB)
+rootfs_data  offset 0x12a04400  length 0xd54f7a00
+misc         offset 0xe7efbe00  length 0x00100000 (1 MiB)
+recovery     offset 0xe7ffbe00  length 0x01000000 (16 MiB)
+```
+
+Loader: edl auto-selected the MSM8916 `fhprg_peek.bin` loader (it reports
+`MSM8916`, eMMC, sector-based functions; known to lack the erase op, hence
+the raw zero-write wipe in the runbook). The device is now in Firehose mode
+and waiting.
+
+Next test: try to read the ramoops reserved-memory region (`0x8db00000`,
+1 MiB) over EDL `peek` directly — this could recover the previous boot's
+console log without rebooting and overwriting it.
+
+### T3 — 2026-12-25: EDL `peek` of ramoops (FAILED — second EDL command)
+
+```text
+timeout 30 edl peekhex 0x8db00000 64
+  -> Mode detected: firehose
+  -> firehose errors: "Host's payload to target size is too large",
+     "Sector size in XML 4096 does not match disk sector size 512"
+  -> printed empty b'' and rc=0 (no data)
+timeout 20 edl peek 0x8db00000 256 /tmp/peek256.bin
+  -> "Device is in Sahara error state, please reboot the device."
+  -> rc=1, no file written
+```
+
+Interpretation: the `fhprg_peek.bin` loader is a read-only peek loader, but
+the ramoops region could not be read this way. More importantly, the second
+EDL invocation hit the documented trap in `MF601STC_V02.md` §15.4: **one EDL
+command per power cycle**. `edl printgpt` had already consumed the Sahara
+session; after the next attempt the device sits at `05c6:9008` in Sahara
+error state and needs a real reset/power cycle before any further EDL.
+
+Device state after T3: `05c6:9008` (Sahara error state), no fastboot, no
+network. Next: recover with the reset button / power cycle, then choose a
+single-command EDL plan (no trial-and-error EDL commands in a row).
+
+### T4 — 2026-12-25: attempt to revive the USB link (no physical access)
+
+```text
+python usb.core.find(05c6:9008).reset()  -> Errno 2 Entity not found
+lsusb                                    -> device gone (only root hubs)
+sleep 30 / 60 s, ping .1/.8/.10          -> still gone
+timeout 10 edl reset                     -> timeout (no device)
+```
+
+Interpretation: the USB-bus reset did not bring the unit back; after 8+
+minutes there is still no USB enumeration and no network. The unit needs a
+physical power cycle / reset-button press. No further EDL can run until then.
+
+### T5 — 2026-12-25: offline audit of the built image vs the proven rootfs
+
+Compared the current `sysupgrade.bin` rootfs (`/tmp/opencode/mf-root`) with
+the proven CI rootfs (`/tmp/rs-ci/...`, which is the known-good branch):
+
+- **Missing package:** `packages/wcn36xx-mf601/` is absent from this branch
+  (`git ls-tree HEAD` has no `wcn36xx-mf601`). The image therefore has
+  `etc/modules.d/wcn36xx` but **no** `etc/modules.d/zz-wcn36xx` and no
+  `wcn36xx-mf601` entry in the manifest. That file sets
+  `wcn36xx ra_start_rate=-1`, the WCN3620 firmware workaround; 464-wcn36xx-
+  ra-start-rate defaults `ra_start_rate=135`, which the MF601 firmware
+  rejects. Restoring it is required for Wi-Fi.
+- Other verified runtime differences in the current rootfs against the
+  proven branch: `lcd-dashboard` is the newer review-fix build, and the
+  debug-only `mifid-marker` / `rc.common` hooks are correctly gone.
+- Kernel config drift vs proven branch (all shared/global symbols):
+  current branch has `CONFIG_INTERCONNECT_QCOM_MSM8916=y` /
+  `SMD_RPM=y` (proven branch had ICC off), lacks `CONFIG_INIT_STACK_ALL_ZERO=y`,
+  and lacks the explicit `CONFIG_DRM_PANEL_MIPI_DBI=m` line (the module
+  still builds through `msm89xx/modules.mk` KCONFIG).
+
+### T6 — 2026-12-25: `./build.sh guard` (FAILS)
+
+```text
+./build.sh guard
+  DRIFT: the =m kernel-module block differs between hmuf02v5 and mf601stc-v02.
+  guard rc=1
+```
+
+Cause: `diffconfigs/mf601stc-v02` is missing
+`CONFIG_PACKAGE_kmod-sound-msm8916-voice=m`, which every other board's
+diffconfig has in the shared `=m` block (even though the mf601 device
+package list also adds it to the image). The `v27` branch test had removed
+this line by accident. Fix: put the line back.
+
+### T7 — 2026-12-25: correction to the first-boot-reset finding
+
+The finding dismissed the PM8916 watchdog as "inert — no DTS node binds it
+in patch 889". That is **not correct**:
+
+- `msm8916-ufi.dtsi` includes `msm8916-pm8916.dtsi` → includes
+  `pm8916.dtsi`, which has an enabled `watchdog { compatible =
+  "qcom,pm8916-wdt"; timeout-sec = <60>; }` child under `pon@800`. The
+  built DTB contains it.
+- `CONFIG_PM8916_WATCHDOG=y` is built into the kernel and its of_match
+  table matches `qcom,pm8916-wdt`.
+- OpenWrt's `procd` opens `/dev/watchdog` and reports
+  `Watchdog has previously reset the system` when the PMIC records a
+  watchdog reset; that exact line appears in the board's earlier boot log
+  (`MF601STC_V02.md` §1).
+
+So the first-boot reset may be a **PMIC watchdog reset after a hang**
+(procd stops petting for 60 s), or an oops→panic reset; the current
+evidence does not distinguish them. Need `console-ramoops-0` plus the next
+boot's `procd` watchdog line to tell which. If ramoops ends with no
+oops/panic and a clean cut, the watchdog/hang path is the leading suspect,
+not the finding's oops→panic conclusion.
+
+### T8 — 2026-12-25: porting drift found while auditing (to fix)
+
+The main-port branch missed several proven-branch files/fixes:
+
+1. `packages/wcn36xx-mf601` missing (documented in T5).
+2. `diffconfigs/mf601stc-v02` missing the shared `=m` sound line (T6).
+3. `msm89xx/base-files/lib/upgrade/platform.sh` lost `/usr/bin/tr` from
+   `RAMFS_COPY_BIN` (the E14 sysupgrade `tr: command not found` fix).
+4. Patch 886 (zero-OCV guard) is **active** in the series here, while the
+   proven branch has it marked `.superseded` and out of the series (docs
+   §16 say 854+859 cover it).
+5. Patch 864 is the old strict-`bat_pres` form (proven branch makes the IRQ
+   optional); the MF601 DTS inherits `bat_pres`, so this is not the current
+   blocker, but it is drift.
+6. `generate_firmware.sh` / lk2nd patch 001 lost the MF601 reset-button EDL
+   key path (`EDL_KEY_GPIO=34`): current branch only passes
+   `RECOVERY_KEY_GPIO`, and the failover target is recovery rather than
+   the proven branch's fastboot. This matches why the current device (with
+   old EDL-flashed aboot) still drops to fastboot.
+7. A few shared files are ordered/cosmetic diffs (`95-lcd-control` /
+   `lcd-control` BOARDS header, dashboard PKG_RELEASE 7 vs 10).
+
+Fixes applied in this session (safe, non-kernel): restore
+`packages/wcn36xx-mf601` from the proven branch, re-add the diffconfig line,
+restore `/usr/bin/tr`. Remaining items are documented for the next
+hardware-verified pass.
+
+### T9 — 2026-12-25: apply fixes, run suites, rebuild
+
+Changes applied:
+
+- added `packages/wcn36xx-mf601/Makefile` and
+  `packages/wcn36xx-mf601/files/etc/modules.d/zz-wcn36xx` (`wcn36xx
+  ra_start_rate=-1`)
+- added `CONFIG_PACKAGE_kmod-sound-msm8916-voice=m` to
+  `diffconfigs/mf601stc-v02`
+- added `/usr/bin/tr` back to `RAMFS_COPY_BIN` in
+  `msm89xx/base-files/lib/upgrade/platform.sh`
+
+Test results:
+
+```text
+tests/lcd-panel-firmware/run.sh   9 passed, 0 failed
+tests/boot-failover-clear/run.sh  8 passed, 0 failed
+tests/patch-series/run.sh         2 passed, 0 failed
+tests/lcd-dashboard/run.sh        3 passed, 0 failed
+tests/board-profile/run.sh --base-ref main  96 passed, 0 failed, 2 skipped
+tests/firstboot-guard/run.sh      35 passed, 0 failed
+```
+
+Build result:
+
+```text
+./build.sh build mf601stc-v02  -> BUILD_EXIT=0, finished in 161 s
+new sysupgrade image md5       -> b83192f8f5c13d569204cf6198f3bcea
+boot.img md5                   -> 8db1c604e8329e9e08b3526174c36938 (kernel md5 unchanged e777f456...)
+recovery-mf601stc-v02.img md5  -> 871eabef3a409e9db9c90d89855a1714
+```
+
+Image verification: manifest now lists `wcn36xx-mf601 - 1`; rootfs contains
+`/etc/modules.d/zz-wcn36xx` with `wcn36xx ra_start_rate=-1`.
+`./build.sh guard` now passes the diffconfig `=m` invariant; its only
+remaining report is the gitignored generated
+`msm89xx/recovery/mf601stc-v02.img` (the build regenerates it in the repo
+after the pre-build sync, so the live copy stays one build behind) — not a
+source drift.
+
+Device state at end of session: still absent from USB (`lsusb` = root hubs
+only), no fastboot, no ping on 192.168.1.1 / 192.168.8.1 / 192.168.10.1.
+Physical reset/power-cycle needed before the next hardware step.
+
+### T10 — 2026-12-25: unit physically reset, back in EDL mode
+
+User power-cycled the unit; `lsusb` shows `05c6:9008` (Qualcomm QDL/EDL).
+Next: avoid the fragile `peek` path. Back up the current `boot` partition
+over EDL, temporarily flash `recovery-mf601stc-v02.img` into `boot`, reset,
+and read `/sys/fs/pstore/console-ramoops-0` from the rescue initramfs before
+restoring the normal boot image.
+
+### T11 — 2026-12-25: boot rescue image from boot partition, inspect state
+
+Backed up the current 64 MiB `boot` partition over EDL to
+`/tmp/opencode/mf601-boot-backup.img` (md5 `7ef0349ff2699055b0dafb63f0057100`),
+then wrote `recovery-mf601stc-v02.img` into `boot` and reset.
+Rescue image booted, got USB DHCP address `192.168.10.9` and `/dev/ttyACM0`,
+SSH at `192.168.10.1` works.
+
+Findings inside rescue:
+
+- `/sys/fs/pstore/` is **empty**. Reason: the earlier physical power-cycle
+  cleared RAM, so the previous crash's ramoops was lost. Pstore won't help
+  until we catch a fresh crash following a warm reset without a power cut.
+- rescue cmdline is `earlycon console=ttyMSM0,115200 panic=5` (no
+  `oops=panic`), ramoops still registers (`0x100000@0x8db00000`, ECC 16).
+- `rootfs_data` (`p15`) is fully populated: `DUMPED` marker present,
+  104 firmware files / 47.6 MiB, full firstboot uci config, LAN config
+  `192.168.1.1/24` on `br-lan` (usb0). So the first-boot firmware dump had
+  already completed; this is not a missing-firmware state.
+- `misc` tail cookie read `43 46 4b 4c` = `LKFC` little-endian, count 1
+  (from the rescue boot; it does not run S99recovery-bootcount).
+
+Then wrote the newly built normal image from the rescue shell:
+`p13` = 6,899,712 B boot member (kernel md5 in tar `e777f456…`), `p14` =
+29,432,832 B root member (readback md5 `188755c9…` matches exactly), and
+cleared the misc tail sector. Next: warm reboot from rescue with a host
+monitor running to catch live logs and pstore.
+
+### T12 — 2026-12-25: reboot from rescue powered the unit off
+
+`ssh root@192.168.10.1 'sync; (sleep 1; reboot -f) &'` sent the reboot
+request, but after 25 s there is no USB at all (no gadget, no fastboot, no
+EDL). This matches the known MF601 quirk documented earlier: on this
+unit/bootloader, a software `reboot` can power the SoC off instead of
+resetting it; a manual power-button press is required. Host monitor
+stopped; waiting for physical power-on before restarting capture.
+
+### T13 — 2026-12-25: live boot capture and real crash trace
+
+Correction: `reboot -f` from the rescue image did boot the normal image
+(no power-off); the earlier "unit is off" conclusion was wrong. The unit
+powered up for ~4.5 min then landed in fastboot at 03:58:49. USB never came
+up during that boot.
+
+A temporary diagnostic rootfs with the old preinit USB hook
+(`50_usb_console` + `00-disable-usb-gadget`, captured to
+`/tmp/opencode/mf601-acm-boot1.log`) streamed `/dev/kmsg` from t~11 s. That
+boot reached `procd: - init -` at 68 s, powered up WCNSS at 94 s, then
+stopped logging at t=115.5 s right after `bam_dmux: SSR after powerup` /
+`wwan0 ports attached`; USB disconnected at 04:10:20 without a printed oops.
+
+Next boot panicked and left a complete pstore record (downloaded to
+`/tmp/opencode/pstore/`):
+
+```
+[   78.239123] Unable to handle kernel paging request at virtual address ffff03a300001ab4
+[   78.304336] Internal error: Oops: 0000000096000004 [#1] PREEMPT SMP
+[   78.406605] CPU: 1 UID: 0 PID: 697 Comm: hotplug-call Tainted: G O 6.12.112 #0
+[   78.429012] pc : __lruvec_stat_mod_folio+0x64/0xf8
+[   78.464000] x21: ffff03a300001564  ... x1: ffff4a4342cb2828
+[   78.532629] Call trace:
+    __lruvec_stat_mod_folio+0x64/0xf8
+    folio_remove_rmap_ptes+0x64/0x148
+    unmap_page_range+0x658/0xd18
+    unmap_single_vma.isra.0+0x44/0x7c
+    unmap_vmas+0x4c/0xec
+    exit_mmap+0x94/0x238
+    __mmput+0x2c/0x148 -> mmput -> do_exit -> do_group_exit ...
+[   78.624080] Kernel panic - not syncing: Oops: Fatal exception
+[   78.661313] Rebooting in 5 seconds..
+```
+
+Decoded: `pc = __lruvec_stat_mod_folio+0x64` is the load at `+0x64`
+(`ldr x1, [x21, #0x550]`); `x21 = ffff03a300001564`, so `x21 + 0x550 =
+ffff03a300001ab4` — the same garbage pointer corrupted in
+`memcg->nodeinfo[0]` (or the folio/memcg chain) during `hotplug-call`
+process exit. This is exactly the board's known random-victim heap
+corruption family (Compare `Docs/Kernel Panics/2026-12-04-mf601-oops-series.md`),
+not a userspace reboot, not the firmware dumper, and not the failover
+counter. Earlier pstore also held a separate `rcu_exp_handler+0x4` oops at
+t=0.392 s from an older boot.
+
+`/sys/fs/pstore` was "empty" in the rescue shell only because pstore is a
+separate filesystem; mounting `pstore` on `/sys/fs/pstore` exposes
+`console-ramoops-0`, `dmesg-ramoops-0` and `dmesg-ramoops-1`.
+
+### T14 — 2026-12-25: root cause isolated to QCOM ICC provider (DTB test)
+
+Diff against the proven branch showed the main-port branch had re-enabled
+`CONFIG_INTERCONNECT_QCOM_MSM8916=y` / `CONFIG_INTERCONNECT_QCOM_SMD_RPM=y`
+in the shared `msm89xx/config-6.12`; the proven branch explicitly kept the
+QCOM ICC provider off (`CONFIG_INTERCONNECT=n`, E13/v27). The `bimc`,
+`pcnoc` and `snoc` provider nodes are still present and enabled in the
+DTB, so `icc_smd_rpm` probes and votes over RPM-SMD during early boot.
+
+Test (fast DTB-only, no kernel rebuild): took the built
+`generic-mf601stc-v02-kernel.bin`, extracted its appended DTB
+(57,182 B), added `status = "disabled"` to `/soc@0/interconnect@400000`
+(`bimc`), `@500000` (`pcnoc`) and `@580000` (`snoc`), rebuilt the boot
+image, wrote it to `p13` from the rescue shell, kept the diagnostic rootfs
+on `p14`, cleared the misc cookie and warm-rebooted.
+
+Result: **boot fixed immediately** — early USB console at 04:17:41, WiFi
+AP `phy0-ap0` up at 23.2 s, USB NCM up, SSH at `192.168.1.1` works.
+Health at 62 s / 106 s:
+
+- no new oops/panic/WARNING; only the old pstore record replayed by the hook
+- `cpufreq` present at `800000` kHz; `icc_smd_rpm` driver exists but no ICC
+  device nodes bound (all three provider nodes disabled)
+- `usb0`, `br-lan` (`192.168.1.1/24`), `phy0-ap0` SSID `OpenWrt`, all UP
+- WCN3620 `ra_start_rate override -1` confirms the restored
+  `wcn36xx-mf601` package is in use.
+
+Permanent fix: append the three `status = "disabled"` overrides to the
+MF601 board DTS patch `889-...-mf601stc-v02.patch` (board-scoped, so other
+boards keep their ICC wiring) and update its hunk line count to 504. The
+live test device ran this DTB for >10 minutes (uptime 606 s observed before
+the permanent-image sysupgrade) with no new oops/panic.
+
+### T15 — 2026-12-25: permanent fix build
+
+`889` updated with board-scoped `&bimc/&pcnoc/&snoc` disable overrides,
+plus the restored `wcn36xx-mf601` package, diffconfig guard line and `/usr/bin/tr`
+sysupgrade fix. `tests/patch-series` and
+`tests/board-profile --base-ref main` pass. Build completed:
+`BUILD_EXIT=0` in **883 s** (full kernel rebuild because patch 889 changed).
+
+Artifacts and verification:
+
+```text
+sysupgrade.bin md5: 9da0b4067ecbdee1011c52f3993c6acf (36,342,051 B)
+boot.img md5:       9f73ab044e18f5ebcce76fa955df3b00
+recovery.img md5:   d1a7155bf5a2d7b9ad7232f5aa4f7b9a
+kernel member md5:  ceaa6d4cc865211992d7463b0b43523e
+DTB: 57,254 B; bimc/pcnoc/snoc all `status = "disabled"`
+rootfs: has /etc/modules.d/zz-wcn36xx; no 50_usb_console or
+        00-disable-usb-gadget; has /etc/rc.d/S99usb-gadget
+manifest: lists wcn36xx-mf601 - 1
+tests: lcd-panel-firmware 9/9, boot-failover-clear 8/8, patch-series 2/2,
+       lcd-dashboard 3/3, board-profile 96/0, firstboot-guard 35/0
+```
+
+### T16 — 2026-12-25: flash permanent image with sysupgrade -n and verify
+
+Copied the image to the running test unit (192.168.1.1) and ran
+`sysupgrade -n -v /tmp/fw-fixed.bin` (clean overlay — the exact failing
+scenario). It accepted the image and rebooted into the new build.
+
+Hardware verification on the new build:
+
+- booted to `192.168.1.1` in ~32 s from the sysupgrade command; uptime
+  checks at 52 s, 234 s and 287 s show no new oops/panic/WARNING
+  (`dmesg` count 0; ICC devices 0; WiFi AP UP; cpufreq 800 MHz;
+  lcd-dashboardd running; battery 100 %)
+- `boot_id 45e95603-48d3-478b-86c1-a2c9469423f6`
+- `/sys/fs/pstore` still exposes the old crash record; no new record was
+  written by this boot
+- `/sys/bus/platform/devices` contains no `bimc/pcnoc/snoc` devices (`0`)
+- cpufreq available 200/400/800 MHz (running 400/800 MHz), WiFi AP
+  `phy0-ap0` / SSID `OpenWrt` UP, `usb0` + `br-lan` UP
+- battery `pm8916-bms-vm` capacity 100 %, firmware `DUMPED` present with
+  104 files in overlay (wiped and re-dumped by the `-n` first boot)
+- `/lib/preinit/50_usb_console` absent (no diagnostic hook in production);
+  `/etc/modules.d/zz-wcn36xx` present with `wcn36xx ra_start_rate=-1`
+- LCD fb0 present (`panel-mipi-dbi`), dashboard/lcd-control/pwrkey-monitor
+  processes running; `/sys/class/backlight/backlight-lcd/brightness` = 8
+
+Remaining note: `./build.sh guard` has one false-positive after a build:
+the ignored generated `msm89xx/recovery/mf601stc-v02.img` is recreated in
+the repo after the pre-build sync, so the live `openwrt/target/linux/...`
+copy differs until the next build/sync. Not source drift.

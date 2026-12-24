@@ -1,6 +1,6 @@
 --- /dev/null
 +++ b/arch/arm64/boot/dts/qcom/msm8916-generic-mf601stc-v02.dts
-@@ -0,0 +1,477 @@
+@@ -0,0 +1,504 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * MF601STC_V02 - Generic MSM8916 board.
@@ -424,11 +424,15 @@
 + * CPU OPP / cpufreq bring-up (board-scoped, Null-Spectra parity).
 + *
 + * Patch 834 puts a cpu-mem interconnect path on CPU0..CPU3 and an
-+ * opp-peak-kBps on every CPU OPP.  This target keeps the QCOM interconnect
-+ * provider disabled (CONFIG_INTERCONNECT_QCOM_MSM8916=n, E13 Null parity),
-+ * so &bimc never registers and dev_pm_opp_of_find_icc_paths() cannot resolve
-+ * the path.  That makes _allocate_opp_table() return -EPROBE_DEFER, which
-+ * surfaces as:
++ * opp-peak-kBps on every CPU OPP.  The shared target builds the QCOM
++ * interconnect provider (CONFIG_INTERCONNECT_QCOM_MSM8916=y), which made
++ * the RPM/SMD provider probe on this board and corrupted memory during
++ * early boot: an oops in unrelated VM/RCU paths within ~1-2 minutes,
++ * then panic -> failover to fastboot.  Keep the provider built for the
++ * other boards, but disable its three provider nodes at the end of this
++ * file; with them off the board boots cleanly (verified 2026-12-25).
++ * That also makes dev_pm_opp_of_find_icc_paths() unable to resolve the
++ * path, which would surface as:
 + *
 + *   cpu cpu0: Failed to set OPP config
 + *   platform qcom-cpufreq-nvmem: deferred probe pending
@@ -443,7 +447,8 @@
 + * no genpd for the CPU OPPs to attach to.
 + *
 + * This is deliberately a board override rather than a change to the shared
-+ * msm8916.dtsi, so other boards keep their interconnect/CPR wiring.
++ * config or msm8916.dtsi, so other boards keep their interconnect/CPR
++ * wiring.
 + */
 +&CPU0 {
 +	/delete-property/ interconnects;
@@ -477,4 +482,26 @@
 +	opp-800000000 {
 +		/delete-property/ opp-peak-kBps;
 +	};
++};
++
++/*
++ * QCOM ICC / RPM-SMD provider workaround (board-scoped).
++ *
++ * With the provider nodes enabled on the shared main config, early boot
++ * oopsed in unrelated VM/RCU paths (e.g. __lruvec_stat_mod_folio during
++ * exit_mmap) within ~1-2 minutes and panicked into the boot-failover loop.
++ * The proven mf601 configuration had CONFIG_INTERCONNECT_QCOM_MSM8916=n;
++ * keep that provider built for other boards and simply disable its three
++ * provider nodes here so icc_smd_rpm does not probe on this board.
++ */
++&bimc {
++	status = "disabled";
++};
++
++&pcnoc {
++	status = "disabled";
++};
++
++&snoc {
++	status = "disabled";
 +};

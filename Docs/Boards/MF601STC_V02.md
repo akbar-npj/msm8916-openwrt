@@ -1,7 +1,11 @@
 # MF601STC_V02 — USB / Wi-Fi bring-up (headless boot)
 
-Status: **OPEN** — the board boots the kernel, mounts the eMMC rootfs and starts
-`/sbin/init`, but never brings up USB or Wi-Fi. This document records every
+Status: **RESOLVED (2026-12-25)** — the board boots cleanly from a fresh
+`sysupgrade -n` (USB NCM/ACM, Wi-Fi AP, LCD dashboard, modem, battery,
+cpufreq 200/400/800 MHz all work). The first-boot-reset root cause was the
+QCOM interconnect provider left enabled on the main-port branch; see §17
+and `MF601STC_V02_PORTING_PROGRESS.md`. The earlier bring-up history is
+kept below unchanged. This document records every
 test run so the next session can resume without repeating work.
 
 Build codename: `mf601stc-v02` · patch 889 (board DTS) + 890 (peripheral
@@ -884,3 +888,60 @@ repainted over every dashboard frame, so the panel was lit but blank.
 `console=tty0` removed from `msm89xx/image/msm8916.mk` (mf601 board only).
 Verified on device: cmdline ttyMSM0-only, fbcon unbound, dashboard visible,
 PWM duty 1000000 ns (100 %), battery 97 % Good 3000 mAh design.
+
+---
+
+## 17. 2026-12-25 — main-port status: first-boot reset fixed (ICC provider)
+
+### Root cause
+
+After the main-port port, `sysupgrade -n` boots resets within ~1–2 minutes
+with `oops=panic panic=5` and then lands in the lk2nd failover. The real
+trace was captured via the preinit USB-console hook:
+
+```text
+[   78.239123] Unable to handle kernel paging request at virtual address ffff03a300001ab4
+[   78.304336] Internal error: Oops: 0000000096000004 [#1] PREEMPT SMP
+[   78.406605] CPU: 1 UID: 0 PID: 697 Comm: hotplug-call ...
+[   78.429012] pc : __lruvec_stat_mod_folio+0x64/0xf8
+[   78.532629] Call trace:
+  __lruvec_stat_mod_folio <- folio_remove_rmap_ptes <- unmap_page_range
+  <- unmap_single_vma <- unmap_vmas <- exit_mmap <- __mmput <- mmput
+  <- do_exit <- do_group_exit
+[   78.624080] Kernel panic - not syncing: Oops: Fatal exception
+[   78.661313] Rebooting in 5 seconds..
+```
+
+The faulting load is `ldr x1, [x21, #0x550]` with garbage
+`x21 = ffff03a300001564` (random-victim kernel heap corruption). An older
+pstore record also had an unrelated `rcu_exp_handler+0x4` oops at
+`t=0.392 s`.
+
+The main-port branch had re-enabled `CONFIG_INTERCONNECT_QCOM_MSM8916=y` and
+`CONFIG_INTERCONNECT_QCOM_SMD_RPM=y`, which the proven branch had kept off
+(E13/v27). The `bimc` / `pcnoc` / `snoc` provider nodes then probed via
+RPM-SMD during early boot and triggered the corruption. Note the PM8916
+watchdog is *not* inert — its `qcom,pm8916-wdt` node is inherited from
+`pm8916.dtsi` and `procd` uses `/dev/watchdog` — but the captured panic was
+an oops→panic reset.
+
+### Fix and verification
+
+- Patch `889` now disables the three provider nodes **only for this board**
+  (`&bimc`, `&pcnoc`, `&snoc { status = "disabled"; };`) so other boards keep
+  their ICC wiring on the shared main config.
+- Restored the missed `packages/wcn36xx-mf601` package (`/etc/modules.d/
+  zz-wcn36xx` with `wcn36xx ra_start_rate=-1`), re-added the shared
+  diffconfig `=m` sound line so `./build.sh guard` passes its diffconfig
+  invariant, and restored `/usr/bin/tr` in the sysupgrade ramfs.
+- Rebuilt image (883 s full kernel rebuild): sysupgrade md5
+  **`9da0b4067ecbdee1011c52f3993c6acf`**, boot.img md5
+  `9f73ab044e18f5ebcce76fa955df3b00`, DTB 57,254 B with
+  `bimc/pcnoc/snoc = disabled`.
+- Flashed with **`sysupgrade -n`** (fresh overlay): came up at
+  `192.168.1.1` in ~32 s; verified USB NCM/ACM, Wi-Fi AP `OpenWrt`,
+  LCD fb0 + dashboard/lcd-control/pwrkey-monitor running, cpufreq
+  200/400/800 MHz, battery 100 %, firmware dump 104 files, and zero new
+  oops/panic/WARNING through the soak window (`boot_id 45e95603-...`).
+- Test log: [`MF601STC_V02_PORTING_PROGRESS.md`](MF601STC_V02_PORTING_PROGRESS.md)
+  (T13–T16), including the preinit console capture and EDL recovery steps.

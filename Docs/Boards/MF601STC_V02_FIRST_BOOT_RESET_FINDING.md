@@ -91,3 +91,45 @@ diagnosable.
 - Next: recover the unit (EDL), boot the panel-firmware image, read
   `console-ramoops-0` from the first boot that reaches SSH, then fix the
   actual oops and document the trace.
+
+---
+
+## Correction (2026-12-25) — actual trace captured; ICC provider is the trigger
+
+Full test-by-test log: [`MF601STC_V02_PORTING_PROGRESS.md`](MF601STC_V02_PORTING_PROGRESS.md).
+
+The pstore record was eventually captured by temporarily mounting the
+`pstore` filesystem from the rescue initramfs and by streaming `/dev/kmsg`
+through the old preinit USB-console hook. The crash is the board's known
+random-victim heap corruption, not the SSR-storm theory above:
+
+```text
+[   78.239123] Unable to handle kernel paging request at virtual address ffff03a300001ab4
+[   78.304336] Internal error: Oops: 0000000096000004 [#1] PREEMPT SMP
+[   78.406605] CPU: 1 UID: 0 PID: 697 Comm: hotplug-call ...
+[   78.429012] pc : __lruvec_stat_mod_folio+0x64/0xf8
+[   78.464000] x21: ffff03a300001564 ... x1: ffff4a4342cb2828
+[   78.532629] Call trace:
+  __lruvec_stat_mod_folio+0x64/0xf8 <- folio_remove_rmap_ptes+0x64/0x148
+  <- unmap_page_range <- unmap_single_vma <- unmap_vmas <- exit_mmap
+  <- __mmput <- mmput <- do_exit <- do_group_exit ...
+[   78.624080] Kernel panic - not syncing: Oops: Fatal exception
+[   78.661313] Rebooting in 5 seconds..
+```
+
+The faulting instruction is `ldr x1, [x21, #0x550]` with garbage `x21 =
+ffff03a300001564`. An older pstore record also had an unrelated
+`rcu_exp_handler+0x4` oops at t=0.392 s. Both are random-victim corruption.
+
+Also, the PM8916 watchdog is **not inert**: its `qcom,pm8916-wdt` node is
+inherited from `pm8916.dtsi`, `CONFIG_PM8916_WATCHDOG=y` binds it, and procd
+opens `/dev/watchdog`. That claim is withdrawn.
+
+Root cause isolated on 2026-12-25: the main-port branch re-enabled the QCOM
+interconnect provider (`CONFIG_INTERCONNECT_QCOM_MSM8916=y` and
+`CONFIG_INTERCONNECT_QCOM_SMD_RPM=y`), which the proven branch kept off.
+Adding board-scoped `status = "disabled"` to `&bimc`, `&pcnoc` and `&snoc`
+in the MF601 DTS (patch 889; other boards keep their ICC wiring) fixed the
+boot: USB, dashboard, WiFi AP and SSH came up by ~23 s and the unit stayed
+healthy past the previous ~78 s panic point and through a multi-minute test
+window with zero new oopses. The permanent fix is in patch 889.
