@@ -1,0 +1,22 @@
+--- a/drivers/cpufreq/qcom-cpufreq-nvmem.c
++++ b/drivers/cpufreq/qcom-cpufreq-nvmem.c
+@@ -537,7 +537,7 @@
+ 			drv->cpus[cpu].opp_token = dev_pm_opp_set_config(cpu_dev, &config);
+ 			if (drv->cpus[cpu].opp_token < 0) {
+ 				ret = drv->cpus[cpu].opp_token;
+-				dev_err(cpu_dev, "Failed to set OPP config\n");
++				dev_err_probe(cpu_dev, ret, "Failed to set OPP config\n");
+ 				goto free_opp;
+ 			}
+ 		}
+--- a/drivers/opp/core.c
++++ b/drivers/opp/core.c
+@@ -2447,7 +2447,7 @@
+ 		virt_dev = dev_pm_domain_attach_by_name(dev, *name);
+ 		if (IS_ERR_OR_NULL(virt_dev)) {
+ 			ret = virt_dev ? PTR_ERR(virt_dev) : -ENODEV;
+-			dev_err(dev, "Couldn't attach to pm_domain: %d\n", ret);
++			dev_err_probe(dev, ret, "Couldn't attach to pm_domain\n");
+ 			goto err;
+ 		}
+ 

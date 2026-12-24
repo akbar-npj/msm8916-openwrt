@@ -81,4 +81,5 @@
 891-power-supply-pm8916-zero-tmp-before-16bit-bulk-read.patch
 892-drm-tiny-st7735r-drop-spi-id-table-match.patch
 893-arm64-dts-qcom-add-ramoops-to-uf02-uz801.patch
+894-opp-cpufreq-silence-eprobe-defer.patch
 999-tsens-propagate-eprobe-defer.patch
