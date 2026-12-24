@@ -14,9 +14,10 @@ kernel   the board's PRODUCTION kernel, lifted verbatim out of
          (gzipped Image with the board DTB already appended)
 ramdisk  gzip -9 of a newc cpio of irfs/ — busybox (static) + dropbear +
          reboot-mode-raw + /init + the kernel modules /init insmods
-cmdline  earlycon console=ttyMSM0,115200 panic=5
+cmdline  earlycon ignore_loglevel console=tty0 console=ttyMSM0,115200 panic=5
          (the production "root=/dev/mmcblk0p14 rootfstype=squashfs" is dropped:
-          /init runs from the initramfs and never switch_roots)
+          /init runs from the initramfs and never switch_roots; console=tty0
+          drives the LCD on boards that have one)
 ```
 
 There is **no second kernel**. The rescue image runs the exact kernel the
@@ -37,7 +38,32 @@ Both consequences are handled, and both are easy to reintroduce by accident:
 * **Wireless is modular.** `wcn36xx`, `mac80211`, `cfg80211`, `compat` and the
   WCNSS remoteproc set are `.ko` files. `build-recovery.sh` copies them into
   the initramfs and `/init` insmods them in dependency order. Without them the
-  image boots perfectly, has no `wlan0`, and no AP.
+  image boots perfectly, has no `wlan0`, and no AP. `wcn36xx` is loaded with
+  `ra_start_rate=-1` for the MF601 WCN3620 firmware.
+* **The LCD is a module on MF601.** `panel-mipi-dbi.ko` is copied when present
+  and the shared base-files panel firmware (`st7735s-128128.bin`) is added to
+  `/lib/firmware`; `/init` loads the panel module, `mdev -s` creates `/dev/fb0`
+  and lights the backlight. Other LCD boards use the built-in tinydrm `st7735r`
+  driver. Without the module/blob the kernel still boots but has no `fb0` and
+  the screen stays dark.
+* **Recovery LCD dashboard.** `build-recovery.sh` copies the production
+  `lcd-dashboard` renderer when the build tree has it. `/init` runs it with
+  `irfs/usr/sbin/lcd-recovery-collect`, which writes the renderer's
+  `view`/`state` files from rescue data (AP clients, battery, CPU temperature,
+  traffic, IP, pstore, EDL) instead of ModemManager/UCI. The bottom band cycles
+  every 8 s through `SSID/KEY`, `IP/SSH` and `PSTORE/EDL`; board colour order
+  and icon set follow the production defaults (`rgb` on jz08c-v50 and
+  mf800b-lcd, `modern` icons on mf800b-lcd). If the renderer was not built,
+  `/init` falls back to the text recovery banner.
+* **Pstore/ramoops is universal.** `/init` mounts `pstore` at `/sys/fs/pstore`,
+  so `console-ramoops-0` and `dmesg-ramoops-*` from the previous boot are
+  readable on every board. Every board DTB must carry the `ramoops@8db00000`
+  node; `build-recovery.sh` refuses to pack a production DTB without it (patch
+  893 added the two missing boards, `uf02` and `uz801`).
+* **MF601 ICC guard.** The MF601 recovery boot uses the production DTB with
+  `bimc`/`pcnoc`/`snoc` disabled (enabled ICC caused an early random-memory
+  oops and fastboot loop). `build-recovery.sh` refuses to pack an MF601 image
+  whose DTB does not disable those three provider nodes.
 
 ## Step by step: build, flash and run it
 
@@ -217,7 +243,14 @@ story — there is no station mode (see *Why there is no WiFi station mode*).
   upload a `*-sysupgrade.bin` for a fresh install (`sysupgrade -n` semantics),
   write a raw image to a single partition, reboot, or reboot into EDL
 * Status banner re-emitted every 5 s (boot-time output is lost when the host
-  is not reading the ACM port yet)
+  is not reading the ACM port yet), including the mounted pstore files
+* Previous-boot crash log at `/sys/fs/pstore/console-ramoops-0` and
+  `dmesg-ramoops-*` (pstore is mounted by `/init` on every board)
+* LCD status dashboard on boards with a display: `console=tty0`, panel driver
+  + firmware, backlight at max; the production three-band renderer shows
+  Wi-Fi clients, battery, CPU temperature and traffic, with bottom pages
+  cycling AP credentials / IP+SSH / pstore+EDL. Text banner fallback if the
+  renderer is absent from the build tree.
 * Green LED blink = alive; `/sbin/reboot-edl` → EDL `05c6:9008`
 
 Nothing secret is baked in: the dropbear host key is generated at first boot.
@@ -359,7 +392,9 @@ the same on `mf800b`, `mifib-v12` and `hmuf02v5`.
 | `irfs/usr/sbin/dnsmasq` | bit-identical to the OpenWrt dnsmasq package build (`build_dir/.../root-msm89xx/usr/sbin/dnsmasq`); needs `libubox`/`libubus` from `irfs/lib` |
 | `irfs/usr/sbin/hostapd`, `irfs/usr/sbin/iw` + their `.so` libs (`irfs/lib/libnl*`, `libwolfssl*`/`libmbed*`) | **NOT frozen / not committed** - pulled per board from a live device by `fetch-device-blobs.sh` (a SAE-capable build; the board already serves WPA3 with it). `iw` is needed to create the AP interface. See the note below. |
 | `irfs/etc/hostapd.conf` | WPA2 + WPA3 (SAE) AP `OpenWrt-Recovery`, passphrase `recovery` |
-| `irfs/lib/modules/<ver>/*.ko` | **NOT frozen / not committed** - copied out of `build_dir/.../root-msm89xx/lib/modules/<ver>/` on every build, so they always match the packed kernel: `mdt_loader`, `qcom_common`, `qcom_pil_info`, `qcom_wcnss_pil`, `compat`, `cfg80211`, `mac80211`, `wcn36xx` (the list is `RECOVERY_MODULES` in `build-recovery.sh` and must stay in sync with the `insmod` loop in `/init`) |
+| `irfs/lib/modules/<ver>/*.ko` | **NOT frozen / not committed** - copied out of `build_dir/.../root-msm89xx/lib/modules/<ver>/` on every build, so they always match the packed kernel: `mdt_loader`, `qcom_common`, `qcom_pil_info`, `qcom_wcnss_pil`, `compat`, `cfg80211`, `mac80211`, `wcn36xx` (the list is `RECOVERY_MODULES` in `build-recovery.sh` and must stay in sync with the `insmod` loop in `/init`). Optional `panel-mipi-dbi.ko` is copied when present (`RECOVERY_MODULES_OPTIONAL`) |
+| `irfs/usr/sbin/lcd-recovery-collect` | tracked shell script; writes the production renderer's `view`/`state` files from rescue-only data (no UCI/ModemManager in the initramfs) |
+| `irfs/usr/sbin/lcd-dashboard` | **NOT frozen / not committed** - copied out of `build_dir/.../root-msm89xx/usr/sbin/lcd-dashboard` (or the `lcd-dashboard` package build) on every build when present, so the recovery renderer stays in step with `packages/lcd-dashboard`; `/init` falls back to its text banner if absent |
 
 ### WiFi firmware and hostapd are fetched per board, not committed
 

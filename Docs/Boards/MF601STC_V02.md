@@ -945,3 +945,13 @@ an oops→panic reset.
   oops/panic/WARNING through the soak window (`boot_id 45e95603-...`).
 - Test log: [`MF601STC_V02_PORTING_PROGRESS.md`](MF601STC_V02_PORTING_PROGRESS.md)
   (T13–T16), including the preinit console capture and EDL recovery steps.
+- Recovery (p17) rebuilt with the same ICC-disabled DTB and new rescue
+  features: `console=tty0` + `panel-mipi-dbi` + panel firmware + backlight
+  for LCD output, the production three-band dashboard renderer fed by a
+  recovery collector (battery/temperature/traffic/WiFi clients, cycling
+  SSID+KEY / IP+SSH / PSTORE+EDL bottom pages), pstore mounted at
+  `/sys/fs/pstore` so the previous-boot ramoops log is readable on every
+  board, and `wcn36xx ra_start_rate=-1` for the rescue WiFi AP. Verified on
+  hardware: fb0 showing the dashboard (non-black framebuffer, bottom pages
+  rotate), pstore records, `OpenWrt-Recovery` AP, no ICC devices, 4 CPUs
+  online, clean reboot back to production (T17/T18).

@@ -1,0 +1,42 @@
+--- a/arch/arm64/boot/dts/qcom/msm8916-generic-uf02.dts
++++ b/arch/arm64/boot/dts/qcom/msm8916-generic-uf02.dts
+@@ -52,3 +52,18 @@
+ &bam_dmux {
+ 	qcom,a2-pin;
+ };
++
++/*
++ * Persistent kernel log (ramoops) -- the same region as every other board,
++ * so recovery images can expose the previous boot's console/panic record.
++ */
++&reserved_memory {
++	ramoops@8db00000 {
++		compatible = "ramoops";
++		reg = <0x0 0x8db00000 0x0 0x00100000>;
++		record-size = <0x00040000>;
++		console-size = <0x00040000>;
++		pmsg-size = <0x00040000>;
++		ecc-size = <16>;
++	};
++};
+--- a/arch/arm64/boot/dts/qcom/msm8916-yiming-uz801v3.dts
++++ b/arch/arm64/boot/dts/qcom/msm8916-yiming-uz801v3.dts
+@@ -49,3 +49,18 @@
+ &bam_dmux {
+ 	qcom,a2-pin;
+ };
++
++/*
++ * Persistent kernel log (ramoops) -- the same region as every other board,
++ * so recovery images can expose the previous boot's console/panic record.
++ */
++&reserved_memory {
++	ramoops@8db00000 {
++		compatible = "ramoops";
++		reg = <0x0 0x8db00000 0x0 0x00100000>;
++		record-size = <0x00040000>;
++		console-size = <0x00040000>;
++		pmsg-size = <0x00040000>;
++		ecc-size = <16>;
++	};
++};

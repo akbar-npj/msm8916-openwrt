@@ -23,10 +23,12 @@
 #            modules must come from the SAME build as the kernel: they share
 #            a vermagic, so a mixed pair only shows up as a WiFi oops at run
 #            time.  check_kernel_pairing() refuses one.
-#   cmdline: earlycon console=ttyMSM0,115200 panic=5
+#   cmdline: earlycon ignore_loglevel console=tty0 console=ttyMSM0,115200 panic=5
 #            (the production "root=/dev/mmcblk0p14 rootfstype=squashfs" is
 #            dropped: /init runs from the initramfs and never switch_roots, so
-#            root= is dead weight that only invites a confusing mount attempt)
+#            root= is dead weight that only invites a confusing mount attempt;
+#            console=tty0 gives a display on the LCD boards once their panel
+#            driver is loaded and /init draws the recovery banner)
 #
 # Reusing the production kernel has two consequences, both handled here:
 #
@@ -75,11 +77,15 @@ die() { printf "${RED}Error:${NC} %s\n" "$*" >&2; exit 1; }
 # production instead of parking the box in a dead rescue shell - the recovery
 # boot is a one-shot PON reason, so a plain reboot always lands back in
 # production.
-RECOVERY_CMDLINE="earlycon console=ttyMSM0,115200 panic=5"
+RECOVERY_CMDLINE="earlycon ignore_loglevel console=tty0 console=ttyMSM0,115200 panic=5"
 
 # Modules the initramfs has to carry, in insmod order.  Must match the list in
 # msm89xx/recovery/irfs/init.
 RECOVERY_MODULES="mdt_loader qcom_common qcom_pil_info qcom_wcnss_pil compat cfg80211 mac80211 wcn36xx"
+# Optional modules copied when present in the board's production rootfs:
+# panel-mipi-dbi is only packaged on MF601 (the other LCD boards use the
+# built-in tinydrm st7735r driver).
+RECOVERY_MODULES_OPTIONAL="panel-mipi-dbi"
 
 # Board list - derived from the device definitions, stays in sync automatically.
 list_boards() {
@@ -193,6 +199,13 @@ install_blobs() {
     find "$RECOVERY_DIR/irfs/lib" -maxdepth 1 -name 'lib*.so*' \
         ! -name 'libc.so*' ! -name 'libgcc_s.so*' -delete
     cp -a "$src/." "$RECOVERY_DIR/irfs/"
+    # Panel init firmware from the shared base-files (e.g. st7735s-128128.bin
+    # for panel-mipi-dbi boards) is not a calibrated per-device blob; install
+    # it after the board blob tree so the recovery panel driver can load it.
+    if [ -d "$REPO_DIR/msm89xx/base-files/lib/firmware" ]; then
+        mkdir -p "$RECOVERY_DIR/irfs/lib/firmware"
+        cp -a "$REPO_DIR/msm89xx/base-files/lib/firmware/." "$RECOVERY_DIR/irfs/lib/firmware/"
+    fi
     # OpenWrt ships a multicall Dropbear binary; argv[0] selects key generation.
     mkdir -p "$IRFS/usr/bin"
     ln -sfn ../sbin/dropbear "$IRFS/usr/bin/dropbearkey"
@@ -219,6 +232,38 @@ install_modules() {
         [ -f "$src/$m.ko" ] || die "module $m.ko is missing from $src"
         cp "$src/$m.ko" "$RECOVERY_DIR/irfs/lib/modules/$ver/$m.ko"
     done
+    for m in $RECOVERY_MODULES_OPTIONAL; do
+        if [ -f "$src/$m.ko" ]; then
+            cp "$src/$m.ko" "$RECOVERY_DIR/irfs/lib/modules/$ver/$m.ko"
+        else
+            msg "Optional module $m.ko not in $src; skipping"
+        fi
+    done
+}
+
+# The recovery LCD dashboard reuses the production lcd-dashboard renderer with
+# a recovery collector (irfs/usr/sbin/lcd-recovery-collect).  The package is
+# only built on the LCD boards, so copy the binary when present and let /init
+# fall back to its text banner otherwise.
+install_dashboard() {
+    local src="" f
+    rm -f "$IRFS/usr/sbin/lcd-dashboard"
+    for f in "$REPO_DIR"/openwrt/build_dir/target-*/root-msm89xx/usr/sbin/lcd-dashboard \
+             "$REPO_DIR"/openwrt/build_dir/target-*/lcd-dashboard-*/ipkg-*/lcd-dashboard/usr/sbin/lcd-dashboard \
+             "$REPO_DIR"/openwrt/build_dir/target-*/lcd-dashboard-*/.pkgdir/lcd-dashboard/usr/sbin/lcd-dashboard; do
+        if [ -f "$f" ]; then
+            src="$f"
+            break
+        fi
+    done
+    if [ -z "$src" ]; then
+        msg "No lcd-dashboard build found; LCD recovery uses the text banner"
+        return 0
+    fi
+    mkdir -p "$IRFS/usr/sbin"
+    cp "$src" "$IRFS/usr/sbin/lcd-dashboard"
+    chmod 755 "$IRFS/usr/sbin/lcd-dashboard"
+    msg "Installed recovery LCD dashboard renderer from ${src#"$REPO_DIR"/}"
 }
 
 # Pack: initramfs -> gzip -> ANDROID! header of the production boot image.
@@ -229,10 +274,46 @@ install_modules() {
 pack_image() {
     local b="$1" prod="$2" out="$RECOVERY_DIR/$b.img"
     msg "Packing $b: production kernel + recovery initramfs"
-    python3 - "$prod" "$IRFS" "$out" "$RECOVERY_CMDLINE" <<'PY'
+    python3 - "$b" "$prod" "$IRFS" "$out" "$RECOVERY_CMDLINE" <<'PY'
 import gzip, os, struct, subprocess, sys
 
-prod, irfs, out, cmdline = sys.argv[1:5]
+board, prod, irfs, out, cmdline = sys.argv[1:6]
+
+def fdt_nodes(dtb):
+    """Minimal flattened-device-tree walk -> [(path, {prop: bytes})]."""
+    if dtb[:4] != b"\xd0\x0d\xfe\xed":
+        sys.exit("DTB magic missing (kernel is not appended-DTB?)")
+    totalsize, off_struct, off_strings, _ = struct.unpack(">IIII", dtb[4:20])
+    dtb = dtb[:totalsize]
+    strings = dtb[off_strings:]
+    pos = off_struct
+    path = []
+    nodes = []
+    while True:
+        tok = struct.unpack_from(">I", dtb, pos)[0]
+        pos += 4
+        if tok == 1:  # FDT_BEGIN_NODE
+            end = dtb.index(b"\0", pos)
+            path.append(dtb[pos:end].decode("ascii", "replace"))
+            pos = (end + 4) & ~3
+            nodes.append(("/".join(path), {}))
+        elif tok == 2:  # FDT_END_NODE
+            path.pop()
+        elif tok == 3:  # FDT_PROP
+            plen, nameoff = struct.unpack_from(">II", dtb, pos)
+            pos += 8
+            end = strings.index(b"\0", nameoff)
+            pname = strings[nameoff:end].decode("ascii", "replace")
+            if nodes:
+                nodes[-1][1][pname] = dtb[pos:pos + plen]
+            pos = (pos + plen + 3) & ~3
+        elif tok == 4:  # FDT_NOP
+            pass
+        elif tok == 9:  # FDT_END
+            break
+        else:
+            sys.exit("bad FDT token 0x%x" % tok)
+    return nodes
 
 # --- initramfs: newc cpio, root-owned, reproducible ---------------------------
 names = subprocess.run(["find", ".", "-print0"], cwd=irfs,
@@ -257,6 +338,24 @@ if len(kern) != ksize:
     sys.exit("%s: truncated kernel (%d of %d bytes)" % (prod, len(kern), ksize))
 if kern[:2] != b"\x1f\x8b":
     sys.exit(prod + ": kernel is not gzip-compressed")
+
+# --- recovery invariants in the production DTB --------------------------------
+o = kern.find(b"\xd0\x0d\xfe\xed")
+if o < 0:
+    sys.exit(prod + ": no appended DTB found")
+nodes = fdt_nodes(kern[o:])
+props_by_path = dict(nodes)
+if not any(any(c == b"ramoops" for c in (props.get("compatible", b"").split(b"\0")))
+           for _, props in nodes):
+    sys.exit(prod + ": DTB has no ramoops node; every board recovery requires ramoops")
+if board == "mf601stc-v02":
+    for path in ("/soc@0/interconnect@400000",
+                 "/soc@0/interconnect@500000",
+                 "/soc@0/interconnect@580000"):
+        st = props_by_path.get(path, {}).get("status", b"")
+        if not st.startswith(b"disabled"):
+            sys.exit(prod + ": MF601 ICC provider node %s is not disabled; "
+                     "recovery must not probe the QCOM ICC path" % path)
 
 # --- rebuild the header ------------------------------------------------------
 hdr = bytearray(d[:page])
@@ -322,6 +421,7 @@ for b in $BOARDS; do
 
     install_blobs "$b"
     install_modules "$b"
+    install_dashboard
     pack_image "$b" "$prod"
     ok "Recovery image ready: msm89xx/recovery/$b.img"
     sha256sum "$RECOVERY_DIR/$b.img"

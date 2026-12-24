@@ -23,7 +23,10 @@ the main-port branch had re-enabled the QCOM interconnect provider
 provider nodes (`bimc`, `pcnoc`, `snoc`) in the MF601 board DTS stops the
 early random-memory-corruption oops/panic. The rebuilt image also restores
 the missed `wcn36xx-mf601` package and fixes the diffconfig/`tr` drift.
-Verified on hardware via `sysupgrade -n` to 192.168.1.1.
+Verified on hardware via `sysupgrade -n` to 192.168.1.1. Recovery (`p17`) was
+also rebuilt and flashed with the ICC-free DTB, pstore mount, LCD driver +
+panel firmware, `ra_start_rate=-1` and the production three-band LCD
+dashboard fed by a rescue collector (T17–T18).
 
 ---
 
@@ -431,3 +434,80 @@ Remaining note: `./build.sh guard` has one false-positive after a build:
 the ignored generated `msm89xx/recovery/mf601stc-v02.img` is recreated in
 the repo after the pre-build sync, so the live `openwrt/target/linux/...`
 copy differs until the next build/sync. Not source drift.
+
+### T17 — 2026-12-25: recovery image fixes (ICC DTB, pstore, LCD, WiFi)
+
+Audited the recovery build and `p17` on the test unit. The partition still
+held the older pre-fix recovery image (ICC providers enabled), and
+`msm89xx/recovery/irfs/init` had no pstore mount, no panel driver/firmware or
+backlight for the LCD, and loaded `wcn36xx` without `ra_start_rate=-1`.
+Also added patch `893-arm64-dts-qcom-add-ramoops-to-uf02-uz801.patch` (queued
+in `msm89xx/patches/series`) so `uf02` and `uz801v3` carry the same
+`ramoops@8db00000` node as the other 12 boards; `build-recovery.sh` now
+refuses any DTB without ramoops.
+
+Changes verified in the built image (12,693,504 B, sha256
+`a4af70055f98a992e53a3aca98d82aec1e1d8a03d948e5392782d8d7e27601e9`):
+
+- kernel/DTB from the production boot image; `bimc@400000`, `pcnoc@500000`,
+  `snoc@580000` all `status = "disabled"`; `ramoops@8db00000` present
+- cmdline `earlycon ignore_loglevel console=tty0 console=ttyMSM0,115200 panic=5`
+- initramfs has `panel-mipi-dbi.ko`, `st7735s-128128.bin`, pstore mount,
+  `ra_start_rate=-1` on `wcn36xx`, and the text banner as the LCD fallback
+
+Flashed `p17` over SSH with `dd ... conv=fsync`, dropped caches and read
+back the exact sha256; `reboot-recovery -f` booted it. Health at uptime 20 s:
+pstore mounted with `console-ramoops-0` + `dmesg-ramoops-{0,1}`, panel and
+`wcn36xx` modules loaded, `/dev/fb0` present, backlight 8, ICC devices 0,
+WiFi AP `OpenWrt-Recovery` up, **4 CPUs online** (`0-3`, SMP Brought up 1
+node, 4 CPUs), boot triggered cleanly. `reboot -f` returned to the fixed
+production image (new `boot_id`, 0 new oops/panic, ICC 0, WiFi AP and LCD
+dashboard still up).
+
+Tests run: `tests/patch-series` 2/2, `tests/board-profile` 95 pass / 0 fail
+/ 3 skip, `tests/lcd-panel-firmware` 9/9, `tests/lcd-dashboard` 3/3,
+`tests/lcd-render` pipeline pass, `tests/lcd-control-toggle` 8/8,
+`tests/boot-failover-clear` 8/8, `tests/firstboot-guard` 35/35.
+Patch 893 applies cleanly (`patch --dry-run`) and all 14 board DTBs now have
+ramoops (12 live/patch trees + patch 893 for `uf02`/`uz801v3`).
+
+### T18 — 2026-12-25: recovery LCD dashboard
+
+Implemented the production three-band LCD dashboard in the recovery
+initramfs instead of the plain text banner:
+
+- new tracked script `msm89xx/recovery/irfs/usr/sbin/lcd-recovery-collect`
+  writes the renderer's `/var/run/lcd-dashboard/{view,state}` from rescue
+  data (AP clients, battery, CPU temp, traffic, IP, pstore count, EDL),
+  follows production board colour order (`rgb` on `jz08c-v50`/`mf800b-lcd`,
+  `modern` icons on `mf800b-lcd`) and reads AP credentials from
+  `hostapd.conf`
+- view: signal bars + `RECOVERY`, tiles `wifi` / `battery` / `cpu_temp` /
+  `traffic`; bottom band rotates every 8 s through `SSID/KEY`,
+  `IP/SSH` and `PSTORE/EDL`
+- `build-recovery.sh` copies the production `lcd-dashboard` binary from the
+  build tree when present (git-ignored as a generated copy); `/init` runs
+  collector + renderer every 5 s and falls back to the old text banner if
+  the renderer is absent
+- new `tests/recovery-dashboard` guard (24 assertions) passes
+
+Rebuilt `mf601stc-v02.img` (`12707840` B, sha256
+`86aa3bc7e8b729a1b9740513bb15ffdae2942ec32392595d86cfe0cdffd4d05e`),
+flashed and verified hash after `dd conv=fsync` + drop_caches, booted via
+`reboot-recovery -f`. Hardware result (uptime 13 s):
+
+- `/dev/fb0` 16bpp 128x128, backlight 8, `panel_mipi_dbi` + `wcn36xx`
+  loaded, `console=tty0`, ICC devices 0, pstore 3 records
+- `/var/run/lcd-dashboard/{view,state}` populated by the collector;
+  processes alive (collector loop sleep 5 running)
+- captured 32768-byte framebuffer had **15,848 lit pixels**; top band green,
+  middle tiles/icons, bottom band blue/orange (BGR) — dashboard confirmed
+  drawing; the bottom band changed between two captures 9 s apart
+  (rotation working)
+- WiFi AP `OpenWrt-Recovery` up, 4 CPUs online, 0 oops/panic
+- `reboot -f` returned to production (`boot_id 9af8b391-…`, uptime 30 s,
+  oops 0, ICC 0, WiFi AP and production dashboard running)
+- observation from the fastboot/recovery reboots: the unit sometimes boots
+  with WiFi working but the host does not enumerate USB until the cable is
+  replugged; recovery WiFi/SSH still works. Not changed here (host/port
+  USB enumeration timing, separate from the old dead-USB recovery bug).

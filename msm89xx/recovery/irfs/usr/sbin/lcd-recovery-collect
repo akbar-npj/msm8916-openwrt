@@ -1,0 +1,134 @@
+#!/bin/busybox sh
+# lcd-recovery-collect - feed the recovery dashboard renderer.
+#
+# Writes the same /var/run/lcd-dashboard/{view,state} key=value files the
+# production lcd-dashboard-collect produces, but from recovery-only data:
+# there is no ModemManager/UCI in the rescue initramfs, and what matters on
+# the rescue screen is the rescue network, battery and previous-boot pstore.
+#
+# The renderer (/usr/sbin/lcd-dashboard) is the production binary; keeping
+# the view/state contract here lets recovery show the real three-band theme
+# without carrying procd/mmcli/qmicli/uci.
+
+RUN=/var/run/lcd-dashboard
+mkdir -p "$RUN"
+
+# Board identity for the panel colour order / icon set the production
+# defaults use (94-lcd-colour-order): RGB passthrough on the okaya panel
+# boards, BGR otherwise; modern icons only on MF800B-LCD.
+dt=/proc/device-tree/compatible
+[ -r "$dt" ] || dt=/sys/firmware/devicetree/base/compatible
+board=""
+if [ -r "$dt" ]; then
+	board=$(tr '\0' '\n' <"$dt" 2>/dev/null | head -1)
+	board=${board%%,*}
+fi
+colour_order=bgr
+icon_set=classic
+case "$board" in
+	jz08c-v50|mf800b-lcd) colour_order=rgb ;;
+esac
+case "$board" in
+	mf800b-lcd) icon_set=modern ;;
+esac
+
+# AP credentials straight from the tracked hostapd.conf.
+ssid=$(sed -n 's/^ssid=//p' /etc/hostapd.conf 2>/dev/null | head -1)
+key=$(sed -n 's/^wpa_passphrase=//p' /etc/hostapd.conf 2>/dev/null | head -1)
+[ -n "$ssid" ] || ssid=OpenWrt-Recovery
+[ -n "$key" ] || key=recovery
+
+ipaddr=$(ip addr show dev br0 2>/dev/null |
+	awk '/inet /{print $2; exit}' | cut -d/ -f1)
+[ -n "$ipaddr" ] || ipaddr=192.168.10.1
+
+wifi_mode=$(iw dev 2>/dev/null | awk '/type /{print $2; exit}')
+[ -n "$wifi_mode" ] || wifi_mode=none
+wifi_error=1
+[ "$wifi_mode" = AP ] && wifi_error=0
+clients=0
+if [ -d /sys/class/net/wlan0 ]; then
+	clients=$(iw dev wlan0 station dump 2>/dev/null | grep -c '^Station ')
+fi
+
+battery=$(cat /sys/class/power_supply/pm8916-bms-vm/capacity 2>/dev/null)
+case "$battery" in ''|*[!0-9]*) battery=0 ;; esac
+charging=0
+[ "$(cat /sys/class/power_supply/pm8916-bms-vm/status 2>/dev/null)" = Charging ] && charging=1
+
+cpu_temp=-1
+for z in /sys/class/thermal/thermal_zone*; do
+	[ -r "$z/temp" ] || continue
+	t=$(cat "$z/temp" 2>/dev/null)
+	case "$t" in ''|*[!0-9]*) continue ;; esac
+	[ "$t" -ge 1000 ] && [ "$t" -le 150000 ] || continue
+	cpu_temp=$((t / 1000))
+	case "$(cat "$z/type" 2>/dev/null)" in *cpu*|*CPU*|*soc*|*SOC*) break ;; esac
+done
+
+# Traffic activity: the rescue bridge carries both USB NCM and the AP, so
+# either direction on br0 means the link is passing packets.
+netdev=br0
+[ -d "/sys/class/net/$netdev" ] || netdev=usb0
+rx_now=$(cat "/sys/class/net/$netdev/statistics/rx_bytes" 2>/dev/null || echo 0)
+tx_now=$(cat "/sys/class/net/$netdev/statistics/tx_bytes" 2>/dev/null || echo 0)
+rx_prev=$(cat "$RUN/rx_prev" 2>/dev/null || echo "$rx_now")
+tx_prev=$(cat "$RUN/tx_prev" 2>/dev/null || echo "$tx_now")
+rx_active=0; tx_active=0
+[ $((rx_now - rx_prev)) -gt 0 ] 2>/dev/null && rx_active=1
+[ $((tx_now - tx_prev)) -gt 0 ] 2>/dev/null && tx_active=1
+echo "$rx_now" >"$RUN/rx_prev"
+echo "$tx_now" >"$RUN/tx_prev"
+
+pstore_count=$(ls /sys/fs/pstore 2>/dev/null | grep -c .)
+
+{
+	echo "rotation=0"
+	echo "colour_order=$colour_order"
+	echo "icon_set=$icon_set"
+	echo "lang=en"
+	echo "top_left=signal"
+	echo "top_right=operator"
+	echo "tile1=wifi"
+	echo "tile2=battery"
+	echo "tile3=cpu_temp"
+	echo "tile4=traffic"
+	echo "bottom1=ssid"
+	echo "bottom2=key"
+	echo "tile_rotate=0"
+	echo "tile_pages="
+	# Cycle the bottom band through the three things a rescue user needs:
+	# the AP credentials, the fixed address/SSH, and the EDL/pstore status.
+	echo "bottom_rotate=1"
+	echo "bottom_pages=ssid,key;ip,ssh;ps,edl"
+	echo "rotate_interval=8"
+} >"$RUN/view.tmp"
+mv "$RUN/view.tmp" "$RUN/view"
+
+signal=4
+[ -d /sys/class/net/br0 ] || signal=0
+{
+	echo "signal=$signal"
+	echo "operator=RECOVERY"
+	echo "sim=absent"
+	echo "wifi_mode=$wifi_mode"
+	echo "wifi_error=$wifi_error"
+	echo "clients=$clients"
+	echo "ssid=$ssid"
+	echo "key=$key"
+	echo "battery=$battery"
+	echo "charging=$charging"
+	echo "rx_active=$rx_active"
+	echo "tx_active=$tx_active"
+	echo "cpu_temp=$cpu_temp"
+	echo "ip=IP $ipaddr"
+	echo "ssh=SSH root no pw"
+	echo "ps=PSTORE:$pstore_count"
+	echo "edl=EDL:reboot-edl"
+	echo "sms_unread=-1"
+	echo "call_active=0"
+	echo "vpn=off"
+} >"$RUN/state.tmp"
+mv "$RUN/state.tmp" "$RUN/state"
+
+exit 0
