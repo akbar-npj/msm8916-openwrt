@@ -1,5 +1,10 @@
 801-arm64-dts-qcom-add-devices-makefile.patch
 802-arm64-dts-qcom-msm8916-label-reserved-memory.patch
+803-arm64-dts-qcom-uz801-leds-and-button.patch
+804-arm64-dts-qcom-add-msm8916-generic-uf02.patch
+805-arm64-dts-qcom-add-msm8916-generic-hmuf02v5.patch
+806-arm64-dts-qcom-add-msm8916-generic-ufi001b.patch
+807-arm64-dts-qcom-add-msm8916-generic-mf800b.patch
 808-bam-dmux-stats.patch
 809-bam-dmux-tx-pm-ordering.patch
 810-bam-dmux-tx-sweep-race.patch
@@ -24,7 +29,12 @@
 832-bam-dmux-tx-stats-uaf.patch
 833-bam-dmux-down-ack-serialisation.patch
 848-bam-dmux-a2-pin.patch
+849-arm64-dts-qcom-hmuf02v5-a2-pin.patch
 850-bam-dmux-reattach-on-already-open.patch
+851-arm64-dts-qcom-uf02-uz801-a2-pin.patch
+853-arm64-dts-qcom-add-msm8916-generic-mifib-v12.patch
+867-arm64-dts-qcom-add-msm8916-generic-uf896.patch
+868-arm64-dts-qcom-add-msm8916-generic-jz02.patch
 874-bam-dmux-pc-irq-recheck-state-under-lock.patch
 834-arm64-dts-qcom-msm8916-cpu-interconnect.patch
 838-arm64-dts-qcom-msm8916-cpu-opp-max-800mhz.patch
@@ -49,7 +59,9 @@
 866-power-supply-pm8916-bms-vm-clear-fifo-latch-at-probe.patch
 870-media-venus-venc-gate-h264-8x8-transform-on-v4-v6.patch
 871-media-videobuf2-allow-selecting-vmalloc-allocator.patch
+875-arm64-dts-qcom-mifib-v12-enable-voice.patch
 876-net-sched-act-mirred-do-not-push-mac-header-on-l3-ingress.patch
+877-arm64-dts-qcom-add-msm8916-generic-mifid.patch
 878-drm-tiny-st7735r-add-128x128-offset.patch
 879-leds-pm8916-mpp-lcd-backlight.patch
 880-net-sched-act-mirred-guard-l3-pull.patch
@@ -57,6 +69,11 @@
 852-arm64-dts-qcom-add-msm8916-generic-ufi003.patch
 872-arm64-dts-qcom-add-msm8916-generic-jz0145.patch
 873-asoc-qcom-msm8916-voice.patch
+882-arm64-dts-qcom-add-msm8916-generic-jz08c-v50.patch
+883-arm64-dts-qcom-add-msm8916-generic-mf800b-lcd.patch
+884-drm-tiny-st7735r-add-128x128-o32-variant.patch
+885-drm-st7735r-add-mf800b-lcd-vendor-init.patch
+886-power-supply-pm8916-bms-vm-ignore-zero-ocv.patch
 887-rpmsg-qcom_smd-size-bounce-buffer-to-fifo.patch
 888-asoc-qcom-q6asm-dai-fix-stream-teardown-race.patch
 889-arm64-dts-qcom-add-msm8916-generic-mf601stc-v02.patch

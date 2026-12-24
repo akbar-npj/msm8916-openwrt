@@ -7,6 +7,10 @@
 # stack — were silently skipped for weeks).  This test asserts:
 #
 #   - every entry in series exists as a file in the patches directory
+#   - every *.patch file in the patches directory is queued in series
+#     (on branches without a series file quilt auto-queues the folder, so a
+#     curated series that omits a board's DTB patch silently breaks that
+#     board's build at DTB-install time)
 #   - no entry is duplicated, and the file is not empty
 #   - 852/872 are queued BEFORE 873 (they create the DTS files 873 edits)
 #   - 873 is queued BEFORE 888 (same qdsp6 files; 873 must apply first)
@@ -50,6 +54,13 @@ check_series() {
 		[ -n "$entry" ] || continue
 		[ -f "$dir/$entry" ] || return 1
 	done < "$file"
+	# every *.patch file on disk must be queued (a file missing from the
+	# queue is silently never applied, e.g. a board's DTB patch)
+	local f
+	for f in "$dir"/*.patch; do
+		[ -e "$f" ] || continue
+		[ "$(line_of "$file" "$(basename "$f")")" != "0" ] || return 1
+	done
 	# q6voice chain must be queued, in dependency order
 	local l852 l872 l873 l888
 	l852=$(line_of "$file" 852-arm64-dts-qcom-add-msm8916-generic-ufi003.patch)
@@ -64,9 +75,9 @@ check_series() {
 # --- real series -----------------------------------------------------------
 if [ -r "$SERIES" ]; then ok "series file readable: $SERIES"; else bad "series file missing: $SERIES"; fi
 if check_series "$SERIES" "$PATCHES_DIR"; then
-	ok "series entries exist, unique, q6voice chain ordered (852/872 < 873 < 888)"
+	ok "series entries exist, unique, all patch files queued, q6voice chain ordered (852/872 < 873 < 888)"
 else
-	bad "series failed checks (missing file, duplicate, or wrong q6voice order)"
+	bad "series failed checks (missing file, unqueued patch file, duplicate, or wrong q6voice order)"
 fi
 
 # --- self-check: the checker must catch broken inputs ----------------------
@@ -112,6 +123,12 @@ if [ "$SELF_CHECK" = 1 ]; then
 	# q6voice chain missing entirely rejected
 	printf '100-other.patch\n' > "$T/nochain"
 	check_series "$T/nochain" "$T/patches" && bad "self-check: queue without q6voice chain accepted" || ok "self-check: queue without q6voice chain rejected"
+
+	# a patch file on disk but not queued is rejected (the unqueued-DTB
+	# bug: series present, folder files silently skipped)
+	printf '852-arm64-dts-qcom-add-msm8916-generic-ufi003.patch\n872-arm64-dts-qcom-add-msm8916-generic-jz0145.patch\n873-asoc-qcom-msm8916-voice.patch\n888-asoc-qcom-q6asm-dai-fix-stream-teardown-race.patch\n' \
+		> "$T/unqueued"
+	check_series "$T/unqueued" "$T/patches" && bad "self-check: unqueued patch file accepted" || ok "self-check: unqueued patch file rejected"
 fi
 
 echo
