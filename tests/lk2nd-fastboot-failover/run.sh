@@ -1,11 +1,14 @@
 #!/bin/sh
-# Test: lk2nd fastboot-after-2-failures
+# Test: lk2nd failover + MF601 reset-button EDL
 #
-# Verifies that the lk2nd patch:
-# 1. Does NOT contain EDL_KEY_GPIO handling (removed - was the regression source)
-# 2. Does boot to FASTBOOT (not recovery) after BOOT_FAILOVER_COUNT failures
-# 3. The build system sets BOOT_FAILOVER_COUNT=2 for mf601 (not 3)
-# 4. The build system does NOT set EDL_KEY_GPIO for mf601
+# Verifies that:
+# 1. Patch has the EDL_KEY_GPIO block (MF601 reset button at power-on posts
+#    KEY_VOLUMEUP + KEY_VOLUMEDOWN so aboot enters Qualcomm 9008 EDL)
+# 2. Failover boots to FASTBOOT (not recovery) after BOOT_FAILOVER_COUNT failures
+# 3. Patch still has RECOVERY_KEY_GPIO for the other boards
+# 4. Build system sets BOOT_FAILOVER_COUNT=3 (not 2)
+# 5. Build system maps mf601stc-v02 to EDL GPIO34 active-low
+# 6. Build system supports explicit EDL_KEY_GPIO override
 #
 # Usage: ./run.sh [patch-file] [generate-script]
 
@@ -37,16 +40,17 @@ check() {
     fi
 }
 
-# Test 1: Patch does NOT contain EDL_KEY_GPIO handling
-# (The EDL key caused the regression - any warm reset with GPIO 34 low entered EDL)
-if grep -q "EDL_KEY_GPIO" "$PATCH_FILE"; then
-    check "Patch has no EDL_KEY_GPIO block" 1
+# Test 1: Patch has the EDL_KEY_GPIO block and posts both keys
+if grep -q "EDL_KEY_GPIO" "$PATCH_FILE" &&
+   grep -q "EDL key pressed" "$PATCH_FILE" &&
+   grep -q "keys_post_event(KEY_VOLUMEUP, 1)" "$PATCH_FILE" &&
+   grep -q "keys_post_event(KEY_VOLUMEDOWN, 1)" "$PATCH_FILE"; then
+    check "Patch enters EDL from the MF601 reset button" 0
 else
-    check "Patch has no EDL_KEY_GPIO block" 0
+    check "Patch enters EDL from the MF601 reset button" 1
 fi
 
 # Test 2: Patch boots to FASTBOOT after failures (not recovery)
-# The failover should set boot_into_fastboot, not boot_into_recovery
 if grep -q "boot_into_fastboot = 1" "$PATCH_FILE" && \
    ! grep -q "boot_into_recovery = 1" "$PATCH_FILE"; then
     check "Failover targets fastboot (not recovery)" 0
@@ -61,29 +65,42 @@ else
     check "Patch has RECOVERY_KEY_GPIO for other boards" 1
 fi
 
-# Test 4: Build system sets BOOT_FAILOVER_COUNT=2 (not 3)
-if grep -q "BOOT_FAILOVER_COUNT=2" "$GEN_SCRIPT"; then
-    check "Build sets BOOT_FAILOVER_COUNT=2" 0
-else
-    check "Build sets BOOT_FAILOVER_COUNT=2" 1
-fi
-
-# Test 5: Build system does NOT set BOOT_FAILOVER_COUNT=3
+# Test 4: Build system sets BOOT_FAILOVER_COUNT=3 (not 2)
 if grep -q "BOOT_FAILOVER_COUNT=3" "$GEN_SCRIPT"; then
-    check "Build does NOT set BOOT_FAILOVER_COUNT=3" 1
+    check "Build sets BOOT_FAILOVER_COUNT=3" 0
 else
-    check "Build does NOT set BOOT_FAILOVER_COUNT=3" 0
+    check "Build sets BOOT_FAILOVER_COUNT=3" 1
+fi
+if grep -q "BOOT_FAILOVER_COUNT=2" "$GEN_SCRIPT"; then
+    check "Build does NOT set BOOT_FAILOVER_COUNT=2" 1
+else
+    check "Build does NOT set BOOT_FAILOVER_COUNT=2" 0
 fi
 
-# Test 6: mf601 does NOT get EDL_KEY_GPIO in the case statement
-# (The regression was caused by *mf601stc-v02*) _auto_kind=edl)
-if grep "\*mf601stc-v02\*" "$GEN_SCRIPT" | grep -q "edl"; then
-    check "mf601 case does NOT set edl kind" 1
+# Test 5: Build system maps mf601stc-v02 reset button GPIO34 to EDL
+if grep -q '\*mf601stc-v02\*) _auto_kind=edl; _auto_gpio=34; _auto_low=1' "$GEN_SCRIPT"; then
+    check "mf601stc-v02 maps reset button GPIO34 to EDL" 0
 else
-    check "mf601 case does NOT set edl kind" 0
+    check "mf601stc-v02 maps reset button GPIO34 to EDL" 1
 fi
 
-# Test 7: The failover comment says "fastboot" not "recovery"
+# Test 6: Build system keeps other boards on recovery-key paths
+if grep -q '\*mf800b-lcd\*) _auto_kind=recovery; _auto_gpio=23' "$GEN_SCRIPT" &&
+   grep -q '\*mifib-v12\*|\*mf800b\*) _auto_kind=recovery; _auto_gpio=102' "$GEN_SCRIPT"; then
+    check "Other boards keep their recovery-key GPIOs" 0
+else
+    check "Other boards keep their recovery-key GPIOs" 1
+fi
+
+# Test 7: Explicit EDL_KEY_GPIO override is supported
+if grep -q 'EDL_KEY_GPIO:-' "$GEN_SCRIPT" &&
+   grep -q 'DEFINES += EDL_KEY_GPIO=' "$GEN_SCRIPT"; then
+    check "Build system supports EDL_KEY_GPIO override" 0
+else
+    check "Build system supports EDL_KEY_GPIO override" 1
+fi
+
+# Test 8: The failover comment says "fastboot" not "recovery"
 if grep -A5 "Boot-failover:" "$PATCH_FILE" | grep -qi "fastboot"; then
     check "Failover comment mentions fastboot" 0
 else
