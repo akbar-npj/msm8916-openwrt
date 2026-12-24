@@ -222,6 +222,30 @@ main() {
 		bad "pixel format tests failed"
 	fi
 
+	# Daemon startup paint: lcd-dashboardd must collect+render once BEFORE
+	# the first sleep, so the panel shows real data (not stale/blank fb0)
+	# the moment lcd-control lights it.  Regression: the port dropped this
+	# paint and the board came up lit with no dashboard.
+	DAEMON="$ROOT/packages/lcd-dashboard/files/lcd-dashboardd"
+	if grep -qE '^paint$' "$DAEMON" && grep -q 'while true' "$DAEMON"; then
+		paint_ln=$(grep -nE '^paint$' "$DAEMON" | head -1 | cut -d: -f1)
+		loop_ln=$(grep -n 'while true' "$DAEMON" | head -1 | cut -d: -f1)
+		if [ "$paint_ln" -lt "$loop_ln" ]; then
+			ok "dashboardd paints immediately before first loop iteration"
+		else
+			bad "dashboardd startup paint is inside the loop (panel comes up blank)"
+		fi
+	else
+		bad "dashboardd has no startup paint call"
+	fi
+	# The paint must be a collect+render pair, not a render of stale data.
+	if grep -A 3 '^paint() {' "$DAEMON" | grep -q 'COLLECT' && \
+	   grep -A 3 '^paint() {' "$DAEMON" | grep -q 'RENDER'; then
+		ok "startup paint collects then renders"
+	else
+		bad "startup paint() does not collect+render"
+	fi
+
 	# Clean up
 	rm -rf "$T"
 
