@@ -158,7 +158,7 @@ ufi-voice-asterisk  DEPENDS +ufi-voice +asterisk +asterisk-pjsip
 | `/usr/bin/ntfy-jwe` | `src/ntfy-jwe.c` (156) | JWE `dir`/A256GCM builder, `-lcrypto` | needs `libopenssl` |
 | `/usr/sbin/volte-setup` | `files/volte-setup` | modem EFS items (`ims_hybrid_enable`) | — |
 | `/etc/config/ufivoice` | `files/ufivoice.config` | all runtime knobs, conffile | see §2.2 |
-| `/etc/ModemManager/connection.d/10-report-down` | `files/10-report-down` | tells MM an IMS bearer went down | — |
+| `/usr/lib/ModemManager/connection.d/10-report-down` | `openwrt-overlay/feeds/packages/net/modemmanager/files/usr/lib/ModemManager/connection.d/10-report-down` | ignores IMS/unusable-interface bearer disconnects | — |
 | `/etc/uci-defaults/90-ufi-voice-services` | — | enables `imsdcm` | see §4.4 |
 | `/etc/uci-defaults/91-ufi-voice-asterisk` | (asterisk pkg) | runs the Asterisk generator once | — |
 | `/usr/sbin/ufi-voice-asterisk-apply` | (asterisk pkg, 249 lines) | generates `pjsip.conf` + `extensions.conf` from uci | idempotent, re-run by LuCI |

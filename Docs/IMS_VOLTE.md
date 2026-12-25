@@ -141,7 +141,7 @@ client id. A polling loop has exhausted client ids before
 
 | Message | Direction | What we do |
 | --- | --- | --- |
-| 0x20 start connection (APN, IP family) | modem → AP | `mmcli --create-bearer apn=ims,ip-type=ipv4v6` + connect. Response TLVs 0x10 (local handle, u8), 0x11 (connection handle), 0x12 (subscription). Then indication 0x20 with the address in TLV 0x11 `{u32 family, u8 len, string}` |
+| 0x20 start connection (APN, IP family) | modem → AP | Create the bearer with the requested IP family (`family 0/1/2` → `ipv4`/`ipv6`/`ipv4v6`) and connect. Response TLVs 0x10 (local handle, u8), 0x11 (connection handle), 0x12 (subscription). Then indication 0x20 with the address in TLV 0x11 `{u32 family, u8 len, string}` |
 | connection down | AP → modem | indication 0x20 with result error 13 and no address |
 | 0x21 stop connection | modem → AP | response TLV 0x10 = 0xfa, TLV 0x11 echoes the handle; tear the bearer down, then **report it down**: without the down indication the modem never asks again |
 | 0x23 and the rest | modem → AP | plain success, no action |
@@ -196,9 +196,11 @@ The order is what made the UFI003 register reliably:
 - OpenWrt's dispatcher `/usr/lib/ModemManager/connection.d/10-report-down`
   restarts the WAN interface on **any** bearer disconnect. Restarting the
   interface disconnects every bearer, IMS included, which disconnects again:
-  a reconnect loop. `ufi-voice` installs an override in
-  `/etc/ModemManager/connection.d/10-report-down` that ignores the `ims`
-  bearer and bearers of other interfaces.
+  a reconnect loop. ModemManager runs both the `/etc` and `/usr/lib`
+  `connection.d` trees, so a same-named `/etc` file does not shadow the
+  stock script. The msm89xx overlay patches the stock script directly to
+  ignore the `ims` bearer, bearer events with no usable interface
+  (`""`/`--`), and bearers of other interfaces.
 - The `ims` bearer is not a netifd interface; nothing routes over it on the
   Linux side. The modem carries SIP/RTP itself.
 - The internet bearer (netifd `modem`) and the `ims` bearer are separate
@@ -272,6 +274,7 @@ not distribute a unit's MCFG; extract it from that unit's own modem partition.
 - MCFG MBN format: fenrir-naru/mbn_utils
 - ASUS MSM8916 VoLTE MBNs: TheMuppets `proprietary_vendor_asus`,
   `8916_volte_modem/modem_pr/mcfg/configs/mcfg_sw/`
-- This repo: `packages/ufi-voice` (`imsdcm`, `volte-setup`, `10-report-down`),
+- This repo: `packages/ufi-voice` (`imsdcm`, `volte-setup`), ModemManager
+  overlay `10-report-down`,
   `packages/diag-logtool`, `msm89xx/patches/873`–`875`,
   [UFI003_VOICE.md](UFI003_VOICE.md), [UFI003_MB_V02.md](UFI003_MB_V02.md)
