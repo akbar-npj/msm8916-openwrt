@@ -1,0 +1,10 @@
+{
+	"luci-app-cups": {
+		"description": "Grant access to the CUPS printing page",
+		"read": {
+			"file": {
+				"/etc/init.d/cupsd": [ "exec" ]
+			}
+		}
+	}
+}

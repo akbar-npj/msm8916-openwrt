@@ -59,6 +59,7 @@ text/plain, image/jpeg, image/png
 | `km1590mf-sane` | SANE backend, `/etc/sane.d/km1590mf.conf`, udev rule | `libsane`, `libusb-1.0`, `libjpeg` |
 | `km1590mf-escl` | `escl_shim` (AirScan, HTTP and TLS), init script, UCI config | `zlib`, `libmbedtls` |
 | `sane-frontends` | `scanimage` (from the feed) | `libsane`, `libjpeg`, `libpng` |
+| `luci-app-cups` | LuCI **Services → Printing** link page to the CUPS UI (ships on images; menu appears when `cupsd` is installed) | `luci-base`, `rpcd-mod-file` |
 
 ## Install
 
@@ -148,6 +149,42 @@ lpadmin -d KM1590
 lpstat -t
 ```
 
+The pagepro powers its Wi-Fi down in sleep mode, so a job can arrive while
+`192.168.8.50:9100` is unreachable. The default CUPS `stop-printer` policy
+turns that one failed connect into a disabled queue that stays down until
+someone runs `cupsenable`. The shipped `cupsd.conf` instead sets:
+
+```
+ErrorPolicy retry-job
+JobRetryInterval 30
+JobRetryLimit 20
+```
+
+so CUPS keeps the queue enabled and retries the job every 30 seconds for up
+to 20 attempts, printing it as soon as the printer wakes.
+
+The policy is per queue and can be changed in the CUPS web UI under
+**Printers → `<queue>` → Administration: Set Default Options → Policies →
+Error Policy** (`luci-app-cups` adds a **Services → Printing** shortcut to
+that UI):
+
+| UI choice | Policy | Behaviour |
+| :--- | :--- | :--- |
+| Queued - retry later (recommended) | `retry-job` | Hold and retry the job; queue stays enabled |
+| Discard failed job | `abort-job` | Abort the job; queue stays enabled for the next print |
+| Stop queue on error | `stop-printer` | Pause the queue until `cupsenable` (the old CUPS default) |
+| Retry immediately (not recommended) | `retry-current-job` | Retry without delay; can spin while the printer is offline |
+
+From the command line the same setting is:
+
+```sh
+lpadmin -p KM1590 -o printer-error-policy=retry-job
+```
+
+Queues created before `retry-job` became the shipped default keep
+`ErrorPolicy stop-printer` in `/etc/cups/printers.conf`; set them once via the
+UI or `lpadmin`, and if the queue is already stopped run `cupsenable KM1590`.
+
 The PPD files in `/usr/share/cups/model/` are:
 
 | PPD | Model |
@@ -197,6 +234,11 @@ tail -f /var/log/cups/error_log
 
 `http://<router>:631/` serves the standard CUPS UI: queues, jobs, and an
 administration tab that can add a printer and upload a PPD from a browser.
+When `luci-app-cups` is installed (it is in the default package set and hides
+itself unless `/usr/sbin/cupsd` exists), LuCI exposes it under **Services →
+Printing**, with direct buttons for CUPS Printers, Jobs and Administration so
+there is no URL to type.
+
 `cups-daemon` ships the CGI programs in `/usr/lib/cups/cgi-bin` and the static
 pages in `/usr/share/doc/cups` (the compile-time `DocumentRoot`). If either is
 missing every page fails with
@@ -207,8 +249,11 @@ File "/usr/lib/cups/cgi-bin/printers.cgi" not available
 
 The default `/etc/cups/cupsd.conf` allows the RFC 1918 ranges on `<Location />`
 and `/admin`. `/admin/conf` (editing `cupsd.conf` itself) still asks for the
-`@SYSTEM` password, i.e. the root account. Do not expose port 631 to the
-internet: CUPS 2.4 has no authentication on the queue-management operations.
+`@SYSTEM` password, i.e. the root account. The queue options page labels the
+error-policy choices (`Queued - retry later`, `Discard failed job`,
+`Stop queue on error`, `Retry immediately`) while still storing the standard
+CUPS policy keywords. Do not expose port 631 to the internet: CUPS 2.4 has no
+authentication on the queue-management operations.
 
 ### Sharing with phones and desktops
 
@@ -482,6 +527,7 @@ the build.
 | :--- | :--- |
 | `lp: Unsupported document-format "..."` | PDF, PostScript, plain text, JPEG and PNG are accepted. Anything else (Word, HTML, TIFF) must be converted on the client. |
 | Job stops at "Sending data to printer" and nothing prints | The printer got raw PDF. Check the queue's PPD is one of the `km-*.ppd` files and that `ghostscript` is installed — without `pdftoraster` CUPS has no raster producer and the job fails in the filter chain. |
+| Printer was asleep; queue says `disabled` / `State Stopped`, or jobs from a phone are canceled | The printer drops Wi-Fi in sleep mode. The shipped default is `ErrorPolicy retry-job` (30 s, 20 tries), which keeps the queue enabled and prints when it wakes. Set an older queue to **Queued - retry later** in CUPS (Printers → Set Default Options → Policies → Error Policy) or `lpadmin -p KM1590 -o printer-error-policy=retry-job`, and run `cupsenable KM1590` if it is already stopped. |
 | `lp: Error - unable to access ... - No such file or directory` | `cupsd` is not running: `/etc/init.d/cupsd start`. |
 | `rastertokm1590mf` exits 1 in `error_log` | It was handed a non-raster stream. `application/vnd.cups-raster` must be produced first; verify `/usr/share/cups/mime/km1590mf.convs` exists and that `gs -h \| grep cups` lists the `cups` device. |
 | `scanimage -L` prints "No scanners were identified" | `net <ip>` missing from `/etc/sane.d/km1590mf.conf`, or the printer's scan port is unreachable (`nc -z <ip> 54921`). On `km1590mf-sane` r1 the cause is instead the fatal `libusb_init()` — upgrade to r2. |
