@@ -47,7 +47,16 @@ fi
 # --- IMS registration ----------------------------------------------------
 
 ims=unavailable
-if [ -e /dev/wwan0qmi0 ]; then
+ims_stack=modem
+# VoLTE through imsd (AP-side IMS stack): the registration lives in imsd, not in the modem
+if [ "$(uci -q get ufivoice.main.ims_trunk)" = 1 ]; then
+	ims_stack=imsd
+	if pidof imsd >/dev/null 2>&1; then
+		if grep -q '"registered":true' /var/run/imsd/status.json 2>/dev/null; then ims=registered; else ims=not-registered; fi
+	else
+		ims=stopped
+	fi
+elif [ -e /dev/wwan0qmi0 ]; then
 	ims=$(timeout 8 qmicli -d qrtr://0 --imsa-get-ims-registration-status 2>/dev/null |
 		awk -F"'" '/Status:/ { print $2; exit }')
 	[ -n "$ims" ] || ims=unknown
@@ -121,6 +130,8 @@ cat <<EOF
 {
   "ufi_voiced": "$(svc_script ufi-voiced)",
   "imsdcm": "$(svc_script imsdcm)",
+  "imsd": "$(svc_bin imsd)",
+  "imsd_bearer": "$(svc_script imsd-bearer)",
   "asterisk": "$(svc_bin asterisk)",
   "hfp_ag": "$(svc_bin hfp-ag)",
   "voicebridge": "$bridge",
@@ -129,6 +140,7 @@ cat <<EOF
   "modem_signal": $modem_signal,
   "modem_tech": $(json_str "$modem_tech"),
   "ims": "$ims",
+  "ims_stack": "$ims_stack",
   "dsp": "$dsp",
   "calls": $calls,
   "sip": [$sip]

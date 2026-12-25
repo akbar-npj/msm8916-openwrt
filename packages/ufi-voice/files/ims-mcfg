@@ -1,0 +1,114 @@
+#!/bin/sh
+# ims-mcfg - load an MCFG profile that carries IMS into the modem and activate it.
+#
+#   ims-mcfg status             the active profile and the IMS registration
+#   ims-mcfg list               the profiles in the modem's PDC store
+#   ims-mcfg load [PROFILE]     upload (if needed) and activate a profile
+#
+# PROFILE is a path below /lib/firmware/modem_pr/mcfg/configs/mcfg_sw, a full
+# path to a .mbn file, or "reliance" (the default).  The modem restarts on
+# activation, so data and calls are interrupted for about a minute.
+#
+# Use it when the modem publishes the IMS service but stays not-registered:
+#   qmicli -d /dev/wwan0qmi0 --imsa-get-ims-registration-status
+# means the active profile has no IMS setup for the SIM's carrier.  The
+# Commercial-Reliance profile (generic/apac/reliance/commerci) carries one
+# that works for several carriers; check with "status" after the load.
+
+MCFG_DIR=/lib/firmware/modem_pr/mcfg/configs/mcfg_sw
+DEFAULT=generic/apac/reliance/commerci/mcfg_sw.mbn
+AUTOSELECT=/nv/item_files/mcfg/mcfg_autoselect_by_uim
+
+Q=$(ls /dev/wwan*qmi* 2>/dev/null | head -n 1)
+[ -n "$Q" ] || { echo "ims-mcfg: no QMI device" >&2; exit 1; }
+
+pdc() { qmicli -p -d "$Q" "$@" 2>/dev/null; }
+
+pdc_list() { pdc --pdc-list-configs=software; }
+
+# Size and ID of every entry come in one block; print "size id status desc".
+pdc_entries() {
+	pdc_list | awk '
+		/Description:/ { d = $0; sub(/^[^:]*:[ \t]*/, "", d) }
+		/Size:/        { s = $2 }
+		/Status:/      { st = $2 }
+		/ID:/          { print s, $2, st, d }'
+}
+
+active_desc() { pdc_entries | awk '$3 == "Active" { $1 = $2 = $3 = ""; sub(/^ +/, ""); print; exit }'; }
+active_size() { pdc_entries | awk '$3 == "Active" { print $1; exit }'; }
+id_for_size() { pdc_entries | awk -v w="$1" '$1 == w { print $2; exit }'; }
+
+ims_status() {
+	pdc --imsa-get-ims-registration-status | grep -o "Status: '[a-z-]*'"
+}
+
+resolve() {
+	case "$1" in
+	""|reliance) echo "$MCFG_DIR/$DEFAULT" ;;
+	/*) echo "$1" ;;
+	*) echo "$MCFG_DIR/$1" ;;
+	esac
+}
+
+autoselect_off() {
+	command -v diag_efs >/dev/null 2>&1 || return 0
+	local cur
+	cur=$(diag_efs get "$AUTOSELECT" 2>/dev/null | tail -n 1 | sed 's/.*== //' | tr -d ' \r')
+	[ "$cur" = "00" ] && return 0
+	printf '\000' > /tmp/mcfg-autoselect.bin
+	diag_efs put /tmp/mcfg-autoselect.bin "$AUTOSELECT" --force >/dev/null 2>&1
+	rm -f /tmp/mcfg-autoselect.bin
+	command -v diag_logtool >/dev/null 2>&1 && diag_logtool req 4b13300001002f00 0x4b >/dev/null 2>&1
+	sleep 3
+}
+
+wait_modem() {
+	local i
+	for i in $(seq 1 30); do
+		pdc_list | grep -q Description && return 0
+		sleep 5
+	done
+	return 1
+}
+
+case "$1" in
+status|"")
+	echo "active profile: $(active_desc)"
+	echo "IMS: $(ims_status)"
+	;;
+list)
+	pdc_entries | while read -r size id st desc; do
+		echo "$st  $desc  ($size bytes)"
+	done
+	;;
+load)
+	file=$(resolve "$2")
+	[ -f "$file" ] || { echo "ims-mcfg: no such profile: $file" >&2; exit 1; }
+	want=$(wc -c < "$file" | tr -d ' ')
+	if [ "$(active_size)" = "$want" ]; then
+		echo "already active: $(active_desc)"
+		echo "IMS: $(ims_status)"
+		exit 0
+	fi
+	autoselect_off
+	id=$(id_for_size "$want")
+	if [ -z "$id" ]; then
+		echo "uploading $file ($want bytes)"
+		pdc --pdc-load-config="$file" >/dev/null
+		id=$(id_for_size "$want")
+	fi
+	[ -n "$id" ] || { echo "ims-mcfg: the modem did not accept the profile" >&2; exit 1; }
+	echo "activating (the modem restarts)"
+	pdc --pdc-activate-config="software,$id" >/dev/null
+	sleep 30
+	wait_modem || { echo "ims-mcfg: the modem did not come back" >&2; exit 1; }
+	sleep 20
+	echo "active profile: $(active_desc)"
+	echo "IMS: $(ims_status)"
+	;;
+*)
+	echo "usage: ims-mcfg status|list|load [PROFILE]" >&2
+	exit 2
+	;;
+esac

@@ -1,3 +1,6 @@
 [submodule "packages/luci-app-cpu-perf"]
 	path = packages/luci-app-cpu-perf
 	url = https://github.com/akbar-npj/luci-app-cpu-perf.git
+[submodule "packages/ufi-feed"]
+	path = packages/ufi-feed
+	url = https://github.com/naeternitas/openwrt-ufi-feed
