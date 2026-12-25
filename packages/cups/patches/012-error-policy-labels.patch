@@ -1,0 +1,47 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: akbar_npj <akbar.npj@protonmail.com>
+Date: Fri, 25 Dec 2026 12:00:00 +0530
+Subject: [PATCH] cgi-bin: give the error-policy choices clear labels
+
+The Set Default Options page lists the raw IPP printer-error-policy
+keywords (abort-job, retry-current-job, retry-job, stop-printer).  They
+are not meaningful to someone choosing what should happen when a print
+job fails, and "retry-job" versus "retry-current-job" is especially
+unclear.  Keep the keyword as the form value, but show what each policy
+actually does, and mark the recommended default and the spinning
+immediate-retry option.
+
+The server side already accepts printer-error-policy on
+CUPS-Add-Modify-Printer (set_printer_defaults handles it); only the UI
+labels are missing.
+---
+ cgi-bin/admin.c | 14 ++++++++++++++
+ 1 file changed, 14 insertions(+)
+
+--- a/cgi-bin/admin.c
++++ b/cgi-bin/admin.c
+@@ -3117,8 +3117,22 @@
+ 	cgiSetSize("TEXT", attr->num_values);
+ 	for (k = 0; k < attr->num_values; k ++)
+ 	{
+-	  cgiSetArray("CHOICES", k, attr->values[k].string.text);
+-	  cgiSetArray("TEXT", k, attr->values[k].string.text);
++	  const char *policy = attr->values[k].string.text;
++	  const char *label;
++
++	  if (!strcmp(policy, "retry-job"))
++	    label = _("Queued - retry later (recommended)");
++	  else if (!strcmp(policy, "abort-job"))
++	    label = _("Discard failed job");
++	  else if (!strcmp(policy, "stop-printer"))
++	    label = _("Stop queue on error");
++	  else if (!strcmp(policy, "retry-current-job"))
++	    label = _("Retry immediately (not recommended)");
++	  else
++	    label = policy;
++
++	  cgiSetArray("CHOICES", k, policy);
++	  cgiSetArray("TEXT", k, cgiText(label));
+ 	}
+ 
+ 	attr = ippFindAttribute(response, "printer-error-policy",
