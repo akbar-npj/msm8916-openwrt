@@ -12,6 +12,7 @@ SERVICE, VERSION, INSTANCE = 770, 1, 0
 STATE = '/tmp/imsdcm.state'     # connections handed to the modem, for a restarted daemon
 KICK = '/tmp/imsdcm.kick'       # idle limit (s) of the next instance after an idle restart
 KICK_MAX = 3600
+IP_TYPES = {0: 'ipv4', 1: 'ipv6', 2: 'ipv4v6'}
 QRTR_PORT_CTRL = 0xfffffffe
 QRTR_TYPE_DATA, QRTR_TYPE_NEW_SERVER, QRTR_TYPE_DEL_CLIENT = 1, 4, 6
 
@@ -238,7 +239,7 @@ class Server:
         conn = struct.unpack('<I', body[0x10])[0] if 0x10 in body else 0
         sub = struct.unpack('<I', body[0x13])[0] if 0x13 in body else 0
         log('start_connection apn=%r unk=%d profiles=%d family=%s profile3gpp=%d profile3gpp2=%d conn=%d sub=%d'
-            % (apn, unk, sel, {0: 'ipv4', 1: 'ipv6'}.get(fam, fam), p3gpp, p3gpp2, conn, sub))
+            % (apn, unk, sel, IP_TYPES.get(fam, fam), p3gpp, p3gpp2, conn, sub))
         with self.activation_lock:
             if self.modem is None:
                 self.modem = self.wait_attached()
@@ -252,7 +253,8 @@ class Server:
     def activate_bearer(self, addr, txn, apn, fam, conn, sub):
         path = self.bearers.get(apn)
         if path is None:
-            rc, out = mm('-m', 'any', '--create-bearer=apn=%s,ip-type=ipv4v6' % apn)
+            ip_type = IP_TYPES.get(fam, 'ipv4v6')
+            rc, out = mm('-m', 'any', '--create-bearer=apn=%s,ip-type=%s' % (apn, ip_type))
             log('create-bearer rc=%d %s' % (rc, out.strip()))
             path = next((w for w in out.split() if '/Bearer/' in w), None)
             if path is None:

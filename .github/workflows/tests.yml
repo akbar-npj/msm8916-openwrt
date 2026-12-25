@@ -67,6 +67,9 @@ jobs:
       - name: modem-proto-modes
         run: bash tests/modem-proto-modes/run.sh --self-check
 
+      - name: ufi-voice-ims
+        run: bash tests/ufi-voice-ims/run.sh --self-check
+
       - name: update-notice
         run: bash tests/update-notice/run.sh --self-check
 
