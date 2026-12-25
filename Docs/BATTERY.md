@@ -1,8 +1,9 @@
 # Battery, charge limit and battery LEDs
 
-Six boards carry a Li-ion pack: **mifib-v12** (4.2 V / 2150 mAh), **mf800b**
+Seven boards carry a Li-ion pack: **mifib-v12** (4.2 V / 2150 mAh), **mf800b**
 (4.35 V / 2100 mAh), **mf800b-lcd** (4.2 V / 3650 mAh), **mifid**,
-**jz08c-v50** and **jz02**.  Everything battery-related ships in one package,
+**jz08c-v50**, **jz02** and **mf601stc-v02** (4.2 V / 3000 mAh).  Everything
+battery-related ships in one package,
 [`packages/luci-app-battery`](../packages/luci-app-battery/), which only the
 battery boards install — the others have no cell, so they get no LuCI page and
 no services.
@@ -13,8 +14,8 @@ no services.
 
 | File | Role |
 | :--- | :--- |
-| `etc/config/battery` | the charge-limit settings (`enabled`, `limit`, `resume`) |
-| `usr/sbin/battery-charge-limit` | the charge-limit monitor (procd service) |
+| `etc/config/battery` | the charge-limit and adaptive-current settings (`enabled`, `limit`, `resume`, `adaptive`) |
+| `usr/sbin/battery-charge-limit` | the charge-limit and adaptive-current monitor (procd service) |
 | `usr/sbin/battery-led-monitor` | drives the green/red battery LED pair |
 | `usr/sbin/battery-session` | records how long the unit has run on battery |
 | `usr/sbin/battery-ctl` | CLI: show status, toggle charging, edit the limit |
@@ -54,9 +55,10 @@ Config (`/etc/config/battery`):
 
 ```
 config charge
-	option enabled '1'     # master switch for the limit
-	option limit   '85'    # stop charging at this %
-	option resume  '80'    # resume at this % (hysteresis)
+	option enabled  '1'     # master switch for the limit
+	option limit    '85'    # stop charging at this %
+	option resume   '80'    # resume at this % (hysteresis)
+	option adaptive '1'     # adaptive charge-current limiting
 ```
 
 CLI:
@@ -66,8 +68,31 @@ battery-ctl                  # live status + current policy
 battery-ctl limit 90         # change the stop level
 battery-ctl resume 85        # change the resume level
 battery-ctl enable|disable   # turn the monitor on/off
+battery-ctl adaptive on|off  # enable/disable adaptive current limiting
 battery-ctl charge on|off    # one-shot nudge (the monitor re-applies its policy)
 ```
+
+---
+
+## Adaptive charge current
+
+Ported from the Null-Spectra MF601 Debian port.  While charging, the same
+monitor adjusts `constant_charge_current` between 360 mA and 900 mA:
+
+* **PC USB (UDC `configured`)**: cap at **450 mA**; if the BMS reports
+  `Over voltage` or VBAT ≥ 4.22 V, cap at **360 mA**.
+* **Dedicated charger (UDC not configured)**: cap at **900 mA**.
+* **Sag or heat**: if VBUS < 4.34 V or the PMIC die is ≥ 60 °C, step down by
+  90 mA (never below 360 mA).
+* **Recovery**: below 55 °C, step up by 90 mA when VBUS is ≥ 4.46 V (or
+  ≥ 4.58 V on PC USB).
+
+The 85 % hold still takes precedence: while held, `charge_enabled` is 0 and
+the current stays at the 90 mA floor.  The adaptive loop runs every 5 s and
+uses the PM8916 VADC channels (`iio:device0/in_voltage0_input` and
+`in_temp8_input`); missing VADC channels simply leave the voltage/thermal
+derating inactive.  Our own PM8916 patches and the **3000 mAh** MF601 DTS
+battery configuration stay unchanged; Null's 2100 mAh config is not used.
 
 ---
 
@@ -137,6 +162,9 @@ it no longer colour-codes capacity either.
     capacity  voltage_now  temp  status  health
 /sys/class/power_supply/pm8916-lbc-chgr/   # charger
     online  charge_enabled  constant_charge_current
+/sys/class/udc/*/state                     # "configured" on PC USB
+/sys/bus/iio/devices/iio:device0/
+    in_voltage0_input  in_temp8_input      # PM8916 VADC VBUS / die temp
 ```
 
 Those attributes exist because of the PM8916 power-supply series — see
