@@ -1,13 +1,15 @@
 # IMS registration and VoLTE on MSM8916 sticks
 
 What it takes to get a Qualcomm MSM8916 modem stick registered on IMS and
-making VoLTE calls under OpenWrt, and what we learned on the way (October and
-November 2026). Two boards were worked on:
+making VoLTE calls under OpenWrt, and what we learned on the way. Two boards
+were worked on in October and November 2026; the UFI103S v03 report was added
+later in December 2026:
 
 | Board | Modem build | RF | Result |
 | --- | --- | --- | --- |
 | UFI003 MB V02 | `MPSS.DPM.2.0.2.c1-00178` | WTR4905 | **Works**: IMS registered, MO/MT VoLTE calls, call waiting, audio to a BT headset and SIP phones |
 | a compatible modem profile (HiMI) | `MPSS.DPM.1.0.c7-00193` | WTR1605 | **Not working**: IMS stack present, never asks for the IMS PDN |
+| UFI103S v03 | `MPSS.DPM.1.0.1.c1-00145` | not recorded | **Works**: native VoLTE on the unit's own signed Commercial-Reliance MCFG, IMS registered, LTE held through a live call |
 
 The rest of the call stack (audio, Bluetooth, Asterisk) is in
 [UFI003_VOICE.md](UFI003_VOICE.md); the watchdog interplay is in
@@ -23,10 +25,11 @@ Short version:
 - VoLTE needs a modem whose **MCFG carrier configuration has the IMS
   items**. On a DPM.2.0.2 modem (UFI003) the `a compatible modem profile` MCFG from the modem
   partition has them; five EFS items on top are enough.
-- On a DPM.1.0 modem (a compatible modem profile and other WTR1605 sticks) there is no
-  matching IMS configuration; donor MBNs from DPM.2.0.2 crash it. Treat
-  DPM.1.0 sticks as "no VoLTE" until someone finds what gates the PDN
-  request.
+- DPM.1.0 is not uniformly without VoLTE. `MPSS.DPM.1.0.c7-00193` never asked
+  for the IMS PDN, and donor MBNs from DPM.2.0.2 crash it. On UFI103S v03,
+  `MPSS.DPM.1.0.1.c1-00145` registered IMS and held a live VoLTE call using
+  the unit's own signed Commercial-Reliance MCFG plus the EFS and WDS settings
+  in section 6. The EU/EE MCFG on the same unit only gave CSFB calls.
 
 ## 1. Architecture
 
@@ -138,7 +141,7 @@ client id. A polling loop has exhausted client ids before
 
 | Message | Direction | What we do |
 | --- | --- | --- |
-| 0x20 start connection (APN, IP family) | modem → AP | `mmcli --create-bearer apn=ims,ip-type=ipv4v6` + connect. Response TLVs 0x10 (local handle, u8), 0x11 (connection handle), 0x12 (subscription). Then indication 0x20 with the address in TLV 0x11 `{u32 family, u8 len, string}` |
+| 0x20 start connection (APN, IP family) | modem → AP | Create the bearer with the requested IP family (`family 0/1/2` → `ipv4`/`ipv6`/`ipv4v6`) and connect. Response TLVs 0x10 (local handle, u8), 0x11 (connection handle), 0x12 (subscription). Then indication 0x20 with the address in TLV 0x11 `{u32 family, u8 len, string}` |
 | connection down | AP → modem | indication 0x20 with result error 13 and no address |
 | 0x21 stop connection | modem → AP | response TLV 0x10 = 0xfa, TLV 0x11 echoes the handle; tear the bearer down, then **report it down**: without the down indication the modem never asks again |
 | 0x23 and the rest | modem → AP | plain success, no action |
@@ -193,9 +196,11 @@ The order is what made the UFI003 register reliably:
 - OpenWrt's dispatcher `/usr/lib/ModemManager/connection.d/10-report-down`
   restarts the WAN interface on **any** bearer disconnect. Restarting the
   interface disconnects every bearer, IMS included, which disconnects again:
-  a reconnect loop. `ufi-voice` installs an override in
-  `/etc/ModemManager/connection.d/10-report-down` that ignores the `ims`
-  bearer and bearers of other interfaces.
+  a reconnect loop. ModemManager runs both the `/etc` and `/usr/lib`
+  `connection.d` trees, so a same-named `/etc` file does not shadow the
+  stock script. The msm89xx overlay patches the stock script directly to
+  ignore the `ims` bearer, bearer events with no usable interface
+  (`""`/`--`), and bearers of other interfaces.
 - The `ims` bearer is not a netifd interface; nothing routes over it on the
   Linux side. The modem carries SIP/RTP itself.
 - The internet bearer (netifd `modem`) and the `ims` bearer are separate
@@ -233,6 +238,21 @@ A profile or EFS item from another device should not be copied blindly: check
 that it matches the modem firmware and intended service, and preserve a
 recoverable backup before making device-local changes.
 
+On UFI103S v03 (`MPSS.DPM.1.0.1.c1-00145`, TELE2 RU `25020`), native VoLTE was
+reported with the unit's own signed
+`generic/apac/reliance/commerci/mcfg_sw.mbn` (`Commercial-Reliance`,
+`0x2011B77`), extracted from that unit's `modem.bin`. It contains
+`/data/pdn_policy_db.txt` with `PDN_APN_String:ims; Override_Type:API;` and
+`ims_hybrid_enable=1`. With the `volte-setup` EFS items
+(`IMS_enable=01`, `ims_hybrid_enable=01`, `ims_operation_mode=02`,
+`voice_domain_pref=03`) and WDS profile #4 `IMCN=1` and `PCSCF-via-PCO=1`,
+`imsdcm` sent `start_connection apn='ims'` (`msg 0x20`), IMS registered, and
+a live MicroSIP call stayed on LTE throughout. The earlier
+`eu/ee/commerci` MCFG only sent `msg 0x23` and gave CSFB calls; issue comment
+7939132675 records its eleven supported mode combinations. Issue comment
+7939438098 supplies no separate mode inventory for the Reliance profile. Do
+not distribute a unit's MCFG; extract it from that unit's own modem partition.
+
 ## 7. Safety and privacy
 
 - **Back up EFS before writes**: `modemst1`, `modemst2` (and `fsg`) as raw
@@ -254,6 +274,7 @@ recoverable backup before making device-local changes.
 - MCFG MBN format: fenrir-naru/mbn_utils
 - ASUS MSM8916 VoLTE MBNs: TheMuppets `proprietary_vendor_asus`,
   `8916_volte_modem/modem_pr/mcfg/configs/mcfg_sw/`
-- This repo: `packages/ufi-voice` (`imsdcm`, `volte-setup`, `10-report-down`),
+- This repo: `packages/ufi-voice` (`imsdcm`, `volte-setup`), ModemManager
+  overlay `10-report-down`,
   `packages/diag-logtool`, `msm89xx/patches/873`–`875`,
   [UFI003_VOICE.md](UFI003_VOICE.md), [UFI003_MB_V02.md](UFI003_MB_V02.md)

@@ -56,9 +56,10 @@ Background, the IMS data connection protocol and troubleshooting: [IMS_VOLTE.md]
   VoLTE.
 * OpenWrt's ModemManager dispatcher script `10-report-down` restarts the WAN
   interface on any bearer disconnect, which also drops the IMS bearer: a
-  reconnect loop. The package installs an override in
-  `/etc/ModemManager/connection.d/` that ignores the `ims` bearer and other
-  interfaces.
+  reconnect loop. ModemManager runs both the `/etc` and `/usr/lib`
+  `connection.d` trees, so a same-named `/etc` file does not shadow the stock
+  script. The msm89xx overlay patches the stock script to ignore the `ims`
+  bearer, events with no usable interface (`""`/`--`), and other interfaces.
 * The modem's stop request carries a handle (`local=1`) that does not match
   the one the AP gave; it must not be mapped to the active connection.
 * A connection that went away (stop request, vanished bearer) is dropped from

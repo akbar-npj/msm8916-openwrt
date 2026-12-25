@@ -64,6 +64,12 @@ jobs:
       - name: qcom-carrier-autocfg
         run: bash tests/qcom-carrier-autocfg/run.sh --self-check
 
+      - name: modem-proto-modes
+        run: bash tests/modem-proto-modes/run.sh --self-check
+
+      - name: ufi-voice-ims
+        run: bash tests/ufi-voice-ims/run.sh --self-check
+
       - name: update-notice
         run: bash tests/update-notice/run.sh --self-check
 
@@ -124,6 +130,9 @@ jobs:
 
       - name: cups-tailscale
         run: bash tests/cups-tailscale/run.sh --self-check
+
+      - name: cups-retry-job
+        run: bash tests/cups-retry-job/run.sh --self-check
 
       - name: cups-avahi-ipv6
         run: bash tests/cups-avahi-ipv6/run.sh --self-check
