@@ -77,9 +77,9 @@ jobs:
           else
             # No tag given and not a tag push: derive it from the version file,
             # so a manual dispatch cannot publish "v25.12.6" for an r1 build.
-            TAG="v$(cat version 2>/dev/null || echo 25.12.6)"
+            TAG="v$(cat version 2>/dev/null || echo 25.12.7)"
           fi
-          VERSION=$(cat version 2>/dev/null || echo "25.12.6")
+          VERSION=$(cat version 2>/dev/null || echo "25.12.7")
           # Devices point CONFIG_VERSION_REPO at releases/<base>, where base is
           # the version WITHOUT the -rN suffix (see sync-version.sh).  Publish
           # the feed there as well, or every device gets a 404.

@@ -159,7 +159,7 @@ suite() {
 	grep -qF 'wifi-defaults' "$T/log" && ok "wifi-defaults invoked" || bad "wifi-defaults not invoked"
 	grep -qF '"device": "br-lan"' "$T/etc/board.json" && ok "board.json eth0 rewritten" \
 		|| bad "board.json eth0 not rewritten"
-	test -f "$T/etc/apk/keys/akbar-npj-v25.12.6.pem" && ok "feed key written" \
+	test -f "$T/etc/apk/keys/akbar-npj-v25.12.7.pem" && ok "feed key written" \
 		|| bad "feed key missing"
 
 	# --- second run on the fresh config is a no-op ------------------------
