@@ -1,6 +1,6 @@
 --- /dev/null
 +++ b/arch/arm64/boot/dts/qcom/msm8916-generic-mf601stc-v02.dts
-@@ -0,0 +1,504 @@
+@@ -0,0 +1,515 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * MF601STC_V02 - Generic MSM8916 board.
@@ -345,6 +345,17 @@
 +};
 +
 +&pm8916_rpm_regulators {
++	/*
++	 * Match the Null-Spectra reference DTB: S3 feeds the L2 LDO (the
++	 * 1.2 V LPDDR RAM supply).  The generic 1.25-1.35 V range lets the
++	 * kernel pick 1.25 V, leaving only 50 mV of LDO headroom; fix S3
++	 * at 1.35 V for full headroom.
++	 */
++	pm8916_s3: s3 {
++		regulator-min-microvolt = <1350000>;
++		regulator-max-microvolt = <1350000>;
++	};
++
 +	pm8916_l17: l17 {
 +		regulator-min-microvolt = <2850000>;
 +		regulator-max-microvolt = <2850000>;

@@ -818,3 +818,83 @@ Final test sweep: `lcd-early-boot` 17/0, `lcd-dashboard` 3/0,
 `board-profile` 95/0/3 skipped, `boot-failover-clear` 8/0,
 `power-button-press-chain` 7/0, `power-button-timing` 6/0,
 `pwrkey-single-instance` 6/0, `power-reset-type` 12/0.
+
+### T25 — 2026-12-25: Null-Spectra reference, S3=1.35 V and MGLRU fixes; remaining corruption
+
+Goal: apply the hardware-derived fixes from the stable Null-Spectra Debian
+image (same MF601 board, 6.6.0-msm8916 stable) and confirm whether they
+eliminate the random kernel-memory corruption seen in T23.
+
+Reference findings (`/tmp/opencode/null-spectra`, `null-boot.img` /
+`null-rootfs.img`, kernel config extracted from `vmlinuz-6.6`):
+
+- Null DTS fixes `S3` at **1.35 V** (`0x149970`); `S3` feeds `L2`, the
+  1.2 V LPDDR RAM LDO. Our mainline DTS had `S3` 1.25–1.35 V and the live
+  unit was at 1.30 V (1.25 V min), leaving only 50–100 mV of LDO headroom.
+- Null DTS fixes `L13` at 3.075 V; that rail is the USB PHY 3.3 V supply
+  on our board (`ci_hdrc.0.ulpi-v3p3` requests 3.3 V), so the L13 change
+  was **not** adopted.
+- Null runs the same 200/400/800 MHz CPU OPPs and has `CONFIG_LRU_GEN=y`,
+  but its 6.6 kernel predates the 6.12 MGLRU reclaim bug.
+
+Changes:
+
+- Patch `889` now overrides `pm8916_s3` to `regulator-min/max-microvolt =
+  <1350000>`. New `tests/mf601-s3-regulator` guard (3/0).
+- Runtime diagnosis: the captured pstore crash was
+  `list_del corruption. prev->next should be ffffff64f34da788, but was 0`
+  in `__list_del_entry_valid_or_report ← lru_gen_del_folio ← isolate_folios
+  ← evict_folios ← try_to_shrink_lruvec ← kswapd`, followed by a fault at
+  `dead000000000108` in `kswapd0`.
+- Added the upstream 6.12.114 MGLRU stable series as patches `895`–`897`
+  (`f1001f3d3b68` reset tier bits on activate, `75d4c3f5fb98` use common
+  dirty/writeback reactivation, `f7e698e326b2` remove the racy unevictable
+  `sort_folio()` shortcut that called `lru_gen_del_folio()` with `PG_lru`
+  still set and could double-`list_del` a folio). New
+  `tests/mf601-mglru-fix` guard (9/0).
+
+Results on hardware:
+
+1. **S3=1.35 V alone is not sufficient.** With `S3=1350 mV` / `L2=1200 mV`
+   visible in `regulator_summary`, four `reboot -f` cycles passed, then a
+   32 MiB write/sha256 stress triggered the exact MGLRU `list_del`
+   corruption at 87.25 s (`kswapd0`). Runtime disable of MGLRU
+   (`echo 0 > /sys/kernel/mm/lru_gen/enabled`) let the same 5-minute
+   stress finish cleanly (uptime 402 s), confirming the MGLRU path as one
+   reproducible corruptor.
+2. **MGLRU fixes + S3=1.35 V:** full kernel rebuild (kernel `Image` +
+   modules; boot sha256 `0265087254e03a5eea4299044b785d56505ed21e54d5cae07f2baf9c7a57d84d`).
+   Unit ran a 10-minute 3-worker 32 MiB write/sha256 stress cleanly
+   (`boot_id 9e6aca36-a938-4a0d-9815-fe3d45b530a0`, uptime 652 s, MGLRU
+   enabled `0x0001`, warnings 0). Note: an intermediate build
+   (`5618afb6…`) had the live target's older 889 copy without S3, so a
+   5-minute stress was also run at S3=1.25 V first (`boot_id c08197a4…`,
+   clean, warnings 0).
+3. **But corruption still occurs on 6.12.112.** Five consecutive
+   `reboot -f` cycles were attempted with MGLRU+S3 active. Cycles 1–4
+   were clean (`boot_id af6dbcb6…`, `9e3925a7…`, `1885ba0f…`,
+   `54e21c80…`, warnings 0, early logo/dashboard at ~3.4–5.7 s). On
+   cycle 5 the first boot panicked at **25.22 s**, then the panic reset
+   booted again and came up as `eb52622c-ac67-469b-afe0-0ab1a55c67db`.
+   The pstore record (`/tmp/opencode/mf601-kmalloc-crash-2026-12-25.txt`,
+   29,099 B) shows:
+   - `Comm: S95wifi-led-mon`, CPU 2, PID 4372
+   - fault at `0017202531046851`, `pc : __kmalloc_cache_noprof+0x78/0x310`
+   - `lr : alloc_pipe_info+0x64/0x220`
+   - corrupted registers (`x19 = f7172025310467f1`, `x0 =
+     51680431252017f7`) — the same **kmalloc-4k freelist-head corruption
+     signature** documented for `hbl-mifib-v12` on 2026-12-16
+     (`__kmalloc_cache_noprof+0x78`, garbage object pointer fetched from
+     SLUB per-CPU freelist), not the MGLRU `list_del` stack.
+   - `init_on_alloc=1 init_on_free=1` was active in the crashing boot.
+
+Conclusion: S3=1.35 V and MGLRU 895–897 are valid fixes for the board and
+for the reproducible `lru_gen_del_folio()` crash, and should be kept. They
+do **not** explain all corruption on 6.12.112: a remaining kmalloc-4k
+freelist corruption fired during boot under WiFi/network activity. The next
+validation base should be **OpenWrt 25.12.7 / Linux 6.12.122**, which
+contains 6.12.113–122 stable fixes and the MGLRU 6.12.114 series natively.
+
+Tests run: `tests/mf601-mglru-fix` 9/0, `tests/mf601-s3-regulator` 3/0,
+`tests/patch-series` 2/0, `tests/lcd-panel-firmware` 9/0,
+`tests/lcd-early-boot` 17/0.

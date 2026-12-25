@@ -1006,3 +1006,21 @@ Full evidence and the early LCD/dashboard + reboot-reset work are in
   still occurs rarely and can crash a boot or a sysupgrade unmount; the
   `init_on_alloc=1 init_on_free=1` cmdline mitigation helps early boots but
   does not prove the corruptor is fixed.
+
+### Update after T25 (2026-12-25): S3 fix and MGLRU fix validated; corruption remains
+
+- Added the Null-Spectra-derived `S3=1.35 V` board override in patch `889`
+  and the upstream 6.12.114 MGLRU fix series as patches `895`–`897`.
+- Hardware: `S3=1350 mV` / `L2=1200 mV` verified; a 10-minute write/hash
+  stress ran clean with MGLRU enabled, and `lru_gen_del_folio()` no longer
+  reproduces.
+- However, during five-consecutive-reboot validation the fifth boot
+  panicked at 25.22 s in `__kmalloc_cache_noprof+0x78` (`S95wifi-led-mon`,
+  `alloc_pipe_info`) with corrupted SLUB kmalloc-4k freelist registers —
+  the same corruption family as the 2026-12-16 `hbl-mifib-v12` record.
+  Full log: T25 of
+  [`MF601STC_V02_PORTING_PROGRESS.md`](MF601STC_V02_PORTING_PROGRESS.md).
+- Plan: do not treat 25.12.6 as the final validation base. Move `main` to
+  **OpenWrt 25.12.7 / Linux 6.12.122** (contains 6.12.113–122 stable fixes
+  and MGLRU 895–897 natively), then port MF601STC_V02 onto that base and
+  re-run the stress/reboot/sysupgrade validation there.
