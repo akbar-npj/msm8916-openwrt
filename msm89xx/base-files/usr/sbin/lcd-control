@@ -25,6 +25,20 @@ ACT_FILE=$RUN/activity
 now_ms() { awk '{ printf "%.0f", $1 * 1000 }' /proc/uptime; }
 uci_get() { uci -q get "lcd-control.general.$1" 2>/dev/null; }
 
+# Recovery initramfs has no UCI and no /etc/config.  Keep the same idle
+# defaults as production's uci-defaults/config so lcd-control behaves
+# identically in recovery: mf601stc-v02 45 s, mf800b-lcd stays lit (86400 s),
+# other boards the packaged 60 s.
+default_timeout() {
+	local b
+	b=$(cut -d, -f1 /tmp/sysinfo/board_name 2>/dev/null)
+	case "$b" in
+		mf601stc-v02) echo 45 ;;
+		mf800b-lcd) echo 86400 ;;
+		*) echo 60 ;;
+	esac
+}
+
 enabled() {
 	local e
 	e=$(uci_get enabled)
@@ -137,8 +151,8 @@ case "$1" in
 		enabled || exit 0
 
 		timeout=$(uci_get timeout)
-		case "$timeout" in ''|*[!0-9]*) timeout=60 ;; esac
-		[ "$timeout" -ge 1 ] || timeout=60
+		case "$timeout" in ''|*[!0-9]*) timeout=$(default_timeout) ;; esac
+		[ "$timeout" -ge 1 ] || timeout=$(default_timeout)
 
 		level=$(uci_get level)
 		case "$level" in ''|*[!0-9]*) level=8 ;; esac

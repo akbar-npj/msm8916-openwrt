@@ -40,12 +40,14 @@ for pat in \
 done
 
 for pat in \
-    'top_left=signal' \
+    'top_left=ap' \
+    'top_right=operator' \
     'tile1=wifi' \
     'tile2=battery' \
     'tile3=cpu_temp' \
-    'tile4=traffic' \
+    'tile4=svc' \
     'bottom_pages=ssid,key;ip,ssh;ps,edl' \
+    'svc=${pstore_count}LOG' \
     'hostapd.conf' \
     'colour_order=rgb' \
     'icon_set=modern'; do
@@ -55,6 +57,11 @@ for pat in \
         bad "collector is missing: $pat"
     fi
 done
+if grep -qE '(^|[[:space:]])(sim=|signal=|sms_unread=|call_active=|vpn=|tile4=traffic)' "$COLLECT"; then
+    bad "collector still emits SIM/cellular/traffic dashboard state"
+else
+    ok "collector emits no SIM/cellular/traffic dashboard state"
+fi
 
 if grep -Fq 'RECOVERY_CMDLINE="earlycon ignore_loglevel console=tty0 console=ttyMSM0,115200 panic=5"' "$BUILD"; then
     ok "recovery cmdline binds console=tty0"
@@ -70,6 +77,45 @@ if grep -Fq 'irfs/usr/sbin/lcd-dashboard' "$ROOT/msm89xx/recovery/.gitignore"; t
     ok "copied lcd-dashboard binary is git-ignored"
 else
     bad "copied lcd-dashboard binary is not git-ignored"
+fi
+
+for pat in \
+    'pwrkey-monitor' \
+    '/usr/sbin/lcd-control start' \
+    'lcd-dashboardd' \
+    'seek=2047' \
+    'mmcblk0p16'; do
+    if grep -Fq -- "$pat" "$INIT"; then
+        ok "/init contains: $pat"
+    else
+        bad "/init is missing: $pat"
+    fi
+done
+
+for pat in \
+    'install_power' \
+    'etc/rc.button/power' \
+    'sbin/pwrkey-monitor' \
+    'usr/sbin/lcd-control'; do
+    if grep -Fq -- "$pat" "$BUILD"; then
+        ok "build-recovery.sh contains: $pat"
+    else
+        bad "build-recovery.sh is missing: $pat"
+    fi
+done
+
+LCD_CONTROL="$ROOT/msm89xx/base-files/usr/sbin/lcd-control"
+if grep -Fq 'mf601stc-v02) echo 45' "$LCD_CONTROL" &&
+   grep -Fq 'default_timeout' "$LCD_CONTROL"; then
+    ok "lcd-control falls back to 45 s for mf601stc-v02 without UCI"
+else
+    bad "lcd-control has no 45 s recovery fallback"
+fi
+if grep -Fq 'lcd-dashboardd' "$ROOT/msm89xx/recovery/irfs/usr/sbin/lcd-dashboardd" &&
+   grep -Fq '!= 0' "$ROOT/msm89xx/recovery/irfs/usr/sbin/lcd-dashboardd"; then
+    ok "recovery dashboardd process is killable and skips blanked panel"
+else
+    bad "recovery dashboardd process contract broken"
 fi
 
 RAMOOPS_PATCH="$ROOT/msm89xx/patches/893-arm64-dts-qcom-add-ramoops-to-uf02-uz801.patch"

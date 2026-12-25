@@ -49,12 +49,27 @@ Both consequences are handled, and both are easy to reintroduce by accident:
 * **Recovery LCD dashboard.** `build-recovery.sh` copies the production
   `lcd-dashboard` renderer when the build tree has it. `/init` runs it with
   `irfs/usr/sbin/lcd-recovery-collect`, which writes the renderer's
-  `view`/`state` files from rescue data (AP clients, battery, CPU temperature,
-  traffic, IP, pstore, EDL) instead of ModemManager/UCI. The bottom band cycles
-  every 8 s through `SSID/KEY`, `IP/SSH` and `PSTORE/EDL`; board colour order
-  and icon set follow the production defaults (`rgb` on jz08c-v50 and
-  mf800b-lcd, `modern` icons on mf800b-lcd). If the renderer was not built,
-  `/init` falls back to the text recovery banner.
+  `view`/`state` files from rescue data (no ModemManager/UCI, and no SIM or
+  cellular data because recovery does not enable the SIM). The top band shows
+  `AP ON`/`AP OFF` + `RECOVERY`; tiles show Wi-Fi clients, battery, CPU
+  temperature and the number of previous-boot pstore records; the bottom band
+  cycles every 8 s through `SSID/KEY`, `IP/SSH+WEB` and `PSTORE/EDL`. Board
+  colour order and icon set follow the production defaults (`rgb` on
+  jz08c-v50 and mf800b-lcd, `modern` icons on mf800b-lcd). If the renderer was
+  not built, `/init` falls back to the text recovery banner.
+* **LCD behaviour matches production.** `build-recovery.sh` copies the tracked
+  production `msm89xx/base-files/usr/sbin/lcd-control`,
+  `sbin/pwrkey-monitor` and `etc/rc.button/power` into the initramfs and
+  `/init` writes `/tmp/sysinfo/board_name` from the DT compatible string.
+  `lcd-control` falls back to the same idle timeout as production's
+  uci-defaults when UCI is absent (45 s on mf601stc-v02, 86400 s on
+  mf800b-lcd, 60 s otherwise), so the panel blanks after 45 s on MF601.
+  A single short power press toggles the LCD off/on; two short presses within
+  400 ms reboot to normal OpenWrt; long press follows production. Recovery
+  clears the lk2nd boot-failover cookie in the last misc block at startup and
+  before rebooting, so a recovery boot + reboot does not trip failover into
+  fastboot. The recovery dashboard loop is named `lcd-dashboardd` so
+  `rc.button/power`'s shutdown/reboot screen can stop it like production.
 * **Pstore/ramoops is universal.** `/init` mounts `pstore` at `/sys/fs/pstore`,
   so `console-ramoops-0` and `dmesg-ramoops-*` from the previous boot are
   readable on every board. Every board DTB must carry the `ramoops@8db00000`
@@ -246,11 +261,13 @@ story — there is no station mode (see *Why there is no WiFi station mode*).
   is not reading the ACM port yet), including the mounted pstore files
 * Previous-boot crash log at `/sys/fs/pstore/console-ramoops-0` and
   `dmesg-ramoops-*` (pstore is mounted by `/init` on every board)
-* LCD status dashboard on boards with a display: `console=tty0`, panel driver
-  + firmware, backlight at max; the production three-band renderer shows
-  Wi-Fi clients, battery, CPU temperature and traffic, with bottom pages
-  cycling AP credentials / IP+SSH / pstore+EDL. Text banner fallback if the
-  renderer is absent from the build tree.
+* LCD dashboard on boards with a display: `console=tty0`, panel driver +
+  firmware, backlight managed by the production `lcd-control` script. The
+  three-band renderer shows AP status + `RECOVERY`, Wi-Fi clients, battery,
+  CPU temperature, pstore log count, and bottom pages cycling AP credentials /
+  IP + SSH+WEB / pstore + EDL. 45 s idle blanks MF601, short power press
+  toggles off/on, double press reboots to normal OpenWrt. Text banner fallback
+  if the renderer is absent from the build tree.
 * Green LED blink = alive; `/sbin/reboot-edl` → EDL `05c6:9008`
 
 Nothing secret is baked in: the dropbear host key is generated at first boot.
@@ -393,8 +410,10 @@ the same on `mf800b`, `mifib-v12` and `hmuf02v5`.
 | `irfs/usr/sbin/hostapd`, `irfs/usr/sbin/iw` + their `.so` libs (`irfs/lib/libnl*`, `libwolfssl*`/`libmbed*`) | **NOT frozen / not committed** - pulled per board from a live device by `fetch-device-blobs.sh` (a SAE-capable build; the board already serves WPA3 with it). `iw` is needed to create the AP interface. See the note below. |
 | `irfs/etc/hostapd.conf` | WPA2 + WPA3 (SAE) AP `OpenWrt-Recovery`, passphrase `recovery` |
 | `irfs/lib/modules/<ver>/*.ko` | **NOT frozen / not committed** - copied out of `build_dir/.../root-msm89xx/lib/modules/<ver>/` on every build, so they always match the packed kernel: `mdt_loader`, `qcom_common`, `qcom_pil_info`, `qcom_wcnss_pil`, `compat`, `cfg80211`, `mac80211`, `wcn36xx` (the list is `RECOVERY_MODULES` in `build-recovery.sh` and must stay in sync with the `insmod` loop in `/init`). Optional `panel-mipi-dbi.ko` is copied when present (`RECOVERY_MODULES_OPTIONAL`) |
-| `irfs/usr/sbin/lcd-recovery-collect` | tracked shell script; writes the production renderer's `view`/`state` files from rescue-only data (no UCI/ModemManager in the initramfs) |
+| `irfs/usr/sbin/lcd-recovery-collect` | tracked shell script; writes the production renderer's `view`/`state` files from rescue-only data (no UCI/ModemManager and no SIM/cellular fields) |
+| `irfs/usr/sbin/lcd-dashboardd` | tracked recovery loop; paints via the dashboard renderer, skips while backlight is 0, named so `rc.button/power` can kill it on shutdown/reboot |
 | `irfs/usr/sbin/lcd-dashboard` | **NOT frozen / not committed** - copied out of `build_dir/.../root-msm89xx/usr/sbin/lcd-dashboard` (or the `lcd-dashboard` package build) on every build when present, so the recovery renderer stays in step with `packages/lcd-dashboard`; `/init` falls back to its text banner if absent |
+| `irfs/etc/rc.button/power`, `irfs/sbin/pwrkey-monitor`, `irfs/usr/sbin/lcd-control` | **NOT frozen / not committed** - copied from the tracked `msm89xx/base-files/` scripts by `build-recovery.sh` on every build so recovery runs the exact production idle-timeout / toggle / double-press logic (UCI absent; `lcd-control` uses the board-default timeout fallback) |
 
 ### WiFi firmware and hostapd are fetched per board, not committed
 
@@ -553,6 +572,16 @@ Note the side effect on a tethered board: the same hard reset fires on a long
 hold while USB is plugged in, and VBUS re-powers the SoC, so a "power off"
 hold reads as a reboot into recovery rather than an off state.
 
+### mf601stc-v02: the reset button enters EDL (9008)
+
+On `mf601stc-v02` the reset button (TLMM GPIO 34, active-low) is the **EDL**
+key, not recovery: `generate_firmware.sh` auto-selects
+`EDL_KEY_GPIO=34` / `EDL_KEY_ACTIVE_LOW=1`, and lk2nd patch `001` posts both
+`KEY_VOLUMEUP` and `KEY_VOLUMEDOWN` when it is held while powering on, so
+aboot enters Qualcomm **9008 EDL**. Recovery on this board is still reachable
+via the WPS key (GPIO 107), the 3-strike fastboot failover, or
+`reboot recovery` / `reboot-recovery`.
+
 ### The three software triggers
 
 All three are handled by lk2nd (the aboot replacement built by
@@ -572,11 +601,12 @@ All three are handled by lk2nd (the aboot replacement built by
    alive enough to run a command (SSH, serial, failsafe shell).
 3. **Automatic boot failover.** lk2nd counts consecutive boots that never
    reach userspace in the last 512-byte block of the `misc` partition and
-   boots the recovery partition once the count reaches
-   `BOOT_FAILOVER_COUNT` (3). OpenWrt clears the cookie in
-   `S99recovery-bootcount` (reboot-edl package) as soon as userspace is up,
-   so routine reboots of a healthy system never trip it. This is the only
-   trigger that rescues a board whose boot partition is broken.
+   boots **fastboot** once the count reaches `BOOT_FAILOVER_COUNT` (3).
+   OpenWrt clears the cookie in `S99recovery-bootcount` (reboot-edl package)
+   as soon as userspace is up, so routine reboots of a healthy system never
+   trip it. The recovery initramfs clears the same cookie at startup and
+   before rebooting, so a rescue boot does not count toward failover. This is
+   the only automatic rescue path for a board whose boot partition is broken.
 
 Bootloader patches live in `msm89xx/image/lk2nd-patches/` and are applied by
 `generate_firmware.sh`, which also prepends the `DEFINES` to

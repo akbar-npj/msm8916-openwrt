@@ -66,20 +66,6 @@ for z in /sys/class/thermal/thermal_zone*; do
 	case "$(cat "$z/type" 2>/dev/null)" in *cpu*|*CPU*|*soc*|*SOC*) break ;; esac
 done
 
-# Traffic activity: the rescue bridge carries both USB NCM and the AP, so
-# either direction on br0 means the link is passing packets.
-netdev=br0
-[ -d "/sys/class/net/$netdev" ] || netdev=usb0
-rx_now=$(cat "/sys/class/net/$netdev/statistics/rx_bytes" 2>/dev/null || echo 0)
-tx_now=$(cat "/sys/class/net/$netdev/statistics/tx_bytes" 2>/dev/null || echo 0)
-rx_prev=$(cat "$RUN/rx_prev" 2>/dev/null || echo "$rx_now")
-tx_prev=$(cat "$RUN/tx_prev" 2>/dev/null || echo "$tx_now")
-rx_active=0; tx_active=0
-[ $((rx_now - rx_prev)) -gt 0 ] 2>/dev/null && rx_active=1
-[ $((tx_now - tx_prev)) -gt 0 ] 2>/dev/null && tx_active=1
-echo "$rx_now" >"$RUN/rx_prev"
-echo "$tx_now" >"$RUN/tx_prev"
-
 pstore_count=$(ls /sys/fs/pstore 2>/dev/null | grep -c .)
 
 {
@@ -87,47 +73,42 @@ pstore_count=$(ls /sys/fs/pstore 2>/dev/null | grep -c .)
 	echo "colour_order=$colour_order"
 	echo "icon_set=$icon_set"
 	echo "lang=en"
-	echo "top_left=signal"
+	# Recovery has no SIM/modem: show rescue access (AP state) and title
+	# instead of cellular signal/operator.  Tiles are Wi-Fi clients, battery,
+	# CPU temperature, and the number of previous-boot pstore records.
+	echo "top_left=ap"
 	echo "top_right=operator"
 	echo "tile1=wifi"
 	echo "tile2=battery"
 	echo "tile3=cpu_temp"
-	echo "tile4=traffic"
+	echo "tile4=svc"
 	echo "bottom1=ssid"
 	echo "bottom2=key"
 	echo "tile_rotate=0"
 	echo "tile_pages="
 	# Cycle the bottom band through the three things a rescue user needs:
-	# the AP credentials, the fixed address/SSH, and the EDL/pstore status.
+	# the AP credentials, the fixed address/SSH+web access, and EDL/pstore.
 	echo "bottom_rotate=1"
 	echo "bottom_pages=ssid,key;ip,ssh;ps,edl"
 	echo "rotate_interval=8"
 } >"$RUN/view.tmp"
 mv "$RUN/view.tmp" "$RUN/view"
 
-signal=4
-[ -d /sys/class/net/br0 ] || signal=0
 {
-	echo "signal=$signal"
 	echo "operator=RECOVERY"
-	echo "sim=absent"
-	echo "wifi_mode=$wifi_mode"
+	echo "ap=$([ "$wifi_error" -eq 0 ] && echo 'AP ON' || echo 'AP OFF')"
 	echo "wifi_error=$wifi_error"
 	echo "clients=$clients"
 	echo "ssid=$ssid"
 	echo "key=$key"
 	echo "battery=$battery"
 	echo "charging=$charging"
-	echo "rx_active=$rx_active"
-	echo "tx_active=$tx_active"
 	echo "cpu_temp=$cpu_temp"
+	echo "svc=${pstore_count}LOG"
 	echo "ip=IP $ipaddr"
-	echo "ssh=SSH root no pw"
+	echo "ssh=SSH+WEB no pw"
 	echo "ps=PSTORE:$pstore_count"
 	echo "edl=EDL:reboot-edl"
-	echo "sms_unread=-1"
-	echo "call_active=0"
-	echo "vpn=off"
 } >"$RUN/state.tmp"
 mv "$RUN/state.tmp" "$RUN/state"
 

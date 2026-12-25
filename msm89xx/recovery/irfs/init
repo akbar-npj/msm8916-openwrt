@@ -65,11 +65,20 @@ if ! mount -t devtmpfs devtmpfs /dev 2>/dev/null; then
 	mount -t tmpfs tmpfs /dev 2>/dev/null
 	mdev -s 2>/dev/null
 fi
-mkdir -p /dev/pts
+mkdir -p /dev/pts /dev/input
 mount -t devpts devpts /dev/pts 2>/dev/null
 mount -t proc     none /proc 2>/dev/null
 mount -t sysfs    none /sys  2>/dev/null
 mount -t tmpfs    none /tmp  2>/dev/null
+# Production scripts (lcd-control, pwrkey-monitor, rc.button/power) read
+# /tmp/sysinfo/board_name; derive it from the DT compatible string exactly as
+# procd does, so board-specific defaults behave the same in recovery.
+mkdir -p /tmp/sysinfo
+_dt=/proc/device-tree/compatible
+[ -r "$_dt" ] || _dt=/sys/firmware/devicetree/base/compatible
+if [ -r "$_dt" ]; then
+	tr '\0' '\n' <"$_dt" 2>/dev/null | head -1 > /tmp/sysinfo/board_name
+fi
 mkdir -p /sys/kernel/config
 mount -t configfs none /sys/kernel/config 2>/dev/null
 # pstore exposes the ramoops DTB zone (every board has ramoops@8db00000).
@@ -138,13 +147,25 @@ if [ -d /lib/modules ]; then
 	done
 fi
 # Create /dev/fb0 (and any delayed device nodes) after the panel module probe.
+# /dev/input was created after the /dev tmpfs mount, so mdev -s can also make
+# /dev/input/eventN for the PMIC pwrkey.
 mdev -s 2>/dev/null
+
+# Production PMIC power-button bridge -> /etc/rc.button/power (single press
+# toggles the LCD, double press reboots to normal boot, long press acts as in
+# production).  Both scripts are copied from msm89xx/base-files at build time.
+# pwrkey-monitor waits for pm8941_pwrkey itself, but start it after mdev has
+# had a chance to create the input node.
+if [ -x /sbin/pwrkey-monitor ]; then
+	/sbin/pwrkey-monitor >/tmp/pwrkey-monitor.log 2>&1 &
+fi
 
 # Backlight + LCD status as soon as the panel has registered fb0.  On boards
 # with a built-in tinydrm panel fb0 already exists; on MF601 it appears when
-# panel-mipi-dbi loads above.  Prefer the real production dashboard renderer
-# fed by lcd-recovery-collect; fall back to the text banner if the renderer
-# was not present in the build tree.  Purely best-effort and detached.
+# panel-mipi-dbi loads above.  lcd-control (the production script) owns the
+# backlight and idle timeout; lcd-dashboardd feeds the production renderer
+# from lcd-recovery-collect, or the text banner if renderer is missing.
+# Purely best-effort and detached.
 (
 	n=0
 	while [ $n -lt 20 ]; do
@@ -153,14 +174,16 @@ mdev -s 2>/dev/null
 	done
 	[ -e /sys/class/graphics/fb0 ] || exit 0
 	[ -c /dev/fb0 ] || mdev -s 2>/dev/null
-	set_backlight
-	if [ -x /usr/sbin/lcd-recovery-collect ] && \
+	if [ -x /usr/sbin/lcd-control ] && \
+	   [ -w /sys/class/backlight/backlight-lcd/brightness ]; then
+		/usr/sbin/lcd-control start >/tmp/lcd-control.log 2>&1 &
+	else
+		set_backlight
+	fi
+	if [ -x /usr/sbin/lcd-dashboardd ] && \
+	   [ -x /usr/sbin/lcd-recovery-collect ] && \
 	   [ -x /usr/sbin/lcd-dashboard ] && [ -c /dev/fb0 ]; then
-		while true; do
-			/usr/sbin/lcd-recovery-collect 2>/dev/null
-			/usr/sbin/lcd-dashboard >/dev/null 2>&1
-			sleep 5
-		done
+		exec /usr/sbin/lcd-dashboardd >/tmp/lcd-dashboardd.log 2>&1
 	else
 		while true; do
 			lcd_banner
@@ -262,6 +285,16 @@ while [ $i -lt 20 ]; do
 done
 mdev -s 2>/dev/null
 
+# Recovery is an intentional boot.  Clear the lk2nd boot-failover cookie in
+# the last 512-byte block of misc (same write as production's
+# S99recovery-bootcount): otherwise a recovery boot and the following reboot
+# would each increment the counter, and aboot would fail over instead of
+# starting normal OpenWrt.  p16 is misc on every recovery-enabled board.
+if [ -b /dev/mmcblk0p16 ]; then
+	dd if=/dev/zero of=/dev/mmcblk0p16 bs=512 count=1 seek=2047 \
+		2>/dev/null || true
+fi
+
 # Web UI: http://192.168.10.1/ - sysupgrade (-n), write a single partition, or
 # reboot into EDL.  Independent of the other services; -f keeps httpd in the
 # foreground so its log is captured (the applet would otherwise daemonize and
@@ -304,10 +337,21 @@ dropbear -p 22 -r /etc/dropbear/dropbear_ed25519_host_key -P /var/run/dropbear.p
 # PID 1 is not reliable here, so replace the applets with wrappers that force
 # the syscall.  The symlinks created by 'busybox --install -s' must be removed
 # first: '>' would otherwise follow them into the busybox binary itself.
-for _a in reboot poweroff halt; do
-	rm -f "/bin/$_a"
-	printf '#!/bin/busybox sh\nsync\nexec /bin/busybox %s -f "$@"\n' "$_a" > "/bin/$_a"
-	chmod +x "/bin/$_a"
+# rc.button/power execs /sbin/poweroff absolutely, so wrap both directories.
+for _d in /bin /sbin; do
+	for _a in reboot poweroff halt; do
+		rm -f "$_d/$_a"
+		{
+			echo '#!/bin/busybox sh'
+			echo 'sync'
+			# A reboot from recovery must boot normal OpenWrt, not the
+			# boot-failover target.
+			[ "$_a" = reboot ] && \
+				echo '[ -b /dev/mmcblk0p16 ] && dd if=/dev/zero of=/dev/mmcblk0p16 bs=512 count=1 seek=2047 2>/dev/null'
+			printf 'exec /bin/busybox %s -f "$@"\n' "$_a"
+		} > "$_d/$_a"
+		chmod +x "$_d/$_a"
+	done
 done
 
 while true; do

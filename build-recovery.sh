@@ -266,6 +266,24 @@ install_dashboard() {
     msg "Installed recovery LCD dashboard renderer from ${src#"$REPO_DIR"/}"
 }
 
+# Recovery LCD power behaviour must match production: same lcd-control idle
+# timer/toggle and same PMIC pwrkey bridge -> rc.button/power handler.  Copy
+# the tracked production scripts from the repo so the behaviour cannot drift;
+# the initramfs has no UCI, but lcd-control falls back to the board default
+# timeout and rc.button/power only needs board_name + missing uci for --msg
+# lang (ignored).
+install_power() {
+    local f rel
+    for rel in etc/rc.button/power sbin/pwrkey-monitor usr/sbin/lcd-control; do
+        f="$REPO_DIR/msm89xx/base-files/$rel"
+        [ -f "$f" ] || die "missing recovery power script: $f"
+        mkdir -p "$(dirname "$IRFS/$rel")"
+        cp "$f" "$IRFS/$rel"
+        chmod 755 "$IRFS/$rel"
+    done
+    msg "Installed recovery LCD power scripts (pwrkey-monitor, rc.button/power, lcd-control)"
+}
+
 # Pack: initramfs -> gzip -> ANDROID! header of the production boot image.
 #
 # Done with python rather than mkbootimg because mkbootimg wants a kernel and a
@@ -422,6 +440,7 @@ for b in $BOARDS; do
     install_blobs "$b"
     install_modules "$b"
     install_dashboard
+    install_power
     pack_image "$b" "$prod"
     ok "Recovery image ready: msm89xx/recovery/$b.img"
     sha256sum "$RECOVERY_DIR/$b.img"

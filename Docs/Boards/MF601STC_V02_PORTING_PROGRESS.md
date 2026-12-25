@@ -511,3 +511,126 @@ flashed and verified hash after `dd conv=fsync` + drop_caches, booted via
   with WiFi working but the host does not enumerate USB until the cable is
   replugged; recovery WiFi/SSH still works. Not changed here (host/port
   USB enumeration timing, separate from the old dead-USB recovery bug).
+
+### T19 — 2026-12-25: recovery LCD behaviour and dashboard content
+
+Made recovery LCD behaviour match production and removed SIM/cellular data
+from the rescue dashboard:
+
+- `build-recovery.sh` now copies the tracked production
+  `msm89xx/base-files/usr/sbin/lcd-control`, `sbin/pwrkey-monitor` and
+  `etc/rc.button/power` into every recovery initramfs (`install_power()`).
+  `/init` writes `/tmp/sysinfo/board_name` from DT compatible so
+  `pwrkey-monitor`/`rc.button/power` see the same identity as production,
+  creates `/dev/input` for evdev, starts `pwrkey-monitor`, starts
+  `lcd-control start`, and runs a recovery `lcd-dashboardd` loop (named so
+  `rc.button/power` can `killall` it for the shutdown/reboot screen).
+- `lcd-control` falls back to production defaults when UCI is absent:
+  `mf601stc-v02` 45 s, `mf800b-lcd` 86400 s, others 60 s.
+- `lcd-recovery-collect` now emits no `sim`, `signal`, `sms_unread`,
+  `call_active`, `vpn` or `traffic` fields. View: top band `AP ON`/`AP OFF` +
+  `RECOVERY`; tiles Wi-Fi clients, battery, CPU temperature, pstore log
+  count (`svc=3LOG`); bottom pages `ssid,key;ip,ssh;ps,edl` where `ssh` is
+  `SSH+WEB no pw` and `ps` is `PSTORE:<count>`.
+- Recovery clears the lk2nd failover cookie (`/dev/mmcblk0p16` last
+  512-byte block, `seek=2047`) at startup after the eMMC wait and in the
+  `/bin`/`/sbin` reboot wrappers, so recovery boots/reboots do not trip
+  failover. Both `/bin` and `/sbin` `{reboot,poweroff,halt}` wrappers are
+  created (`rc.button/power` execs `/sbin/poweroff` absolutely).
+
+Tests: `tests/recovery-dashboard` 38/0, `tests/lcd-control-toggle` 8/0,
+`tests/lcd-timeout` 9/0, `tests/power-button-press-chain` 7/0,
+`tests/power-button-timing` 6/0, `tests/pwrkey-single-instance` 6/0.
+
+First recovery build (without cookie clear, sha `02f3a4a6…`) proved
+`/dev/input/event0` + pwrkey-monitor + lcd-control + lcd-dashboardd alive;
+idle blanked at uptime 47.59 s (activity 1.78 s); physical button presses
+(`seen_id=2`) toggled LCD on/off; handler single presses toggled 0↔8;
+double-press handler triggered reboot (first attempt landed fastboot because
+the unit's aboot had failover count 2 and failover ran before the cookie was
+cleared). Added the cookie clear, rebuilt, and verified the recovery boot
+left `misc` tail zero.
+
+### T20 — 2026-12-25: PR #247 cherry-picks, EDL reset key, failover=3, final build/verify
+
+Cherry-picked non-board fixes from PR #247 (`feat/board-mf601stc-v02`):
+
+- `64730add` bootfail fastboot target + test (`275f01db`; conflict resolved
+  keeping this branch's `RECOVERY_KEY_GPIO` key-selection logic)
+- `e3c35ede` sysupgrade no-misc behaviour test + incident doc (`38935150`)
+- `d5df69c5` **firstboot CIDR `192.168.8.1` fix** + test (`4991c698`)
+- `9aae5b7e` CI board-build picker from PR file list + test (`a4758656`)
+- from `cc6fdeee`: `build.sh` `-j$(nproc)` OOM fix and cpufreq/OPP
+  `dev_err_probe` patch (renumbered `894-opp-cpufreq-silence-eprobe-defer.patch`
+  because `893` is the uf02/uz801 ramoops DTS patch) (`f2073e1d`)
+
+Then restored MF601 reset-button EDL and set failover count 3 (`4330a5fe`):
+
+- `generate_firmware.sh` again maps `*mf601stc-v02*` to
+  `_auto_kind=edl; _auto_gpio=34; _auto_low=1`; supports explicit
+  `EDL_KEY_GPIO`/`RECOVERY_KEY_GPIO` overrides; writes
+  `EDL_KEY_GPIO=34`, `EDL_KEY_ACTIVE_LOW=1`, `BOOT_FAILOVER_COUNT=3` for
+  mf601. lk2nd patch `001` again has the `EDL_KEY_GPIO` block posting
+  `KEY_VOLUMEUP + KEY_VOLUMEDOWN` ("EDL key pressed") when GPIO34 is held
+  at power-on. Other boards keep their recovery-key GPIOs.
+- `tests/lk2nd-fastboot-failover` updated to 9/9 assertions (EDL block,
+  fastboot failover target, mf601→EDL GPIO34, other boards recovery keys,
+  count 3, override support).
+- Docs updated: `Docs/RECOVERY/README.md` (reset=EDL note, count 3),
+  `Docs/POWER_BUTTON.md` (mf601 row, 400 ms double-press window),
+  `msm89xx/recovery/README.md`.
+
+Builds:
+
+```text
+build 1 (kernel full rebuild with OPP patch): 861 s, BUILD_EXIT=0
+build 2 (after count3/EDL commit):            156 s, BUILD_EXIT=0
+sysupgrade.bin md5    811ca46e0523a6346f0384702e402742 (36,342,051 B)
+sysupgrade sha256     85fecd101d2e80add55eebb106578115e35c6484e4c2b5bd8aa2331b0e2ce353
+boot.img md5          f1ad2f2f93e38a9e92a086dba7029b67
+recovery sha256       fa8f8919110f8bda47b3e541a2479c929a10ad3b49ef7b47a96a6f5a3293087c (12,716,032 B)
+firmware.zip sha256   3ee5f9c6443b7ed232ecb7f1b7e540dff8fc89e8dd4b0a419db770449653af3b
+aboot.mbn sha256      0a06486f6b30d5e55ace0db2f0e6301104823f0a28b90549db6e0ce77b39d545
+lk1st defines:        EDL_KEY_GPIO=34 / EDL_KEY_ACTIVE_LOW=1 / BOOT_FAILOVER_COUNT=3
+aboot strings:        "EDL key pressed", "boot failover count: %u of %d"
+key stamp:            edl gpio=34 active_low=1
+```
+
+Hardware verification:
+
+- Flashed `recovery` p17 with sha `fa8f8919…` (`dd conv=fsync`, drop_caches
+  readback matched), copied sysupgrade sha `85fecd10…`, ran
+  `sysupgrade -n -v /tmp/fw-t20.bin`. Device came up at **192.168.8.1**
+  (firstboot CIDR fix verified; overlay fresh, LAN `192.168.8.1`).
+  Production check: `boot_id 3601d60a-…`, board `mf601stc-v02,generic`,
+  cmdline with `console=tty0`, oops 0, ICC 0, OPP probe-defer error 0,
+  Wi-Fi AP `OpenWrt`, LCD backlight 8 + dashboard running, `cpufreq` all
+  4 CPUs at 800 MHz, pstore 3 records.
+- `reboot-recovery -f` booted recovery image `fa8f8919…` (up in ~7 s):
+  board `mf601stc-v02,generic`, brightness 8 state on activity 1.76 s,
+  view `top_left=ap top_right=operator tile1=wifi tile2=battery
+  tile3=cpu_temp tile4=svc bottom_pages=ssid,key;ip,ssh;ps,edl`, state
+  `operator=RECOVERY ap=AP ON wifi_error=0 clients=0 ssid=OpenWrt-Recovery
+  key=recovery battery=100 charging=1 cpu_temp=43 svc=3LOG ip=IP
+  192.168.10.1 ssh=SSH+WEB no pw ps=PSTORE:3 edl=EDL:reboot-edl` — no
+  SIM/cellular fields; `pwrkey-monitor`, `lcd-control`, `lcd-dashboardd`
+  running; `/dev/input/event0`; `misc` tail zero; ICC 0; pstore 3; WiFi AP
+  `OpenWrt-Recovery`.
+- Framebuffer capture: 32,768 B, 15,848 lit pixels, top/mid/bottom bands
+  drawn (green/black/blue-BGR with white text/icons).
+- Idle timeout: blanked at uptime 48.09 s (activity 1.76 s), brightness 0
+  state off. Single press handler toggles: 501 → brightness 0/off,
+  502 → brightness 8/on (a real button press after the blank was also
+  observed: `seen_id=1`, activity 51.28 s, turned panel on). Double press
+  handler 601/602 rebooted to normal production, which came up at
+  **192.168.8.1 after ~14 s** (`boot_id 85a2d5ab-…`, not fastboot; final
+  check uptime 46 s, oops 0, ICC 0, OPP error 0, Wi-Fi AP up, LCD 8,
+  dashboard running).
+
+Test sweep (all passing): `recovery-dashboard` 38/0, `lcd-control-toggle`
+8/0, `lcd-timeout` 9/0, `lcd-dashboard` 3/0, `lcd-render` pipeline pass,
+`lcd-panel-firmware` 9/0, `firstboot-guard` 37/0, `lk2nd-fastboot-failover`
+9/0, `sysupgrade-failover` 20/0, `board-build-picker` 4/0, `patch-series`
+2/0, `board-profile` 95/0/3 skip, `boot-failover-clear` 8/0,
+`power-button-press-chain` 7/0, `power-button-timing` 6/0,
+`pwrkey-single-instance` 6/0.

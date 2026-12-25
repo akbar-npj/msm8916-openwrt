@@ -22,3 +22,8 @@ irfs/lib/modules/
 # Copied out of the production build by build-recovery.sh (optional on
 # boards without an LCD); /init falls back to its text banner if absent.
 irfs/usr/sbin/lcd-dashboard
+# Production power/LCD scripts copied by build-recovery.sh so recovery runs
+# the same idle timeout and power-button state machine.
+irfs/etc/rc.button/power
+irfs/sbin/pwrkey-monitor
+irfs/usr/sbin/lcd-control

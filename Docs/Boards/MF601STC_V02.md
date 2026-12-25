@@ -945,13 +945,25 @@ an oops→panic reset.
   oops/panic/WARNING through the soak window (`boot_id 45e95603-...`).
 - Test log: [`MF601STC_V02_PORTING_PROGRESS.md`](MF601STC_V02_PORTING_PROGRESS.md)
   (T13–T16), including the preinit console capture and EDL recovery steps.
-- Recovery (p17) rebuilt with the same ICC-disabled DTB and new rescue
-  features: `console=tty0` + `panel-mipi-dbi` + panel firmware + backlight
-  for LCD output, the production three-band dashboard renderer fed by a
-  recovery collector (battery/temperature/traffic/WiFi clients, cycling
-  SSID+KEY / IP+SSH / PSTORE+EDL bottom pages), pstore mounted at
-  `/sys/fs/pstore` so the previous-boot ramoops log is readable on every
-  board, and `wcn36xx ra_start_rate=-1` for the rescue WiFi AP. Verified on
-  hardware: fb0 showing the dashboard (non-black framebuffer, bottom pages
-  rotate), pstore records, `OpenWrt-Recovery` AP, no ICC devices, 4 CPUs
-  online, clean reboot back to production (T17/T18).
+- Recovery (p17) rebuilt with the same ICC-disabled DTB and rescue features:
+  `console=tty0` + `panel-mipi-dbi` + panel firmware + backlight, pstore
+  mounted at `/sys/fs/pstore` (previous-boot ramoops readable on every board),
+  and `wcn36xx ra_start_rate=-1` for the rescue WiFi AP. The recovery LCD
+  uses the production three-band renderer with a rescue collector (no
+  SIM/cellular fields): AP status + `RECOVERY`, Wi-Fi clients, battery, CPU
+  temperature, pstore log count; bottom pages cycle SSID/KEY, IP/SSH+WEB,
+  PSTORE/EDL. It shares the production `lcd-control`, `pwrkey-monitor` and
+  `rc.button/power` scripts: 45 s idle blank on MF601, single press toggles,
+  double press reboots to normal OpenWrt; recovery also clears the lk2nd
+  boot-failover cookie at startup and before rebooting. Verified on hardware
+  (T17–T20).
+- PR #247 non-board fixes cherry-picked: firstboot CIDR `192.168.8.1` fix
+  (verified by `sysupgrade -n` on hardware, device came up at `192.168.8.1`),
+  boot failover test/fastboot target, sysupgrade no-misc test/doc, CI board
+  picker; plus `-j$(nproc)` build OOM fix and OPP probe-defer patch (as
+  patch `894`). MF601 reset-button EDL support restored (`EDL_KEY_GPIO=34`,
+  lk2nd patch `001`) and `BOOT_FAILOVER_COUNT=3`; production build verified
+  `aboot.mbn` contains `EDL key pressed` and the generated `lk1st` defines
+  are `EDL_KEY_GPIO=34` / `EDL_KEY_ACTIVE_LOW=1` / `BOOT_FAILOVER_COUNT=3`.
+  Test log: [`MF601STC_V02_PORTING_PROGRESS.md`](MF601STC_V02_PORTING_PROGRESS.md)
+  (T13–T20).
