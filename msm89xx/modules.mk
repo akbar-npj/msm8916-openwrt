@@ -27,14 +27,20 @@ define KernelPackage/drm-panel-mipi-dbi
   DEPENDS:=@TARGET_msm89xx
   KCONFIG:=CONFIG_DRM_PANEL_MIPI_DBI=m
   FILES:=$(LINUX_DIR)/drivers/gpu/drm/tiny/panel-mipi-dbi.ko
-  AUTOLOAD:=$(call AutoProbe,panel-mipi-dbi)
+  # Boot-stage module (modules-boot.d, loaded by preinit's kmodloader at
+  # ~2.4 s) rather than the late /etc/modules.d pass (~14 s).  The rootfs is
+  # already mounted there, so the driver can load its panel firmware and fb0
+  # + fbcon text appear as early as possible.
+  AUTOLOAD:=$(call AutoLoad,10,panel-mipi-dbi,1)
 endef
 
 define KernelPackage/drm-panel-mipi-dbi/description
   Generic panel-mipi-dbi-spi DRM driver.  Kept as a module because a
   built-in driver probes before the root filesystem is mounted and cannot
   load its panel command firmware (e.g. st7735s-128128.bin) from
-  /lib/firmware.
+  /lib/firmware.  It is loaded from /etc/modules-boot.d so it probes in
+  early preinit (~2.4 s) instead of the late modules.d pass (~14 s), and
+  /lib/preinit/06_lcd_early_logo paints a boot logo immediately after.
 endef
 
 $(eval $(call KernelPackage,drm-panel-mipi-dbi))

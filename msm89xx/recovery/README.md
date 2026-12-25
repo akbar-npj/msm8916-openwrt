@@ -40,6 +40,18 @@ Both consequences are handled, and both are easy to reintroduce by accident:
   the initramfs and `/init` insmods them in dependency order. Without them the
   image boots perfectly, has no `wlan0`, and no AP. `wcn36xx` is loaded with
   `ra_start_rate=-1` for the MF601 WCN3620 firmware.
+* **Fast LCD boot text.** `kmod-drm-panel-mipi-dbi` is a **boot-stage module**
+  (`/etc/modules-boot.d`, loaded by preinit's kmodloader right after the rootfs
+  mount at ~2.4 s) rather than a late `/etc/modules.d` module (~14 s). The
+  rootfs is already mounted there, so the driver loads `/lib/firmware/
+  st7735s-128128.bin` and registers `fb0`/fbcon early. The tracked preinit
+  hook `msm89xx/base-files/lib/preinit/06_lcd_early_logo` runs before the 7 s
+  failsafe wait, creates `/dev/fb0` in preinit's tmpfs from sysfs, paints the
+  `OpenWrt booting` logo, then sets the backlight to max. The normal S20
+  `lcd-logo` and S96 dashboard repaint later. Recovery loads
+  `panel-mipi-dbi` first in its module loop, starts its LCD renderer before
+  the USB gadget/network setup, and paints the first dashboard frame before
+  lighting the backlight.
 * **The LCD is a module on MF601.** `panel-mipi-dbi.ko` is copied when present
   and the shared base-files panel firmware (`st7735s-128128.bin`) is added to
   `/lib/firmware`; `/init` loads the panel module, `mdev -s` creates `/dev/fb0`

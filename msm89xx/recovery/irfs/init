@@ -88,6 +88,87 @@ mkdir -p /sys/fs/pstore
 mount -t pstore pstore /sys/fs/pstore 2>/dev/null
 chmod 700 /root
 
+# Kernel modules.  The production kernel builds the wireless stack and the
+# panel-mipi-dbi panel driver as MODULES (only configfs, the USB gadget and
+# the WCNSS/SMD plumbing are built in), so there is no wlan0 - and no fb0 on
+# MF601 - until they are loaded.  The initramfs has no kmodloader, so load
+# them by hand in dependency order, starting with panel-mipi-dbi so the LCD
+# can paint its first frame instead of staying lit and blank:
+#
+#   panel-mipi-dbi -> board firmware /lib/firmware/st7735s-128128.bin
+#   wcn36xx        -> mac80211 -> cfg80211 -> compat
+#   qcom_wcnss_pil -> qcom_common, qcom_pil_info, mdt_loader  (WCNSS firmware)
+#
+# wcn36xx gets ra_start_rate=-1: the MF601 WCN3620 firmware rejects the
+# default 135, leaving no wlan0 (same workaround as the production rootfs).
+# Best-effort by design: a kernel with these built in has no /lib/modules and
+# simply skips the step, and any failure only costs the WiFi AP / LCD - the
+# USB console, DHCP and SSH must never depend on it.
+if [ -d /lib/modules ]; then
+	for m in panel-mipi-dbi mdt_loader qcom_common qcom_pil_info qcom_wcnss_pil \
+		 compat cfg80211 mac80211 wcn36xx; do
+		f=$(ls /lib/modules/*/"$m".ko 2>/dev/null | head -1)
+		[ -n "$f" ] || continue
+		if [ "$m" = wcn36xx ]; then
+			insmod "$f" ra_start_rate=-1 2>>/tmp/modules.err
+		else
+			insmod "$f" 2>>/tmp/modules.err
+		fi
+	done
+fi
+# Create /dev/fb0 (and any delayed device nodes) after the panel module probe.
+# /dev/input was created after the /dev tmpfs mount, so mdev -s can also make
+# /dev/input/eventN for the PMIC pwrkey.
+mdev -s 2>/dev/null
+
+# Production PMIC power-button bridge -> /etc/rc.button/power (single press
+# toggles the LCD, double press reboots to normal boot, long press acts as in
+# production).  Both scripts are copied from msm89xx/base-files at build time.
+# pwrkey-monitor waits for pm8941_pwrkey itself, but start it after mdev has
+# had a chance to create the input node.
+if [ -x /sbin/pwrkey-monitor ]; then
+	/sbin/pwrkey-monitor >/tmp/pwrkey-monitor.log 2>&1 &
+fi
+
+# Backlight + LCD status as soon as the panel has registered fb0.  On boards
+# with a built-in tinydrm panel fb0 already exists; on MF601 it appears when
+# panel-mipi-dbi loads above.  lcd-control (the production script) owns the
+# backlight and idle timeout; lcd-dashboardd feeds the production renderer
+# from lcd-recovery-collect, or the text banner if renderer is missing.
+# Paint the first frame BEFORE lighting the backlight, then keep refreshing.
+# Purely best-effort and detached.
+(
+	n=0
+	while [ $n -lt 20 ]; do
+		[ -e /sys/class/graphics/fb0 ] && break
+		n=$((n+1)); sleep 1
+	done
+	[ -e /sys/class/graphics/fb0 ] || exit 0
+	[ -c /dev/fb0 ] || mdev -s 2>/dev/null
+	if [ -x /usr/sbin/lcd-dashboardd ] && \
+	   [ -x /usr/sbin/lcd-recovery-collect ] && \
+	   [ -x /usr/sbin/lcd-dashboard ] && [ -c /dev/fb0 ]; then
+		/usr/sbin/lcd-recovery-collect 2>/dev/null
+		/usr/sbin/lcd-dashboard >/dev/null 2>&1
+	fi
+	if [ -x /usr/sbin/lcd-control ] && \
+	   [ -w /sys/class/backlight/backlight-lcd/brightness ]; then
+		/usr/sbin/lcd-control start >/tmp/lcd-control.log 2>&1 &
+	else
+		set_backlight
+	fi
+	if [ -x /usr/sbin/lcd-dashboardd ] && \
+	   [ -x /usr/sbin/lcd-recovery-collect ] && \
+	   [ -x /usr/sbin/lcd-dashboard ] && [ -c /dev/fb0 ]; then
+		exec /usr/sbin/lcd-dashboardd >/tmp/lcd-dashboardd.log 2>&1
+	else
+		while true; do
+			lcd_banner
+			sleep 5
+		done
+	fi
+) &
+
 led red 1
 
 G=/sys/kernel/config/usb_gadget/g1
@@ -117,80 +198,6 @@ fi
 # The gadget's nodes (/dev/ttyGS0, the NCM netdev) only exist now - refresh
 # /dev again, or the console below finds no ttyGS0 and never starts.
 mdev -s 2>/dev/null
-
-# Kernel modules.  The production kernel builds the wireless stack and the
-# panel-mipi-dbi panel driver as MODULES (only configfs, the USB gadget and
-# the WCNSS/SMD plumbing are built in), so there is no wlan0 - and no fb0 on
-# MF601 - until they are loaded.  The initramfs has no kmodloader, so load
-# them by hand in dependency order:
-#
-#   wcn36xx        -> mac80211 -> cfg80211 -> compat
-#   qcom_wcnss_pil -> qcom_common, qcom_pil_info, mdt_loader  (WCNSS firmware)
-#   panel-mipi-dbi -> board firmware /lib/firmware/st7735s-128128.bin
-#
-# wcn36xx gets ra_start_rate=-1: the MF601 WCN3620 firmware rejects the
-# default 135, leaving no wlan0 (same workaround as the production rootfs).
-# Best-effort by design: a kernel with these built in has no /lib/modules and
-# simply skips the step, and any failure only costs the WiFi AP / LCD - the
-# USB console, DHCP and SSH must never depend on it.  Started before the
-# console because the WCNSS firmware boot is the long pole (~5 s).
-if [ -d /lib/modules ]; then
-	for m in mdt_loader qcom_common qcom_pil_info qcom_wcnss_pil \
-		 compat cfg80211 mac80211 wcn36xx panel-mipi-dbi; do
-		f=$(ls /lib/modules/*/"$m".ko 2>/dev/null | head -1)
-		[ -n "$f" ] || continue
-		if [ "$m" = wcn36xx ]; then
-			insmod "$f" ra_start_rate=-1 2>>/tmp/modules.err
-		else
-			insmod "$f" 2>>/tmp/modules.err
-		fi
-	done
-fi
-# Create /dev/fb0 (and any delayed device nodes) after the panel module probe.
-# /dev/input was created after the /dev tmpfs mount, so mdev -s can also make
-# /dev/input/eventN for the PMIC pwrkey.
-mdev -s 2>/dev/null
-
-# Production PMIC power-button bridge -> /etc/rc.button/power (single press
-# toggles the LCD, double press reboots to normal boot, long press acts as in
-# production).  Both scripts are copied from msm89xx/base-files at build time.
-# pwrkey-monitor waits for pm8941_pwrkey itself, but start it after mdev has
-# had a chance to create the input node.
-if [ -x /sbin/pwrkey-monitor ]; then
-	/sbin/pwrkey-monitor >/tmp/pwrkey-monitor.log 2>&1 &
-fi
-
-# Backlight + LCD status as soon as the panel has registered fb0.  On boards
-# with a built-in tinydrm panel fb0 already exists; on MF601 it appears when
-# panel-mipi-dbi loads above.  lcd-control (the production script) owns the
-# backlight and idle timeout; lcd-dashboardd feeds the production renderer
-# from lcd-recovery-collect, or the text banner if renderer is missing.
-# Purely best-effort and detached.
-(
-	n=0
-	while [ $n -lt 20 ]; do
-		[ -e /sys/class/graphics/fb0 ] && break
-		n=$((n+1)); sleep 1
-	done
-	[ -e /sys/class/graphics/fb0 ] || exit 0
-	[ -c /dev/fb0 ] || mdev -s 2>/dev/null
-	if [ -x /usr/sbin/lcd-control ] && \
-	   [ -w /sys/class/backlight/backlight-lcd/brightness ]; then
-		/usr/sbin/lcd-control start >/tmp/lcd-control.log 2>&1 &
-	else
-		set_backlight
-	fi
-	if [ -x /usr/sbin/lcd-dashboardd ] && \
-	   [ -x /usr/sbin/lcd-recovery-collect ] && \
-	   [ -x /usr/sbin/lcd-dashboard ] && [ -c /dev/fb0 ]; then
-		exec /usr/sbin/lcd-dashboardd >/tmp/lcd-dashboardd.log 2>&1
-	else
-		while true; do
-			lcd_banner
-			sleep 5
-		done
-	fi
-) &
 
 # Console. setsid -c gives the shell a controlling tty; the [ -c ] guard keeps
 # a redirection failure from aborting the spawner subshell.
