@@ -80,7 +80,7 @@
   *			       state machine for a given peripheral, using the
 --- a/drivers/power/reset/msm-poweroff.c
 +++ b/drivers/power/reset/msm-poweroff.c
-@@ -8,15 +8,96 @@
+@@ -8,15 +8,100 @@
  #include <linux/kernel.h>
  #include <linux/io.h>
  #include <linux/of.h>
@@ -154,12 +154,16 @@
 +		qcom_scm_halt_pmic_arbiter();
 +	} else if (msm_pon_configure_reset_fn) {
 +		/*
-+		 * Normal reboot: program PS_HOLD to warm-reset before dropping it.
-+		 * Without this PON_PS_HOLD_RESET_CTL keeps whatever the bootloader
-+		 * or a previous reset left there; if that is SHUTDOWN (0x4) a kernel
-+		 * `reboot` powers the unit off instead of resetting it.
++		 * Normal reboot: program PS_HOLD for a HARD reset before dropping
++		 * it, matching lk2nd's reboot_device() (HARD_RESET for normal
++		 * reboots; WARM is reserved for dload/fastboot/recovery).  A WARM
++		 * reset resets the MSM but not all PMIC/SoC peripherals, so an
++		 * active modem/WCNSS can survive it and corrupt the next boot.
++		 * Without writing this PON_PS_HOLD_RESET_CTL keeps whatever the
++		 * bootloader or previous reset left there; a stale SHUTDOWN (0x4)
++		 * would power the unit off instead of resetting it.
 +		 */
-+		msm_pon_configure_reset_fn(MSM_PON_RESET_WARM);
++		msm_pon_configure_reset_fn(MSM_PON_RESET_HARD);
 +	}
 +
 +	writel(0, msm_ps_hold);
@@ -203,7 +207,7 @@
  				      SYS_OFF_PRIO_DEFAULT, do_msm_poweroff,
 --- /dev/null
 +++ b/drivers/power/reset/msm-poweroff.h
-@@ -0,0 +1,23 @@
+@@ -0,0 +1,24 @@
 +/* SPDX-License-Identifier: GPL-2.0-only */
 +/* msm-poweroff.h - shared interface between msm-poweroff and qcom-pon */
 +
@@ -211,8 +215,9 @@
 +#define __MSM_POWEROFF_H
 +
 +/* PM8916 PON PS_HOLD reset-type values (PON_PS_HOLD_RESET_CTL[3:0]) */
-+#define MSM_PON_RESET_WARM	0x01
++#define MSM_PON_RESET_WARM	0x01	/* MSM only; not all peripherals */
 +#define MSM_PON_RESET_SHUTDOWN	0x04
++#define MSM_PON_RESET_HARD	0x07	/* MSM and all PMIC/SoC peripherals */
 +
 +/**
 + * msm_poweroff_register_pon_fn - Register the PM8916 PON reset-type callback.
@@ -286,7 +291,7 @@
 +	 * lk2nd pm8x41_reset_configure() sequence:
 +	 *   PON_PS_HOLD_RESET_CTL2 = 0x0     (disable, addr 0x85B)
 +	 *   udelay(300)
-+	 *   PON_PS_HOLD_RESET_CTL  = reset_type (warm reset 0x1 / shutdown 0x4)
++	 *   PON_PS_HOLD_RESET_CTL  = reset_type (warm 0x1 / shutdown 0x4 / hard 0x7)
 +	 *   PON_PS_HOLD_RESET_CTL2 = BIT(7)  (re-enable)
 +	 * For rev0 PMICs, CTL holds both enable and mode bits.
 +	 */

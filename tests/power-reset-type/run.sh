@@ -2,9 +2,10 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # Hardware-free guard for the MSM8916 PM8916 PS_HOLD reset-type fix:
-#   - normal restart must program PON_PS_HOLD_RESET_CTL to WARM_RESET before
-#     dropping PS_HOLD (a stale SHUTDOWN value otherwise turns a Linux reboot /
-#     panic reset / sysupgrade reboot into a power-off)
+#   - normal restart must program PON_PS_HOLD_RESET_CTL to HARD_RESET (0x07)
+#     before dropping PS_HOLD, matching lk2nd's reboot_device() for normal
+#     reboots; WARM (0x01) resets the MSM but not all PMIC/SoC peripherals, so
+#     live modem/WCNSS state can survive and corrupt the next boot
 #   - poweroff must program SHUTDOWN explicitly rather than inheriting state
 #   - both paths must use the qcom-pon callback, not hardcoded warm reset only
 #
@@ -28,9 +29,11 @@ have() {
 
 have '#define MSM_PON_RESET_WARM'
 have '#define MSM_PON_RESET_SHUTDOWN'
+have '#define MSM_PON_RESET_HARD'
 have 'static int do_msm_restart(struct sys_off_data *data)'
 have 'static int do_msm_poweroff(struct sys_off_data *data)'
 have 'msm_pon_configure_reset_fn(MSM_PON_RESET_WARM);'
+have 'msm_pon_configure_reset_fn(MSM_PON_RESET_HARD);'
 have 'msm_pon_configure_reset_fn(MSM_PON_RESET_SHUTDOWN);'
 have 'SYS_OFF_MODE_RESTART,'
 have '130, do_msm_restart, NULL);'
@@ -49,6 +52,14 @@ if grep -Fq 'qcom_scm_halt_pmic_arbiter();' "$PATCH" &&
     ok "EDL sequence preserved"
 else
     bad "EDL reboot sequence regressed"
+fi
+
+# The EDL branch must still configure WARM, while the normal branch must use HARD.
+if awk '/do_msm_restart\(/,/^\+\}/' "$PATCH" |
+   grep -B4 'MSM_PON_RESET_HARD' | grep -Fq 'msm_pon_configure_reset_fn'; then
+    ok "normal restart uses HARD reset"
+else
+    bad "normal restart does not use HARD reset"
 fi
 
 echo
