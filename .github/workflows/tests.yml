@@ -128,6 +128,9 @@ jobs:
       - name: cups-tailscale
         run: bash tests/cups-tailscale/run.sh --self-check
 
+      - name: cups-retry-job
+        run: bash tests/cups-retry-job/run.sh --self-check
+
       - name: cups-avahi-ipv6
         run: bash tests/cups-avahi-ipv6/run.sh --self-check
 
