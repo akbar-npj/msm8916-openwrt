@@ -43,7 +43,7 @@ release, and a long press on VBUS requests a clean reboot instead of
 ```
 pm8941_pwrkey  (evdev, /dev/input/eventN)
         │
-        │  /sbin/pwrkey-monitor   (procd, START=94)
+        │  /sbin/pwrkey-monitor   (procd, START=15)
         ▼
 /etc/rc.button/power            ACTION=long SEEN=4 BUTTON=power
                                 ACTION=released SEEN=<seconds> BUTTON=power

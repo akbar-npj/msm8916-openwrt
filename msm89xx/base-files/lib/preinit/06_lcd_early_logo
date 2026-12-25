@@ -56,6 +56,24 @@ lcd_early_logo() {
 	done
 
 	echo "lcd-early: boot logo painted on /dev/fb0" >/dev/kmsg 2>/dev/null
+
+	# Bring up the real dashboard immediately as well: the collector/renderer
+	# can already show battery, thermal, pstore and static config data while
+	# procd and the network/Wi-Fi/modem services are still starting; it
+	# refreshes every 5 s and replaces the logo.  procd takes over (and stops
+	# this preinit instance via the pidfile) at rcS S18lcd-dashboard.
+	enabled="$(uci -q get lcd-dashboard.main.enabled 2>/dev/null)"
+	case "$enabled" in
+		0|false|no|off) enabled=0 ;;
+		*) enabled=1 ;;
+	esac
+	if [ "$enabled" = 1 ] && \
+	   [ -x /usr/sbin/lcd-dashboardd ] && \
+	   [ -x /usr/sbin/lcd-dashboard-collect ] && \
+	   [ -x /usr/sbin/lcd-dashboard ]; then
+		/usr/sbin/lcd-dashboardd >/tmp/lcd-dashboardd.early.log 2>&1 &
+		echo "lcd-early: dashboard daemon started (pid $!)" >/dev/kmsg 2>/dev/null
+	fi
 }
 
 boot_hook_add preinit_main lcd_early_logo

@@ -39,6 +39,7 @@ for pat in \
     'boot_hook_add preinit_main lcd_early_logo' \
     'mknod /dev/fb0 c' \
     'lcd-dashboard --logo 0 en' \
+    'lcd-dashboardd >/tmp/lcd-dashboardd.early.log' \
     '/sys/class/graphics/fb0' \
     'backlight'; do
     if grep -Fq -- "$pat" "$HOOK" 2>/dev/null; then
@@ -47,6 +48,44 @@ for pat in \
         bad "hook missing: $pat"
     fi
 done
+
+DAEMON="$ROOT/packages/lcd-dashboard/files/lcd-dashboardd"
+if grep -Fq 'PIDFILE=/var/run/lcd-dashboardd.pid' "$DAEMON" &&
+   grep -Fq 'cleanup_pid' "$DAEMON"; then
+    ok "dashboardd publishes and cleans up its pidfile"
+else
+    bad "dashboardd has no pidfile handover"
+fi
+DINIT="$ROOT/packages/lcd-dashboard/files/lcd-dashboard.init"
+if grep -Fq 'START=18' "$DINIT" &&
+   grep -Fq 'stop_preinit_daemon' "$DINIT"; then
+    ok "procd dashboard starts at S18 and replaces the early daemon"
+else
+    bad "dashboard init does not hand over from early daemon"
+fi
+if grep -Fq 'first frame painted' "$DAEMON"; then
+    ok "dashboardd logs the first painted frame timestamp"
+else
+    bad "dashboardd does not log its first frame"
+fi
+if grep -Fq 'lcd-dashboard.main.enabled' "$ROOT/packages/lcd-dashboard/files/20-lcd-logo"; then
+    ok "S20 splash skips while the dashboard is enabled"
+else
+    bad "S20 splash would overwrite the early dashboard"
+fi
+if grep -Fq 'lcd-dashboard.main.enabled' "$HOOK"; then
+    ok "early daemon obeys the dashboard enabled setting"
+else
+    bad "early daemon ignores lcd-dashboard.main.enabled"
+fi
+if grep -qx 'START=15' "$ROOT/msm89xx/base-files/etc/init.d/pwrkey-monitor" &&
+   [ -L "$ROOT/msm89xx/base-files/etc/rc.d/S15pwrkey-monitor" ] &&
+   grep -qx 'START=16' "$ROOT/msm89xx/base-files/etc/init.d/lcd-control" &&
+   [ -L "$ROOT/msm89xx/base-files/etc/rc.d/S16lcd-control" ]; then
+    ok "pwrkey-monitor/lcd-control moved early (S15/S16)"
+else
+    bad "pwrkey-monitor/lcd-control still start late"
+fi
 
 if grep -Fq 'panel-mipi-dbi mdt_loader qcom_common qcom_pil_info qcom_wcnss_pil' "$RINIT"; then
     ok "recovery loads panel-mipi-dbi first in its module loop"

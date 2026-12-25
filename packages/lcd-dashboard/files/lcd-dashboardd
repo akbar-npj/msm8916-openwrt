@@ -8,6 +8,16 @@ RUN=/var/run/lcd-dashboard
 BL=/sys/class/backlight/backlight-lcd/brightness
 COLLECT=/usr/sbin/lcd-dashboard-collect
 RENDER=/usr/sbin/lcd-dashboard
+PIDFILE=/var/run/lcd-dashboardd.pid
+
+mkdir -p "${PIDFILE%/*}"
+echo $$ > "$PIDFILE"
+cleanup_pid() {
+	# Only remove the pidfile if it still belongs to this instance: an early
+	# preinit instance may clean up after procd already started its successor.
+	[ "$(cat "$PIDFILE" 2>/dev/null)" = "$$" ] && rm -f "$PIDFILE"
+}
+trap cleanup_pid EXIT
 
 refresh=$(uci -q get lcd-dashboard.main.refresh 2>/dev/null)
 case "$refresh" in ''|*[!0-9]*) refresh=5 ;; esac
@@ -71,6 +81,7 @@ panel_lit() {
 #    (S95) lights it.  Without this the panel can come up showing whatever
 #    the framebuffer happened to hold (stale/blank after a reboot).
 paint
+echo "lcd-dashboardd: first frame painted (pid $$)" > /dev/kmsg 2>/dev/null
 next_collect=$(( $(date +%s) + refresh ))
 load_rotation
 skip_render=1

@@ -23,7 +23,7 @@
 #            modules must come from the SAME build as the kernel: they share
 #            a vermagic, so a mixed pair only shows up as a WiFi oops at run
 #            time.  check_kernel_pairing() refuses one.
-#   cmdline: earlycon ignore_loglevel console=tty0 console=ttyMSM0,115200 panic=5
+#   cmdline: earlycon ignore_loglevel console=tty0 console=ttyMSM0,115200 panic=5 init_on_alloc=1 init_on_free=1
 #            (the production "root=/dev/mmcblk0p14 rootfstype=squashfs" is
 #            dropped: /init runs from the initramfs and never switch_roots, so
 #            root= is dead weight that only invites a confusing mount attempt;
@@ -77,7 +77,7 @@ die() { printf "${RED}Error:${NC} %s\n" "$*" >&2; exit 1; }
 # production instead of parking the box in a dead rescue shell - the recovery
 # boot is a one-shot PON reason, so a plain reboot always lands back in
 # production.
-RECOVERY_CMDLINE="earlycon ignore_loglevel console=tty0 console=ttyMSM0,115200 panic=5"
+RECOVERY_CMDLINE="earlycon ignore_loglevel console=tty0 console=ttyMSM0,115200 panic=5 init_on_alloc=1 init_on_free=1"
 
 # Modules the initramfs has to carry, in insmod order.  Must match the list in
 # msm89xx/recovery/irfs/init.

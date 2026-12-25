@@ -4,7 +4,7 @@
 # The sysfs gate in start_service() keeps this inert on every other board.
 
 USE_PROCD=1
-START=95
+START=16
 STOP=10
 
 start_service() {

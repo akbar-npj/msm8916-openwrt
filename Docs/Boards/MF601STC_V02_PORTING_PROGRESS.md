@@ -17,16 +17,39 @@ Related:
 
 ## Current status (summary)
 
-**RESOLVED 2026-12-25** — root cause of the first-boot reset found and fixed:
-the main-port branch had re-enabled the QCOM interconnect provider
-(`CONFIG_INTERCONNECT_QCOM_MSM8916=y` / `SMD_RPM=y`). Disabling the three
-provider nodes (`bimc`, `pcnoc`, `snoc`) in the MF601 board DTS stops the
-early random-memory-corruption oops/panic. The rebuilt image also restores
-the missed `wcn36xx-mf601` package and fixes the diffconfig/`tr` drift.
-Verified on hardware via `sysupgrade -n` to 192.168.1.1. Recovery (`p17`) was
-also rebuilt and flashed with the ICC-free DTB, pstore mount, LCD driver +
-panel firmware, `ra_start_rate=-1` and the production three-band LCD
-dashboard fed by a rescue collector (T17–T18).
+**Verified on hardware, 2026-12-25 (T20–T24):**
+
+- **Early LCD on normal boot and recovery** — `panel-mipi-dbi` is a
+  boot-stage module and `06_lcd_early_logo` paints the logo from preinit at
+  ~3.4 s (recovery: dashboard from ~1.7 s). The same preinit hook starts an
+  early dashboard daemon, so the normal-boot dashboard is visible from
+  ~5.4–5.6 s instead of ~25 s; procd takes over the daemon at
+  `S18lcd-dashboard`.
+- **Recovery** — LCD dashboard (no SIM/cellular fields), 45 s idle blank,
+  single-press toggle, double-press reboot to production, pstore mount and
+  lk2nd failover cookie clear all verified on the final image. Recovery
+  reuses the production `lcd-control`, `pwrkey-monitor` and
+  `rc.button/power` scripts.
+- **Reboot reset type** — patch `813` now programs PM8916 PON PS_HOLD to
+  WARM_RESET on every normal restart (and SHUTDOWN on poweroff). Without
+  this, a kernel reboot could inherit a stale PON reset type and power the
+  unit off instead of resetting it.
+- **MF601 EDL key / failover** — `EDL_KEY_GPIO=34` active-low restore and
+  `BOOT_FAILOVER_COUNT=3` are in `aboot.mbn` and the unit's aboot carries
+  `EDL key pressed` / failover strings.
+- **PR #247 non-board fixes** — sysupgrade no-misc handling, firstboot
+  `192.168.8.1` CIDR fix, CI board picker, `build.sh -j$(nproc)` OOM fix and
+  the OPP `dev_err_probe` patch (`894`) are cherry-picked.
+
+**Still open — random kernel memory corruption.** T14's board-scoped ICC
+node disable fixed the immediate ICC-triggered resets and is kept, but
+pstore shows the same random-victim corruption still occurs on the current
+tree with `bimc`/`pcnoc`/`snoc` disabled (crashes at 0.3–12 s and a
+`clear_inode` `nrpages` underflow during sysupgrade unmount). The
+`init_on_alloc=1 init_on_free=1` cmdline mitigation reduces early-boot
+failures (4/4 clean manual reboots, successful `sysupgrade -n`) but does
+not prove the corruptor is gone. See T23 for the evidence and raw crash
+signatures.
 
 ---
 
@@ -634,3 +657,164 @@ Test sweep (all passing): `recovery-dashboard` 38/0, `lcd-control-toggle`
 2/0, `board-profile` 95/0/3 skip, `boot-failover-clear` 8/0,
 `power-button-press-chain` 7/0, `power-button-timing` 6/0,
 `pwrkey-single-instance` 6/0.
+
+### T21 — 2026-12-25: early LCD text on normal boot and recovery
+
+Goal: show LCD text as early as the hardware allows instead of leaving the
+panel blank/lit until the dashboard starts at ~25 s.
+
+Changes (commit `debbc7ed`):
+
+- `msm89xx/modules.mk`: `panel-mipi-dbi` is now a **boot-stage** kmod
+  (`AUTOLOAD:=$(call AutoLoad,10,panel-mipi-dbi,1)`), loaded from
+  `/etc/modules-boot.d` by preinit's kmodloader as soon as the squashfs root
+  is mounted. It reads `st7735s-128128.bin` from `/lib/firmware` and brings
+  up `/dev/fb0`/fbcon at ~2.5 s instead of ~14 s.
+- New tracked preinit hook
+  `msm89xx/base-files/lib/preinit/06_lcd_early_logo`: creates `/dev/fb0` in
+  preinit's tmpfs from sysfs, runs `lcd-dashboard --logo 0 en`,
+  then sets the backlight to max. It runs before the 7 s failsafe wait.
+- Recovery `/init` loads `panel-mipi-dbi` first in its module loop, moves
+  LCD/module setup ahead of the USB gadget and network, and paints the first
+  dashboard frame before starting `lcd-control`/lighting the backlight.
+- New `tests/lcd-early-boot` guard (10 checks initially; expanded in T22).
+
+Hardware timing measured on production: panel 2.43 s, fbcon 2.86 s, fb0
+2.89 s, early logo 3.31 s. Recovery: panel 1.13 s, fb0 1.63 s, dashboard
+start ~1.66 s.
+
+### T22 — 2026-12-25: early normal-boot dashboard and procd handover
+
+Goal: show the real dashboard right after the early logo, not a static logo
+for 20 s.
+
+Changes:
+
+- `06_lcd_early_logo` now starts `lcd-dashboardd` in the background after
+  painting the logo (unless `lcd-dashboard.main.enabled` is false); the first
+  frame is painted immediately (collect ~1.2 s + render).
+- `lcd-dashboardd` publishes `/var/run/lcd-dashboardd.pid`, logs
+  `lcd-dashboardd: first frame painted (pid ...)` to `/dev/kmsg`, and only
+  removes the pidfile if it still owns it (an early preinit instance can
+  exit after procd has already started its successor).
+- `lcd-dashboard.init` moved from `S96` to `S18`; it stops the preinit
+  instance (`TERM`, wait up to 1 s, then `KILL`) and hands over to procd.
+  `pwrkey-monitor` moved `S94 → S15`, `lcd-control` `S95 → S16`.
+- `20-lcd-logo` now skips the splash whenever the dashboard is enabled
+  (default), so S20 cannot overwrite the real dashboard.
+- Fixed the early-daemon handover bug where `/etc/init.d/lcd-dashboard`
+  removed the pidfile while the old process could still `cleanup_pid` it
+  afterwards; `stop_preinit_daemon()` now waits/kills and clears, and the
+  daemon checks the pid before removing.
+
+Hardware result: boot mark, logo 3.35 s, early daemon start 3.49 s, first
+dashboard frame 5.41 s (pid 124); procd instance first frame 20.2–23.8 s;
+the pidfile points to the procd instance after handover. `lcd-control`
+idle blank and `pwrkey-monitor` run normally.
+
+Tests: `tests/lcd-early-boot` 17/0 (new checks for pidfile handover, first
+frame marker, enabled gate and early S15/S16/S18 links), `tests/lcd-dashboard`
+3/0, `tests/lcd-render` pipeline pass, `tests/lcd-control-toggle` 8/0,
+`tests/lcd-timeout` 9/0. `tests/lcd-render` caught that an added TERM trap
+made `lcd-dashboardd` exit 0 instead of by signal; the trap was removed to
+preserve the daemon's signal-termination contract (pidfile cleanup is still
+handled by the init handover).
+
+### T23 — 2026-12-25: boot reliability, sysupgrade power-off and the open corruption
+
+Latest user report: normal boot showed early LCD text, no dashboard, then
+the unit went to fastboot. Investigation:
+
+- Captured pstore records on the current tree (ICC provider nodes verified
+  `disabled` in the live FDT):
+  - `0.324 s`: `rcu_gp_cleanup+0x350`, NULL dereference at `0x7`
+  - `0.803 s`: `kthreadd` → `_raw_spin_lock_irq+0x20`, alignment fault at
+    `0x3a` (x0 = 0x3a), `Modules linked in:` empty
+  - `12.270 s`: `mount_root` `chroot_fs_refs+0x60` paging request
+    `ffff2704c12b5810` during `pivot_root`
+  - `1312.895 s`: `clear_inode+0x70` `BUG_ON(inode->i_data.nrpages)` during
+    sysupgrade unmount (`inode->i_data.nrpages = 0xffffffffffffffc0`),
+    stack `clear_inode ← evict ← dispose_list ← evict_inodes ←
+    generic_shutdown_super ← kill_block_super ← cleanup_mnt`
+- The `clear_inode` BUG happens while sysupgrade is stopping services and
+  remounting/unmounting `/overlay` **before** writing the kernel/rootfs.
+  The panic reset then boots the old image again (or, with repeated boot
+  failures, lk2nd failover sends it to fastboot). This is what the user saw
+  as “it turned itself off / went to fastboot after sysupgrade”.
+- A manual `sysupgrade -n` at uptime 1285 s hit exactly this BUG; a second
+  attempt at uptime 62 s succeeded, proving `sysupgrade` itself works when
+  the corrupted-inode condition is not hit.
+- Tested a mitigation boot image with
+  `init_on_alloc=1 init_on_free=1` added to the cmdline. It stayed up
+  22 minutes (through a sysupgrade attempt), then the same inode `nrpages`
+  underflow fired at unmount — so heap-zeroing reduces early failures but
+  does **not** eliminate the corruptor. The flags are kept on the MF601
+  production/recovery cmdlines as a hardening measure while the corruptor
+  remains open (see `Docs/Kernel Panics/`).
+- Conclusion: T14's ICC-node disable remains necessary/board-scoped and the
+  device is stable enough for normal operation, but random-victim memory
+  corruption is still an open kernel issue, not just an ICC path.
+
+### T24 — 2026-12-25: kernel restart reset type (PM8916 PON) and final verification
+
+Change in kernel patch `813-msm8916-reboot-to-edl-support.patch`:
+
+- `qcom-pon.c` now exposes `pm8916_pon_configure_reset(u32 reset_type)`
+  through `msm_poweroff_register_pon_fn()`, programming
+  `PON_PS_HOLD_RESET_CTL` and clearing the PON watchdog like lk2nd's
+  `pm8x41_reset_configure()`.
+- `msm-poweroff.c` splits the shared callback into `do_msm_restart()` and
+  `do_msm_poweroff()`:
+  - EDL/dload path unchanged plus PMIC arbiter halt;
+  - normal restart programs `MSM_PON_RESET_WARM (0x01)` before dropping
+    `PS_HOLD`;
+  - explicit poweroff programs `MSM_PON_RESET_SHUTDOWN (0x04)`.
+  Before this change only the EDL path programmed PON; a normal kernel
+  reboot/panic reset could inherit a stale `SHUTDOWN` reset type and drop
+  power instead of resetting.
+- `msm8916.mk` (MF601) and `build-recovery.sh` append
+  `init_on_alloc=1 init_on_free=1` to the cmdlines; `recovery-dashboard`
+  test updated for the exact cmdline.
+- New `tests/power-reset-type` guard: 12/0.
+
+Verification on hardware (final images):
+
+- `sysupgrade -n` from the new kernel (uptime 471 s) completed: kernel/rootfs
+  written, `rootfs_data` formatted (fresh `12 files/33315 blocks`), rebooted
+  and came up; pstore console log has
+  `sysupgrade: Upgrade completed successfully. System will now reboot.`
+- Four consecutive `reboot -f` runs succeeded (SSH back in 20–28 s,
+  `boot_id` changed each time, oops 0); every boot logged the early logo at
+  ~3.4 s and the first dashboard frame at 5.4–5.6 s.
+- Final production health after the sysupgrade: oops/WARNING count 0, cmdline
+  has `console=tty0 init_on_alloc=1 init_on_free=1`, brightness 8 (before
+  idle blank), framebuffer 4277 lit pixels, `lcd-dashboardd`/`lcd-control`/
+  `pwrkey-monitor` running.
+- Final recovery image (sha256 `015de8ca…`) booted from p17: panel 1.16 s,
+  fb0 1.65 s, SSH at 192.168.10.1, state `operator=RECOVERY`, no SIM/cellular
+  fields, backlight 8, misc failover tail all zero; `/sbin/reboot -f` returned
+  to production at 192.168.8.1 in ~18 s with misc tail still zero. (Idle
+  blank at ~47 s after activity 1.78 s was verified on the immediately
+  preceding recovery build with the same recovery init/scripts.)
+- Final production check after that recovery round-trip:
+  `boot_id 29a04d9a-4573-4da6-ad93-8f7771efdff0`, oops 0, early logo 3.39 s
+  and first dashboard frame 5.47 s, brightness 8/state on.
+
+Final artifacts:
+
+```text
+sysupgrade.bin sha256 d7baa056d09f4fb6e6fd81fdf62023943be3321a127c093aa594fb16762cb2c3
+               md5    e3f6e7fccb5f29d7c16836dc9d335a7a  (36,342,051 B)
+boot.img       sha256 d6625212b2f9e1b3d4df384a6c927a7fe2d1d0b0b4b69d4b734b366a28a06835
+               md5    7ffe7167372c1f4fdfea3215dfdd7244
+recovery.img   sha256 015de8ca9daa20d7cfb61bb47237d2c0d86f57edb4b3f5e6d2858e4e20d2bc91 (12,716,032 B)
+```
+
+Final test sweep: `lcd-early-boot` 17/0, `lcd-dashboard` 3/0,
+`lcd-render` pipeline pass, `lcd-panel-firmware` 9/0,
+`lcd-control-toggle` 8/0, `lcd-timeout` 9/0, `recovery-dashboard` 38/0,
+`firstboot-guard` 37/0, `lk2nd-fastboot-failover` 9/0,
+`sysupgrade-failover` 20/0, `board-build-picker` 4/0, `patch-series` 2/0,
+`board-profile` 95/0/3 skipped, `boot-failover-clear` 8/0,
+`power-button-press-chain` 7/0, `power-button-timing` 6/0,
+`pwrkey-single-instance` 6/0, `power-reset-type` 12/0.

@@ -14,7 +14,7 @@ kernel   the board's PRODUCTION kernel, lifted verbatim out of
          (gzipped Image with the board DTB already appended)
 ramdisk  gzip -9 of a newc cpio of irfs/ — busybox (static) + dropbear +
          reboot-mode-raw + /init + the kernel modules /init insmods
-cmdline  earlycon ignore_loglevel console=tty0 console=ttyMSM0,115200 panic=5
+cmdline  earlycon ignore_loglevel console=tty0 console=ttyMSM0,115200 panic=5 init_on_alloc=1 init_on_free=1
          (the production "root=/dev/mmcblk0p14 rootfstype=squashfs" is dropped:
           /init runs from the initramfs and never switch_roots; console=tty0
           drives the LCD on boards that have one)
@@ -47,11 +47,15 @@ Both consequences are handled, and both are easy to reintroduce by accident:
   st7735s-128128.bin` and registers `fb0`/fbcon early. The tracked preinit
   hook `msm89xx/base-files/lib/preinit/06_lcd_early_logo` runs before the 7 s
   failsafe wait, creates `/dev/fb0` in preinit's tmpfs from sysfs, paints the
-  `OpenWrt booting` logo, then sets the backlight to max. The normal S20
-  `lcd-logo` and S96 dashboard repaint later. Recovery loads
-  `panel-mipi-dbi` first in its module loop, starts its LCD renderer before
-  the USB gadget/network setup, and paints the first dashboard frame before
-  lighting the backlight.
+  `OpenWrt booting` logo, then sets the backlight to max. The same hook also
+  starts a temporary `lcd-dashboardd` instance (first dashboard frame at
+  ~5.4 s); procd starts the permanent instance at `S18lcd-dashboard` and the
+  init script stops the preinit one via `/var/run/lcd-dashboardd.pid`.
+  `lcd-control` runs at S16 and `pwrkey-monitor` at S15 so the power button
+  works as soon as the dashboard is up, and `S20lcd-logo` skips the splash
+  whenever the dashboard is enabled. Recovery loads `panel-mipi-dbi` first in
+  its module loop, starts its LCD renderer before the USB gadget/network
+  setup, and paints the first dashboard frame before lighting the backlight.
 * **The LCD is a module on MF601.** `panel-mipi-dbi.ko` is copied when present
   and the shared base-files panel firmware (`st7735s-128128.bin`) is added to
   `/lib/firmware`; `/init` loads the panel module, `mdev -s` creates `/dev/fb0`
@@ -89,8 +93,10 @@ Both consequences are handled, and both are easy to reintroduce by accident:
   893 added the two missing boards, `uf02` and `uz801`).
 * **MF601 ICC guard.** The MF601 recovery boot uses the production DTB with
   `bimc`/`pcnoc`/`snoc` disabled (enabled ICC caused an early random-memory
-  oops and fastboot loop). `build-recovery.sh` refuses to pack an MF601 image
-  whose DTB does not disable those three provider nodes.
+  oops and fastboot loop; other random-victim corruption still needs the
+  separate `init_on_alloc=1 init_on_free=1` cmdline hardening).
+  `build-recovery.sh` refuses to pack an MF601 image whose DTB does not
+  disable those three provider nodes.
 
 ## Step by step: build, flash and run it
 

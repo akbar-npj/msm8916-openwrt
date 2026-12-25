@@ -967,3 +967,42 @@ an oops→panic reset.
   are `EDL_KEY_GPIO=34` / `EDL_KEY_ACTIVE_LOW=1` / `BOOT_FAILOVER_COUNT=3`.
   Test log: [`MF601STC_V02_PORTING_PROGRESS.md`](MF601STC_V02_PORTING_PROGRESS.md)
   (T13–T20).
+
+
+### Update after T23 (2026-12-25): corruption is not fully eliminated
+
+Later pstore captures with the ICC provider nodes verified `disabled` show
+the same random-victim corruption class still occurs (0.324 s
+`rcu_gp_cleanup`, 0.803 s `kthreadd`/`_raw_spin_lock_irq`, 12.27 s
+`chroot_fs_refs` during `mount_root`, and a `clear_inode` `nrpages`
+underflow during sysupgrade unmount). The ICC node disable remains required
+for this board and fixed the early ICC-triggered resets, but it is not the
+whole root cause. `init_on_alloc=1 init_on_free=1` is now in the MF601
+production/recovery cmdlines as a mitigation; the corruptor remains open.
+Full evidence and the early LCD/dashboard + reboot-reset work are in
+§18 below and T21–T24 of
+[`MF601STC_V02_PORTING_PROGRESS.md`](MF601STC_V02_PORTING_PROGRESS.md).
+
+## 18. 2026-12-25 — early LCD/dashboard, reboot reset type and current status
+
+- **Early LCD text**: `panel-mipi-dbi` is a boot-stage module
+  (`/etc/modules-boot.d`) and the preinit hook
+  `06_lcd_early_logo` paints the logo at ~3.4 s (panel/fb0 at ~2.5 s).
+  Recovery loads the panel first and paints its dashboard at ~1.7 s.
+- **Early dashboard**: the same preinit hook starts a temporary
+  `lcd-dashboardd` (first frame ~5.5 s); `pwrkey-monitor`/`lcd-control` run at
+  `S15`/`S16`, procd takes over the dashboard at `S18`, and `S20lcd-logo`
+  skips the splash while the dashboard is enabled.
+- **Reboot reset type**: kernel patch `813` now programs PM8916 PON
+  `PS_HOLD` to WARM_RESET on every normal restart and SHUTDOWN on poweroff
+  (via `pm8916_pon_configure_reset()`), fixing kernel reboot/sysupgrade
+  resets that could inherit a stale reset type and power the unit off.
+- **Verified on hardware**: 4 consecutive manual reboots (20–28 s, early
+  dashboard every time), `sysupgrade -n` completed and formatted the overlay,
+  recovery boot with LCD dashboard and misc cookie clear, and reboot back to
+  production at `192.168.8.1`. Final images:
+  sysupgrade sha256 `d7baa056…`, boot `d6625212…`, recovery `015de8ca…`.
+- **Open issue**: random kernel memory corruption (see §17 update and T23)
+  still occurs rarely and can crash a boot or a sysupgrade unmount; the
+  `init_on_alloc=1 init_on_free=1` cmdline mitigation helps early boots but
+  does not prove the corruptor is fixed.

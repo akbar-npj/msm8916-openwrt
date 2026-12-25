@@ -63,10 +63,10 @@ else
     ok "collector emits no SIM/cellular/traffic dashboard state"
 fi
 
-if grep -Fq 'RECOVERY_CMDLINE="earlycon ignore_loglevel console=tty0 console=ttyMSM0,115200 panic=5"' "$BUILD"; then
-    ok "recovery cmdline binds console=tty0"
+if grep -Fq 'RECOVERY_CMDLINE="earlycon ignore_loglevel console=tty0 console=ttyMSM0,115200 panic=5 init_on_alloc=1 init_on_free=1"' "$BUILD"; then
+    ok "recovery cmdline binds console=tty0 and zeroes heap allocations"
 else
-    bad "recovery cmdline does not bind console=tty0"
+    bad "recovery cmdline missing console=tty0 or heap init"
 fi
 if grep -Fq 'install_dashboard' "$BUILD"; then
     ok "build-recovery.sh copies the lcd-dashboard renderer"

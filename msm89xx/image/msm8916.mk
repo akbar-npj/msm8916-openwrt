@@ -328,7 +328,7 @@ define Device/generic-mf601stc-v02
 	# dashboard paints fb0. ttyMSM0 stays the serial fallback.
 	# panic=5 + oops=panic: an oops becomes a warm reset (ramoops survives
 	# it) instead of a silent hang, so the next boot can read the record.
-	CMDLINE := "earlycon ignore_loglevel panic=5 oops=panic console=tty0 console=ttyMSM0,115200 root=/dev/mmcblk0p14 rootfstype=squashfs rootwait"
+	CMDLINE := "earlycon ignore_loglevel panic=5 oops=panic console=tty0 console=ttyMSM0,115200 root=/dev/mmcblk0p14 rootfstype=squashfs rootwait init_on_alloc=1 init_on_free=1"
 	DEVICE_PACKAGES := msm89xx-scripts wpad-basic-wolfssl rmtfs uci-usb-gadget \
 		block-mount f2fs-tools tar \
 		msm-firmware-dumper reboot-edl qcom-carrier-autocfg \
