@@ -6,8 +6,8 @@
 #   (1.2 V).  The generic mainline range (1.25-1.35 V) lets the kernel pick
 #   1.25 V, leaving only 50 mV of LDO headroom.  The Null-Spectra reference
 #   DTB fixes S3 at 1.35 V; keep that board override in patch 889.  (The
-#   6.12.112 random-corruption crash was separately traced to MGLRU and is
-#   guarded by tests/mf601-mglru-fix.)
+#   6.12.112 MGLRU reclaim crash is fixed upstream from 6.12.114, which is
+#   included in the 25.12.7 kernel 6.12.122.)
 #
 #   bash tests/mf601-s3-regulator/run.sh
 
