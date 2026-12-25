@@ -64,6 +64,9 @@ jobs:
       - name: qcom-carrier-autocfg
         run: bash tests/qcom-carrier-autocfg/run.sh --self-check
 
+      - name: modem-proto-modes
+        run: bash tests/modem-proto-modes/run.sh --self-check
+
       - name: update-notice
         run: bash tests/update-notice/run.sh --self-check
 
