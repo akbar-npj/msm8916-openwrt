@@ -40,6 +40,21 @@ Related:
 - **PR #247 non-board fixes** — sysupgrade no-misc handling, firstboot
   `192.168.8.1` CIDR fix, CI board picker, `build.sh -j$(nproc)` OOM fix and
   the OPP `dev_err_probe` patch (`894`) are cherry-picked.
+- **Restored 60-minute soak stage (T32–T35, 2026-12-26)** — p13/p14 are
+  back on the T26 HARD-reset/default-LRU image
+  (`f4b0f4ab…` / `ab0d720f…`) with a freshly wiped `rootfs_data` (p15
+  reformatted), runtime MGLRU disabled (`0x0000`), `misc` (p16) all zero
+  (no failover cookie). Device booted clean and `ramoops` was clean at T33,
+  but the random pointer corruption recurred in T34 (~14 min after boot
+  `48413963…`; the follow-up boot panicked at 0.835 s in `finish_swait` and
+  auto-rebooted via `panic=5` into healthy boot `7023f946…`). T35 records
+  this as the best-known baseline (`MF601STC_V02.md` §19): **not** a stable
+  release yet, and local branch `7c799ef9` is 23 commits ahead of PR #251's
+  current head `a5b568a8` (25.12.6-r10), so PR #251 needs updating before
+  any release. PR #247 is superseded by PR #251; its CI artifact was tried
+  as an A/B control but never actually booted (see T33). `openwrt/bin`
+  artifacts are not verified release outputs — do a clean rebuild before
+  flashing/publishing.
 
 **Still open — random kernel memory corruption.** T14's board-scoped ICC
 node disable fixed the immediate ICC-triggered resets and is kept, but
@@ -898,3 +913,828 @@ contains 6.12.113–122 stable fixes and the MGLRU 6.12.114 series natively.
 Tests run: `tests/mf601-mglru-fix` 9/0, `tests/mf601-s3-regulator` 3/0,
 `tests/patch-series` 2/0, `tests/lcd-panel-firmware` 9/0,
 `tests/lcd-early-boot` 17/0.
+
+### T26 — 2026-12-26: compile-time MGLRU-off build is unstable; revert to default LRU
+
+Goal: after the 60-minute runtime-disabled MGLRU soak on the HARD-reset
+image, test `CONFIG_LRU_GEN_ENABLED=n` as a compile-time mitigation on
+25.12.7 / 6.12.122.
+
+Build and flash:
+
+- Added `# CONFIG_LRU_GEN_ENABLED is not set` to `msm89xx/config-6.12`;
+  incremental build at 21:13–21:15 rebuilt 62 mm/static-key dependents.
+  Artifacts: `boot.img` sha256 `7907fb75…`, `sysupgrade.bin` `4342a297…`,
+  `recovery-mf601stc-v02.img` `5f9b6455…`. Config (`kernel.config`) has
+  `CONFIG_LRU_GEN=y`, `CONFIG_LRU_GEN_ENABLED` unset, `VL`/`CONFIG_LIST_HARDENED=y`,
+  `SLUB_DEBUG=y`, `INIT_ON_ALLOC/FREE_DEFAULT_ON` off (cmdline enables both).
+- The previous image (LRU compiled in, runtime-disabled) ran to uptime
+  4058 s and completed `sysupgrade -n` at 4014 s (kernel written to p13,
+  rootfs p14, data formatted p15). After the reboot, every observed boot
+  failed at ~0.8 s or hung before userspace.
+
+Post-sysupgrade crash evidence (all 6.12.122, same host `vmlinux`):
+
+1. `/tmp/opencode/pstore-now/` — boot 0.795 s, CPU3 PID1 swapper/0:
+   `fwnode_links_purge_consumers+0x3c` (`ldr x2, [x19], #-8`) with
+   `fwnode->consumers.next = 0`. Raw regs: `x21/x22 = dead000000000100/122`
+   are the debug-list poison constants loaded for later `list_del`, not
+   evidence of prior poisoning. Trace prints
+   `fwnode_links_purge_consumers ← fw_devlink_purge_absent_suppliers.part.0
+   ← of_msi_configure ← of_platform_device_create_pdata ← … ← qcom_iommu_device_probe`;
+   static callers show `of_msi_configure` only calls `of_msi_get_domain`, and
+   only `fw_devlink_purge_absent_suppliers`/`fwnode_links_purge` call
+   `fwnode_links_purge_consumers`, so the caller chain itself is bogus
+   (stack/frame corruption).
+2. `/tmp/opencode/recovery-capture-0019/dmesg-ramoops-0/-1` — boot 0.844 s,
+   CPU1 idle: `arch_timer_set_next_event_virt_mem+0x14`, fault at
+   `0x000000000a030844`; `x7 = 0x0a030808` is the `arch_timer_mem->base`
+   value (object at `ffff...3400`, `evt` at +0x40). `arch_timer_mem` is a
+   `kzalloc` object allocated in `arch_timer_mem_register`; its first field
+   should be an `ioremap` pointer, not `0x0a030808`.
+3. `/tmp/opencode/recovery-capture-0019/console-ramoops-0` — boot stalls
+   after 0.908 s; CPU2 RCU self-stall at 21.946 s in
+   `class_to_subsys+0x60` from deferred probe:
+   `driver_bound → device_links_driver_bound → device_link_drop_managed →
+   __device_link_del → device_del → class_to_subsys`. The `class_kset` list
+   traversal reaches a kobject whose `entry.next == &entry` (self-loop, the
+   `INIT_LIST_HEAD`/`list_del_init` state), so the loop never terminates.
+
+Recovery p17 (old 6.12.112 recovery) remained stable for ~24 min and passed
+110 passes of a 280 MB memory test (0 errors); S3/L2 stayed 1.30/1.20 V in
+recovery. `/sbin/reboot -f` from recovery again entered `05c6:9006`, which
+has no confirmed software exit (the 9006 mass-storage interface exposed
+`/dev/sda`; a read attempt hung in uninterruptible I/O). Physical power
+cycle is required.
+
+Reverted the config change at 01:33–01:35 to the default
+(`CONFIG_LRU_GEN_ENABLED=y`, no line in `msm89xx/config-6.12`) and rebuilt
+the known-stable-layout candidate (same tree as the 67-minute soak image):
+
+```text
+boot.img       sha256 106b3e9035268060387c9912b0ad45167795fb240350c914f94c6d9280c02892
+sysupgrade.bin sha256 392b28ae2b392ed6045dbc7171b14660a3f38529ce04fbef35a684d861e3deed
+recovery.img   sha256 c47942cc265bb1b5aefc26c811cb2969538fc5b79f05dd38a417fc3c4059d1ae
+Image          16,035,848 B (ends at __bss_start, 0xf4b008 offset)
+```
+
+Failing-build artifacts preserved in `/tmp/opencode/failing-build-25127-mglruoff/`.
+Next: physically power-cycle the unit, capture fastboot/SSH, test the reverted
+boot image (via `fastboot boot` / p13) and compare with the failing build. If
+the reverted image is still unstable, use a debug cmdline (`slub_debug=FZPU`,
+`nokaslr`, etc.) or a debug build to catch the overwrite source.
+
+### T27 — 2026-12-26: reverted-LRU candidate fails; ISB fixes from 6.12.123; soak invalid
+
+Tested the reverted-LRU candidate (`boot.img` sha256
+`106b3e9035268060387c9912b0ad45167795fb240350c914f94c6d9280c02892`,
+config back to default `CONFIG_LRU_GEN_ENABLED=y`):
+
+- The first boot after `sysupgrade -n` hit `rq_online_fair+0x24/0xa0`
+  (`ldr x0,[x0,#0xaa8]`, `x0=0`, `x23=0xaa8`) at 0.849 s on CPU 2
+  `swapper/2`; KASLR offset `0x42a4dac00000`. Dumps and details in
+  `Docs/Kernel Panics/2026-12-26-mf601-25127-rq-online-fair-panic.md`.
+- The panic reboot (`panic=5`) came up as `b1447e28-d7ab-4b56-886d-57ddd4688ede`
+  and was reachable by SSH at uptime ~104 s, but stopped at **629.676 s**
+  with `rcu_preempt detected stalls on CPUs/tasks` on CPU 1
+  (`1-...0: (1 GPs behind) idle=0afc/1/0x4000000000000002`), then the
+  watchdog reset the board (`bootstatus=32` on the next boot). Dump in
+  `Docs/Kernel Panics/2026-12-26-mf601-25127-rcu-stall-watchdog.md`.
+- Recovery p17 (old 6.12.112 recovery) stayed stable for ~24 min and passed
+  110 passes of a 280 MB memory test (0 errors); its live S3/L2 were
+  1.30/1.20 V vs production's fixed 1.35/1.20 V. Config was identical except
+  `CONFIG_CC_OPT_INLINE_MEMSET` and the DTB differed in the S3 range and
+  runtime-injected serial/MAC/initrd/bootargs.
+- Baseband/IMEI partitions were backed up before any writes to
+  `/tmp/opencode/mf601-backup-20261226-014453/` with `SHA256SUMS`:
+  `fsc 5f70bf18…`, `fsg 9207fc60…`, `modem 4f2db379…`,
+  `modemst1 98a19bed…`, `modemst2 e590f776…`, `persist 3a724299…`,
+  `sec 3b1cae78…`, `recovery cc225e06…`, `boot a4612c4a…`, plus `misc.bin`
+  `30e14955…`. Backup hash check passed (9/9) before the later p13 write.
+
+Added the two arm64 barrier fixes from 6.12.123 (stable backports
+`3bec35d1…` / `c39ef673…`; upstream `bd63a474…` / `98032adc…`):
+
+- `msm89xx/patches/895-arm64-mm-add-isb-after-remapping-kpti-page-table-slot.patch`
+  (`arch/arm64/mm/proc.S`: `kpti_map_pgtbl` — `isb` after `dsb nshst`).
+- `msm89xx/patches/896-arm64-pi-add-isb-after-mapping-fdt-in-initial-id-map.patch`
+  (`arch/arm64/kernel/pi/map_kernel.c`: `map_fdt` — `isb()` after
+  `dsb(ishst)`).
+- Both queued in `msm89xx/patches/series` before `999`. In the build's
+  `vmlinux` disassembly the KPTI remap now shows `dsb nshst; isb` at
+  `idmap_kpti_install_ng_mappings` slots and `__pi_early_map_kernel` shows
+  `dsb ishst; isb` after the FDT mapping.
+- Full build at 02:20–02:25 took 924 s (`/tmp/opencode/build-mf601-isb.log`)
+  and produced:
+  `boot.img` `cac8a9e804b1076c052d98c15c4b698ab00fa78685a3563aff871af104c3f5b4`,
+  `sysupgrade.bin` `b413db774cc048e874db4cf01bc6846b7594cc53228531ddd854692979103829`,
+  `recovery.img` `52f0694d15dc5e953715a27bd66f70069a357d48a8a398d0ab9e809bcf697176`,
+  kernel `Image` `415bcbf19cf176bd15bb40c65b25c043a1bdbde4e641994944c5791ef67360d1`.
+  The boot image's decompressed kernel matches the build `Image` except the
+  OpenWrt image pipeline zeroing the `.notes` region (`0xd170bc–0xd17108`).
+
+Hardware test of the ISB build:
+
+- `sysupgrade -n` from the RAM-booted ISB test kernel succeeded; p13 prefix
+  hash `b7ae845491e579752025b64dbd47da7ca94540fbbe2f87f12f8ec224a77d3a91`
+  matched the official `boot.img` (first 6,934,528 B; the file has a 290 B
+  image-metadata trailer not present on p13). First boot `302ed2cb…` was
+  healthy (cmdline `init_on_alloc=1 init_on_free=1`, LRU `0x0001`).
+- Five forced `reboot -f` cycles passed (`cd6d24b3…`, `c9abf390…`,
+  `021e9fa1…`, `f62d5e60…`, `c5ef9133…`): each new boot came back in
+  32–45 s with `warnings=0`, `wdt_bootstatus=0`, S3 1350 mV, L2 1200 mV.
+- The 60-minute soak on `c5ef9133…` started 02:34:48 and logged 57 minutes
+  of clean checks with 24 MiB `/dev/urandom` write+sha256 stresses every
+  5 min (`warn=0`, `lru=0x0001`, `wdt=0`), through uptime 3410 s (03:30:27).
+  At 03:30:45 SSH failed; host journal shows `usb 1-1: USB disconnect,
+  device number 12` at 03:30:50 and re-enumeration as device 13 at 03:31:21.
+  The soak script gave up at 03:31:08, 13 s before the unit came back.
+- The device did **not** stay stable: host journal recorded **18 USB
+  disconnect/re-enumerate cycles between 02:27 and 09:15** on the ISB build
+  (`/tmp/opencode/host-usb-reboots-20261226.txt`), with intervals from 19 s
+  to ~2 h. The current boot at 09:15 (`e405ab31…`) was preceded by a
+  boot-time panic at 0.496 s: `kmem_cache_alloc_noprof+0x38` from
+  `copy_process`/`copy_signal`, fault at `0x800700`, `x20=0x800700`; record
+  in `Docs/Kernel Panics/2026-12-26-mf601-25127-isb-kmem-cache-panic.md`.
+  Therefore the ISB patches alone are **not** a fix and the 60-minute soak
+  is invalid as a stability pass; PR #251 remains unpushed.
+- Added `BOARDS:` markers to the five shared `base-files` files that the
+  `board-profile --base-ref main` shared-file gate flagged (feed list,
+  pwrkey START, 95-lcd-control comment, platform.sh `tr`, apk-key-refresh
+  key name) and rebuilt (160 s, `/tmp/opencode/build-mf601-isb-markers.log`):
+  `boot.img` unchanged `cac8a9e8…`; `sysupgrade.bin`
+  `7f162acb1bd826bc9791b330a733fab84352eb81a76ed6802c4847076d4a0e0f`;
+  `recovery.img` `4afd66b2b876f84ebc8dc6bf85747e90cd7e412bf0a4b136c0aa0f0b0dc904a9`.
+  This final marker build was not flashed while the soak was failing.
+
+Diagnostic step started at 09:37: created cmdline-only boot images over the
+same kernel/DTB/initramfs for `kpti=off`, `nokaslr`, `slub_debug=FZPU`,
+`init_on` off, and `maxcpus=1` (under `/tmp/opencode/diag/`, sha256 recorded).
+First `fastboot boot` of `kpti=off` (`a212b2d4…`) booted as `234f98e9…` with
+`CPU features: kernel page table isolation forced OFF by kpti command line
+option`, then reset at ~52 s with no panic message. The p13 prefix was then
+written with the same `kpti=off` image (readback hash verified) and rebooted
+to `ea65645b-6a12-4117-87ea-ea6a62fe1d0f` at 09:41; a 60-minute stress soak
+and a boot-change monitor are running. `/tmp/opencode/crashwatch.sh` archives
+pstore and boot health on every new boot.
+
+### T28 — 2026-12-26: revert MF601 reset-button EDL key; halt-arbiter kernel stabilizes
+
+Goal: revert the MF601 reset-button boot-time EDL mapping (the EDL portion of
+commit `4330a5fe`) and test whether it affects the warm-reboot instability.
+Kept `BOOT_FAILOVER_COUNT=3` and the 400 ms double-press docs.
+
+Changes made:
+
+- `msm89xx/image/lk2nd-patches/001-lk2nd-recovery-key-and-boot-failover.patch`:
+  removed the `EDL_KEY_GPIO` block (and restored hunk header `+85,30`), keeping
+  the `RECOVERY_KEY_GPIO` block for other boards.
+- `msm89xx/image/generate_firmware.sh`: removed the `*mf601stc-v02*` EDL
+  mapping and `EDL_KEY_GPIO` override support (back to recovery-key-only
+  selection; still writes `DEFINES += BOOT_FAILOVER_COUNT=3`).
+- `tests/lk2nd-fastboot-failover`: updated to assert no `EDL_KEY_GPIO` block,
+  no MF601 boot-key mapping, and no build-system EDL override; 9/0. Also
+  `tests/patch-series` 2/0.
+- Docs updated: `Docs/POWER_BUTTON.md`, `Docs/RECOVERY/README.md`,
+  `msm89xx/recovery/README.md`, `Docs/Boards/MF601STC_V02.md` now state the
+  reset button is not sampled as a boot key (reverted 2026-12-26).
+
+Build (`./build.sh build mf601stc-v02`, 158 s, log
+`/tmp/opencode/build-mf601-revert-edl-125926.log`, `BUILD_EXIT=0`):
+
+```text
+firmware.zip   sha256 7074c350b28a80fe2ffc0953402f39294dadcefaf7c264f0d24225871e5ff6a6
+signed aboot   sha256 c82286d4345441f3aefb09c293681f8d990373d07923bec628217505f6c3529c
+lk1st raw      sha256 80ff51936d713927d44dd2d6aebf5ab5a5519d2d658c85b69c60c2135b4a45ca
+squashfs-boot  sha256 b3dc3ecb2ed5bc69e6545d9bf7c29ebc18b374d5c1f5e3a958e4d7e908f4c8ee
+recovery.img   sha256 (from build; recorded in bin/sha256sums)
+key stamp      none
+lk1st defines  DEFINES += BOOT_FAILOVER_COUNT=3   (no EDL/RECOVERY KEY defines)
+aboot strings  "boot failover count: %u of %d"; no "EDL key pressed"
+```
+
+Note: the build's `squashfs-boot.img` embeds the live `Image`
+`410e163f76e755254ddc298db0a4da2e20705f5055a7af7c9aa1614cb1579145`, which is
+the quick **halt-arbiter** kernel (the uncommitted live edit to
+`msm-poweroff.c` adding `qcom_scm_halt_pmic_arbiter()` to normal restart). The
+decompressed boot image hashes to `b509c383…` only because the OpenWrt image
+pipeline zeroes the `.notes` region (same as T27). The old
+`official-base-boot.img` embeds the pre-halt kernel (`a3461f86…`, prefix
+`b7ae8454…`).
+
+Hardware test 1 (new aboot + halt-arbiter kernel + WCNSS modules restored):
+
+- Before flashing, critical partition backups re-verified in
+  `/tmp/opencode/mf601-backup-20261226-014453/` (fsc/fsg/modem/modemst1/
+  modemst2/persist/sec/recovery/boot hashes matched the recorded 9/9 values).
+- `fastboot flash aboot /tmp/opencode/revert-edl-artifacts/aboot-no-edl-key.mbn`
+  OKAY; `fastboot flash boot .../boot-halt-isb.img` OKAY; `fastboot reboot`.
+- First warm reboot after flashing went dark (no USB) because the overlay
+  still had WCNSS modules moved to `/root/disabled-modules` (known slow/hang
+  behavior). User power-cycled; new aboot came up in fastboot at 13:05, then
+  after user restart Linux gadget enumerated at 13:10:52 and SSH worked
+  (`boot_id f0f93beb-4d5b-4a21-8c6a-a989a59cdafc`, uptime 103.8 s, warn 0).
+  Read back from live device: `aboot` has 0 `EDL key pressed` strings and 1
+  `boot failover count` string; `disabled-modules` still had
+  `qcom-rproc-wcnss`, `wcn36xx`, `zz-wcn36xx`.
+- Moved those 3 module files back to `/etc/modules.d/` (verified content
+  matches `/tmp/opencode/wcnss-modules-backup/`), removed
+  `/root/disabled-modules`, `sync`.
+- Ran 5 `sync; reboot -f` cycles (`/tmp/opencode/revert-edl-cycles.sh 5`,
+  log `/tmp/opencode/revert-edl-cycles.log`):
+  - `f0f93beb…` → `606c2cfd…` → `8366981c…` → `f2ee8787…` → `2c25598b…` →
+    `ec017569…`; each new boot in ~30–31 s, live `warn=0`,
+    `wdt_bootstatus=0`, WCNSS modules loaded (`wcn36xx`, `qcom_wcnss_pil`),
+    `pstore` `console-ramoops-0` archived in `/tmp/opencode/crashwatch/`
+    each boot with **no** `Kernel panic|Oops|Unable to handle|WARNING|BUG`
+    (sizes 23.7–25.7 KB; only expected `ECC: ... Corrected bytes` line and
+    `psci: [Firmware Bug]: failed to set PC mode: -3`). Battery snapshot:
+    `capacity=100 voltage_now=4208945 health=Over voltage status=Not charging`,
+    `charge_enabled=0 constant_charge_current=90000 online=1` (450 mA policy
+    not active during held-charge state).
+
+Hardware test 2 (new aboot + old non-halt kernel, isolation):
+
+- Rebooted to bootloader via `sync; /sbin/reboot-bootloader`, flashed
+  `/tmp/opencode/diag/official-base-boot.img` (non-halt kernel, sha
+  `b7ae8454…`) to p13, rebooted. First boot `6fa5f263…` up ~32 s, warn 0.
+- Ran same cycle script: cycles 1–3 clean (`6fa5f263…`, `13964291…`,
+  `7a8f67f5…`, `2d7c3535…`, each ~30 s, pstore console no panic), but cycle 4
+  at 13:17:37 **failed/hung**: Linux gadget enumerated at 13:18:07 then
+  disconnected at 13:18:13 with no SSH, no fastboot, no EDL, no
+  re-enumeration for >150 s; required a physical power cycle. Archived
+  `console-ramoops-0` for the failed boot is not available (device never
+  reached SSH/pstore export); host journal shows `new high-speed USB device
+  number 12` at 13:18:07 and `USB disconnect, device number 12` at 13:18:13.
+- Conclusion: reverting the boot-time EDL key mapping alone is **not**
+  sufficient; the halt-arbiter call in normal restart (live edit) is the
+  stronger candidate for the 5 clean cycles. The old kernel still hits the
+  hang on the 4th warm reboot.
+
+Patch/test update prepared while waiting for power cycle:
+
+- Folded the halt-arbiter live edit into
+  `msm89xx/patches/813-msm8916-reboot-to-edl-support.patch`: normal restart
+  now programs `MSM_PON_RESET_HARD` and calls
+  `qcom_scm_halt_pmic_arbiter()` before dropping PS_HOLD (comment updated to
+  match lk2nd `reboot_device()`). Patch reverse-apply dry-run on the live
+  kernel tree succeeded.
+- `tests/power-reset-type` extended to assert the normal-restart halt call;
+  result 16/0.
+
+Later run on the same halt-arbiter image + reverted aboot:
+
+- p13 restored via a direct file write while Linux was up (old kernel was too
+  unstable for `reboot-bootloader`/fastboot: `/sbin/reboot-bootloader` from the
+  old kernel led to `05c6:9006` QHSUSB__BULK retries, then a crash/reboot
+  loop). Verified `/dev/mmcblk0p13` is `PARTNAME=boot`, wrote
+  `/tmp/opencode/revert-edl-artifacts/boot-halt-isb.img` with
+  `dd bs=65536 conv=fsync`, readback sha256 matched `b3dc3ecb…`, then
+  `sync; reboot -f`. This avoids fastboot/flash and booted `0e2f363a…` in
+  ~30 s, warn 0, `pstore` present.
+- 10-cycle warm reboot run (`/tmp/opencode/revert-edl-cycles.sh 10`) passed
+  cycles 1–6: `0e2f363a…` → `8cdfb867…` → `73e91c3e…` → `6dbba06f…` →
+  `a689e29d…` → `f74de681…` → `99fec038…` (each ~30–40 s, live warn=0,
+  `bootstatus=0`). **Cycle 7 failed at 13:51:18**: USB disconnected and never
+  re-enumerated; needed physical power cycle.
+- User power-cycled; new boot `d194a582-dbb1-452a-980d-c47545802faa`
+  (`up=43 s`, warn 0) preserved the failed boot's `console-ramoops-0`:
+  `0.447946 s Unable to handle kernel paging request at 0000000000800700`,
+  CPU2 PID2 `kthreadd`, `pc : kmem_cache_alloc_noprof+0x38`,
+  `lr : copy_process+0x724`, `x20=0x800700`, `Kernel panic - not syncing:
+  Oops: Fatal exception` at 0.651 s, `Rebooting in 5 seconds..` at 0.661 s;
+  then no USB/reboot. Dump saved to
+  `Docs/Kernel Panics/dumps/2026-12-26-mf601-25127-halt-arbiter-kmem-cache-console-ramoops-0.txt`
+  and recorded in `Docs/Kernel Panics/2026-12-26-mf601-25127-isb-kmem-cache-panic.md`
+  (README row updated).
+- Earlier old-kernel pstore also preserved an Oops signature at 0.899426 s:
+  `Unable to handle kernel NULL pointer dereference at 0000000000000000`,
+  CPU1 PID26 `kworker/1:0`, `__wake_up_common+0x3c`←`__wake_up`←
+  `process_one_work`; dumped under
+  `/tmp/opencode/revert-edl-artifacts/pstore-old-kernel/`.
+
+Conclusion: no fixed reboot-cycle count; both old and halt-arbiter images
+still fail. Reverting the EDL key and adding the halt-arbiter call are not
+stability fixes. `patch 813` + `tests/power-reset-type` updates are kept as
+correct lk2nd-parity changes but PR #251 stays unpushed until a real fix is
+proven. pstore console from a clean failed boot can persist across a physical
+power cycle and is the reliable way to see hidden boot panics.
+
+### T29 — 2026-12-26: stock Android MF601 reference audit over USB Wi-Fi dongle
+
+Connected the second (untouched) MF601 running stock Android 4.4.4 at
+`192.168.100.1` using the spare RTL8188FTV dongle (`wlu1u3`, SSID
+`4G-MIFI-DEB6`; `rtl8xxxu` first probe returned `-11`, reloading the module
+fixed it). All access was read-only; dumps saved under
+`/tmp/opencode/android-mf601/` (dmesg, config.gz, decompiled Android DTS from
+`/proc/device-tree`, regulators/CPR/clock state, partition hashes, bootloader
+dumps).
+
+Android baseline:
+
+- Kernel `3.10.28`, build `msm8916_32_512-userdebug 4.4.4 KTU84P
+  eng.hejiapeng.20251010`; 512 MB `H4G2a` eMMC; 4 CPUs online; `scaling`
+  exposes only **400/533 MHz** (`a7ssmux=533 MHz`, `a53sspll=998.4 MHz`);
+  `8916_s2=1.05 V`, `apc_corner` corner 4, `8916_s3=1.2 V` range 1.2–1.3
+  (disabled as Linux consumer), `8916_l2=1.2 V`, `8916_l13=3.075 V`.
+- Android DTS/reserved map: `external_image` 8 MB @0x86000000,
+  `modem_adsp` 85 MB @0x86800000, `peripheral` 6 MB @0x8bd00000 (WCNSS),
+  venus/audio CMA dynamic; no ramoops reservation.
+- Android stock bootloader versions (dumped `sbl1/rpm/tz/hyp`):
+  SBL1 `BOOT.BF.3.0.C4.1-00011` OEM `elinksrv3`,
+  RPM `RPM.BF.2.0-00186` OEM `elinksrv3`,
+  TZ `TZ.BF.2.5.3-00028` OEM `CRM`, stock HYP.
+- Target OpenWrt bootloaders (`/tmp/opencode/android-mf601/target-bootloader/`,
+  backed up): SBL1 `BOOT.BF.3.0-00288` OEM `CRM`,
+  RPM `RPM.BF.2.0-00186` OEM `CRM`,
+  TZ `TZ.BF.3.0-00714` OEM `CRM`, qhypstub HYP, lk2nd ABOOT. The present
+  DragonBoard CRM code prefix matches `/tmp/opencode/null-parts` (Null Debian
+  image); target partition tails differ only because `edl w` does not zero-pad
+  past the file end.
+
+Android vs target/Null differences relevant to the corruption:
+
+- CPU rail/CPR: target OpenWrt runs 800 MHz with CPR at **1.075 V**
+  (`/sys/kernel/debug/qcom_cpr/debug_info current_volt=1075000`, at ~0.95 s
+  boot); Null DTS has **no CPR node** and Android/Null use lower CPU clocks
+  (Android 400/533 at 1.05 V). Null DTS OPP table 200/400/800 without
+  `required-opps`/CPR genpd.
+- Regulators: target S3 fixed 1.35 V (same as Null, differs from Android 1.2 V
+  init), S4 min 1.85 V vs Android init 1.8 V, L8 2.9 V vs Android 2.85 V,
+  L13 3.3 V (USB PHY request) vs Android/Null 3.075 V.
+- Kernel config vs stable Null 6.6: target uses GCC 14.3 vs GCC 13.3;
+  `CONFIG_INIT_STACK_NONE` vs `INIT_STACK_ALL_ZERO`; `CONFIG_ARM64_PAN=y` vs
+  off; `LIST_HARDENED`, `SLAB_FREELIST_RANDOM/HARDENED`, `SLAB_BUCKETS` on vs
+  off; `CONFIG_CC_OPT_INLINE_MEMSET` only in GCC14 vDSO (not kernel-wide).
+- Interconnect: Null has `CONFIG_INTERCONNECT=n` (nodes inert); target has QCOM
+  ICC provider built but board DTS disables `bimc/pcnoc/snoc`.
+- Timing fact: the 0.447 s `kmem_cache_alloc_noprof` panic happens **before**
+  CPR probes at ~0.946 s, before cpufreq, WCNSS/modem, battery policy and
+  userspace — so early corruption must be in kernel early memory/cache/CPU
+  setup or bootloader/DDR, not battery/LCD/userspace.
+
+Proposed parity tests (one variable per boot, backups on hand):
+
+1. Boot the extracted Null 6.6 kernel/DTB on the target unit (if practical) to
+   confirm the unit is stable under the known-good 6.6 stack with the same
+   DragonBoard bootloaders.
+2. Kernel-config/compiler A/B on 6.12.122: `INIT_STACK_ALL_ZERO=y`, then
+   `ARM64_PAN=n`, checking pstore after forced cycles; try GCC13 comparison if
+   available.
+3. Kernel/DT A/B: remove CPR genpd/CPR node (Null parity; fixed S2 ~1.15 V)
+   and/or cap CPU to 400/533 MHz (Android parity); later test L13=3.075 V.
+4. If those fail, test stock MF601 vendor bootloader parity: prove target
+   bootloader backups, then flash stock Android `sbl1/tz/rpm` (keeping
+   qhypstub + lk2nd aboot) via EDL, with hardware EDL DP-short recovery ready.
+5. Do not push PR #251 until a real stability fix is proven.
+
+### T30 — 2026-12-26: DTB CPR-off and INIT_STACK_ALL_ZERO A/B tests fail
+
+Test 1 — Null-parity DTB without CPR (`/tmp/opencode/tests/nocpr.img`, sha
+`5401ffb1…`; removed `power-controller@b018000`, CPU `cpr` power-domain and
+`required-opps`; DTB 56729 B):
+
+- Boot result: `spm` fixed at **1150 mV** (`/sys/kernel/debug/regulator/regulator_summary`),
+  no `qcom_cpr` node, cpufreq fails probe (`Required OPPs not available, can't attach genpd`, `-EINVAL`).
+- First RAM `fastboot boot` still panicked at **0.909450 s**: `Unable to handle
+  kernel paging request at virtual address 0000000100000005`, `mas_wr_node_store+0x2c8/0x5e0`,
+  CPU1 PID53 `kworker/u16:1`, `x0=0x100000001`, `Kernel panic - not syncing: Oops:
+  Fatal exception`, `Rebooting in 5 seconds..`.
+- On p13: initial boot + 10 warm cycles clean, then extended 20-cycle run hit
+  corruption at cycles 15–16:
+  - live warning on boot `f1d9e3e2…` (`warn=2`): `virt_to_cache: Object is not
+    a Slab page!` / `WARNING ... at mm/slub.c:4756 kmem_cache_free+0x1bc/0x358`,
+    call trace `__sk_destruct+0x150/0x1e8 ← rcu_core`, CPU3 PID35
+    `ksoftirqd/3`, tainted `BAD_PAGE`.
+  - boot `bc05a70c…` (`warn=1`) plus hidden `BUG: Bad page state in process
+    kthreadd pfn:81b91` at ~2.83 s and hidden `__wake_up_common+0x3c/0xe0`
+    Oops/panic at ~1.0 s (`__wake_up ← irq_thread`).
+  - 20-cycle run completed with remaining cycles clean; corruption is reduced
+    in frequency but **not eliminated**. (First RAM boot panic already proves
+    failure.)
+
+Test 2 — kernel config `INIT_STACK_ALL_ZERO=y` (Null 6.6 parity; log
+`/tmp/opencode/tests/build-initstack-zero.log`, build 781 s, `BUILD_EXIT=0`):
+
+```text
+squashfs-boot.img sha256 a4c5b57bc95906fdb6941984a89ad10eed67448a9da7d15d0c8b4dd897dfd2b3 (6,967,586 B)
+kernel Image      sha256 30a4665d7b48a447fa0c076c9cb856cb77d88df4975542652fce7ed0948e199a
+config            CONFIG_INIT_STACK_ALL_ZERO=y, # CONFIG_INIT_STACK_NONE is not set
+```
+
+- First boot `2b071306…` clean (`up=48 s`, warn 0, CPR 1075 mV/800 MHz);
+  dmesg confirms `mem auto-init: stack:all(zero), heap alloc:on, heap free:on`.
+- 15-cycle run passed cycles 1–5 (`3058c43c…`, `50e82ebe…`, `14b0e136…`,
+  `2ae8d953…`, `3045c0b1…`; live warn=0); cycle 6 failed to come back
+  (no new boot within 150 s). The pstore console captured on `2ae8d953…` shows
+  a hidden intermediate-boot panic at **0.783245 s**: `Unable to handle kernel
+  NULL pointer dereference at 0000000000000000`, `Oops: 0000000086000004`,
+  `CPU: 3 PID: 1 Comm: swapper/0`, `pc : 0x0`, `Kernel panic - not syncing:
+  Oops: Fatal exception` at 0.948 s, `Rebooting in 5 seconds..` at 0.979 s.
+  The unit then went dark off USB; a physical power cycle is required.
+- Verdict: `INIT_STACK_ALL_ZERO` alone does not fix the corruption.
+
+Next queued: `ARM64_PAN=n` build (config variant on top of INIT_STACK_ALL_ZERO)
+was started in background; then remaining DT parity tests (`cpu400`,
+`l13-3075`, `s3-1300/1200`) and, only with explicit approval, stock MF601
+vendor bootloader parity via EDL.
+
+### T31 — 2026-12-26: remaining quick DT/config parity tests also fail; early clock/rail window closed
+
+Test 1 — CPU 800 MHz OPP removed (`/tmp/opencode/tests/cpu400.img`, sha
+`9dd1cd8d…`; base DTB minus `opp-800000000`):
+
+- `qcom-cpufreq-nvmem` fails probe at 1.02 s: `genpd genpd:1:cpu0: error
+  -EINVAL: failed to add to PM domain power-controller@b018000`, `Couldn't
+  attach to pm_domain`, `Failed to set OPP config`, `-EINVAL`. Therefore this
+  was **not** a 400 MHz test: `clk_summary` showed `a53mux@b011000 =
+  800000000 Hz`, `apcs` 800 MHz, and `spm` regulator 1150 mV when cpufreq
+  never bound (compare steady baseline: 800 MHz with CPR 1075 mV after ~0.95 s).
+- Bootlog ordering: CPR probe ~0.96 s, `s3/s4/l2/...` fixed regulators
+  ~0.97–1.08 s, cpufreq ~1.02 s, mmc0 probe ~1.08 s. Earliest panics are at
+  **0.447–0.909 s**, before any of these; early CPU clock is bootloader-set
+  800 MHz at fixed 1150 mV. This closes CPR/cpufreq/CPR-loop/fixed-DT-rail
+  values as explanations for the sub-1 s corruption.
+- 11 warm boots clean (10-cycle run + 1), then a manual read of
+  `/sys/kernel/debug/qcom_cpr/debug_info` deterministically panicked in
+  `cpr_debug_info_show+0x24` (NULL deref at `0xc`) while cpufreq/CPR attach
+  was broken; do **not** touch that debugfs file on cpufreq-broken images.
+  (CPU400 is not evidence of stability; test is invalid for frequency.)
+
+Test 2 — `L13 = 3.075 V` (`/tmp/opencode/tests/l13-3075.img`, sha `3cd2621a…`):
+
+- Booted, but pstore records hidden boot panics at **0.491 s**
+  (`__pi_strlen+0x14/0x150`, CPU0 PID1 `swapper/0`, fault `ffff800080ca3720`,
+  Oops `0000000096000006`) and **0.783 s** (`pc : 0x0`, CPU3 PID1
+  `swapper/0`, Oops `0000000086000004`). Also cannot affect sub-1 s panics
+  since L13 is applied ~1.08 s. Not a fix.
+
+Test 3 — `ARM64_PAN=n` build (on top of `INIT_STACK_ALL_ZERO=y`,
+`/tmp/opencode/tests/pan-off-boot.img`, sha `d467c6e9…`):
+
+- `CONFIG_ARM64_PAN` unset verified. Photo pstore preserved from the failed
+  boot (`/tmp/opencode/crashwatch/20261226-154416-a0be1e1c/`): panic at
+  **0.885 s** `Unable to handle kernel NULL pointer dereference at
+  0000000000000008`, CPU1 PID53 `kworker/u16:1`, `pc :
+  update_sd_lb_stats.constprop.0+0x260/0x8cc`, Oops `0000000096000004`,
+  `Kernel panic` at 1.163 s. Not a fix.
+
+Test 4 — disable heap init command-line (`/tmp/opencode/tests/noiniton.img`,
+sha `81d65ba8…`; baseline halt-arbiter kernel + baseline DTB, cmdline without
+`init_on_alloc=1 init_on_free=1`; 15-cycle run log
+`/tmp/opencode/noiniton-cycles.log`, robust v4/v6 SSH script):
+
+- Cycles 1–8 completed clean (`03f970da…` → `ce434b71…` → `8ed7578e…` →
+  … → `b36c262b…` → `ec974275…`; live warn 0, pstore clean). After cycle 9
+  `sync; reboot -f` at 16:10:21 the unit did **not** return to Linux; host
+  saw `05c6:9006 QHSUSB__BULK` (SBL1 DLOAD) with repeated `descriptor read/64
+  -71` reset errors. Requires physical power cycle. Heap `init_on_alloc/free`
+  is not the root cause.
+
+Additional host-side evidence:
+
+- Null-Spectra Debian 6.6 image uses the same DragonBoard CRM bootloader
+  payloads (SBL1 `BOOT.BF.3.0-00288`, RPM `RPM.BF.2.0-00186`, TZ
+  `TZ.BF.3.0-00714`) plus qhypstub/lk2nd and works on MF601STC with
+  200/400/800 MHz OPPs and no CPR, fixed S3 1.35 V/L13 3.075 V. Bootloader
+  payloads match our target (differences are only trailing partition bytes).
+- Remaining meaningful parity variables: target 6.12 kernel with Null DTB
+  (prepared `/tmp/opencode/tests/null-dtb-ramoops.img`, sha `4ca0e628…`,
+  Null DTB + ramoops reservation) and Null 6.6 kernel+DTB with an autonomous
+  initramfs test image (prepared `/tmp/opencode/tests/nullbuild/nulltest.img`,
+  sha `96e8243b…`, logs cycles to p15 `/NULLTEST.LOG` and restores baseline
+  boot image to p13 after 20 cycles).
+- Kernel structural config deltas left vs Null 6.6: `ARM64_CONTPTE=y`,
+  `EXECMEM=y`, `SCHED_STACK_END_CHECK=y`, `SLAB_BUCKETS=y`,
+  `SLAB_FREELIST_RANDOM/HARDENED=y`, `LIST_HARDENED=y`, GCC 14.3 vs 13.3
+  (other hardening tested above is already matched/cleared).
+
+### T32 — 2026-12-26: Null 6.6 also fails on target; bootloader test rejected; revert to 60-min soak stage
+
+Null 6.6 kernel test (booted from RAM via lk2nd `fastboot boot`, gzip kernel +
+Null DTB + ramoops + initramfs; `/tmp/opencode/tests/nullbuild/nulltest-gz.img`
+sha `1ffbbcdb…`):
+
+- Null kernel booted and panicked at **0.369797 s**: `Unable to handle kernel
+  NULL pointer dereference at virtual address 00000000000007d9`, CPU0 PID1
+  `swapper/0`, `pc : psi_flags_change+0x1c/0xa4`, `lr : psi_task_switch+0x68/0x1ec`,
+  call trace through `swapper`/`rcu_core`/softirq during `qcom_cc_probe` →
+  `new_slab`; faulting task pointer was `1` (fault = `1 + 0x7d8`).
+  `Kernel panic - not syncing: Oops: Fatal exception` at 0.732 s.
+- Pstore from that boot was preserved when the known-good 6.12 kernel next
+  booted (`/tmp/opencode/crashwatch/20261226-170139-53bcb789/pstore/`,
+  `dmesg-ramoops-0/1`). Null kernel config log showed same SoC/DDR layout with
+  `mem auto-init: stack:all(zero), heap alloc:off, heap free:off`.
+- Conclusion: even the reference 6.6 kernel shows early memory/pointer
+  corruption on this target unit; kernel 6.12/config/DTB/CPR differences are
+  not the sole cause. Proposed stock vendor bootloader parity flash
+  (`sbl1/tz/rpm`) was **not** performed: user explicitly rejected it.
+
+User also noted the failures are reboot-triggered and asked to revert to the
+last stage that ran clean for ~60 minutes. Reverted to the T26 HARD-reset /
+default-LRU stage (HEAD commit `7c799ef9`, before ISB patches 895/896 and
+T28-T31 changes):
+
+- Source tree: saved current diff/patches to `/tmp/opencode/pre-revert-25127/`;
+  restored tracked functional/config/test/docs files to `HEAD` (`msm89xx/config-6.12`
+  back to default LRU, no `INIT_STACK_ALL_ZERO`/`ARM64_PAN=n` additions;
+  `patches/series` without 895/896; patches 895/896 moved out of tree; patch
+  813 restored to HARD reset without the halt-arbiter call; lk2nd patch 001 /
+  `generate_firmware.sh` / tests restored with reset-key EDL mapping; T28 EDL
+  docs reverted to match). Progress log and panic incident docs kept.
+- Device restored to the T26 60-minute soak image
+  (`/tmp/opencode/candidate-revert-lru-*`, same tree as the 67-minute soak):
+  - p13 `f4b0f4abace7281c5c65f150a4f1fe5c5b19024c181536f6c2dffcb122fe8b4e`
+    (6,934,528 B; prefix of `candidate-revert-lru-boot.img` sha `106b3e90…`)
+  - p14 `ab0d720fe317024c33d58e8aac648f648f00ecc3280a7419c94a35b35076f5bd`
+    (29,733,888 B root of `candidate-revert-lru-sysupgrade.bin` sha `392b28ae…`)
+  - Both p13/p14 readback hashes verified. p15 overlay was preserved.
+  - Bootloader partitions were **not** touched (current aboot remains the
+    no-EDL-key test build; not reverted).
+  - Forced reboot failed via `reboot` (`I/O error` after writing p14 while
+    mounted) but `echo b > /proc/sysrq-trigger` reset cleanly; new boot
+    `414d93f1-aafb-4e57-9670-c515a1f1c43b` came up in ~35 s, warn=0,
+    S3=1350 mV, L2=1200 mV, CPR 1075 mV; runtime MGLRU re-disabled
+    (`lru_gen/enabled=0x0000`) to match the soak state (resets on reboot).
+- Rebuild from the reverted source started in background
+  (`/tmp/opencode/build-revert-stage.log`) to refresh build artifacts. The
+  build exited 1 mid-compile, so `openwrt/bin` still holds stale T30
+  pan-off artifacts; do not flash them.
+
+### T33 — 2026-12-26: PR #247 CI control aborted; soak stage restored and verified; ramoops clean
+
+With user approval, the exact PR #247 CI artifact
+(`/tmp/opencode/pr247-ci/`, boot sha `b138f01b…`, system sha `24de080b…`)
+was staged as an A/B control after erasing `rootfs_data`:
+
+- Entered software EDL via `/sbin/reboot-edl -f` (`05c6:9008`), confirmed
+  `rootfs_data` start sector `610338` (`0x12a04400`), wrote CI boot to p13
+  (`sector 217122`) and CI system to p14 (`sector 348194`), zero-wrote the
+  p15 primary superblock with `edl ws 610338` (verified superblock bytes
+  56–57 `53 ef` → `00 00`), then sent `edl reset`.
+- The CI image **never actually booted**: `edl reset` after software EDL
+  entry re-enumerated as `05c6:9006` (QHSUSB/SBL1 DLOAD), not a normal boot.
+  This is now recorded in the reboot-diagnosis runbook: after `reboot-edl`
+  an `edl reset` keeps the EDL cookie, so a physical power-cycle/battery
+  pull is required to clear it.
+- Device later re-appeared in fastboot (`18d1:d00d`, `fe41ca7`) due to
+  lk2nd 3-strike failover, but fastboot commands (`getvar`, `oem edl`,
+  `reboot`) timed out. A recovery watcher caught fastboot, entered EDL,
+  rewrote the 60-minute soak stage p13/p14 (`f4b0f4ab…` / `ab0d720f…`),
+  wiped p15 again (`edl ws`, `53 ef` → `00 00`, verified), and sent reset;
+  that reset again landed in `05c6:9006`.
+- User then power-button-cycled the unit and it booted the restored soak
+  stage. Boot `83d38161-3fda-48cd-8124-0f84ddb64c85` ran at least 96 s
+  clean; a subsequent manual power press produced boot
+  `48413963-4fe1-4107-a146-b1abf94473f3`.
+- PR #247 was abandoned as a control: user noted PR #247 is superseded by
+  PR #251 (this branch), so #247 should not be merged/pushed instead. No
+  bootloader partition was touched at any point.
+
+Verification on the restored stage (boot `48413963…`, uptime ~153 s; later
+rechecked):
+
+- Kernel `6.12.122`, release `msm8916-openwrt 25.12.7-r1 r33553-be3d18fc70`.
+- Cmdline: `earlycon ignore_loglevel panic=5 oops=panic console=tty0
+  console=ttyMSM0,115200 root=/dev/mmcblk0p14 rootfstype=squashfs rootwait
+  init_on_alloc=1 init_on_free=1`.
+- p13 `f4b0f4abace7281c5c65f150a4f1fe5c5b19024c181536f6c2dffcb122fe8b4e`,
+  p14 `ab0d720fe317024c33d58e8aac648f648f00ecc3280a7419c94a35b35076f5bd`
+  (T26 soak image hashes verified on device).
+- p15 `rootfs_data` reformatted fresh by preinit (ext4 mounted on `/overlay`,
+  48.4 MiB used of 3.2 GiB); p16 `misc` reads all zero (failover cookie
+  cleared).
+- Fresh boot had MGLRU enabled (`lru_gen/enabled=0x0001`); set runtime to
+  `0x0000` to match the 60-minute soak state (resets on reboot).
+- `bootstatus=0`, `dmesg` warning/Oops/BUG count `0`.
+
+Ramoops check (`/sys/fs/pstore`, also archived under
+`/tmp/opencode/crashwatch/20261226-193836-48413963/pstore/`):
+
+- `console-ramoops-0` is 27,275 B (md5 `2f90e2e6db78474d2f22dac247200df3`;
+  it contains the previous boot `83d38161…`, ending at `96.101444 s` with
+  the benign `bam-dmux … RX watchdog: quiesced 60s` line).
+- No `Kernel panic`, `Unable to handle`, `Internal error: Oops`, `WARNING:`
+  or `BUG:` lines anywhere in the console buffer; `pstore` ended with
+  `ECC: No errors detected`; `console-ramoops-0` capture from boot
+  `83d38161…` itself was also clean through its early boot.
+- `dmesg-ramoops-0/1/2` are 0 bytes. `bootstatus=0` and `misc` cookie zero
+  confirm the reboot between the two boots was a manual power-button event,
+  not a panic or watchdog reset.
+
+### T34 — 2026-12-26: spontaneous reboot — early-boot `finish_swait` NULL panic; previous dump overwritten
+
+At ~19:52 the unit rebooted on its own while running the restored soak stage
+(`p13 f4b0f4ab…`, `p14 ab0d720f…`, fresh p15, runtime MGLRU `0x0000` on boot
+`48413963…`, which had been healthy at 19:41, uptime 186 s).
+
+Evidence and timeline:
+
+- Host journal: gadget USB disconnect at `19:52:03`, new `1d6b:0104` gadget
+  enumerated at `19:52:43`. Current healthy boot `7023f946-91da-497a-81c4-407139117db6`
+  started ~`19:52:15` (uptime 33.99 s at watcher snapshot 19:52:49) and its
+  PM8xxx RTC was set to 1451 s; the intervening crash boot had set the RTC to
+  1441 s (10 s earlier).
+- Pstore from the intervening boot (archived at
+  `/tmp/opencode/crashwatch/20261226-195249-7023f946/`; raw dumps copied to
+  `Docs/Kernel Panics/dumps/2026-12-26-mf601-soak-finish-swait-*.txt`):
+  - `0.835493 s`: `Unable to handle kernel NULL pointer dereference` at
+    virtual address `0x8`, CPU0 PID0 `swapper/0`, `pstate 20000005 (-PAN)`,
+    `ESR 0x96000004` level-0 translation fault (read, active_mm swapper).
+  - `pc : finish_swait+0x24/0xa0`, `lr : handle_softirqs+0x128/0x240`,
+    `x1 = 0`, `x20 = 8`, `x0 = ffffa450f0040d80`;
+    `Code: a9025bf5 aa0003f5 d5384100 b900181f (c8dffe80)`.
+  - Call trace: `finish_swait` ← `__do_softirq` ← `____do_softirq` ←
+    `call_on_irq_stack` ← `do_softirq_own_stack` ← `irq_exit_rcu` ←
+    `el1_interrupt` ← `el1h_64_irq` ← `default_idle_call` ← `do_idle` ←
+    `cpu_startup_entry` ← `rest_init`.
+  - `0.843317 s`: `Kernel panic - not syncing: Oops: Fatal exception in
+    interrupt`; `1.981112 s`: `SMP: failed to stop secondary CPUs 2-3`;
+    Kernel Offset `0x24506f200000`; pstore ECC 123 corrected / 0 unrecoverable.
+  - `console-ramoops-0` is 17,183 B (sha256 `51507f7e…`), `dmesg-ramoops-0`
+    17,534 B (`17d2e216…`), `dmesg-ramoops-1` 17,943 B (`6f7bb9ff…`);
+    `dmesg-ramoops-2` is 0 B.
+- Build match: the p13 kernel binary (`f4b0f4ab…`) is byte-identical to
+  `openwrt/build_dir/.../generic-mf601stc-v02-kernel.bin`; its `vmlinux`
+  disassembles `finish_swait+0x24` as `ldar x0,[x20]` with `x20 = x1 + 8`
+  (`add x20,x1,#8` at `+0x10`) — i.e. `finish_swait()` entered with a **NULL
+  swait queue head**. `handle_softirqs+0x128` lies on a `cbnz`, not a return
+  point after a call, and the unwinder skips `handle_softirqs` — the pointer
+  and control-flow context are corrupt. Same random-corruption victim class
+  as T14–T32, not a real `finish_swait`/softirq bug.
+- The preceding boot `48413963…` had been up ~14 min; its pstore record was
+  overwritten by this second panic (ramoops keeps only the latest crash).
+  Its reset at 19:52:03 was therefore not preserved; the timing (panic
+  interval + 5 s `panic=5` + 10 s RTC difference) fits panic → auto-reboot →
+  this early-boot panic → `panic=5` auto-reboot, but the first reset's cause
+  is **not proven** from retained data.
+- Healthy boot `7023f946…` verified at uptime 193 s: `warn=0`,
+  `bootstatus=0`, p13/p14 hashes unchanged, pstore shows the crash above;
+  runtime MGLRU set back to `0x0000`.
+- New crash record added:
+  `Docs/Kernel Panics/2026-12-26-mf601-soak-finish-swait-early-panic.md`
+  (index row in `Docs/Kernel Panics/README.md`, raw dumps in `dumps/`).
+
+### T35 — 2026-12-26: best-known baseline recorded; PR #251 patch gap, unit scope and release decision
+
+User asked to record the restored soak stage as the closest to stable so far
+and assess release scope against other units. Recorded in
+[`MF601STC_V02.md`](MF601STC_V02.md) §19.
+
+Baseline fact sheet:
+
+- Source: local `feat/mf601stc-v02-main-port` HEAD
+  `7c799ef9175b926af5151e12829eee9dd698a845`, version `25.12.7-r1`,
+  OpenWrt `25.12.7` / Linux `6.12.122`; tree has only Docs changes.
+- On-device p13 `f4b0f4abace7281c5c65f150a4f1fe5c5b19024c181536f6c2dffcb122fe8b4e`,
+  p14 `ab0d720fe317024c33d58e8aac648f648f00ecc3280a7419c94a35b35076f5bd`;
+  flashable baseline `candidate-revert-lru-boot.img` sha `106b3e90…`,
+  `candidate-revert-lru-sysupgrade.bin` sha `392b28ae…`; cmdline includes
+  `panic=5 oops=panic ... init_on_alloc=1 init_on_free=1`; runtime MGLRU
+  manually disabled to `0x0000` after each boot (image boots at `0x0001`).
+- Best clean run: T26 **4058 s (~67.6 min)** with 24 MiB urandom
+  write+sha256 stress every 5 min and `sysupgrade -n` at 4014 s; post-upgrade
+  boots still failed ~0.8 s. T34 then reproduced random corruption at ~14 min
+  plus an early-boot `finish_swait` panic at 0.835 s. Current boot
+  `7023f946…` healthy at uptime 1590 s (20:18 local), `warn=0`,
+  `bootstatus=0`.
+- Verdict: closest-to-stable so far, **not** a stable release candidate yet.
+
+Patch level vs PR #251 (verified via `git` + `gh pr view 251`):
+
+- PR #251 currently heads at `a5b568a8` (2026-12-24, `25.12.6-r10`,
+  pre-25.12.7 base). Local branch tip `7c799ef9` is **23 commits ahead**
+  (base move to 25.12.7/6.12.122, early dashboard/PON/EDL/failover/battery/
+  S3+MGLRU fixes, docs pending). So it is the same branch but **not** the
+  same patch level as the PR currently shows; PR #251 must be updated/pushed
+  to match. PR #251 description still says "proven on hardware" and needs
+  the open-corruption caveat before merge.
+
+Unit scope:
+
+- `Docs/Kernel Panics/README.md` tracks the same random-pointer/kmem-cache
+  corruption family on four boards; HM-MIFIB-V12 alone has six records
+  (10-29, 12-10, 12-15, 12-16 ×3) on 6.12.112 including kmalloc-4k freelist
+  and `bam_dmux` object-head corruption. So the crash class is **not unique
+  to this MF601 unit**, though MF601's early-boot instances are distinctive.
+- Only one MF601 OpenWrt unit (`fe41ca7`) has been tested; the spare MF601
+  runs stock Android stably, and Null 6.6 on the test unit also panicked
+  early (T32). Unit-specific hardware/rail/DDR weakness is therefore not
+  excluded; a second MF601 and same-image HM-MIFIB-V12 run are needed to
+  separate unit vs board/firmware.
+
+Release recommendation: do not tag/promote production stable now. Freeze
+this baseline and keep soaking; optionally update PR #251 truthfully (push
+pending and reviewer/CI check) and, if an early image is needed, publish only
+a TEST/prerelease labelled experimental with the known random-crash warning.
+Stable gate suggestion: ≥24 h idle+traffic + ≥20 reboot/sysupgrade cycles
+with zero oopses across ≥2–3 units (including another MF601 and an
+HM-MIFIB-V12) plus a decision on the remaining corruption root cause.
+
+### T36 — 2026-12-26: cross-board validation build — mifib-v12 on the 25.12.7 base
+
+To test whether the 25.12.7 branch changes are stable on another board
+(`mifib-v12`, current field unit stable on `release-9` for >1 day), built
+`mifib-v12` locally from the same local branch:
+`feat/mf601stc-v02-main-port` HEAD `7c799ef9` (functional tree clean,
+`./build.sh guard` in sync, version `25.12.7-r1`, kernel `6.12.122`).
+
+- Command: `./build.sh build mifib-v12` — **BUILD_EXIT=0, 432 s**; log
+  `/home/shaanair/build-mifib-v12-25127.log`.
+- Outputs in `openwrt/bin/targets/msm89xx/msm8916/`:
+  - `...-mifib-v12-squashfs-boot.img` sha256
+    `0c00abca94427a55be8b87bc02bb7dc339b148e3cfa2b4250d56d638059d8c88`
+  - `...-mifib-v12-squashfs-sysupgrade.bin` sha256
+    `c319b633a3b9afb2ffdc226cc2635fbc309447fe8eeaf3974b87e58bb25a2bc6`
+    (45,220,124 B)
+  - `...-mifib-v12.manifest` sha256
+    `d247f66ffae3a730c68526c7a6176b784786c0e9ce4d59067e0a35f84b6a5d27`
+    (`kernel - 6.12.122~b73ff9ff…-r1`, `base-files - 1725~be3d18fc70`)
+  - `recovery-mifib-v12.img` sha256
+    `433e4f40aef53ac311ed45b0ffb13db1cf48aa22ab4f3d840ce0b018d205d17c`
+    (12,791,808 B)
+  - `...-mifib-v12-firmware.zip` sha256
+    `c6b5797573f54cf223932b571c414b3cd92417510c0f31f570101171165536b0`
+- Boot kernel verified as `Linux version 6.12.122 … #0 SMP PREEMPT`;
+  mifib-v12 cmdline is the base default
+  `earlycon console=tty0 console=ttyMSM0,115200 root=/dev/mmcblk0p14 rootfstype=squashfs rootwait`
+  (no `panic=5 oops=panic init_on_alloc/free`; those are MF601-only).
+- Not flashed or pushed; waiting for user hardware soak on the mifib-v12
+  unit. Testing plan: flash sysupgrade (backup first), run ≥24 h with
+  idle/network load and reboot checks, watch `/sys/fs/pstore` + `dmesg`
+  warnings; if clean, this validates the shared 25.12.7 branch for other
+  boards while MF601 remains a warned/experimental release.
+
+### T37 — 2026-12-26: mifib-v12 10-cycle normal reboot test on the 25.12.7 build
+
+User restored the r9 config onto the fresh 25.12.7 `mifib-v12` image and
+asked for a reboot soak. Ran 10 consecutive normal `sync; reboot` cycles
+(graceful userspace reboot via `/sbin/reboot`), polling SSH over the USB
+management link (`192.168.9.1`, host static `192.168.9.243/24` with no
+default route) and archiving health/pstore/dmesg after each boot.
+
+Result: **10/10 clean, no crashes or warnings.**
+
+- All boot IDs changed per cycle:
+  `5403b019…` → `218a456f…` → `d940e90b…` → `544a833f…` → `07e5b2d5…` →
+  `d543b909…` → `e57c3c0d…` → `0b6308c7…` → `724a41de…` → `744e1cd6…`
+- Each reboot returned in 46–52 s; uptime at first health capture ~37–39 s;
+  `watchdog bootstatus=0`, `dmesg` warning/Oops/BUG count **0** on every cycle.
+- No `Kernel panic`, `Unable to handle`, `Oops`, `Internal error` or kernel
+  `WARNING:` signatures in any `dmesg` or archived `pstore` across all 10
+  cycles.
+- Host journal shows exactly one USB disconnect/re-enumeration per cycle
+  (no hidden extra resets).
+- Final boot (uptime ~62 s): `wwan0` up `100.69.148.121/30`, default via
+  `wwan0`, ModemManager connected to Airtel, `wget http://openwrt.org` =
+  HTTP_OK, Wi-Fi/LAN normal. (The earlier post-restore dead RX-on-`wwan0`
+  bearer did not recur on any of the 10 reboots.)
+- Host networking kept internet on WiFi only: NetworkManager profile
+  `usb-test-nodflt` (`enu1i2` 192.168.9.243/24, `never-default=yes`, IPv6
+  off); host default route stayed on `wld0`.
+- Raw artifacts: `/tmp/opencode/mifib-reboot-test-20261226-215128/` with
+  per-cycle `health.txt`, `dmesg.txt`, `pstore.txt` and `run.log`.
+
+This is a clean reboot-stability pass for the shared 25.12.7 branch on
+mifib-v12; longer soak and a fresh-overlay `sysupgrade -n` test remain.
+
+### T38 — 2026-12-26: prepare 25.12.7-r1 release with experimental MF601 warning
+
+User accepted the evidence (mifib-v12 10/10 reboot test; MF601 experimental
+only) and directed release of **25.12.7-r1 for all boards with an explicit
+MF601 warning**. Release preparation in the tree:
+
+- `version` was already `25.12.7-r1` (base bump `3fb620df`).
+- `RELEASE_NOTES.md` rewritten as the single `v25.12.7-r1` entry: prominent
+  MF601 experimental warning (random kernel memory corruption open; keep
+  backups; no frozen `recovery-mf601stc-v02.img` yet), 25.12.7/6.12.122 base,
+  MF601 board summary, HARD reboot reset, adaptive battery current limiting,
+  LCD/early-dashboard/recovery work, PR #247 fixes, mifib-v12 validation.
+- `README.md`: added `mf601stc-v02` to Supported Devices with ⚠️ and an
+  experimental warning paragraph; added MF601 to the GPT_RECOVERY/recovery
+  board lists. `Docs/Boards/README.md` now links the MF601 notes.
+- `Docs/Boards/MF601STC_V02.md` status/§19.4 records the release decision;
+  `msm89xx/recovery/README.md` notes MF601 has no frozen recovery image yet.
+- CI release workflow (`.github/workflows/build-and-release.yml`):
+  - base-files release-floor check now treats a missing
+    `releases/<base>/published-versions.json` (HTTP 404) as a normal first
+    release on a new base (notice, not failure); real fetch/HTTP failures still
+    gate.
+  - generated `firmware.json` entries can carry per-device notes:
+    `scripts/gen-firmware-manifest.py --device-notes DEVICE=TEXT` is passed the
+    EXPERIMENTAL MF601 warning for `generic-mf601stc-v02`, so the LuCI
+    firmware-upgrade page and `firmware-upgrade` CLI show it for that board
+    only.
+  - all 14 `diffconfigs/*` boards (including `mf601stc-v02`) are in the release
+    matrix; `RECOVERY_SOURCE_TAG` remains `v25.12.6-r4` with the four frozen
+    recovery assets it actually contains (MF601 recovery asset not uploaded).
+- Mifib-v12 pre-release validation summary: built `mifib-v12` locally on
+  25.12.7-r1 (`BUILD_EXIT=0`, T36); after `Perform Reset`, first fresh boot
+  was clean but transiently lacked internet for ~2–4 min while
+  `msm-firmware-dumper` populated `/lib/firmware` and LTE attached (expected);
+  restoring r9 config rebooted into a TX-only dead first LTE bearer on `wwan0`
+  (RX=0), which `modem-bearer-watchdog` recovered via Stage-3 SSR by moving
+  the bearer to `wwan1` (internet + firewall reload verified); the subsequent
+  10 normal reboot cycles were all clean (T37). The frozen r9-config backup
+  used is `/tmp/opencode/mifib-v12-r9-config/r9-config-clean-20261226.tar.gz`
+  (sha256 `c5ae1ff7…`).

@@ -1,12 +1,20 @@
 # MF601STC_V02 — USB / Wi-Fi bring-up (headless boot)
 
-Status: **RESOLVED (2026-12-25)** — the board boots cleanly from a fresh
-`sysupgrade -n` (USB NCM/ACM, Wi-Fi AP, LCD dashboard, modem, battery,
-cpufreq 200/400/800 MHz all work). The first-boot-reset root cause was the
-QCOM interconnect provider left enabled on the main-port branch; see §17
-and `MF601STC_V02_PORTING_PROGRESS.md`. The earlier bring-up history is
-kept below unchanged. This document records every
-test run so the next session can resume without repeating work.
+Status: **PORT WORKS / STABILITY OPEN (2026-12-26; shipping as EXPERIMENTAL in
+25.12.7-r1)** — board bring-up, USB NCM/ACM, Wi-Fi AP, LCD dashboard, modem,
+battery and cpufreq 200/400/800 MHz all work from a fresh `sysupgrade -n`,
+and the best local stage so far has run clean for ~1 h (T26) and is currently
+soaking (T35). **Not a stable quality claim**: random kernel memory corruption
+is still open (early-boot panics including T34), and it is not yet known
+whether that is unit-specific or shared with other boards. The 25.12.7-r1
+release ships this board as experimental with explicit warnings (§19.4). The
+exact best-known baseline, patch level vs PR #251 and release assessment are
+in §19; the historical
+first-boot-reset root cause was the QCOM interconnect provider left enabled
+on the main-port branch, see §17 and
+`MF601STC_V02_PORTING_PROGRESS.md`. The earlier bring-up history is kept
+below unchanged. This document records every test run so the next session
+can resume without repeating work.
 
 Build codename: `mf601stc-v02` · patch 889 (board DTS) + 890 (peripheral
 carve-out). Branch: `test/mf601stc-v02`.
@@ -1024,3 +1032,135 @@ Full evidence and the early LCD/dashboard + reboot-reset work are in
   **OpenWrt 25.12.7 / Linux 6.12.122** (contains 6.12.113–122 stable fixes
   and MGLRU 895–897 natively), then port MF601STC_V02 onto that base and
   re-run the stress/reboot/sysupgrade validation there.
+
+## 19. 2026-12-26 — best-known baseline, patch level vs PR #251, scope and release assessment
+
+### 19.1 Current best-known baseline ("closest to stable so far")
+
+Source: local branch `feat/mf601stc-v02-main-port` at commit
+`7c799ef9175b926af5151e12829eee9dd698a845` (project version `25.12.7-r1`,
+base OpenWrt `25.12.7` / Linux `6.12.122`); working tree has only Docs
+changes/uncommitted logs, no functional edits.
+
+On-device / artifact identity:
+
+| Item | Value |
+|---|---|
+| p13 boot (on device) | `f4b0f4abace7281c5c65f150a4f1fe5c5b19024c181536f6c2dffcb122fe8b4e` (6,934,528 B) |
+| p14 rootfs (on device) | `ab0d720fe317024c33d58e8aac648f648f00ecc3280a7419c94a35b35076f5bd` (29,733,888 B) |
+| Full boot.img baseline | `106b3e9035268060387c9912b0ad45167795fb240350c914f94c6d9280c02892` (`/tmp/opencode/candidate-revert-lru-boot.img`; same as `openwrt/bin/...-squashfs-boot.img`) |
+| Full sysupgrade baseline | `392b28ae2b392ed6045dbc7171b14660a3f38529ce04fbef35a684d861e3deed` (`/tmp/opencode/candidate-revert-lru-sysupgrade.bin`) |
+| Cmdline | `earlycon ignore_loglevel panic=5 oops=panic console=tty0 console=ttyMSM0,115200 root=/dev/mmcblk0p14 rootfstype=squashfs rootwait init_on_alloc=1 init_on_free=1` |
+| Soak runtime tweak | MGLRU runtime-disabled (`/sys/kernel/mm/lru_gen/enabled=0x0000`) after every boot to match the T26 soak; default is `0x0001` on boot |
+
+Evidence on this exact stage:
+
+- T24: 4 consecutive clean `reboot -f` cycles; LCD/early dashboard ~3.4/5.5 s.
+- T25: MGLRU reclaim crash (`lru_gen_del_folio`) reproducible before the
+  fix; after `S3=1.35 V` + native 6.12.122 MGLRU fixes, a 10-minute 3-worker
+  32 MiB write/sha256 stress ran clean. A remaining kmalloc-4k freelist
+  corruption still appeared on 25.12.6 (T25/T23).
+- T26: best single clean run so far: **4058 s (~67.6 min)** uptime with
+  24 MiB `/dev/urandom` write+sha256 stresses every 5 min, and `sysupgrade -n`
+  completed at 4014 s — but post-sysupgrade boots failed at ~0.8 s
+  (`fwnode_links_purge_consumers`, `arch_timer_set_next_event_virt_mem`,
+  RCU self-stall), so it is not stable.
+- T27–T28: ISB/halt-arbiter experiments still rebooted/crashed (18 USB
+  disconnect cycles; boot-time 0.496 s slab panic).
+- T32–T33: same baseline image restored to p13/p14 with fresh p15 and clean
+  boot (`boot 83d38161…` ≥96 s; `48413963…` healthy at 186 s).
+- T34: random corruption recurred on this baseline at ~14 min
+  (`48413963…` reset at 19:52:03), followed by an early-boot `finish_swait`
+  NULL panic at 0.835 s and a `panic=5` auto-reboot. Current boot
+  `7023f946-91da-497a-81c4-407139117db6` was healthy at uptime 1590 s
+  (~26.5 min, 20:18 local), `lru=0x0000`, `warn=0`, `bootstatus=0`.
+
+Verdict: this is the **closest-to-stable stage so far**, but the longest
+clean single run is ~1 h and random corruption still fires within minutes to
+hours, including in early boot. It is a bench baseline / release candidate
+at best, not a proven stable firmware.
+
+### 19.2 Patch level vs PR #251
+
+- PR #251 on GitHub (`feat/mf601stc-v02-main-port`) currently points at
+  `a5b568a8255a870c19d62187edbcd7d117df0eb9` (2026-12-24, project version
+  `25.12.6-r10`, pre-25.12.7 base). The local branch tip `7c799ef9` is
+  **23 commits ahead** of that (`version` `25.12.7-r1`, base 25.12.7 /
+  6.12.122, early dashboard/PON/EDL/failover/battery/S3/MGLRU/PR#247 fixes,
+  docs pending).
+- So the baseline is the same *branch* as PR #251 but **not the same patch
+  level as PR #251 currently shows**. Pushing these 23 commits (after commits
+  for the pending docs) would update PR #251 to the tested patch level.
+  Before merging, the PR title/description ("proven on hardware") must be
+  corrected to state that the board works but random kernel memory
+  corruption is still open.
+
+### 19.3 Is the crash only on this unit? Other boards (HM-MIFIB-V12 etc.)
+
+No, the same class of random pointer corruption has been recorded on other
+boards; it is **not proven to be unique to this MF601 unit**:
+
+- `Docs/Kernel Panics/README.md` indexes 19 incidents across four boards
+  (MF601, HM-MIFIB-V12, UFI001B, HMU05) with garbage-pointer/kmem-cache
+  signatures; the suspected shared corruptors are `qcom_bam_dmux` and
+  `wcn36xx` (not yet proven).
+- **HM-MIFIB-V12** has repeated same-family crashes on 6.12.112: corrupted
+  `kmem_cache *` killing init at ~8 h 12 m (2026-10-29), kmalloc paging fault
+  in the SMD IRQ path at 54 s (12-10), `nf_nat_setup_info` garbage pointer
+  at 168 s (12-15), `pskb_expand_head`/`ip_forward` garbage pointer at 47 s
+  (12-16), kmalloc-4k freelist Oops storm (12-16), and a zeroed
+  `bam_dmux` object head from an ethtool ioctl (12-16). None has a fix.
+- **MF601** specifically has only **one OpenWrt test unit** (`fe41ca7`),
+  while the second/touched MF601 is the stock Android reference unit —
+  stock Android runs stable (5 h+ reference), and the 6.6 Null kernel on
+  the OpenWrt test unit also panicked early (T32). That shows the hardware
+  can run a stable OS, but does not isolate unit hardware from kernel/DTS/
+  bootloader/configuration; unit-specific silicon/DDR/rail weakness is not
+  excluded. Testing another MF601 and an HM-MIFIB-V12 on the same 25.12.7
+  image would answer whether MF601's early-boot crashes are board-specific.
+
+### 19.4 Release recommendation and next steps
+
+**Update 2026-12-26 — release decision:** after the `mifib-v12` 10-cycle
+clean reboot test on 25.12.7-r1 (T37) and the user's decision, the baseline is
+included in the **25.12.7-r1 release for all boards**, with `mf601stc-v02`
+marked **EXPERIMENTAL** and this warning carried in `RELEASE_NOTES.md`,
+`README.md` and the per-board `firmware.json` notes. This is not a
+stable-MF601 claim; the remaining validation/root-cause items below still
+apply. The frozen recovery asset list is unchanged (`mf601stc-v02.img` is not
+attached yet, so MF601 `flash.sh --mode migrate` needs a separately verified
+recovery image).
+
+**Original recommendation (still the standard for a stable MF601 release):**
+Do not promote this as a stable production release yet. It is the best
+local baseline, so preserving/documenting it is right, but the observed
+crash rate is incompatible with a "stable" claim on unattended devices.
+
+Suggested path:
+
+1. **Freeze the baseline** (done in this section + T35) and keep the target
+   soaking with `crashwatch` archiving pstore on every boot; leave MGLRU at
+   `0x0000` for comparability and note that default boot is `0x0001`.
+2. **Update PR #251 truthfully** (needs explicit push approval): push the 23
+   commits + docs so PR #251 matches the tested patch level, run local
+   tests + CI build, and add a known-issue section/description that random
+   kernel memory corruption is open. Do not merge to `main` as "proven/
+   stable" until the release gate below is met — or merge only if the
+   project explicitly wants an experimental board port.
+3. **If an early build is needed**, publish it only as a TEST/prerelease
+   (`Docs/RELEASING_FIRMWARE.md`) labelled experimental for MF601, with a
+   clear "may reboot/crash; early-boot panics observed; flash only via
+   EDL/recovery with backups" note. Keep production channels/tags off it.
+4. **Multi-unit validation before stable**: test at least 2–3 MF601 units
+   and one HM-MIFIB-V12 on the same 25.12.7/6.12.122 build; require e.g.
+   ≥24 h idle+traffic soak and ≥20 clean reboots/sysupgrade cycles with
+   zero oopses across units. Check whether corruption scales with MF601
+   specifically (shared firmware/DTS issue) or with a particular unit.
+5. **Targeted root cause**: since MF601 early-boot crashes happen before
+   userspace (`0.3–0.8 s`), split the two possibilities: (a) reproduce on a
+   second MF601 to rule hardware in/out; (b) compare early-boot memory
+   layout/voltage with the stable stock Android and Null 6.6 reference
+   (DDR/CPR/rails already partly tested); (c) on the shared crash class,
+   test the `qcom_bam_dmux` / `wcn36xx` suspects and collect identical
+   crash fingerprints across boards; (d) keep bootloader unchanged (user
+   decision) unless a later controlled experiment justifies it.

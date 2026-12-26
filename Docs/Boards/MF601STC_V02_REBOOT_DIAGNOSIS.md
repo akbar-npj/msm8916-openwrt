@@ -86,4 +86,14 @@ edl rs $((START + 2)) 1 sb.bin && od -An -tx1 -j 56 -N 2 sb.bin
 On next boot `lib/preinit/79-check-rootfs-data` finds no primary
 superblock and reformats with `mkfs.ext4 -q -F -L rootfs_data` — a true
 factory-clean overlay. (Executed successfully 2026-12-22: superblock
-`53 ef` → `00 00`, fresh firstboot followed.)
+`53 ef` → `00 00`, fresh firstboot followed; repeated 2026-12-26 T33.)
+
+**Do not use `edl reset` to leave EDL after software EDL entry.** After
+`/sbin/reboot-edl -f` the EDL boot cookie survives a firehose `reset`, so
+the unit immediately re-enumerates as `05c6:9006` (QHSUSB/SBL1 DLOAD) and
+never runs the new p13 image (observed T32/T33, 2026-12-26). Clear the
+cookie with a physical power-cycle (battery + USB disconnected ~5 s) or use
+the PR #247 hardware EDL testpoint (`FORCE_USB_BOOT` pad bridged to `FB`
+via 1–4.7 kΩ while plugging USB). Likewise, lk2nd's 3-strike failover can
+leave the unit in fastboot (`18d1:d00d`); a physical power-button reset
+cleared it in T33.

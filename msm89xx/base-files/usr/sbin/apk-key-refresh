@@ -1,5 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0-only
+# BOARDS: all - the key filename follows the shared OpenWrt 25.12.7 base.
 #
 # apk-key-refresh -- keep the akbar-npj custom-feed signing key in sync with
 # the canonical key published at a stable, version-independent URL, and warn

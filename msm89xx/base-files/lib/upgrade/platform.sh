@@ -1,5 +1,7 @@
 #!/bin/sh
 # MSM8916 eMMC sysupgrade dispatcher
+# BOARDS: all - shared sysupgrade path; /usr/bin/tr is needed by the fallback
+# partition-name cleanup and every board uses the same dispatcher.
 # Uses /bin/bash for robust pipeline execution, with POSIX ash fallback
 
 PART_NAME=firmware

@@ -1,4 +1,5 @@
 # Upstream OpenWrt 25.12.7 prebuilt binary packages (aarch64_generic).
+# BOARDS: all - shared upstream package feed URLs; no board-specific code.
 #
 # Signed with OpenWrt's release key at /etc/apk/keys/openwrt-25.12.pem.
 # Provides the full OpenWrt package set -- incl. telephony, which our own
