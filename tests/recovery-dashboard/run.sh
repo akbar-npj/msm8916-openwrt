@@ -118,6 +118,31 @@ else
     bad "recovery dashboardd process contract broken"
 fi
 
+if grep -Fq 'reboot-bootloader' "$INIT"; then
+    ok "/init mentions reboot-bootloader"
+else
+    bad "/init does not mention reboot-bootloader"
+fi
+if [ -x "$ROOT/msm89xx/recovery/irfs/sbin/reboot-bootloader" ] &&
+   grep -Fq '/sbin/reboot-mode-raw bootloader' "$ROOT/msm89xx/recovery/irfs/sbin/reboot-bootloader"; then
+    ok "recovery reboot-bootloader wrapper invokes bootloader mode"
+else
+    bad "recovery reboot-bootloader wrapper missing or wrong mode"
+fi
+if grep -Fq 'fastboot)' "$ROOT/msm89xx/recovery/irfs/www/cgi-bin/power" &&
+   grep -Fq '/sbin/reboot-bootloader' "$ROOT/msm89xx/recovery/irfs/www/cgi-bin/power"; then
+    ok "recovery web power CGI supports fastboot"
+else
+    bad "recovery web power CGI has no fastboot action"
+fi
+if grep -Fq 'b-fastboot' "$ROOT/msm89xx/recovery/irfs/www/index.html" &&
+   grep -Fq 'Reboot to Fastboot' "$ROOT/msm89xx/recovery/irfs/www/index.html" &&
+   grep -Fq 'power("fastboot"' "$ROOT/msm89xx/recovery/irfs/www/index.html"; then
+    ok "recovery web UI exposes Reboot to Fastboot"
+else
+    bad "recovery web UI is missing Reboot to Fastboot"
+fi
+
 RAMOOPS_PATCH="$ROOT/msm89xx/patches/893-arm64-dts-qcom-add-ramoops-to-uf02-uz801.patch"
 if [ -f "$RAMOOPS_PATCH" ] &&
    grep -Fxq '893-arm64-dts-qcom-add-ramoops-to-uf02-uz801.patch' "$ROOT/msm89xx/patches/series"; then

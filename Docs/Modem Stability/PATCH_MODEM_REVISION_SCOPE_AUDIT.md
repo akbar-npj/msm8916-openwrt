@@ -165,6 +165,11 @@ strong evidence it does not need it. Read the revision difference as a **runtime
 behavioural** one — V2.0 does not hit the race despite the identical A2 code — not as a
 missing-workaround.
 
+> **Update 2026-12-27 — superseded for UFI001B.** The user requested enabling
+> the driver-managed A2 hold on UFI001B as well for the next release; patch 806
+> now sets `qcom,a2-pin` on `&bam_dmux` for UFI001B, matching the other
+> boards.
+
 > **Update 2026-10-10 — scope clarified.** This recommendation is specifically about
 > **UFI001B** (modem `MPSS.DPM.2.0.2`, V2.0), which is the only board the 12 h run
 > covered. It does **not** bar the other V1.0 boards. **UF02** carries the *same*

@@ -111,7 +111,7 @@ config recovery 'recovery'
 	# (a separate, HMUF02-V5-gated service).
 	#
 	# The A2 pin now lives in the DRIVER (kernel patch 848).  The HMUF02-V5,
-	# UF02, UZ801, MIFIB V12, UF896 and UFI003 board DTSes set "qcom,a2-pin"
+	# UF02, UZ801, MIFIB V12, UF896, UFI003 and UFI001B board DTSes set "qcom,a2-pin"
 	# on &bam_dmux, so bam_dmux_probe() calls
 	# pm_runtime_forbid() (== power/control=on) and the A2 never powers down.
 	# There is no userspace holder any more; the runtime knob is the module

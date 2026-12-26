@@ -1851,3 +1851,43 @@ left it in EDL; stock GPT and bootloader dumps were verified (`sbl1`
 - Follow-up PR carries the gate/tests/docs and adds `mf601stc-v02` to the
   frozen-recovery workflow list; the verified recovery image is uploaded to
   the frozen recovery source tag so later releases attach it automatically.
+
+### T41 — 2026-12-27: MF601 failover target → recovery, recovery → fastboot, UFI001B A2 hold
+
+User requested these source changes for the next firmware build (explicitly no
+local firmware compile/flash this round; existing `v25.12.7-r1` build is not
+changed):
+
+- **MF601 boot-failover target is now recovery** after three failed boots:
+  - lk2nd patch `001` selects `boot_into_recovery = 1` when
+    `BOOT_FAILOVER_TARGET_RECOVERY` is defined, else keeps the previous
+    `boot_into_fastboot = 1` default.
+  - `generate_firmware.sh` maps `*mf601stc-v02*` to
+    `_auto_failover=recovery` (all other boards default `fastboot`), supports
+    `BOOT_FAILOVER_TARGET=recovery|fastboot` as an explicit override, includes
+    the target in the lk2nd build-cache stamp, strips stale
+    `DEFINES += BOOT_FAILOVER_TARGET_RECOVERY=` lines, and emits
+    `DEFINES += BOOT_FAILOVER_TARGET_RECOVERY=1` for MF601 only.
+  - `tests/lk2nd-fastboot-failover` updated to 10 checks (target selection in
+    patch, MF601 recovery target, other-board fastboot default, comments);
+    local run will be recorded with the follow-up commit.
+- **Recovery can now reboot back to fastboot**:
+  - new executable `msm89xx/recovery/irfs/sbin/reboot-bootloader` invokes
+    `/sbin/reboot-mode-raw bootloader` (a symlink to `reboot-mode-raw` would
+    default to `edl`, so a wrapper is used).
+  - recovery web UI (`www/index.html`) adds **Reboot to Fastboot** and
+    `www/cgi-bin/power` accepts `action=fastboot` → `/sbin/reboot-bootloader`.
+  - recovery `/init` banner/status and `lcd_banner` mention
+    `/sbin/reboot-bootloader`; `Docs/RECOVERY/README.md` and
+    `msm89xx/recovery/README.md` document it. A rebuilt/frozen recovery image
+    is needed for these userspace changes to appear on devices (next
+    recovery rebuild; existing frozen asset stays `a010fbb7…`).
+- **UFI001B enables the A2 modem hold**:
+  - patch `806-arm64-dts-qcom-add-msm8916-generic-ufi001b.patch` now adds
+    `&bam_dmux { qcom,a2-pin; };` (same driver-managed `pm_runtime_forbid()`
+    hold as HMUF02-V5/UF02/UZ801/UFI003/etc.); patch `851`/`849` comments and
+    `msm89xx/base-files/etc/config/modem-watchdog` and `Docs/Boards/UFI001B.md`
+    updated accordingly.
+- **PR #254**: all of the above added as a follow-up commit on the
+  `fix/mf601-stock-bootloader-gate` branch/PR; not compiled into a local
+  firmware image or the in-flight `25.12.7-r1` release workflow.

@@ -65,7 +65,8 @@ recovery: hold it while plugging USB to reach `05c6:9008` (see
 `msm89xx/image/generate_firmware.sh`: `*mf601stc-v02*` selects
 `EDL_KEY_GPIO=34 active_low=1`, and lk2nd patch `001` posts
 `VOLUMEUP+VOLUMEDOWN`). Recovery is still reachable via the WPS button
-(GPIO 107), the 3-strike fastboot failover, or `reboot recovery`.
+(GPIO 107), the 3-strike boot failover (MF601 now targets recovery), or
+`reboot recovery`.
 
 ### b) From a running system
 
@@ -88,9 +89,13 @@ magic 0x4C4B4643 ("LKFC") | count | padding to 512 bytes
 
 Every normal boot increments it; `S99recovery-bootcount` (from `reboot-edl`)
 clears it once userspace is up.  At `count >= 3` the bootloader clears the
-cookie and boots **fastboot** instead.  A healthy system resets the
-counter on every boot and never trips it — this is the only rescue path for a
-board whose boot partition is broken **and** which has no recovery key.
+cookie and boots the configured failover target: **recovery** on MF601
+(`BOOT_FAILOVER_TARGET_RECOVERY=1`, selected automatically by
+`generate_firmware.sh` because its recovery image is hardware-verified), or
+**fastboot** on other boards (default; boards without a recovery partition
+stay inert). A healthy system resets the counter on every boot and never
+trips it — this is the automatic rescue path for a board whose boot partition
+is broken **and** which has no recovery key.
 
 ### d) From the bootloader (`fastboot`)
 
@@ -103,6 +108,11 @@ fastboot reboot recovery     # boot the recovery partition (RECOVERY_MODE)
 fastboot oem edl             # Emergency Download, 05c6:9008
 fastboot reboot bootloader   # back to fastboot (stock behaviour)
 ```
+
+From recovery itself, the same bootloader target is available through the web
+UI **Reboot to Fastboot** button, `/sbin/reboot-bootloader`, or
+`/sbin/reboot-mode-raw bootloader`; `/sbin/reboot-edl` enters EDL.  (The web
+UI’s **Reboot** goes back to normal OpenWrt.)
 
 `fastboot reboot edl` does **not** work with android-tools: the *client*
 rejects `edl` as an unknown reboot target before it ever talks to the device,
@@ -119,8 +129,10 @@ rewritten.  You need:
 
 1. A `flash.sh` run with `GPT_RECOVERY=1` in the device profile (all eight
    boards above ship it that way).
-2. `aboot.mbn` built with `BOOT_FAILOVER_COUNT=3` — `generate_firmware.sh`
-   injects it automatically when it builds the firmware zip.
+2. `aboot.mbn` built with `BOOT_FAILOVER_COUNT=3` (and
+   `BOOT_FAILOVER_TARGET_RECOVERY=1` if the failover target should be recovery
+   instead of the default fastboot; MF601 sets this automatically) —
+   `generate_firmware.sh` injects both when it builds the firmware zip.
 3. `recovery-<board>.img` flashed into `recovery`, and `reboot-edl` **r4 or
    newer** in the running rootfs (that is what provides
    `/etc/rc.d/S99recovery-bootcount`).

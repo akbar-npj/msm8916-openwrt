@@ -782,8 +782,10 @@ way. Our lk2nd build does:
   key codes.
 - **Recovery is still reachable**: WPS (GPIO107) is lk2nd's default
   VOLUMEUP target, so holding WPS at power-on boots the recovery partition;
-  the 3-strike boot failover still drops into fastboot, and `fastboot oem edl`
-  / `fastboot reboot edl` / OpenWrt `reboot-edl` remain available.
+  the 3-strike boot failover now targets recovery on MF601 (was fastboot),
+  and `fastboot oem edl` / `fastboot reboot edl` / OpenWrt `reboot-edl`
+  remain available. Recovery itself can reboot to fastboot through its web UI
+  or `/sbin/reboot-bootloader`.
 - **Plain upstream lk2nd** (or our build before this change) maps GPIO34 to
   `KEY_HOME` / no key, which enters **fastboot**, not EDL. From lk2nd fastboot,
   `fastboot oem edl` or `fastboot reboot edl` enters 9008.
@@ -1135,6 +1137,15 @@ and a 30-minute mixed stress run passed without a crash (T40). The 24-cycle
 reboot run still ended with a failure at cycle 24 and a hidden boot anomaly at
 cycle 10, and a clean stress run is not a stability proof — MF601 remains
 **EXPERIMENTAL**.
+
+**Update 2026-12-27 (next release):** the MF601 boot failover target is being
+changed from fastboot to the hardware-verified recovery partition
+(`BOOT_FAILOVER_TARGET_RECOVERY=1` from `generate_firmware.sh`; other boards
+stay on fastboot), and recovery now exposes a fastboot reboot path
+(`/sbin/reboot-bootloader` and the web UI **Reboot to Fastboot** button).
+UFI001B also enables the driver-managed `qcom,a2-pin` A2 power-rail hold.
+These are source changes queued for the next firmware build, not part of the
+already-running `25.12.7-r1` release build.
 
 **Original recommendation (still the standard for a stable MF601 release):**
 Do not promote this as a stable production release yet. It is the best

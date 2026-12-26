@@ -13,7 +13,7 @@
 + * vote and then asserts a2_power.c:1189.  The driver turns this property
 + * into pm_runtime_forbid() on &bam_dmux, i.e. it holds power/control=on
 + * forever -- the same thing the userspace modem-a2-hold script used to do.
-+ * UFI001B and MF800B do not set it and keep the normal runtime-suspend
++ * MF800B does not set it and keeps the normal runtime-suspend
 + * behaviour.
 + */
 +&bam_dmux {
@@ -33,7 +33,7 @@
 + * to the same A2 quiesce wedge (a2_power.c:1189).  The driver turns this
 + * property into pm_runtime_forbid() on &bam_dmux, i.e. it holds
 + * power/control=on forever -- the same thing the userspace modem-a2-hold
-+ * script used to do.  UFI001B and MF800B do not set it and keep the normal
++ * script used to do.  MF800B does not set it and keeps the normal
 + * runtime-suspend behaviour.
 + */
 +&bam_dmux {
