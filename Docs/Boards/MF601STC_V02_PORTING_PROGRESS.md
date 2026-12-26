@@ -1879,9 +1879,16 @@ changed):
     `www/cgi-bin/power` accepts `action=fastboot` → `/sbin/reboot-bootloader`.
   - recovery `/init` banner/status and `lcd_banner` mention
     `/sbin/reboot-bootloader`; `Docs/RECOVERY/README.md` and
-    `msm89xx/recovery/README.md` document it. A rebuilt/frozen recovery image
-    is needed for these userspace changes to appear on devices (next
-    recovery rebuild; existing frozen asset stays `a010fbb7…`).
+    `msm89xx/recovery/README.md` document it.
+  - Built locally with `./build-recovery.sh mf601stc-v02` (size 12,752,896 B,
+    sha256 `4318bb3253e5150b219a50781cee7af3c8ebb7a06f9b6fb2a5cde0bdab572801`)
+    and tested on hardware: p17 write verified by readback, `reboot-recovery -f`
+    booted `c932e329-…` with fb0, SSH, Wi-Fi AP and web UI `Reboot to Fastboot`;
+    both `/sbin/reboot-bootloader` and `POST /cgi-bin/power?action=fastboot`
+    reached fastboot (`18d1:d00d`, `fe41ca7`), then `fastboot reboot` returned to
+    production `5923dd0c-…` (`warn=0`). The new image was uploaded to the
+    frozen-recovery source tag `v25.12.6-r4` (clobbering the old `a010fbb7…`
+    asset).
 - **UFI001B enables the A2 modem hold**:
   - patch `806-arm64-dts-qcom-add-msm8916-generic-ufi001b.patch` now adds
     `&bam_dmux { qcom,a2-pin; };` (same driver-managed `pm_runtime_forbid()`
@@ -1889,5 +1896,8 @@ changed):
     `msm89xx/base-files/etc/config/modem-watchdog` and `Docs/Boards/UFI001B.md`
     updated accordingly.
 - **PR #254**: all of the above added as a follow-up commit on the
-  `fix/mf601-stock-bootloader-gate` branch/PR; not compiled into a local
-  firmware image or the in-flight `25.12.7-r1` release workflow.
+  `fix/mf601-stock-bootloader-gate` branch/PR; no full firmware image was
+  compiled into the in-flight `25.12.7-r1` release workflow. The rebuilt
+  recovery image (`4318bb32…`) and the gated MF601 flash/firmware assets are
+  uploaded/updated on the release/download page separately after the release
+  build completes.

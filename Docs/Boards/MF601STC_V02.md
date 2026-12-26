@@ -1132,7 +1132,7 @@ stable-MF601 claim; the remaining validation/root-cause items below still
 apply. **Update 2026-12-27:** MF601 `flash.sh --mode migrate` now preserves the
 unit's stock `sbl1`/`rpm` (saved before repartitioning and written back;
 `tz`/`hyp`/`aboot` are still replaced), a hardware-verified
-`recovery-mf601stc-v02.img` (`a010fbb7…`) is included in the recovery assets,
+`recovery-mf601stc-v02.img` (`4318bb32…`) is included in the recovery assets,
 and a 30-minute mixed stress run passed without a crash (T40). The 24-cycle
 reboot run still ended with a failure at cycle 24 and a hidden boot anomaly at
 cycle 10, and a clean stress run is not a stability proof — MF601 remains
