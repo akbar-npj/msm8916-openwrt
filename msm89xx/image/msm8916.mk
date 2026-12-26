@@ -308,4 +308,36 @@ define Device/generic-mf800b-lcd
 endef
 TARGET_DEVICES += generic-mf800b-lcd
 
+define Device/generic-mf601stc-v02
+	$(Device/msm8916)
+	DEVICE_VENDOR := Generic
+	DEVICE_MODEL := MF601STC_V02
+	DEVICE_DTS := msm8916-generic-mf601stc-v02
+	SUPPORTED_DEVICES := mf601stc-v02,generic
+	FILESYSTEMS := squashfs
+	# THWC MF601 (PCB silk MF601STC_V02), not an HM-MIFIB-V18 variant.
+	# Same 4 GB eMMC and partition layout as generic-mifid.
+	GPT_TOT_SECTORS := 7634944
+	GPT_RECOVERY := 1
+	# ignore_loglevel: this unit is diagnosed from the 128x128 panel console,
+	# so nothing may be filtered out of the boot log.
+	# console=tty0: bind fbcon to the LCD panel (as on generic-mifid), so
+	# kernel boot text and shutdown messages appear on the panel; the
+	# dashboard daemon repaints over it when it starts (S96). Without it
+	# the panel stays at the pinctrl default (lit, blank) until the
+	# dashboard paints fb0. ttyMSM0 stays the serial fallback.
+	# panic=5 + oops=panic: an oops becomes a warm reset (ramoops survives
+	# it) instead of a silent hang, so the next boot can read the record.
+	CMDLINE := "earlycon ignore_loglevel panic=5 oops=panic console=tty0 console=ttyMSM0,115200 root=/dev/mmcblk0p14 rootfstype=squashfs rootwait init_on_alloc=1 init_on_free=1"
+	DEVICE_PACKAGES := msm89xx-scripts wpad-basic-wolfssl rmtfs uci-usb-gadget \
+		block-mount f2fs-tools tar \
+		msm-firmware-dumper reboot-edl qcom-carrier-autocfg \
+		464xlat kmod-nat46 \
+		diag-efs diag-logtool msm89xx-firmware-upgrade luci-app-update-notify luci-app-led-setup \
+		luci-app-battery lcd-dashboard luci-app-lcd-dashboard \
+		qmi-raw wcn36xx-mf601 kmod-drm-panel-mipi-dbi \
+		kmod-sound-msm8916-voice alsa-utils
+endef
+TARGET_DEVICES += generic-mf601stc-v02
+
 endif

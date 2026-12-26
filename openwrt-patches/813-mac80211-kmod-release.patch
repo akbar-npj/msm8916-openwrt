@@ -1,0 +1,17 @@
+mac80211: bump PKG_RELEASE for custom wcn36xx patches on 6.18.67
+
+The custom wcn36xx patches change the shipped kmod/wireless drivers.
+Bump PKG_RELEASE above upstream 6.18.67-r1 so the custom feed version
+supersedes the stock package.
+
+--- a/package/kernel/mac80211/Makefile
++++ b/package/kernel/mac80211/Makefile
+@@ -11,7 +11,7 @@
+ PKG_NAME:=mac80211
+ 
+ PKG_VERSION:=6.18.67
+-PKG_RELEASE:=1
++PKG_RELEASE:=2
+ PKG_LICENSE:=GPL-2.0-only
+ PKG_LICENSE_FILES:=COPYING
+ 

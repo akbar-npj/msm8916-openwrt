@@ -80,9 +80,21 @@ Recent additions on top of the base port:
 | **`uf02`**    | `generic-uf02`    | Generic UF02 / UF2 Stick   | MSM8916 | 512 MB | 4 GB eMMC | Green / Blue / Red      |
 | **`mf800b`**  | `generic-mf800b`  | Generic MF800B 4G MiFi     | MSM8916 | 512 MB | 4 GB eMMC | Bi-colour WLAN/WAN      |
 | **`mifib-v12`** | `generic-mifib-v12` | HM-MIFIB-V12 4G LTE Dongle | MSM8916 | 512 MB | 4 GB eMMC | Bi-colour WLAN/WAN, 4-bar battery, SIM hot-swap |
+| **`mf601stc-v02`** ⚠️ | `generic-mf601stc-v02` | MF601STC_V02 (experimental — see warning) | MSM8916 | 512 MB | 4 GB eMMC | None (no LEDs); 128x128 ST7735S SPI LCD |
 | **`uf896`**     | `generic-uf896`     | UF896 (v1.1) 4G LTE Router  | MSM8916 | 512 MB | 4 GB eMMC | Tri-colour + charger/network/wifi/data LEDs |
 | **`jz02`**      | `generic-jz02`      | JZ02 Battery MiFi (3 SIM switch lines) | MSM8916 | 512 MB | 4 GB eMMC | Network tri-colour + Wi-Fi red + battery red/green |
 | **`jz0145`**    | `generic-jz0145`    | JZ0145 V33 Stick | MSM8916 | 512 MB | 4 GB eMMC | Green / Blue / Red |
+
+> ⚠️ **MF601STC_V02 (`mf601stc-v02`) is EXPERIMENTAL.** The board port works
+> (LCD/dashboard, WCN3620 Wi-Fi, LTE modem, battery, USB NCM/ACM, audio and
+> 200/400/800 MHz CPU), but a **random kernel memory corruption bug is still
+> open on this board**: early-boot panics and occasional crashes/resets have
+> been observed on the tested unit. Do not deploy it unattended; keep EDL/radio
+> backups and a verified recovery image available. Other boards are not covered
+> by this warning. See
+> [`Docs/Boards/MF601STC_V02.md`](Docs/Boards/MF601STC_V02.md) for the full
+> status and evidence; a frozen `recovery-mf601stc-v02.img` is not yet part of
+> the release's recovery assets.
 
 ### Per-board feature matrix
 
@@ -137,9 +149,9 @@ Want to port a new MSM8916 device? See **[`Docs/ADDING_A_DEVICE_BOARD.md`](Docs/
 OpenWrt provides both an in-band rescue shell (**failsafe mode**) and
 software-triggered reboot paths for Qualcomm recovery modes.
 
-On the eight boards with the 17-partition layout (**hmuf02v5**, **jz02**,
-**jz0145**, **jz08c-v50**, **mf800b**, **mf800b-lcd**, **mifib-v12**, **mifid**)
-there is also a real **recovery partition**: run
+On the nine boards with the 17-partition layout (**hmuf02v5**, **jz02**,
+**jz0145**, **jz08c-v50**, **mf800b**, **mf800b-lcd**, **mifib-v12**, **mifid**,
+**mf601stc-v02**) there is also a real **recovery partition**: run
 `reboot-recovery`, use **System → Reboot to Recovery** in LuCI, or let the
 bootloader fall back to it after three failed boots. The physical recovery key
 is board-specific. See
@@ -232,7 +244,7 @@ Put the USB modem into **Qualcomm Emergency Download (EDL) Mode** using any of t
 * Short the hardware **EDL test points** while plugging the stick into a USB port.
 * From Android shell (where ADB is available): `adb reboot edl`
 * From OpenWrt shell: `reboot-edl`
-* From LuCI: **System → Reboot to EDL** (installed by the `reboot-edl` package). On boards with a recovery partition (`hmuf02v5` / `jz02` / `jz0145` / `jz08c-v50` / `mf800b` / `mf800b-lcd` / `mifib-v12` / `mifid`) the same menu also offers **System → Reboot to Recovery**.
+* From LuCI: **System → Reboot to EDL** (installed by the `reboot-edl` package). On boards with a recovery partition (`hmuf02v5` / `jz02` / `jz0145` / `jz08c-v50` / `mf800b` / `mf800b-lcd` / `mifib-v12` / `mifid` / `mf601stc-v02`) the same menu also offers **System → Reboot to Recovery**.
 
 Verify that the host detects the device in Qualcomm EDL mode:
 
@@ -345,8 +357,8 @@ this mode rewrites the GPT to add `misc` + `recovery` and flashes the rescue
 image **without touching `boot`/`rootfs`**.
 
 > **Only applies to boards whose image ships a `recovery` partition** —
-> `hmuf02v5`, `jz02`, `jz0145`, `jz08c-v50`, `mf800b`, `mf800b-lcd`, `mifib-v12`
-> and `mifid` are built with `GPT_RECOVERY=1`. On the other five boards the
+> `hmuf02v5`, `jz02`, `jz0145`, `jz08c-v50`, `mf800b`, `mf800b-lcd`, `mifib-v12`,
+> `mifid` and `mf601stc-v02` are built with `GPT_RECOVERY=1`. On the other five boards the
 > script aborts before writing anything.
 
 It is menu `3` (`--mode repartition`): it rewrites the GPT, wipes the overlay

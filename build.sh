@@ -949,7 +949,10 @@ build_target() {
 
     fi
 
-    run_openwrt_make "make -j\$((\$(nproc)+1)) V=sc"
+    # -j$(nproc)+1 over-subscribes the kernel build: on the 7 GB builder box
+    # gcc got OOM-killed mid-compile and the missing .o files surfaced as
+    # "cannot find ... .o" link errors much later.  Keep one job per core.
+    run_openwrt_make "make -j\$(nproc) V=sc"
 }
 
 ###############################################################################

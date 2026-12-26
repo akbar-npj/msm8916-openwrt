@@ -1,0 +1,425 @@
+[    0.000000] Booting Linux on physical CPU 0x0000000000 [0x410fd030]
+[    0.000000] Linux version 6.12.122 (builder@fedora) (aarch64-openwrt-linux-musl-gcc (OpenWrt GCC 14.3.0 r33311-981c978eff) 14.3.0, GNU ld (GNU Binutils) 2.44) #0 SMP PREEMPT Sat Dec 19 16:48:45 2026
+[    0.000000] KASLR enabled
+[    0.000000] random: crng init done
+[    0.000000] Machine model: MF601STC_V02
+[    0.000000] earlycon: msm_serial_dm0 at MMIO 0x00000000078b0000 (options '')
+[    0.000000] printk: legacy bootconsole [msm_serial_dm0] enabled
+[    0.000000] printk: debug: ignoring loglevel setting.
+[    0.000000] OF: reserved mem: 0x000000008e200000..0x000000008e7fffff (6144 KiB) nomap non-reusable wcnss
+[    0.000000] OF: reserved mem: 0x000000008dd00000..0x000000008e1fffff (5120 KiB) nomap non-reusable venus
+[    0.000000] OF: reserved mem: 0x000000008dc00000..0x000000008dcfffff (1024 KiB) nomap non-reusable mba
+[    0.000000] OF: reserved mem: 0x0000000086000000..0x00000000862fffff (3072 KiB) nomap non-reusable tz-apps@86000000
+[    0.000000] OF: reserved mem: 0x0000000086300000..0x00000000863fffff (1024 KiB) nomap non-reusable smem@86300000
+[    0.000000] OF: reserved mem: 0x0000000086400000..0x00000000864fffff (1024 KiB) nomap non-reusable hypervisor@86400000
+[    0.000000] OF: reserved mem: 0x0000000086500000..0x000000008667ffff (1536 KiB) nomap non-reusable tz@86500000
+[    0.000000] OF: reserved mem: 0x0000000086680000..0x00000000866fffff (512 KiB) nomap non-reusable reserved@86680000
+[    0.000000] OF: reserved mem: 0x0000000086700000..0x00000000867dffff (896 KiB) nomap non-reusable rmtfs@86700000
+[    0.000000] OF: reserved mem: 0x00000000867e0000..0x00000000867fffff (128 KiB) nomap non-reusable rfsa@867e0000
+[    0.000000] OF: reserved mem: 0x0000000086800000..0x000000008bcfffff (87040 KiB) nomap non-reusable mpss@86800000
+[    0.000000] OF: reserved mem: 0x000000008bd00000..0x000000008c2fffff (6144 KiB) nomap non-reusable peripheral@8bd00000
+[    0.000000] OF: reserved mem: 0x000000008db00000..0x000000008dbfffff (1024 KiB) map non-reusable ramoops@8db00000
+[    0.000000] Zone ranges:
+[    0.000000]   DMA      [mem 0x0000000080000000-0x000000009fffffff]
+[    0.000000]   DMA32    empty
+[    0.000000]   Normal   empty
+[    0.000000] Movable zone start for each node
+[    0.000000] Early memory node ranges
+[    0.000000]   node   0: [mem 0x0000000080000000-0x0000000085ffffff]
+[    0.000000]   node   0: [mem 0x0000000086000000-0x000000008c2fffff]
+[    0.000000]   node   0: [mem 0x000000008c300000-0x000000008dbfffff]
+[    0.000000]   node   0: [mem 0x000000008dc00000-0x000000008e7fffff]
+[    0.000000]   node   0: [mem 0x000000008e800000-0x000000009fffffff]
+[    0.000000] Initmem setup node 0 [mem 0x0000000080000000-0x000000009fffffff]
+[    0.000000] cma: Reserved 16 MiB at 0x000000009e600000 on node -1
+[    0.000000] psci: probing for conduit method from DT.
+[    0.000000] psci: PSCIv1.0 detected in firmware.
+[    0.000000] psci: Using standard PSCI v0.2 function IDs
+[    0.000000] psci: MIGRATE_INFO_TYPE not supported.
+[    0.000000] psci: SMC Calling Convention v1.0
+[    0.000000] psci: OSI mode supported.
+[    0.000000] psci: [Firmware Bug]: failed to set PC mode: -3
+[    0.000000] percpu: Embedded 21 pages/cpu s48792 r8192 d29032 u86016
+[    0.000000] pcpu-alloc: s48792 r8192 d29032 u86016 alloc=21*4096
+[    0.000000] pcpu-alloc: [0] 0 [0] 1 [0] 2 [0] 3 
+[    0.000000] Detected VIPT I-cache on CPU0
+[    0.000000] CPU features: kernel page table isolation forced ON by KASLR
+[    0.000000] CPU features: detected: Kernel page table isolation (KPTI)
+[    0.000000] CPU features: detected: ARM erratum 843419
+[    0.000000] CPU features: detected: ARM erratum 845719
+[    0.000000] CPU features: detected: ARM errata 826319, 827319, 824069, or 819472
+[    0.000000] alternatives: applying boot alternatives
+[    0.000000] Kernel command line: earlycon ignore_loglevel panic=5 oops=panic console=tty0 console=ttyMSM0,115200 root=/dev/mmcblk0p14 rootfstype=squashfs rootwait init_on_alloc=1 init_on_free=1
+[    0.000000] Dentry cache hash table entries: 65536 (order: 7, 524288 bytes, linear)
+[    0.000000] Inode-cache hash table entries: 32768 (order: 6, 262144 bytes, linear)
+[    0.000000] Built 1 zonelists, mobility grouping on.  Total pages: 131072
+[    0.000000] mem auto-init: stack:off, heap alloc:on, heap free:on
+[    0.000000] mem auto-init: clearing system memory may take some time...
+[    0.000000] software IO TLB: SWIOTLB bounce buffer size adjusted to 0MB
+[    0.000000] software IO TLB: area num 4.
+[    0.000000] software IO TLB: SWIOTLB bounce buffer size roundup to 1MB
+[    0.000000] software IO TLB: mapped [mem 0x000000009e480000-0x000000009e580000] (1MB)
+[    0.000000] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=4, Nodes=1
+[    0.000000] rcu: Preemptible hierarchical RCU implementation.
+[    0.000000] rcu: 	RCU restricting CPUs from NR_CPUS=8 to nr_cpu_ids=4.
+[    0.000000] 	Trampoline variant of Tasks RCU enabled.
+[    0.000000] 	Tracing variant of Tasks RCU enabled.
+[    0.000000] rcu: RCU calculated value of scheduler-enlistment delay is 30 jiffies.
+[    0.000000] rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=4
+[    0.000000] RCU Tasks: Setting shift to 2 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=4.
+[    0.000000] RCU Tasks Trace: Setting shift to 2 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=4.
+[    0.000000] NR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0
+[    0.000000] Root IRQ handler: gic_handle_irq
+[    0.000000] rcu: srcu_init: Setting srcu_struct sizes based on contention.
+[    0.000000] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 6370867519511994 ns
+[    0.000000] arch_timer: cp15 and mmio timer(s) running at 19.20MHz (virt/virt).
+[    0.000000] clocksource: arch_sys_counter: mask: 0xffffffffffffff max_cycles: 0x46d987e47, max_idle_ns: 440795202767 ns
+[    0.000000] sched_clock: 56 bits at 19MHz, resolution 52ns, wraps every 4398046511078ns
+[    0.010925] Console: colour dummy device 80x25
+[    0.018758] printk: legacy console [tty0] enabled
+[    0.024203] Calibrating delay loop (skipped), value calculated using timer frequency.. 38.00 BogoMIPS (lpj=64000)
+[    0.028066] pid_max: default: 32768 minimum: 301
+[    0.038514] VFS: Disk quotas dquot_6.6.0
+[    0.042991] VFS: Dquot-cache hash table entries: 512 (order 0, 4096 bytes)
+[    0.046926] Mount-cache hash table entries: 1024 (order: 1, 8192 bytes, linear)
+[    0.053580] Mountpoint-cache hash table entries: 1024 (order: 1, 8192 bytes, linear)
+[    0.063119] rcu: Hierarchical SRCU implementation.
+[    0.068791] rcu: 	Max phase no-delay instances is 1000.
+[    0.073581] Timer migration: 1 hierarchy levels; 8 children per group; 1 crossnode level
+[    0.078816] smp: Bringing up secondary CPUs ...
+[    0.087391] Detected VIPT I-cache on CPU1
+[    0.087497] CPU1: Booted secondary processor 0x0000000001 [0x410fd030]
+[    0.088255] Detected VIPT I-cache on CPU2
+[    0.088348] CPU2: Booted secondary processor 0x0000000002 [0x410fd030]
+[    0.088977] Detected VIPT I-cache on CPU3
+[    0.089064] CPU3: Booted secondary processor 0x0000000003 [0x410fd030]
+[    0.089166] smp: Brought up 1 node, 4 CPUs
+[    0.122677] SMP: Total of 4 processors activated.
+[    0.126745] CPU: All CPU(s) started at EL1
+[    0.131516] CPU features: detected: 32-bit EL0 Support
+[    0.135534] CPU features: detected: CRC32 instructions
+[    0.140679] alternatives: applying system-wide alternatives
+[    0.146254] Memory: 362452K/524288K available (10176K kernel code, 1132K rwdata, 3168K rodata, 1024K init, 391K bss, 142456K reserved, 16384K cma-reserved)
+[    0.164593] futex hash table entries: 1024 (order: 4, 65536 bytes, linear)
+[    0.171506] 2G module region forced by RANDOMIZE_MODULE_REGION_FULL
+[    0.172058] 0 pages in range for non-PLT usage
+[    0.172064] 520256 pages in range for PLT usage
+[    0.178386] pinctrl core: initialized pinctrl subsystem
+[    0.190691] NET: Registered PF_NETLINK/PF_ROUTE protocol family
+[    0.194251] DMA: preallocated 128 KiB GFP_KERNEL pool for atomic allocations
+[    0.198881] DMA: preallocated 128 KiB GFP_KERNEL|GFP_DMA pool for atomic allocations
+[    0.206356] DMA: preallocated 128 KiB GFP_KERNEL|GFP_DMA32 pool for atomic allocations
+[    0.214085] thermal_sys: Registered thermal governor 'step_wise'
+[    0.214137] cpuidle: using governor menu
+[    0.227341] NET: Registered PF_QIPCRTR protocol family
+[    0.231271] ASID allocator initialised with 32768 entries
+[    0.292201] pstore: Using crash dump compression: deflate
+[    0.292243] printk: legacy console [ramoops-1] enabled
+[    0.309171] pstore: Registered ramoops as persistent store backend
+[    0.309342] ramoops: using 0x100000@0x8db00000, ecc: 16
+[    0.316269] CPUidle PSCI: Initialized CPU PM domain topology using OSI mode
+[    0.326109] /soc@0/usb@78d9000: Fixed dependency cycle(s) with /soc@0/usb@78d9000/ulpi/phy
+[    0.326483] /soc@0/usb@78d9000/ulpi/phy: Fixed dependency cycle(s) with /soc@0/usb@78d9000
+[    0.334799] /soc@0/interrupt-controller@b000000: Fixed dependency cycle(s) with /soc@0/interrupt-controller@b000000
+[    0.352068] /soc@0/usb@78d9000: Fixed dependency cycle(s) with /soc@0/usb@78d9000/ulpi/phy
+[    0.353489] /soc@0/usb@78d9000/ulpi/phy: Fixed dependency cycle(s) with /soc@0/usb@78d9000
+[    0.366672] HugeTLB: registered 1.00 GiB page size, pre-allocated 0 pages
+[    0.369909] HugeTLB: 0 KiB vmemmap can be freed for a 1.00 GiB page
+[    0.376808] HugeTLB: registered 32.0 MiB page size, pre-allocated 0 pages
+[    0.382817] HugeTLB: 0 KiB vmemmap can be freed for a 32.0 MiB page
+[    0.389825] HugeTLB: registered 2.00 MiB page size, pre-allocated 0 pages
+[    0.395898] HugeTLB: 0 KiB vmemmap can be freed for a 2.00 MiB page
+[    0.402783] HugeTLB: registered 64.0 KiB page size, pre-allocated 0 pages
+[    0.408926] HugeTLB: 0 KiB vmemmap can be freed for a 64.0 KiB page
+[    0.418445] iommu: Default domain type: Translated
+[    0.421957] iommu: DMA domain TLB invalidation policy: strict mode
+[    0.427231] SCSI subsystem initialized
+[    0.433226] usbcore: registered new interface driver usbfs
+[    0.436677] usbcore: registered new interface driver hub
+[    0.442203] usbcore: registered new device driver usb
+[    0.447790] pps_core: LinuxPPS API ver. 1 registered
+[    0.452519] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+[    0.457640] PTP clock support registered
+[    0.467886] qcom_scm: convention: smc arm 32
+[    0.472082] Bluetooth: Core ver 2.22
+[    0.474872] NET: Registered PF_BLUETOOTH protocol family
+[    0.478457] Bluetooth: HCI device and connection manager initialized
+[    0.483691] Bluetooth: HCI socket layer initialized
+[    0.490081] Bluetooth: L2CAP socket layer initialized
+[    0.494630] Bluetooth: SCO socket layer initialized
+[    0.500282] clocksource: Switched to clocksource arch_sys_counter
+[    0.509418] NET: Registered PF_INET protocol family
+[    0.510934] IP idents hash table entries: 8192 (order: 4, 65536 bytes, linear)
+[    0.516431] tcp_listen_portaddr_hash hash table entries: 256 (order: 0, 4096 bytes, linear)
+[    0.522839] Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+[    0.531073] TCP established hash table entries: 4096 (order: 3, 32768 bytes, linear)
+[    0.539032] TCP bind hash table entries: 4096 (order: 5, 131072 bytes, linear)
+[    0.546915] TCP: Hash tables configured (established 4096 bind 4096)
+[    0.553951] MPTCP token hash table entries: 512 (order: 2, 12288 bytes, linear)
+[    0.560311] UDP hash table entries: 256 (order: 1, 8192 bytes, linear)
+[    0.567364] UDP-Lite hash table entries: 256 (order: 1, 8192 bytes, linear)
+[    0.574033] NET: Registered PF_UNIX/PF_LOCAL protocol family
+[    0.582073] Initialise system trusted keyrings
+[    0.586849] workingset: timestamp_bits=46 max_order=17 bucket_order=0
+[    0.591434] squashfs: version 4.0 (2009/01/31) Phillip Lougher
+[    0.682189] Key type asymmetric registered
+[    0.682358] Asymmetric key parser 'x509' registered
+[    0.685327] Block layer SCSI generic (bsg) driver version 0.4 loaded (major 244)
+[    0.690259] io scheduler mq-deadline registered
+[    0.697682] io scheduler kyber registered
+[    0.707873] ledtrig-cpu: registered to indicate activity on CPUs
+[    0.714825] msm_serial 78b0000.serial: msm_serial: detected port #0
+[    0.715078] msm_serial 78b0000.serial: uartclk = 7372800
+[    0.720436] 78b0000.serial: ttyMSM0 at MMIO 0x78b0000 (irq = 22, base_baud = 460800) is a MSM
+[    0.725648] msm_serial: console setup on port #0
+[    0.725818] printk: legacy console [ttyMSM0] enabled
+[    0.734478] printk: legacy bootconsole [msm_serial_dm0] disabled
+[    0.747776] msm_serial: driver initialized
+[    0.751779] qcom-iommu 1ef0000.iommu: iommu sec: pgtable size: 94208
+[    0.760833] SPI driver st7735r has no spi_device_id for sitronix,st7735s-128128
+[    0.767799] loop: module loaded
+[    0.770455] spi_qup 78b7000.spi: IN:block:16, fifo:64, OUT:block:16, fifo:64
+[    0.773509] spmi_pmic_arb 200f000.spmi: PMIC arbiter version v2 (0x20010000)
+[    0.785446] usbcore: registered new interface driver rtl8150
+[    0.786315] usbcore: registered new device driver r8152-cfgselector
+[    0.792038] usbcore: registered new interface driver r8152
+[    0.797987] usbcore: registered new interface driver usb-storage
+[    0.817888] rtc-pm8xxx 200f000.spmi:pmic@0:rtc@6000: registered as rtc0
+[    0.818099] rtc-pm8xxx 200f000.spmi:pmic@0:rtc@6000: setting system clock to 1970-01-01T00:52:18 UTC (3138)
+[    0.825262] input: pm8941_pwrkey as /devices/platform/soc@0/200f000.spmi/spmi-0/0-00/200f000.spmi:pmic@0:pon@800/200f000.spmi:pmic@0:pon@800:pwrkey/input/input0
+[    0.839986] sdhci: Secure Digital Host Controller Interface driver
+[    0.847850] sdhci: Copyright(c) Pierre Ossman
+[    0.853709] sdhci-pltfm: SDHCI platform and OF driver helper
+[    0.864863] NET: Registered PF_INET6 protocol family
+[    0.866284] Segment Routing with IPv6
+[    0.869056] In-situ OAM (IOAM) with IPv6
+[    0.872775] NET: Registered PF_PACKET protocol family
+[    0.876581] bridge: filtering via arp/ip/ip6tables is no longer available by default. Update your scripts to load br_netfilter if you need this.
+[    0.881902] 8021q: 802.1Q VLAN Support v1.8
+[    0.902157] Loading compiled-in X.509 certificates
+[    0.933466] qcom-cpr b018000.power-controller: fuse corner 0: [1050000 1100000 1100000] RO2 quot 887 squot 26
+[    0.933744] qcom-cpr b018000.power-controller: fuse corner 1: [1050000 1112500 1150000] RO2 quot 887 squot 26
+[    0.943231] qcom-cpr b018000.power-controller: fuse corner 2: [1200000 1250000 1350000] RO2 quot 1130 squot 26
+[    0.943681] s3: Bringing 0uV into 1350000-1350000uV
+[    0.962961] s4: Bringing 0uV into 1850000-1850000uV
+[    0.968232] l2: Bringing 0uV into 1200000-1200000uV
+[    0.972077] qcom-cpr b018000.power-controller: driver initialized with 3 OPPs
+[    0.972616] l5: Bringing 0uV into 1800000-1800000uV
+[    0.979543] thermal thermal_zone0: Temperature check failed (-61)
+[    0.984558] l6: Bringing 0uV into 1800000-1800000uV
+[    0.992934] clk: Disabling unused clocks
+[    0.995187] l7: Bringing 0uV into 1800000-1800000uV
+[    0.999815] PM: genpd: Disabling unused power domains
+[    1.008662] l8: Bringing 0uV into 2900000-2900000uV
+[    1.014439] l9: Bringing 0uV into 3300000-3300000uV
+[    1.015011] l11: Bringing 0uV into 2950000-2950000uV
+[    1.018536] l12: Bringing 0uV into 1800000-1800000uV
+[    1.023676] l13: Bringing 0uV into 3050000-3050000uV
+[    1.029280] l17: Bringing 0uV into 2850000-2850000uV
+[    1.034127] Waiting for root device /dev/mmcblk0p14...
+[    1.067226] mmc0: SDHCI controller on 7824900.mmc [7824900.mmc] using ADMA
+[    1.180335] mmc0: Card appears overclocked; req 177770000 Hz, actual 177777777 Hz
+[    1.180992] mmc0: Card appears overclocked; req 177770000 Hz, actual 177777777 Hz
+[    1.190605] mmc0: new HS200 MMC card at address 0001
+[    1.197604] mmcblk0: mmc0:0001 H4G2a 3.64 GiB
+[    1.207631]  mmcblk0: p1 p2 p3 p4 p5 p6 p7 p8 p9 p10 p11 p12 p13 p14 p15 p16 p17
+[    1.209705] mmcblk0boot0: mmc0:0001 H4G2a 4.00 MiB
+[    1.216687] mmcblk0boot1: mmc0:0001 H4G2a 4.00 MiB
+[    1.221074] mmcblk0rpmb: mmc0:0001 H4G2a 4.00 MiB, chardev (240:0)
+[    1.230366] VFS: Mounted root (squashfs filesystem) readonly on device 179:14.
+[    1.231266] Freeing unused kernel memory: 1024K
+[    1.237377] Run /sbin/init as init process
+[    1.241800]   with arguments:
+[    1.245850]     /sbin/init
+[    1.248813]   with environment:
+[    1.251421]     HOME=/
+[    1.254631]     TERM=linux
+[    1.630721] init: Console is alive
+[    1.631062] init: - watchdog -
+[    2.327346] kmodloader: loading kernel modules from /etc/modules-boot.d/*
+[    2.374852] [drm] Initialized panel-mipi-dbi 1.0.0 for spi0.0 on minor 0
+[    2.755585] Console: switching to colour frame buffer device 16x16
+[    2.778237] panel-mipi-dbi-spi spi0.0: [drm] fb0: panel-mipi-dbid frame buffer device
+[    2.821760] gpio_button_hotplug: loading out-of-tree module taints kernel.
+[    2.831326] kmodloader: done loading kernel modules from /etc/modules-boot.d/*
+[    2.842606] init: - preinit -
+[    3.247184] lcd-early: boot logo painted on /dev/fb0
+[    3.392557] lcd-early: dashboard daemon started (pid 123)
+[    5.374180] lcd-dashboardd: first frame painted (pid 123)
+[   10.968442] rootfs_data: existing ext filesystem detected
+[   10.969208] rootfs_data: od_magic=1 blkid_type=ext4
+[   10.974837] rootfs_data: running e2fsck -p
+[   11.224760] rootfs_data: recovering journal
+[   11.348998] rootfs_data: clean, 331/218592 files, 45485/873719 blocks
+[   11.349023] 
+[   11.456766] rootfs_data: filesystem clean
+[   11.530542] mount_root: loading kmods from internal overlay
+[   11.549342] kmodloader: loading kernel modules from //etc/modules-boot.d/*
+[   11.555101] kmodloader: done loading kernel modules from //etc/modules-boot.d/*
+[   11.767362] block: attempting to load /etc/config/fstab
+[   11.771418] block: extroot: not configured
+[   11.772093] block: attempting to load /etc/config/fstab
+[   11.776636] block: extroot: not configured
+[   11.863529] EXT4-fs (mmcblk0p15): mounted filesystem c51e48d7-0454-421a-8236-b4a0b42e3cfe r/w with ordered data mode. Quota mode: none.
+[   11.868062] mount_root: loading kmods from internal overlay
+[   11.897025] kmodloader: loading kernel modules from /tmp/overlay/upper/etc/modules-boot.d/*
+[   11.900106] kmodloader: done loading kernel modules from /tmp/overlay/upper/etc/modules-boot.d/*
+[   12.124843] block: attempting to load /tmp/overlay/upper/etc/config/fstab
+[   12.127403] block: extroot: not configured
+[   12.131391] block: attempting to load /etc/config/fstab
+[   12.135546] block: extroot: not configured
+[   12.141537] mount_root: switching to ext4 overlay
+[   12.163873] urandom-seed: Seeding with /etc/urandom.seed
+[   12.371874] procd: - early -
+[   12.374614] procd: - watchdog -
+[   13.015018] procd: - watchdog -
+[   13.065919] procd: - ubus -
+[   13.220704] procd: - init -
+[   14.089523] urngd: v1.0.2 started.
+[   14.503259] kmodloader: loading kernel modules from /etc/modules.d/*
+[   14.562668] zram: Added device: zram0
+[   14.592911] tun: Universal TUN/TAP device driver, 1.6
+[   14.601429] nat46: module (version 14efd846c7821a394a563c6df4ce18ae984d1144) loaded.
+[   14.607331] i2c_dev: i2c /dev entries driver
+[   14.616926] hid: raw HID events driver (C) Jiri Kosina
+[   14.620588] GACT probability on
+[   14.623818] Mirror/redirect action on
+[   14.634198] u32 classifier
+[   14.634591]     input device check on
+[   14.636267]     Actions configured
+[   14.664719] Bluetooth: BNEP (Ethernet Emulation) ver 1.3
+[   14.666290] Bluetooth: BNEP filters: protocol multicast
+[   14.670343] Bluetooth: BNEP socket layer initialized
+[   14.678534] Loading modules backported from Linux version v6.18.67-0-g18432203a
+[   14.680130] Backport generated by backports.git 2745f61
+[   14.689376] Bluetooth: HIDP (Human Interface Emulation) ver 1.2
+[   14.692278] Bluetooth: HIDP socket layer initialized
+[   14.718356] remoteproc remoteproc0: 4080000.remoteproc is available
+[   14.723274] qcom-wcnss-pil a204000.remoteproc: supply vddcx not found, using dummy regulator
+[   14.727996] s3: voltage operation not allowed
+[   14.733903] remoteproc remoteproc1: a204000.remoteproc is available
+[   14.740157] remoteproc remoteproc1: powering up a204000.remoteproc
+[   14.743318] remoteproc remoteproc1: Booting fw image wcnss.mdt, size 7260
+[   14.749352] Bluetooth: RFCOMM TTY layer initialized
+[   14.756361] Bluetooth: RFCOMM socket layer initialized
+[   14.760906] Bluetooth: RFCOMM ver 1.11
+[   14.906555] PPP generic driver version 2.4.2
+[   14.909583] NET: Registered PF_PPPOX protocol family
+[   14.922052] wireguard: WireGuard 1.0.0 loaded. See www.wireguard.com for information.
+[   14.923031] wireguard: Copyright (C) 2015-2019 Jason A. Donenfeld <Jason@zx2c4.com>. All Rights Reserved.
+[   14.936663] kmodloader: done loading kernel modules from /etc/modules.d/*
+[   15.240306] remoteproc remoteproc1: remote processor a204000.remoteproc is now up
+[   15.360532] qcom_wcnss_ctrl remoteproc1:smd-edge.WCNSS_CTRL.-1.-1: WCNSS Version 1.5 1.2
+[   15.384189] wcn36xx: mac address: 02:00:0f:e4:1c:a7
+[   15.385168] wcn36xx: rf_id 0x3620: WCN3620 powersave disabled
+[   17.379222] remoteproc remoteproc0: powering up 4080000.remoteproc
+[   17.385081] remoteproc remoteproc0: Booting fw image mba.mbn, size 230272
+[   17.391597] qcom-q6v5-mss 4080000.remoteproc: GFMUX_CTL pre-write: 0x00000100
+[   17.430044] zram0: detected capacity change from 0 to 380928
+[   17.433835] qcom-q6v5-mss 4080000.remoteproc: MBA booted without debug policy, loading mpss
+[   17.451574] Adding 190460k swap on /dev/zram0.  Priority:100 extents:1 across:190460k SSDsc
+[   18.178352] bam-dmux 4080000.remoteproc:bam-dmux: bam_dmux: SSR after powerup: scheduling powerup work
+[   18.180534] remoteproc remoteproc0: remote processor 4080000.remoteproc is now up
+[   18.694560] wwan wwan0: port wwan0at0 attached
+[   18.695697] wwan wwan0: port wwan0at1 attached
+[   18.836203] bam-dmux 4080000.remoteproc:bam-dmux: bam_dmux: received CMD_OPEN (1) on channel 0
+[   18.837325] bam-dmux 4080000.remoteproc:bam-dmux: bam_dmux: received CMD_OPEN (1) on channel 1
+[   18.844867] bam-dmux 4080000.remoteproc:bam-dmux: bam_dmux: received CMD_OPEN (1) on channel 2
+[   18.846999] bam-dmux 4080000.remoteproc:bam-dmux: bam_dmux: SSR powerup: modem pc_state=1 (waited 560 ms)
+[   18.852364] bam-dmux 4080000.remoteproc:bam-dmux: bam_dmux: received CMD_OPEN (1) on channel 3
+[   18.860931] bam-dmux 4080000.remoteproc:bam-dmux: bam_dmux: SSR powerup: channels already active
+[   18.870572] bam-dmux 4080000.remoteproc:bam-dmux: bam_dmux: received CMD_OPEN (1) on channel 4
+[   18.893076] bam-dmux 4080000.remoteproc:bam-dmux: bam_dmux: received CMD_OPEN (1) on channel 5
+[   18.897487] bam-dmux 4080000.remoteproc:bam-dmux: bam_dmux: received CMD_OPEN (1) on channel 6
+[   18.906055] bam-dmux 4080000.remoteproc:bam-dmux: bam_dmux: received CMD_OPEN (1) on channel 7
+[   18.915012] wwan wwan0: port wwan0qmi0 attached
+[   19.195123] lcd-dashboardd: first frame painted (pid 2312)
+[   22.478921] Bluetooth: MGMT ver 1.23
+[   23.355182] wcn36xx: rf_id 0x3620, generic cfg table (45 entries), ra_start_rate override -1
+[   23.421421] wcn36xx: firmware WLAN version 'WCN v2.0 RadioPhy vUnknown with 19.2MHz XO' and CRM version '00110'
+[   23.423709] wcn36xx: firmware API 1.5.1.2, 41 stations, 2 bssids
+[   23.457011] br-lan: port 1(phy0-ap0) entered blocking state
+[   23.457731] br-lan: port 1(phy0-ap0) entered disabled state
+[   23.467101] wcn36xx a204000.remoteproc:smd-edge:wcnss:wifi phy0-ap0: entered allmulticast mode
+[   23.468933] wcn36xx a204000.remoteproc:smd-edge:wcnss:wifi phy0-ap0: entered promiscuous mode
+[   23.477410] br-lan: port 1(phy0-ap0) entered blocking state
+[   23.484936] br-lan: port 1(phy0-ap0) entered forwarding state
+[   23.635121] wcn36xx a204000.remoteproc:smd-edge:wcnss:wifi phy0-ap0: left allmulticast mode
+[   23.641625] wcn36xx a204000.remoteproc:smd-edge:wcnss:wifi phy0-ap0: left promiscuous mode
+[   23.643436] br-lan: port 1(phy0-ap0) entered disabled state
+[   23.675690] br-lan: port 1(phy0-ap0) entered blocking state
+[   23.676429] br-lan: port 1(phy0-ap0) entered disabled state
+[   23.683562] wcn36xx a204000.remoteproc:smd-edge:wcnss:wifi phy0-ap0: entered allmulticast mode
+[   23.689869] wcn36xx a204000.remoteproc:smd-edge:wcnss:wifi phy0-ap0: entered promiscuous mode
+[   23.696777] br-lan: port 1(phy0-ap0) entered blocking state
+[   23.703578] br-lan: port 1(phy0-ap0) entered forwarding state
+[   27.860629] configfs-gadget.g1 gadget.0 usb0: HOST MAC 9e:53:21:84:09:60
+[   27.862372] configfs-gadget.g1 gadget.0 usb0: MAC 16:4e:98:16:9f:18
+[   27.864094] br-lan: port 2(usb0) entered blocking state
+[   27.876749] br-lan: port 2(usb0) entered disabled state
+[   27.878605] configfs-gadget.g1 gadget.0 usb0: entered allmulticast mode
+[   27.884366] configfs-gadget.g1 gadget.0 usb0: entered promiscuous mode
+[   27.900853] br-lan: port 2(usb0) entered blocking state
+[   27.901583] br-lan: port 2(usb0) entered forwarding state
+[   27.907915] br-lan: port 2(usb0) entered disabled state
+[   28.225878] br-lan: port 2(usb0) entered blocking state
+[   28.226643] br-lan: port 2(usb0) entered forwarding state
+[   80.887187] bam-dmux 4080000.remoteproc:bam-dmux: bam_dmux: RX watchdog: quiesced 60s (pc_state=0, pc_line=0, rx=held, ring disarmed)
+[  112.456699] wwan wwan0: port wwan0at0 disconnected
+[  140.894068] bam-dmux 4080000.remoteproc:bam-dmux: bam_dmux: RX watchdog: quiesced 120s (pc_state=0, pc_line=0, rx=held, ring disarmed)
+[  200.903728] bam-dmux 4080000.remoteproc:bam-dmux: bam_dmux: RX watchdog: quiesced 180s (pc_state=0, pc_line=0, rx=held, ring disarmed)
+[  226.784094] thermal thermal_zone0: Unable to get temperature, disabling!
+[  238.090305] Unable to handle kernel paging request at virtual address 0000000015894927
+[  238.091168] Mem abort info:
+[  238.097502]   ESR = 0x0000000096000046
+[  238.100250]   EC = 0x25: DABT (current EL), IL = 32 bits
+[  238.104185]   SET = 0, FnV = 0
+[  238.109589]   EA = 0, S1PTW = 0
+[  238.112390]   FSC = 0x06: level 2 translation fault
+[  238.115554] Data abort info:
+[  238.120242]   ISV = 0, ISS = 0x00000046, ISS2 = 0x00000000
+[  238.123554]   CM = 0, WnR = 1, TnD = 0, TagAccess = 0
+[  238.128909]   GCS = 0, Overlay = 0, DirtyBit = 0, Xs = 0
+[  238.133963] user pgtable: 4k pages, 48-bit VAs, pgdp=0000000083639000
+[  238.139521] [0000000015894927] pgd=080000008c49b003, p4d=080000008c49b003, pud=080000008c49a003, pmd=0000000000000000
+[  238.146225] Internal error: Oops: 0000000096000046 [#1] PREEMPT SMP
+[  238.156389] Modules linked in: pppoe ppp_async nft_fib_inet nf_flow_table_inet wireguard wcn36xx(O) rpmsg_wwan_ctrl qcom_bam_dmux pppox ppp_generic nft_reject_ipv6 nft_reject_ipv4 nft_reject_inet nft_reject nft_redir nft_quota nft_numgen nft_nat nft_masq nft_log nft_limit nft_hash nft_flow_offload nft_fib_ipv6 nft_fib_ipv4 nft_fib nft_ct nft_chain_nat nf_tables nf_nat nf_flow_table nf_conntrack mac80211(O) libchacha20poly1305 chacha_neon cfg80211(O) wwan slhc sch_cake rfcomm qcom_wcnss_pil qcom_q6v5_mss qcom_q6v5 qcom_pil_info qcom_common poly1305_neon nfnetlink nf_reject_ipv6 nf_reject_ipv4 nf_log_syslog nf_defrag_ipv4 mdt_loader lzo_rle lzo libcurve25519_generic libchacha hidp crc_ccitt compat(O) btqcomsmd btqca bnep sch_tbf sch_ingress sch_htb sch_hfsc em_u32 cls_u32 cls_route cls_matchall cls_fw cls_flow cls_basic act_skbedit act_mirred act_gact hid i2c_dev ifb nat46(O) nf_defrag_ipv6 ip6_udp_tunnel udp_tunnel tun snd_rawmidi snd_seq_device snd_pcm_oss snd_mixer_oss snd_hwdep snd_compress snd_pcm snd_timer snd
+[  238.156906]  soundcore tcp_bbr nls_utf8 zram zsmalloc lzo_compress seqiv geniv gpio_button_hotplug(O) panel_mipi_dbi
+[  238.252828] CPU: 3 UID: 0 PID: 78 Comm: kworker/u16:3 Tainted: G           O       6.12.122 #0
+[  238.263285] Tainted: [O]=OOT_MODULE
+[  238.271163] Hardware name: MF601STC_V02 (DT)
+[  238.274611] Workqueue: events_unbound flush_memcg_stats_dwork
+[  238.279185] pstate: a00000c5 (NzCv daIF -PAN -UAO -TCO -DIT -SSBS BTYPE=--)
+[  238.285000] pc : cgroup_rstat_flush_locked+0x13c/0x478
+[  238.291594] lr : cgroup_rstat_flush_locked+0x84/0x478
+[  238.296859] sp : ffff800080b2bd20
+[  238.301802] x29: ffff800080b2bd20 x28: ffff1d985fe789d8 x27: 00000000000000c0
+[  238.305352] x26: 0000000000000001 x25: 0000000000000000 x24: ffffaff65ecc0010
+[  238.312520] x23: ffff1d985fe78a70 x22: ffffaff65eec1200 x21: ffffaff65ee38b80
+[  238.319629] x20: 0000000000000000 x19: 0000000015894667 x18: 0000000000000000
+[  238.326676] x17: 0000000000000000 x16: 0000000000000000 x15: 0000000000000000
+[  238.333837] x14: 0000000000000000 x13: ffff1d984284d780 x12: 00000000fa83b2da
+[  238.340954] x11: 00000000000000c0 x10: 0000000000000950 x9 : ffff800080b2bd50
+[  238.348014] x8 : ffff1d984284e0b0 x7 : fefefefefefefeff x6 : 0000000000000000
+[  238.355221] x5 : 0000000000000000 x4 : ffff1d9842a21000 x3 : ffff1d9852329000
+[  238.362356] x2 : ffff1d98455f6800 x1 : fffffdffbf7b1b20 x0 : 0000000015894667
+[  238.369431] Call trace:
+[  238.376173]  cgroup_rstat_flush_locked+0x13c/0x478
+[  238.378737]  cgroup_rstat_flush+0x3c/0x58
+[  238.383410]  flush_memcg_stats_dwork+0x2c/0x60
+[  238.387658]  process_one_work+0x15c/0x2a0
+[  238.391823]  worker_thread+0x180/0x2f4
+[  238.395897]  kthread+0x10c/0x114
+[  238.399563]  ret_from_fork+0x10/0x20
+[  238.402936] Code: aa0203f3 aa0003e2 14000002 aa0003f3 (f9016263) 
+[  238.406728] ---[ end trace 0000000000000000 ]---
+[  238.426307] Kernel panic - not syncing: Oops: Fatal exception
+[  238.426916] SMP: stopping secondary CPUs
+[  239.569319] SMP: failed to stop secondary CPUs 0
+[  239.769964] Kernel Offset: 0x2ff5de000000 from 0xffff800080000000
+[  239.770717] PHYS_OFFSET: 0xffffe26840000000
+[  239.775462] CPU features: 0x00,200000d0,00000000,0200400b
+[  239.779577] Memory Limit: none
+[  239.798372] Rebooting in 3 seconds..
+
+ECC: 392 Corrected bytes, 0 unrecoverable blocks

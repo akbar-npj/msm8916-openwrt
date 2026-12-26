@@ -23,10 +23,20 @@ fix belongs in the normal `Docs/` tree and should be linked from here.
 | 2026-12-16 | HM-MIFIB-V12 | 6.12.112 | Panic — forwarding softirq | `__kmalloc_node_track_caller_noprof+0xd0` ← `kmalloc_reserve` ← `pskb_expand_head` ← `ip_forward`, garbage fault address | [record](2026-12-16-hbl-mifib-v12-ipforward-pskb-panic.md) |
 | 2026-12-16 | HM-MIFIB-V12 | 6.12.112 | Oops storm — kmalloc-4k freelist | `__kmalloc_cache_noprof+0x78` (`x19=d975c4fe2e01b5d6`) repeated on CPU 3; ends in A2 assertion + `rmtfs` Oops during `rproc_shutdown` | [record](2026-12-16-hbl-mifib-v12-kmalloc4k-oops-storm.md) |
 | 2026-12-16 | HM-MIFIB-V12 | 6.12.112 | Oops — NULL deref via ethtool runtime PM | `qcom_smem_state_update_bits+0x0` ← `pm_generic_runtime_resume` ← `__dev_ethtool+0x90`, addr `0x4` | [record](2026-12-16-hbl-mifib-v12-smem-state-ethtool-oops.md) |
+| 2026-12-25 | MF601 | 6.12.122 | Boot hang / Oops — warm-reset peripheral state | `finish_task_switch+0x88` on `rq->prev_mm=0xa7374`; separate boot stuck in qcom-iommu with RCU stalls at 21 s | [record](2026-12-25-mf601-25127-warmreset-boot-hang-and-oops.md) |
+| 2026-12-25 | MF601 | 6.12.122 | Oops — NULL cgroup rstat link | `cgroup_rstat_flush_locked+0x13c` (`cgroup_rstat_push_children`, `child->rstat_flush_next` at `0x2c0`), comm `kworker/u16:1` | [record](2026-12-25-mf601-25127-cgroup-rstat.md) |
+| 2026-12-26 | MF601 | 6.12.122 | Oops series — MGLRU-off build boot deaths | `fwnode_links_purge_consumers+0x3c` NULL; `arch_timer_set_next_event_virt_mem+0x14` at `0xa030844`; `class_to_subsys+0x60` RCU self-stall at 21.9 s | [record](2026-12-25-mf601-25127-mglruoff-boot-oops-series.md) |
+| 2026-12-26 | MF601 | 6.12.122 | Oops — NULL scheduler runqueue base | `rq_online_fair+0x24` (`ldr x0,[x0,#0xaa8]`, `x0=0`), CPU2 `swapper/2` at 0.849 s, KASLR `0x42a4dac00000` | [record](2026-12-26-mf601-25127-rq-online-fair-panic.md) |
+| 2026-12-26 | MF601 | 6.12.122 | Hang — RCU stall and watchdog reset | `rcu_preempt detected stalls on CPUs/tasks` CPU1 at 629.676 s, no NMI stack; next boot `bootstatus=32` | [record](2026-12-26-mf601-25127-rcu-stall-watchdog.md) |
+| 2026-12-26 | MF601 | 6.12.122 | Oops — ISB build boot-time slab panic | `kmem_cache_alloc_noprof+0x38` (`ldr x0,[x20]`), fault `0x800700`, `x20=0x800700`, called from `copy_process`/`copy_signal` on `kthreadd` at 0.496 s; **recurred 0.447 s** on halt-arbiter kernel + reverted-EDL `aboot` at warm cycle 7 (13:51), panic reset left unit off USB | [record](2026-12-26-mf601-25127-isb-kmem-cache-panic.md) |
+| 2026-12-26 | MF601 | 6.12.122 | Oops — kpti=off boot IRQ panic | `note_interrupt+0x34` alignment write fault at `0x1` on CPU0 `swapper/0`, from `handle_edge_irq`←`pmic_arb_chained_irq` at 0.910 s | [record](2026-12-26-mf601-25127-kpti-off-note-interrupt-panic.md) |
+| 2026-12-26 | MF601 | 6.12.122 | Oops — kpti=off `kmem_cache_create` panic | `__kmem_cache_create_args+0x330` fault `00202000d4201fa0`, repeated `d4202000` pointer pattern, from `fib_trie_init` at 0.552 s | [record](2026-12-26-mf601-25127-kpti-off-kmem-cache-create-panic.md) |
+| 2026-12-26 | MF601 | 6.12.122 | Oops — cpuidle-off tick panic | `tick_nohz_handler+0xe0` load fault at `0x1` on CPU1 `swapper/1`, from `hrtimer_interrupt`←`default_idle_call` at 0.765 s | [record](2026-12-26-mf601-25127-cpuidle-off-tick-nohz-panic.md) |
+| 2026-12-26 | MF601 | 6.12.122 | Oops — restored-soak `finish_swait` boot panic | `finish_swait+0x24` (`ldar x0,[x20]`, `x20=8`, `x1=0`) NULL swait queue in CPU0 `swapper/0` softirq at 0.835 s; panic → `panic=5` auto-reboot | [record](2026-12-26-mf601-soak-finish-swait-early-panic.md) |
 
 ### The cross-cutting pattern
 
-Four boards, nine incidents, and the victims have nothing in common: `execve`,
+Four boards, nineteen incidents, and the victims have nothing in common: `execve`,
 `mmap`, page-table teardown, `poll()`, cpufreq/RPM, SMD, IPv4 NAT forwarding,
 the RX forwarding softirq, sysfs/procfs/squashfs lookups and an ethtool ioctl.
 What they *do* share is the shape of the fault — a **pointer that is garbage

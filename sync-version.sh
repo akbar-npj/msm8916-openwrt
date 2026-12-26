@@ -2,7 +2,7 @@
 # sync-version.sh - single source of truth for the project release version.
 #
 # Usage:
-#   ./sync-version.sh 25.12.6-r1        # set version + propagate to all diffconfigs
+#   ./sync-version.sh 25.12.7-r1        # set version + propagate to all diffconfigs
 #   ./sync-version.sh                   # re-propagate current version (no change)
 #
 # The repo `version` file is the ONLY place you bump the number. This script

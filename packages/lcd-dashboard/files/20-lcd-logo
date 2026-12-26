@@ -9,6 +9,17 @@ STOP=90
 start() {
 	[ -c /dev/fb0 ] || return 0
 
+	# When the dashboard is enabled (the default), S18 lcd-dashboard starts
+	# the daemon (or a preinit instance already drew the real screen) and
+	# paints over the framebuffer.  Never paint the splash on top of it; only
+	# show the logo when the dashboard is explicitly disabled.
+	local enabled
+	enabled=$(uci -q get lcd-dashboard.main.enabled 2>/dev/null)
+	case "$enabled" in
+		0|false|no|off) ;;
+		*) return 0 ;;
+	esac
+
 	local rot lang order
 	rot=$(uci -q get lcd-dashboard.main.rotation 2>/dev/null)
 	case "$rot" in 0|90|180|270) ;; *) rot=0 ;; esac

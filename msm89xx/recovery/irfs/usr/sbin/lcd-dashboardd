@@ -1,0 +1,16 @@
+#!/bin/busybox sh
+# lcd-dashboardd (recovery) - collect recovery status, paint the dashboard,
+# skip painting while lcd-control has blanked the panel.  Named lcd-dashboardd
+# so rc.button/power's shutdown/reboot screen can stop it with killall exactly
+# like production.
+
+RUN=/var/run/lcd-dashboard
+BL=/sys/class/backlight/backlight-lcd/brightness
+
+while true; do
+	/usr/sbin/lcd-recovery-collect 2>/dev/null
+	if [ ! -e "$BL" ] || [ "$(cat "$BL" 2>/dev/null)" != 0 ]; then
+		/usr/sbin/lcd-dashboard >/dev/null 2>&1
+	fi
+	sleep 5
+done

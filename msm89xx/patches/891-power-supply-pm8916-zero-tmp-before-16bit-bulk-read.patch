@@ -1,0 +1,57 @@
+--- a/drivers/power/supply/pm8916_lbc.c
++++ b/drivers/power/supply/pm8916_lbc.c
+@@ -325,24 +325,28 @@
+ 	if (ret)
+ 		return ret;
+ 
++	tmp = 0;
+ 	ret = regmap_bulk_read(chg->regmap, chg->reg[LBC_CHGR] + PM8916_PERPH_TYPE, &tmp, 2);
+ 	if (ret)
+ 		goto comm_error;
+ 	if (tmp != PM8916_LBC_CHGR_TYPE)
+ 		goto type_error;
+ 
++	tmp = 0;
+ 	ret = regmap_bulk_read(chg->regmap, chg->reg[LBC_BAT_IF] + PM8916_PERPH_TYPE, &tmp, 2);
+ 	if (ret)
+ 		goto comm_error;
+ 	if (tmp != PM8916_LBC_BAT_IF_TYPE)
+ 		goto type_error;
+ 
++	tmp = 0;
+ 	ret = regmap_bulk_read(chg->regmap, chg->reg[LBC_USB] + PM8916_PERPH_TYPE, &tmp, 2);
+ 	if (ret)
+ 		goto comm_error;
+ 	if (tmp != PM8916_LBC_USB_TYPE)
+ 		goto type_error;
+ 
++	tmp = 0;
+ 	ret = regmap_bulk_read(chg->regmap, chg->reg[LBC_MISC] + PM8916_PERPH_TYPE, &tmp, 2);
+ 	if (ret)
+ 		goto comm_error;
+--- a/drivers/power/supply/pm8916_bms_vm.c
++++ b/drivers/power/supply/pm8916_bms_vm.c
+@@ -314,6 +314,7 @@
+ 	if (ret < 0)
+ 		return -EINVAL;
+ 
++	tmp = 0;
+ 	ret = regmap_bulk_read(bat->regmap, bat->reg + PM8916_PERPH_TYPE, &tmp, 2);
+ 	if (ret)
+ 		goto comm_error;
+@@ -351,6 +352,7 @@
+ 	if (ret)
+ 		goto comm_error;
+ 
++	tmp = 0;
+ 	ret = regmap_bulk_read(bat->regmap,
+ 			       bat->reg + PM8916_BMS_VM_S3_S7_OCV_DATA0, &tmp, 2);
+ 	if (ret)
+@@ -423,6 +425,7 @@
+ 	int ret;
+ 	unsigned int tmp;
+ 
++	tmp = 0;
+ 	ret = regmap_bulk_read(bat->regmap,
+ 			       bat->reg + PM8916_BMS_VM_S3_S7_OCV_DATA0, &tmp, 2);
+ 

@@ -24,6 +24,32 @@ led() {
 		case "$l" in *"$1"*) echo "$2" >"$l/brightness" 2>/dev/null ;; esac
 	done
 }
+# Light the panel backlight (led-backlight / gpio-backlight on the LCD boards).
+set_backlight() {
+	for b in /sys/class/backlight/*; do
+		[ -w "$b/brightness" ] || continue
+		mx=$(cat "$b/max_brightness" 2>/dev/null)
+		[ -n "$mx" ] || mx=1
+		echo "$mx" >"$b/brightness" 2>/dev/null
+	done
+}
+# Fallback status banner on the LCD when the lcd-dashboard renderer is not
+# present.  The primary LCD path is the real three-band dashboard below; this
+# keeps the screen informative if only the module/firmware were built.
+lcd_banner() {
+	[ -e /sys/class/graphics/fb0 ] || return 0
+	[ -c /dev/tty0 ] || mknod /dev/tty0 c 4 0 2>/dev/null
+	[ -c /dev/tty0 ] || return 0
+	{
+		printf '\033[2J\033[H'
+		echo "OpenWrt Recovery"
+		echo "kernel $(uname -r)"
+		echo "IP 192.168.10.1"
+		echo "SSH root/no pw"
+		echo "WEB 192.168.10.1"
+		echo "EDL reboot-edl"
+	} > /dev/tty0 2>/dev/null
+}
 
 mkdir -p /dev /proc /sys /tmp /var/run /etc/dropbear /root
 # The OpenWrt kernel is built WITHOUT devtmpfs (CONFIG_DEVTMPFS is not set -
@@ -39,14 +65,109 @@ if ! mount -t devtmpfs devtmpfs /dev 2>/dev/null; then
 	mount -t tmpfs tmpfs /dev 2>/dev/null
 	mdev -s 2>/dev/null
 fi
-mkdir -p /dev/pts
+mkdir -p /dev/pts /dev/input
 mount -t devpts devpts /dev/pts 2>/dev/null
 mount -t proc     none /proc 2>/dev/null
 mount -t sysfs    none /sys  2>/dev/null
 mount -t tmpfs    none /tmp  2>/dev/null
+# Production scripts (lcd-control, pwrkey-monitor, rc.button/power) read
+# /tmp/sysinfo/board_name; derive it from the DT compatible string exactly as
+# procd does, so board-specific defaults behave the same in recovery.
+mkdir -p /tmp/sysinfo
+_dt=/proc/device-tree/compatible
+[ -r "$_dt" ] || _dt=/sys/firmware/devicetree/base/compatible
+if [ -r "$_dt" ]; then
+	tr '\0' '\n' <"$_dt" 2>/dev/null | head -1 > /tmp/sysinfo/board_name
+fi
 mkdir -p /sys/kernel/config
 mount -t configfs none /sys/kernel/config 2>/dev/null
+# pstore exposes the ramoops DTB zone (every board has ramoops@8db00000).
+# Without this mount /sys/fs/pstore stays an empty directory even though the
+# kernel registered the previous boot's console/panic records.
+mkdir -p /sys/fs/pstore
+mount -t pstore pstore /sys/fs/pstore 2>/dev/null
 chmod 700 /root
+
+# Kernel modules.  The production kernel builds the wireless stack and the
+# panel-mipi-dbi panel driver as MODULES (only configfs, the USB gadget and
+# the WCNSS/SMD plumbing are built in), so there is no wlan0 - and no fb0 on
+# MF601 - until they are loaded.  The initramfs has no kmodloader, so load
+# them by hand in dependency order, starting with panel-mipi-dbi so the LCD
+# can paint its first frame instead of staying lit and blank:
+#
+#   panel-mipi-dbi -> board firmware /lib/firmware/st7735s-128128.bin
+#   wcn36xx        -> mac80211 -> cfg80211 -> compat
+#   qcom_wcnss_pil -> qcom_common, qcom_pil_info, mdt_loader  (WCNSS firmware)
+#
+# wcn36xx gets ra_start_rate=-1: the MF601 WCN3620 firmware rejects the
+# default 135, leaving no wlan0 (same workaround as the production rootfs).
+# Best-effort by design: a kernel with these built in has no /lib/modules and
+# simply skips the step, and any failure only costs the WiFi AP / LCD - the
+# USB console, DHCP and SSH must never depend on it.
+if [ -d /lib/modules ]; then
+	for m in panel-mipi-dbi mdt_loader qcom_common qcom_pil_info qcom_wcnss_pil \
+		 compat cfg80211 mac80211 wcn36xx; do
+		f=$(ls /lib/modules/*/"$m".ko 2>/dev/null | head -1)
+		[ -n "$f" ] || continue
+		if [ "$m" = wcn36xx ]; then
+			insmod "$f" ra_start_rate=-1 2>>/tmp/modules.err
+		else
+			insmod "$f" 2>>/tmp/modules.err
+		fi
+	done
+fi
+# Create /dev/fb0 (and any delayed device nodes) after the panel module probe.
+# /dev/input was created after the /dev tmpfs mount, so mdev -s can also make
+# /dev/input/eventN for the PMIC pwrkey.
+mdev -s 2>/dev/null
+
+# Production PMIC power-button bridge -> /etc/rc.button/power (single press
+# toggles the LCD, double press reboots to normal boot, long press acts as in
+# production).  Both scripts are copied from msm89xx/base-files at build time.
+# pwrkey-monitor waits for pm8941_pwrkey itself, but start it after mdev has
+# had a chance to create the input node.
+if [ -x /sbin/pwrkey-monitor ]; then
+	/sbin/pwrkey-monitor >/tmp/pwrkey-monitor.log 2>&1 &
+fi
+
+# Backlight + LCD status as soon as the panel has registered fb0.  On boards
+# with a built-in tinydrm panel fb0 already exists; on MF601 it appears when
+# panel-mipi-dbi loads above.  lcd-control (the production script) owns the
+# backlight and idle timeout; lcd-dashboardd feeds the production renderer
+# from lcd-recovery-collect, or the text banner if renderer is missing.
+# Paint the first frame BEFORE lighting the backlight, then keep refreshing.
+# Purely best-effort and detached.
+(
+	n=0
+	while [ $n -lt 20 ]; do
+		[ -e /sys/class/graphics/fb0 ] && break
+		n=$((n+1)); sleep 1
+	done
+	[ -e /sys/class/graphics/fb0 ] || exit 0
+	[ -c /dev/fb0 ] || mdev -s 2>/dev/null
+	if [ -x /usr/sbin/lcd-dashboardd ] && \
+	   [ -x /usr/sbin/lcd-recovery-collect ] && \
+	   [ -x /usr/sbin/lcd-dashboard ] && [ -c /dev/fb0 ]; then
+		/usr/sbin/lcd-recovery-collect 2>/dev/null
+		/usr/sbin/lcd-dashboard >/dev/null 2>&1
+	fi
+	if [ -x /usr/sbin/lcd-control ] && \
+	   [ -w /sys/class/backlight/backlight-lcd/brightness ]; then
+		/usr/sbin/lcd-control start >/tmp/lcd-control.log 2>&1 &
+	else
+		set_backlight
+	fi
+	if [ -x /usr/sbin/lcd-dashboardd ] && \
+	   [ -x /usr/sbin/lcd-recovery-collect ] && \
+	   [ -x /usr/sbin/lcd-dashboard ] && [ -c /dev/fb0 ]; then
+		exec /usr/sbin/lcd-dashboardd >/tmp/lcd-dashboardd.log 2>&1
+	else
+		while true; do
+			lcd_banner
+			sleep 5
+		done
+	fi
+) &
 
 led red 1
 
@@ -77,27 +198,6 @@ fi
 # The gadget's nodes (/dev/ttyGS0, the NCM netdev) only exist now - refresh
 # /dev again, or the console below finds no ttyGS0 and never starts.
 mdev -s 2>/dev/null
-
-# Kernel modules.  The production kernel builds the wireless stack as MODULES
-# (only configfs, the USB gadget and the WCNSS/SMD plumbing are built in), so
-# there is no wlan0 - and therefore no AP - until they are loaded.  The
-# initramfs has no kmodloader, so load them by hand in dependency order:
-#
-#   wcn36xx        -> mac80211 -> cfg80211 -> compat
-#   qcom_wcnss_pil -> qcom_common, qcom_pil_info, mdt_loader  (WCNSS firmware)
-#
-# Best-effort by design: a kernel with these built in has no /lib/modules and
-# simply skips the step, and any failure only costs the WiFi AP - the USB
-# console, DHCP and SSH must never depend on it.  Started before the console
-# because the WCNSS firmware boot is the long pole (~5 s).
-if [ -d /lib/modules ]; then
-	for m in mdt_loader qcom_common qcom_pil_info qcom_wcnss_pil \
-		 compat cfg80211 mac80211 wcn36xx; do
-		f=$(ls /lib/modules/*/"$m".ko 2>/dev/null | head -1)
-		[ -n "$f" ] || continue
-		insmod "$f" 2>>/tmp/modules.err
-	done
-fi
 
 # Console. setsid -c gives the shell a controlling tty; the [ -c ] guard keeps
 # a redirection failure from aborting the spawner subshell.
@@ -192,6 +292,16 @@ while [ $i -lt 20 ]; do
 done
 mdev -s 2>/dev/null
 
+# Recovery is an intentional boot.  Clear the lk2nd boot-failover cookie in
+# the last 512-byte block of misc (same write as production's
+# S99recovery-bootcount): otherwise a recovery boot and the following reboot
+# would each increment the counter, and aboot would fail over instead of
+# starting normal OpenWrt.  p16 is misc on every recovery-enabled board.
+if [ -b /dev/mmcblk0p16 ]; then
+	dd if=/dev/zero of=/dev/mmcblk0p16 bs=512 count=1 seek=2047 \
+		2>/dev/null || true
+fi
+
 # Web UI: http://192.168.10.1/ - sysupgrade (-n), write a single partition, or
 # reboot into EDL.  Independent of the other services; -f keeps httpd in the
 # foreground so its log is captured (the applet would otherwise daemonize and
@@ -211,18 +321,20 @@ dropbear -p 22 -r /etc/dropbear/dropbear_ed25519_host_key -P /var/run/dropbear.p
 (
 	while true; do
 		sleep 5
+		pstore=$(ls /sys/fs/pstore 2>/dev/null | tr '\n' ' ')
 		{
 			echo "=== OpenWrt recovery ==="
 			echo "kernel:  $(uname -r)"
 			echo "console: /dev/ttyGS0 $([ -c /dev/ttyGS0 ] && echo ready || echo MISSING)"
-			echo "network: $(ip -br addr show 2>/dev/null | tr '\n' ' ')"
+			echo "network: $(ip addr show 2>/dev/null | grep 'inet ' | tr '\n' ' ')"
 			echo "ssh:     root@192.168.10.1 (no password)"
-		echo "web:     http://192.168.10.1/ (sysupgrade -n, flash a partition, EDL)"
-		echo "dhcp:    dnsmasq on $DHCP_IF (192.168.10.2-20)"
-		echo "wifi:    hostapd wlan0 -> $BR, OpenWrt-Recovery (WPA2/WPA3, pass 'recovery')"
-		echo "edl:     run /sbin/reboot-edl"
+			echo "web:     http://192.168.10.1/ (sysupgrade -n, flash a partition, EDL)"
+			echo "dhcp:    dnsmasq on $DHCP_IF (192.168.10.2-20)"
+			echo "wifi:    hostapd wlan0 -> $BR, OpenWrt-Recovery (WPA2/WPA3, pass 'recovery')"
+			echo "pstore:  ${pstore:-empty}"
+			echo "edl:     run /sbin/reboot-edl"
 			echo "=== end ==="
-		} >/dev/ttyGS0 2>&1
+		} > /dev/ttyGS0 2>&1
 	done
 ) &
 
@@ -232,10 +344,21 @@ dropbear -p 22 -r /etc/dropbear/dropbear_ed25519_host_key -P /var/run/dropbear.p
 # PID 1 is not reliable here, so replace the applets with wrappers that force
 # the syscall.  The symlinks created by 'busybox --install -s' must be removed
 # first: '>' would otherwise follow them into the busybox binary itself.
-for _a in reboot poweroff halt; do
-	rm -f "/bin/$_a"
-	printf '#!/bin/busybox sh\nsync\nexec /bin/busybox %s -f "$@"\n' "$_a" > "/bin/$_a"
-	chmod +x "/bin/$_a"
+# rc.button/power execs /sbin/poweroff absolutely, so wrap both directories.
+for _d in /bin /sbin; do
+	for _a in reboot poweroff halt; do
+		rm -f "$_d/$_a"
+		{
+			echo '#!/bin/busybox sh'
+			echo 'sync'
+			# A reboot from recovery must boot normal OpenWrt, not the
+			# boot-failover target.
+			[ "$_a" = reboot ] && \
+				echo '[ -b /dev/mmcblk0p16 ] && dd if=/dev/zero of=/dev/mmcblk0p16 bs=512 count=1 seek=2047 2>/dev/null'
+			printf 'exec /bin/busybox %s -f "$@"\n' "$_a"
+		} > "$_d/$_a"
+		chmod +x "$_d/$_a"
+	done
 done
 
 while true; do

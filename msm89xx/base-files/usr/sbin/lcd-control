@@ -1,5 +1,5 @@
 #!/bin/sh
-# BOARDS: mifid mf800b-lcd
+# BOARDS: mifid mf800b-lcd mf601stc-v02
 # lcd-control - LCD idle blanking and power-button toggle.
 #
 # Sole writer of /sys/class/backlight/backlight-lcd/brightness.  That sysfs
@@ -24,6 +24,20 @@ ACT_FILE=$RUN/activity
 
 now_ms() { awk '{ printf "%.0f", $1 * 1000 }' /proc/uptime; }
 uci_get() { uci -q get "lcd-control.general.$1" 2>/dev/null; }
+
+# Recovery initramfs has no UCI and no /etc/config.  Keep the same idle
+# defaults as production's uci-defaults/config so lcd-control behaves
+# identically in recovery: mf601stc-v02 45 s, mf800b-lcd stays lit (86400 s),
+# other boards the packaged 60 s.
+default_timeout() {
+	local b
+	b=$(cut -d, -f1 /tmp/sysinfo/board_name 2>/dev/null)
+	case "$b" in
+		mf601stc-v02) echo 45 ;;
+		mf800b-lcd) echo 86400 ;;
+		*) echo 60 ;;
+	esac
+}
 
 enabled() {
 	local e
@@ -72,18 +86,51 @@ case "$1" in
 
 		state=$(cat "$STATE_FILE" 2>/dev/null)
 		[ -n "$state" ] || state=on
+		# Self-heal a state/brightness desync: a swallowed brightness
+		# write (write_brightness drops errors) or a blank killed
+		# mid-write leaves the state file disagreeing with the panel.
+		# Trust the actual sysfs brightness, not the file, so a press
+		# always does the opposite of what the panel currently shows.
+		actual=$(cat "$BL" 2>/dev/null)
+		case "$actual" in
+			''|*[!0-9]*) ;;
+			*) [ "$actual" -ne 0 ] && state=on || state=off ;;
+		esac
 
 		if [ "$state" = on ]; then
 			do_blank
 		else
+			# Repaint BEFORE lighting: fbcon (console=tty0) redraws its
+			# last text over fb0 while the panel is dark, so lighting
+			# first flashes the console text before the dashboard
+			# repaints (the daemon only redraws every few seconds).
+			# Paint fb0 directly -- lcd-dashboard-ctl --redraw skips
+			# the render while brightness is 0.
+			[ -x /usr/sbin/lcd-dashboard ] && \
+				/usr/sbin/lcd-dashboard >/dev/null 2>&1
 			write_brightness "$level"
 			echo on > "$STATE_FILE"
-			# Repaint at once: the VT console may have scribbled over the
-			# last frame while the panel was dark (the daemon only redraws
-			# every few seconds).  Harmless no-op if the dashboard is absent.
-			[ -x /usr/sbin/lcd-dashboard-ctl ] && \
-				/usr/sbin/lcd-dashboard-ctl --redraw >/dev/null 2>&1
+			# Restart the idle timer: without this the start daemon sees
+			# state=on with stale activity and re-blanks within a second
+			# (rc.button/power calls activity first, so the button path
+			# was safe, but a bare toggle was not).
+			now_ms > "$ACT_FILE"
 		fi
+		;;
+
+	on)
+		enabled || exit 0
+		mkdir -p "$RUN"
+		level=$(cat "$LEVEL_FILE" 2>/dev/null)
+		case "$level" in ''|*[!0-9]*) level=$(uci_get level) ;; esac
+		case "$level" in ''|*[!0-9]*) level=8 ;; esac
+		[ "$level" -ge 0 ] && [ "$level" -le 8 ] || level=8
+		# Repaint before lighting, as in toggle: no fbcon flash.
+		[ -x /usr/sbin/lcd-dashboard ] && \
+			/usr/sbin/lcd-dashboard >/dev/null 2>&1
+		write_brightness "$level"
+		echo on > "$STATE_FILE"
+		now_ms > "$ACT_FILE"
 		;;
 
 	blank)
@@ -104,8 +151,8 @@ case "$1" in
 		enabled || exit 0
 
 		timeout=$(uci_get timeout)
-		case "$timeout" in ''|*[!0-9]*) timeout=60 ;; esac
-		[ "$timeout" -ge 1 ] || timeout=60
+		case "$timeout" in ''|*[!0-9]*) timeout=$(default_timeout) ;; esac
+		[ "$timeout" -ge 1 ] || timeout=$(default_timeout)
 
 		level=$(uci_get level)
 		case "$level" in ''|*[!0-9]*) level=8 ;; esac
