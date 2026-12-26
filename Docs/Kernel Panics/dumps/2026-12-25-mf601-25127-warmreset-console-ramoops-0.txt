@@ -1,0 +1,663 @@
+[    0.000000] Booting Linux on physical CPU 0x0000000000 [0x410fd030]
+[    0.000000] Linux version 6.12.122 (builder@fedora) (aarch64-openwrt-linux-musl-gcc (OpenWrt GCC 14.3.0 r33311-981c978eff) 14.3.0, GNU ld (GNU Binutils) 2.44) #0 SMP PREEMPT Sat Dec 19 16:48:45 2026
+[    0.000000] KASLR enabled
+[    0.000000] random: crng init done
+[    0.000000] Machine model: MF601STC_V02
+[    0.000000] earlycon: msm_serial_dm0 at MMIO 0x00000000078b0000 (options '')
+[    0.000000] printk: legacy bootconsole [msm_serial_dm0] enabled
+[    0.000000] printk: debug: ignoring loglevel setting.
+[    0.000000] OF: reserved mem: 0x000000008e200000..0x000000008e7fffff (6144 KiB) nomap non-reusable wcnss
+[    0.000000] OF: reserved mem: 0x000000008dd00000..0x000000008e1fffff (5120 KiB) nomap non-reusable venus
+[    0.000000] OF: reserved mem: 0x000000008dc00000..0x000000008dcfffff (1024 KiB) nomap non-reusable mba
+[    0.000000] OF: reserved mem: 0x0000000086000000..0x00000000862fffff (3072 KiB) nomap non-reusable tz-apps@86000000
+[    0.000000] OF: reserved mem: 0x0000000086300000..0x00000000863fffff (1024 KiB) nomap non-reusable smem@86300000
+[    0.000000] OF: reserved mem: 0x0000000086400000..0x00000000864fffff (1024 KiB) nomap non-reusable hypervisor@86400000
+[    0.000000] OF: reserved mem: 0x0000000086500000..0x000000008667ffff (1536 KiB) nomap non-reusable tz@86500000
+[    0.000000] OF: reserved mem: 0x0000000086680000..0x00000000866fffff (512 KiB) nomap non-reusable reserved@86680000
+[    0.000000] OF: reserved mem: 0x0000000086700000..0x00000000867dffff (896 KiB) nomap non-reusable rmtfs@86700000
+[    0.000000] OF: reserved mem: 0x00000000867e0000..0x00000000867fffff (128 KiB) nomap non-reusable rfsa@867e0000
+[    0.000000] OF: reserved mem: 0x0000000086800000..0x000000008bcfffff (87040 KiB) nomap non-reusable mpss@86800000
+[    0.000000] OF: reserved mem: 0x000000008bd00000..0x000000008c2fffff (6144 KiB) nomap non-reusable peripheral@8bd00000
+[    0.000000] OF: reserved mem: 0x000000008db00000..0x000000008dbfffff (1024 KiB) map non-reusable ramoops@8db00000
+[    0.000000] Zone ranges:
+[    0.000000]   DMA      [mem 0x0000000080000000-0x000000009fffffff]
+[    0.000000]   DMA32    empty
+[    0.000000]   Normal   empty
+[    0.000000] Movable zone start for each node
+[    0.000000] Early memory node ranges
+[    0.000000]   node   0: [mem 0x0000000080000000-0x0000000085ffffff]
+[    0.000000]   node   0: [mem 0x0000000086000000-0x000000008c2fffff]
+[    0.000000]   node   0: [mem 0x000000008c300000-0x000000008dbfffff]
+[    0.000000]   node   0: [mem 0x000000008dc00000-0x000000008e7fffff]
+[    0.000000]   node   0: [mem 0x000000008e800000-0x000000009fffffff]
+[    0.000000] Initmem setup node 0 [mem 0x0000000080000000-0x000000009fffffff]
+[    0.000000] cma: Reserved 16 MiB at 0x000000009e600000 on node -1
+[    0.000000] psci: probing for conduit method from DT.
+[    0.000000] psci: PSCIv1.0 detected in firmware.
+[    0.000000] psci: Using standard PSCI v0.2 function IDs
+[    0.000000] psci: MIGRATE_INFO_TYPE not supported.
+[    0.000000] psci: SMC Calling Convention v1.0
+[    0.000000] psci: OSI mode supported.
+[    0.000000] psci: [Firmware Bug]: failed to set PC mode: -3
+[    0.000000] percpu: Embedded 21 pages/cpu s48792 r8192 d29032 u86016
+[    0.000000] pcpu-alloc: s48792 r8192 d29032 u86016 alloc=21*4096
+[    0.000000] pcpu-alloc: [0] 0 [0] 1 [0] 2 [0] 3 
+[    0.000000] Detected VIPT I-cache on CPU0
+[    0.000000] CPU features: kernel page table isolation forced ON by KASLR
+[    0.000000] CPU features: detected: Kernel page table isolation (KPTI)
+[    0.000000] CPU features: detected: ARM erratum 843419
+[    0.000000] CPU features: detected: ARM erratum 845719
+[    0.000000] CPU features: detected: ARM errata 826319, 827319, 824069, or 819472
+[    0.000000] alternatives: applying boot alternatives
+[    0.000000] Kernel command line: earlycon ignore_loglevel panic=5 oops=panic console=tty0 console=ttyMSM0,115200 root=/dev/mmcblk0p14 rootfstype=squashfs rootwait init_on_alloc=1 init_on_free=1
+[    0.000000] Dentry cache hash table entries: 65536 (order: 7, 524288 bytes, linear)
+[    0.000000] Inode-cache hash table entries: 32768 (order: 6, 262144 bytes, linear)
+[    0.000000] Built 1 zonelists, mobility grouping on.  Total pages: 131072
+[    0.000000] mem auto-init: stack:off, heap alloc:on, heap free:on
+[    0.000000] mem auto-init: clearing system memory may take some time...
+[    0.000000] software IO TLB: SWIOTLB bounce buffer size adjusted to 0MB
+[    0.000000] software IO TLB: area num 4.
+[    0.000000] software IO TLB: SWIOTLB bounce buffer size roundup to 1MB
+[    0.000000] software IO TLB: mapped [mem 0x000000009e480000-0x000000009e580000] (1MB)
+[    0.000000] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=4, Nodes=1
+[    0.000000] rcu: Preemptible hierarchical RCU implementation.
+[    0.000000] rcu: 	RCU restricting CPUs from NR_CPUS=8 to nr_cpu_ids=4.
+[    0.000000] 	Trampoline variant of Tasks RCU enabled.
+[    0.000000] 	Tracing variant of Tasks RCU enabled.
+[    0.000000] rcu: RCU calculated value of scheduler-enlistment delay is 30 jiffies.
+[    0.000000] rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=4
+[    0.000000] RCU Tasks: Setting shift to 2 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=4.
+[    0.000000] RCU Tasks Trace: Setting shift to 2 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=4.
+[    0.000000] NR_IRQS: 64, nr_irqs: 64, preallocated irqs: 0
+[    0.000000] Root IRQ handler: gic_handle_irq
+[    0.000000] rcu: srcu_init: Setting srcu_struct sizes based on contention.
+[    0.000000] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 6370867519511994 ns
+[    0.000000] arch_timer: cp15 and mmio timer(s) running at 19.20MHz (virt/virt).
+[    0.000000] clocksource: arch_sys_counter: mask: 0xffffffffffffff max_cycles: 0x46d987e47, max_idle_ns: 440795202767 ns
+[    0.000001] sched_clock: 56 bits at 19MHz, resolution 52ns, wraps every 4398046511078ns
+[    0.010923] Console: colour dummy device 80x25
+[    0.018756] printk: legacy console [tty0] enabled
+[    0.024204] Calibrating delay loop (skipped), value calculated using timer frequency.. 38.00 BogoMIPS (lpj=64000)
+[    0.028067] pid_max: default: 32768 minimum: 301
+[    0.038515] VFS: Disk quotas dquot_6.6.0
+[    0.042991] VFS: Dquot-cache hash table entries: 512 (order 0, 4096 bytes)
+[    0.046927] Mount-cache hash table entries: 1024 (order: 1, 8192 bytes, linear)
+[    0.053579] Mountpoint-cache hash table entries: 1024 (order: 1, 8192 bytes, linear)
+[    0.063154] rcu: Hierarchical SRCU implementation.
+[    0.068791] rcu: 	Max phase no-delay instances is 1000.
+[    0.073581] Timer migration: 1 hierarchy levels; 8 children per group; 1 crossnode level
+[    0.078820] smp: Bringing up secondary CPUs ...
+[    0.087400] Detected VIPT I-cache on CPU1
+[    0.087511] CPU1: Booted secondary processor 0x0000000001 [0x410fd030]
+[    0.088272] Detected VIPT I-cache on CPU2
+[    0.088369] CPU2: Booted secondary processor 0x0000000002 [0x410fd030]
+[    0.089003] Detected VIPT I-cache on CPU3
+[    0.089091] CPU3: Booted secondary processor 0x0000000003 [0x410fd030]
+[    0.089195] smp: Brought up 1 node, 4 CPUs
+[    0.122677] SMP: Total of 4 processors activated.
+[    0.126746] CPU: All CPU(s) started at EL1
+[    0.131516] CPU features: detected: 32-bit EL0 Support
+[    0.135534] CPU features: detected: CRC32 instructions
+[    0.140678] alternatives: applying system-wide alternatives
+[    0.146264] Memory: 362452K/524288K available (10176K kernel code, 1132K rwdata, 3168K rodata, 1024K init, 391K bss, 142456K reserved, 16384K cma-reserved)
+[    0.164675] futex hash table entries: 1024 (order: 4, 65536 bytes, linear)
+[    0.171723] 2G module region forced by RANDOMIZE_MODULE_REGION_FULL
+[    0.172056] 0 pages in range for non-PLT usage
+[    0.172063] 520256 pages in range for PLT usage
+[    0.178389] pinctrl core: initialized pinctrl subsystem
+[    0.190710] NET: Registered PF_NETLINK/PF_ROUTE protocol family
+[    0.194267] DMA: preallocated 128 KiB GFP_KERNEL pool for atomic allocations
+[    0.198876] DMA: preallocated 128 KiB GFP_KERNEL|GFP_DMA pool for atomic allocations
+[    0.206358] DMA: preallocated 128 KiB GFP_KERNEL|GFP_DMA32 pool for atomic allocations
+[    0.214099] thermal_sys: Registered thermal governor 'step_wise'
+[    0.214150] cpuidle: using governor menu
+[    0.227344] NET: Registered PF_QIPCRTR protocol family
+[    0.231275] ASID allocator initialised with 32768 entries
+[    0.298375] pstore: Using crash dump compression: deflate
+[    0.298417] printk: legacy console [ramoops-1] enabled
+[    0.315428] pstore: Registered ramoops as persistent store backend
+[    0.315598] ramoops: using 0x100000@0x8db00000, ecc: 16
+[    0.322542] CPUidle PSCI: Initialized CPU PM domain topology using OSI mode
+[    0.332382] /soc@0/usb@78d9000: Fixed dependency cycle(s) with /soc@0/usb@78d9000/ulpi/phy
+[    0.332741] /soc@0/usb@78d9000/ulpi/phy: Fixed dependency cycle(s) with /soc@0/usb@78d9000
+[    0.341058] /soc@0/interrupt-controller@b000000: Fixed dependency cycle(s) with /soc@0/interrupt-controller@b000000
+[    0.358346] /soc@0/usb@78d9000: Fixed dependency cycle(s) with /soc@0/usb@78d9000/ulpi/phy
+[    0.359745] /soc@0/usb@78d9000/ulpi/phy: Fixed dependency cycle(s) with /soc@0/usb@78d9000
+[    0.372969] HugeTLB: registered 1.00 GiB page size, pre-allocated 0 pages
+[    0.376171] HugeTLB: 0 KiB vmemmap can be freed for a 1.00 GiB page
+[    0.383062] HugeTLB: registered 32.0 MiB page size, pre-allocated 0 pages
+[    0.389074] HugeTLB: 0 KiB vmemmap can be freed for a 32.0 MiB page
+[    0.396082] HugeTLB: registered 2.00 MiB page size, pre-allocated 0 pages
+[    0.402162] HugeTLB: 0 KiB vmemmap can be freed for a 2.00 MiB page
+[    0.409039] HugeTLB: registered 64.0 KiB page size, pre-allocated 0 pages
+[    0.415175] HugeTLB: 0 KiB vmemmap can be freed for a 64.0 KiB page
+[    0.424741] iommu: Default domain type: Translated
+[    0.428220] iommu: DMA domain TLB invalidation policy: strict mode
+[    0.433457] SCSI subsystem initialized
+[    0.439482] usbcore: registered new interface driver usbfs
+[    0.442935] usbcore: registered new interface driver hub
+[    0.448458] usbcore: registered new device driver usb
+[    0.454048] pps_core: LinuxPPS API ver. 1 registered
+[    0.458778] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+[    0.463898] PTP clock support registered
+[    0.474150] qcom_scm: convention: smc arm 32
+[    0.478346] Bluetooth: Core ver 2.22
+[    0.481132] NET: Registered PF_BLUETOOTH protocol family
+[    0.484710] Bluetooth: HCI device and connection manager initialized
+[    0.489946] Bluetooth: HCI socket layer initialized
+[    0.496338] Bluetooth: L2CAP socket layer initialized
+[    0.500886] Bluetooth: SCO socket layer initialized
+[    0.506548] clocksource: Switched to clocksource arch_sys_counter
+[    0.515709] NET: Registered PF_INET protocol family
+[    0.517194] IP idents hash table entries: 8192 (order: 4, 65536 bytes, linear)
+[    0.522694] tcp_listen_portaddr_hash hash table entries: 256 (order: 0, 4096 bytes, linear)
+[    0.529097] Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+[    0.537332] TCP established hash table entries: 4096 (order: 3, 32768 bytes, linear)
+[    0.545289] TCP bind hash table entries: 4096 (order: 5, 131072 bytes, linear)
+[    0.553171] TCP: Hash tables configured (established 4096 bind 4096)
+[    0.560216] MPTCP token hash table entries: 512 (order: 2, 12288 bytes, linear)
+[    0.566580] UDP hash table entries: 256 (order: 1, 8192 bytes, linear)
+[    0.573624] UDP-Lite hash table entries: 256 (order: 1, 8192 bytes, linear)
+[    0.580282] NET: Registered PF_UNIX/PF_LOCAL protocol family
+[    0.588324] Initialise system trusted keyrings
+[    0.593112] workingset: timestamp_bits=46 max_order=17 bucket_order=0
+[    0.597692] squashfs: version 4.0 (2009/01/31) Phillip Lougher
+[    0.688589] Key type asymmetric registered
+[    0.688756] Asymmetric key parser 'x509' registered
+[    0.691727] Block layer SCSI generic (bsg) driver version 0.4 loaded (major 244)
+[    0.696687] io scheduler mq-deadline registered
+[    0.704081] io scheduler kyber registered
+[    0.714277] ledtrig-cpu: registered to indicate activity on CPUs
+[    0.721298] msm_serial 78b0000.serial: msm_serial: detected port #0
+[    0.721554] msm_serial 78b0000.serial: uartclk = 7372800
+[    0.726869] 78b0000.serial: ttyMSM0 at MMIO 0x78b0000 (irq = 22, base_baud = 460800) is a MSM
+[    0.732128] msm_serial: console setup on port #0
+[    0.732301] printk: legacy console [ttyMSM0] enabled
+[    0.740947] printk: legacy bootconsole [msm_serial_dm0] disabled
+[    0.756992] msm_serial: driver initialized
+[    0.758183] qcom-iommu 1ef0000.iommu: iommu sec: pgtable size: 94208
+[   21.716537] rcu: INFO: rcu_preempt detected stalls on CPUs/tasks:
+[   21.716719] rcu: 	2-...!: (0 ticks this GP) idle=0a7c/1/0x4000000000000000 softirq=25/25 fqs=0
+[   21.721697] rcu: 	(detected by 3, t=6303 jiffies, g=-1167, q=104 ncpus=4)
+[   21.730260] Sending NMI from CPU 3 to CPUs 2:
+[   31.732789] rcu: rcu_preempt kthread timer wakeup didn't happen for 9304 jiffies! g-1167 f0x0 RCU_GP_WAIT_FQS(5) ->state=0x402
+[   31.736281] rcu: 	Possible timer handling issue on cpu=1 timer-softirq=9
+[   31.747552] rcu: rcu_preempt kthread starved for 9311 jiffies! g-1167 f0x0 RCU_GP_WAIT_FQS(5) ->state=0x402 ->cpu=1
+[   31.754419] rcu: 	Unless rcu_preempt kthread gets sufficient CPU time, OOM is now expected behavior.
+[   31.764574] rcu: RCU grace-period kthread stack dump:
+[   31.773876] task:rcu_preempt     state:I stack:0     pid:18    tgid:18    ppid:2      flags:0x00000008
+[   31.778897] Call trace:
+[   31.788016]  __switch_to+0xc4/0x100
+[   31.790424]  __schedule+0x258/0x64c
+[   31.793836]  schedule+0x30/0xbc
+[   31.797307]  schedule_timeout+0x60/0xc0
+[   31.800433]  rcu_gp_fqs_loop+0xdc/0x47c
+[   31.804253]  rcu_gp_kthread+0x10c/0x158
+[   31.808070]  kthread+0x10c/0x114
+[   31.811890]  ret_from_fork+0x10/0x20
+[   31.815425] rcu: Stack dump where RCU GP kthread last ran:
+[   31.818928] Sending NMI from CPU 3 to CPUs 1:
+[  104.843186] rcu: INFO: rcu_preempt detected stalls on CPUs/tasks:
+[  104.843300] rcu: 	2-...0: (0 ticks this GP) idle=0a7c/1/0x4000000000000000 softirq=25/25 fqs=5500
+[  104.848403] rcu: 	(detected by 3, t=31241 jiffies, g=-1167, q=104 ncpus=4)
+[  104.857251] Sending NMI from CPU 3 to CPUs 2:
+[  114.859775] rcu: rcu_preempt kthread timer wakeup didn't happen for 3006 jiffies! g-1167 f0x0 RCU_GP_WAIT_FQS(5) ->state=0x402
+[  114.863266] rcu: 	Possible timer handling issue on cpu=3 timer-softirq=5549
+[  114.874535] rcu: rcu_preempt kthread starved for 3013 jiffies! g-1167 f0x0 RCU_GP_WAIT_FQS(5) ->state=0x402 ->cpu=3
+[  114.881406] rcu: 	Unless rcu_preempt kthread gets sufficient CPU time, OOM is now expected behavior.
+[  114.891757] rcu: RCU grace-period kthread stack dump:
+[  114.901182] task:rcu_preempt     state:I stack:0     pid:18    tgid:18    ppid:2      flags:0x00000008
+[  114.906142] Call trace:
+[  114.915263]  __switch_to+0xc4/0x100
+[  114.917610]  __schedule+0x258/0x64c
+[  114.921081]  schedule+0x30/0xbc
+[  114.924615]  schedule_timeout+0x60/0xc0
+[  114.927679]  rcu_gp_fqs_loop+0xdc/0x47c
+[  114.931497]  rcu_gp_kthread+0x10c/0x158
+[  114.935378]  kthread+0x10c/0x114
+[  114.939137]  ret_from_fork+0x10/0x20
+[  114.942611] rcu: Stack dump where RCU GP kthread last ran:
+[  114.946238] CPU: 3 UID: 0 PID: 0 Comm: swapper/3 Not tainted 6.12.122 #0
+[  114.951473] Hardware name: MF601STC_V02 (DT)
+[  114.958386] pstate: 60000005 (nZCv daif -PAN -UAO -TCO -DIT -SSBS BTYPE=--)
+[  114.962585] pc : default_idle_call+0x24/0x40
+[  114.969323] lr : default_idle_call+0x20/0x40
+[  114.973776] sp : ffff8000800e3e00
+[  114.978025] x29: ffff8000800e3e00 x28: 0000000000000000 x27: 0000000000000000
+[  114.981309] x26: 0000000000000000 x25: ffff47e40115c880 x24: 0000000000000000
+[  114.988426] x23: ffffcf5d51838988 x22: ffff47e40115c880 x21: ffffcf5d51838940
+[  114.995484] x20: 0000000000000003 x19: 0000000000000000 x18: 0000000000000001
+[  115.002663] x17: ffff8000804f3c10 x16: 00000000831436d8 x15: ffff47e41febc940
+[  115.009781] x14: 0000000000000000 x13: 00000000000002a4 x12: 0000000000000235
+[  115.016840] x11: 00000000000000c0 x10: 0000000000000950 x9 : ffff8000800e3d60
+[  115.024018] x8 : 00000000000000c0 x7 : ffffcf5d517a7d70 x6 : ffff47e41feb8d70
+[  115.031072] x5 : ffffcf5d517a7d80 x4 : 0000000000000000 x3 : 000000000002f12c
+[  115.038253] x2 : 000000000002f12c x1 : 0000000000000001 x0 : 4000000000000000
+[  115.045371] Call trace:
+[  115.052415]  default_idle_call+0x24/0x40
+[  115.054677]  do_idle+0x208/0x244
+[  115.058901]  cpu_startup_entry+0x34/0x38
+[  115.062053]  secondary_start_kernel+0x110/0x11c
+[  115.065963]  __secondary_switched+0x6c/0x70
+[  178.086504] rcu: INFO: rcu_preempt detected stalls on CPUs/tasks:
+[  178.086616] rcu: 	2-...0: (0 ticks this GP) idle=0a7c/1/0x4000000000000000 softirq=25/25 fqs=11041
+[  178.091724] rcu: 	(detected by 3, t=53214 jiffies, g=-1167, q=104 ncpus=4)
+[  178.100571] Sending NMI from CPU 3 to CPUs 2:
+[  188.103095] rcu: rcu_preempt kthread timer wakeup didn't happen for 3004 jiffies! g-1167 f0x0 RCU_GP_WAIT_FQS(5) ->state=0x402
+[  188.106585] rcu: 	Possible timer handling issue on cpu=3 timer-softirq=11092
+[  188.117858] rcu: rcu_preempt kthread starved for 3011 jiffies! g-1167 f0x0 RCU_GP_WAIT_FQS(5) ->state=0x402 ->cpu=3
+[  188.125073] rcu: 	Unless rcu_preempt kthread gets sufficient CPU time, OOM is now expected behavior.
+[  188.135164] rcu: RCU grace-period kthread stack dump:
+[  188.144589] task:rcu_preempt     state:I stack:0     pid:18    tgid:18    ppid:2      flags:0x00000008
+[  188.149551] Call trace:
+[  188.158669]  __switch_to+0xc4/0x100
+[  188.161013]  __schedule+0x258/0x64c
+[  188.164487]  schedule+0x30/0xbc
+[  188.168018]  schedule_timeout+0x60/0xc0
+[  188.171086]  rcu_gp_fqs_loop+0xdc/0x47c
+[  188.174905]  rcu_gp_kthread+0x10c/0x158
+[  188.178785]  kthread+0x10c/0x114
+[  188.182544]  ret_from_fork+0x10/0x20
+[  188.186016] rcu: Stack dump where RCU GP kthread last ran:
+[  188.189641] CPU: 3 UID: 0 PID: 0 Comm: swapper/3 Not tainted 6.12.122 #0
+[  188.194879] Hardware name: MF601STC_V02 (DT)
+[  188.201793] pstate: 60000005 (nZCv daif -PAN -UAO -TCO -DIT -SSBS BTYPE=--)
+[  188.205990] pc : default_idle_call+0x24/0x40
+[  188.212729] lr : default_idle_call+0x20/0x40
+[  188.217182] sp : ffff8000800e3e00
+[  188.221431] x29: ffff8000800e3e00 x28: 0000000000000000 x27: 0000000000000000
+[  188.224717] x26: 0000000000000000 x25: ffff47e40115c880 x24: 0000000000000000
+[  188.231834] x23: ffffcf5d51838988 x22: ffff47e40115c880 x21: ffffcf5d51838940
+[  188.238891] x20: 0000000000000003 x19: 0000000000000000 x18: 0000000000000000
+[  188.246070] x17: ffff8000804f3c10 x16: 00000000831436d8 x15: ffff47e41febc940
+[  188.253189] x14: 0000000000000000 x13: 00000000000003cf x12: 00000000000000bf
+[  188.260243] x11: 00000000000000c0 x10: 0000000000000950 x9 : ffff8000800e3d60
+[  188.267423] x8 : 00000000000000c0 x7 : ffffcf5d517a7d70 x6 : ffff47e41feb8d70
+[  188.274542] x5 : ffffcf5d517a7d80 x4 : 0000000000000000 x3 : 00000000000540a4
+[  188.281599] x2 : 00000000000540a4 x1 : 0000000000000001 x0 : 4000000000000000
+[  188.288778] Call trace:
+[  188.295821]  default_idle_call+0x24/0x40
+[  188.298083]  do_idle+0x208/0x244
+[  188.302310]  cpu_startup_entry+0x30/0x38
+[  188.305462]  secondary_start_kernel+0x110/0x11c
+[  188.309370]  __secondary_switched+0x6c/0x70
+[  251.329823] rcu: INFO: rcu_preempt detected stalls on CPUs/tasks:
+[  251.329935] rcu: 	2-...0: (0 ticks this GP) idle=0a7c/1/0x4000000000000000 softirq=25/25 fqs=16631
+[  251.335042] rcu: 	(detected by 3, t=75187 jiffies, g=-1167, q=104 ncpus=4)
+[  251.343891] Sending NMI from CPU 3 to CPUs 2:
+[  261.346416] rcu: rcu_preempt kthread timer wakeup didn't happen for 3004 jiffies! g-1167 f0x0 RCU_GP_WAIT_FQS(5) ->state=0x402
+[  261.349908] rcu: 	Possible timer handling issue on cpu=3 timer-softirq=16535
+[  261.361178] rcu: rcu_preempt kthread starved for 3011 jiffies! g-1167 f0x0 RCU_GP_WAIT_FQS(5) ->state=0x402 ->cpu=3
+[  261.368395] rcu: 	Unless rcu_preempt kthread gets sufficient CPU time, OOM is now expected behavior.
+[  261.378485] rcu: RCU grace-period kthread stack dump:
+[  261.387911] task:rcu_preempt     state:I stack:0     pid:18    tgid:18    ppid:2      flags:0x00000008
+[  261.392870] Call trace:
+[  261.401989]  __switch_to+0xc4/0x100
+[  261.404336]  __schedule+0x258/0x64c
+[  261.407871]  schedule+0x30/0xbc
+[  261.411281]  schedule_timeout+0x60/0xc0
+[  261.414408]  rcu_gp_fqs_loop+0xdc/0x47c
+[  261.418226]  rcu_gp_kthread+0x10c/0x158
+[  261.422106]  kthread+0x10c/0x114
+[  261.425865]  ret_from_fork+0x10/0x20
+[  261.429338] rcu: Stack dump where RCU GP kthread last ran:
+[  261.432962] CPU: 3 UID: 0 PID: 0 Comm: swapper/3 Not tainted 6.12.122 #0
+[  261.438201] Hardware name: MF601STC_V02 (DT)
+[  261.445052] pstate: 60000005 (nZCv daif -PAN -UAO -TCO -DIT -SSBS BTYPE=--)
+[  261.449312] pc : default_idle_call+0x24/0x40
+[  261.456050] lr : default_idle_call+0x20/0x40
+[  261.460503] sp : ffff8000800e3e00
+[  261.464815] x29: ffff8000800e3e00 x28: 0000000000000000 x27: 0000000000000000
+[  261.467975] x26: 0000000000000000 x25: ffff47e40115c880 x24: 0000000000000000
+[  261.475155] x23: ffffcf5d51838988 x22: ffff47e40115c880 x21: ffffcf5d51838940
+[  261.482211] x20: 0000000000000003 x19: 0000000000000000 x18: 0000000000000001
+[  261.489391] x17: ffff8000804f3c10 x16: 00000000831436d8 x15: ffff47e41febc940
+[  261.496510] x14: 0000000000000000 x13: 000000000000005d x12: 00000000000001d1
+[  261.503566] x11: 00000000000000c0 x10: 0000000000000950 x9 : ffff8000800e3d60
+[  261.510744] x8 : 00000000000000c0 x7 : ffffcf5d517a7d70 x6 : ffff47e41feb8d70
+[  261.517864] x5 : ffffcf5d517a7d80 x4 : 0000000000000000 x3 : 0000000000078fd4
+[  261.524919] x2 : 0000000000078fd4 x1 : 0000000000000001 x0 : 4000000000000000
+[  261.532099] Call trace:
+[  261.539143]  default_idle_call+0x24/0x40
+[  261.541404]  do_idle+0x208/0x244
+[  261.545630]  cpu_startup_entry+0x30/0x38
+[  261.548782]  secondary_start_kernel+0x110/0x11c
+[  261.552691]  __secondary_switched+0x6c/0x70
+[  324.573142] rcu: INFO: rcu_preempt detected stalls on CPUs/tasks:
+[  324.573254] rcu: 	2-...0: (0 ticks this GP) idle=0a7c/1/0x4000000000000000 softirq=25/25 fqs=22687
+[  324.578362] rcu: 	(detected by 3, t=97160 jiffies, g=-1167, q=106 ncpus=4)
+[  324.587207] Sending NMI from CPU 3 to CPUs 2:
+[  334.589733] rcu: rcu_preempt kthread timer wakeup didn't happen for 3004 jiffies! g-1167 f0x0 RCU_GP_WAIT_FQS(5) ->state=0x402
+[  334.593224] rcu: 	Possible timer handling issue on cpu=3 timer-softirq=22592
+[  334.604496] rcu: rcu_preempt kthread starved for 3011 jiffies! g-1167 f0x0 RCU_GP_WAIT_FQS(5) ->state=0x402 ->cpu=3
+[  334.611710] rcu: 	Unless rcu_preempt kthread gets sufficient CPU time, OOM is now expected behavior.
+[  334.621864] rcu: RCU grace-period kthread stack dump:
+[  334.631165] task:rcu_preempt     state:I stack:0     pid:18    tgid:18    ppid:2      flags:0x00000008
+[  334.636186] Call trace:
+[  334.645308]  __switch_to+0xc4/0x100
+[  334.647655]  __schedule+0x258/0x64c
+[  334.651187]  schedule+0x30/0xbc
+[  334.654597]  schedule_timeout+0x60/0xc0
+[  334.657725]  rcu_gp_fqs_loop+0xdc/0x47c
+[  334.661606]  rcu_gp_kthread+0x10c/0x158
+[  334.665363]  kthread+0x10c/0x114
+[  334.669182]  ret_from_fork+0x10/0x20
+[  334.672655] rcu: Stack dump where RCU GP kthread last ran:
+[  334.676280] CPU: 3 UID: 0 PID: 0 Comm: swapper/3 Not tainted 6.12.122 #0
+[  334.681579] Hardware name: MF601STC_V02 (DT)
+[  334.688369] pstate: 60000005 (nZCv daif -PAN -UAO -TCO -DIT -SSBS BTYPE=--)
+[  334.692690] pc : default_idle_call+0x24/0x40
+[  334.699306] lr : default_idle_call+0x20/0x40
+[  334.703819] sp : ffff8000800e3e00
+[  334.708130] x29: ffff8000800e3e00 x28: 0000000000000000 x27: 0000000000000000
+[  334.711292] x26: 0000000000000000 x25: ffff47e40115c880 x24: 0000000000000000
+[  334.718473] x23: ffffcf5d51838988 x22: ffff47e40115c880 x21: ffffcf5d51838940
+[  334.725528] x20: 0000000000000003 x19: 0000000000000000 x18: 0000000000000001
+[  334.732708] x17: ffffcf5d5190de48 x16: 00000000eaa2df45 x15: ffff47e41febc940
+[  334.739826] x14: 0000000000000000 x13: 0000000000000195 x12: 00000000000002e8
+[  334.746883] x11: 00000000000000c0 x10: 0000000000000950 x9 : ffff8000800e3d60
+[  334.754062] x8 : 00000000000000c0 x7 : ffffcf5d517a7d70 x6 : ffff47e41feb8d70
+[  334.761180] x5 : ffffcf5d517a7d80 x4 : 0000000000000000 x3 : 000000000009df4c
+[  334.768237] x2 : 000000000009df4c x1 : 0000000000000001 x0 : 4000000000000000
+[  334.775417] Call trace:
+[  334.782459]  default_idle_call+0x24/0x40
+[  334.784721]  do_idle+0x208/0x244
+[  334.788947]  cpu_startup_entry+0x34/0x38
+[  334.792100]  secondary_start_kernel+0x110/0x11c
+[  334.796010]  __secondary_switched+0x6c/0x70
+[  397.816461] rcu: INFO: rcu_preempt detected stalls on CPUs/tasks:
+[  397.816574] rcu: 	2-...0: (0 ticks this GP) idle=0a7c/1/0x4000000000000000 softirq=25/25 fqs=28754
+[  397.821682] rcu: 	(detected by 3, t=119133 jiffies, g=-1167, q=106 ncpus=4)
+[  397.830527] Sending NMI from CPU 3 to CPUs 2:
+[  407.833053] rcu: rcu_preempt kthread timer wakeup didn't happen for 3003 jiffies! g-1167 f0x0 RCU_GP_WAIT_FQS(5) ->state=0x402
+[  407.836542] rcu: 	Possible timer handling issue on cpu=3 timer-softirq=28660
+[  407.847817] rcu: rcu_preempt kthread starved for 3010 jiffies! g-1167 f0x0 RCU_GP_WAIT_FQS(5) ->state=0x402 ->cpu=3
+[  407.855030] rcu: 	Unless rcu_preempt kthread gets sufficient CPU time, OOM is now expected behavior.
+[  407.865183] rcu: RCU grace-period kthread stack dump:
+[  407.874486] task:rcu_preempt     state:I stack:0     pid:18    tgid:18    ppid:2      flags:0x00000008
+[  407.879508] Call trace:
+[  407.888628]  __switch_to+0xc4/0x100
+[  407.890975]  __schedule+0x258/0x64c
+[  407.894508]  schedule+0x30/0xbc
+[  407.897917]  schedule_timeout+0x60/0xc0
+[  407.901043]  rcu_gp_fqs_loop+0xdc/0x47c
+[  407.904923]  rcu_gp_kthread+0x10c/0x158
+[  407.908683]  kthread+0x10c/0x114
+[  407.912503]  ret_from_fork+0x10/0x20
+[  407.916035] rcu: Stack dump where RCU GP kthread last ran:
+[  407.919539] CPU: 3 UID: 0 PID: 0 Comm: swapper/3 Not tainted 6.12.122 #0
+[  407.924898] Hardware name: MF601STC_V02 (DT)
+[  407.931689] pstate: 60000005 (nZCv daif -PAN -UAO -TCO -DIT -SSBS BTYPE=--)
+[  407.936011] pc : default_idle_call+0x24/0x40
+[  407.942626] lr : default_idle_call+0x20/0x40
+[  407.947141] sp : ffff8000800e3e00
+[  407.951452] x29: ffff8000800e3e00 x28: 0000000000000000 x27: 0000000000000000
+[  407.954613] x26: 0000000000000000 x25: ffff47e40115c880 x24: 0000000000000000
+[  407.961791] x23: ffffcf5d51838988 x22: ffff47e40115c880 x21: ffffcf5d51838940
+[  407.968911] x20: 0000000000000003 x19: 0000000000000000 x18: 0000000000000001
+[  407.975967] x17: ffffcf5d5190de48 x16: 00000000eaa2df45 x15: ffff47e41febc940
+[  407.983145] x14: 0000000000000000 x13: 0000000000000204 x12: 00000000000000b5
+[  407.990203] x11: 00000000000000c0 x10: 0000000000000950 x9 : ffff8000800e3d60
+[  407.997382] x8 : 00000000000000c0 x7 : ffffcf5d517a7d70 x6 : ffff47e41feb8d70
+[  408.004499] x5 : ffffcf5d517a7d80 x4 : 0000000000000000 x3 : 00000000000c2eac
+[  408.011556] x2 : 00000000000c2eac x1 : 0000000000000001 x0 : 4000000000000000
+[  408.018735] Call trace:
+[  408.025781]  default_idle_call+0x24/0x40
+[  408.028102]  do_idle+0x224/0x244
+[  408.032207]  cpu_startup_entry+0x34/0x38
+[  408.035421]  secondary_start_kernel+0x110/0x11c
+[  408.039388]  __secondary_switched+0x6c/0x70
+[  471.059780] rcu: INFO: rcu_preempt detected stalls on CPUs/tasks:
+[  471.059892] rcu: 	2-...0: (0 ticks this GP) idle=0a7c/1/0x4000000000000000 softirq=25/25 fqs=34810
+[  471.064998] rcu: 	(detected by 3, t=141106 jiffies, g=-1167, q=106 ncpus=4)
+[  471.073846] Sending NMI from CPU 3 to CPUs 2:
+[  481.076372] rcu: rcu_preempt kthread timer wakeup didn't happen for 3004 jiffies! g-1167 f0x0 RCU_GP_WAIT_FQS(5) ->state=0x402
+[  481.079863] rcu: 	Possible timer handling issue on cpu=3 timer-softirq=34717
+[  481.091135] rcu: rcu_preempt kthread starved for 3011 jiffies! g-1167 f0x0 RCU_GP_WAIT_FQS(5) ->state=0x402 ->cpu=3
+[  481.098350] rcu: 	Unless rcu_preempt kthread gets sufficient CPU time, OOM is now expected behavior.
+[  481.108501] rcu: RCU grace-period kthread stack dump:
+[  481.117804] task:rcu_preempt     state:I stack:0     pid:18    tgid:18    ppid:2      flags:0x00000008
+[  481.122826] Call trace:
+[  481.131946]  __switch_to+0xc4/0x100
+[  481.134293]  __schedule+0x258/0x64c
+[  481.137826]  schedule+0x30/0xbc
+[  481.141237]  schedule_timeout+0x60/0xc0
+[  481.144365]  rcu_gp_fqs_loop+0xdc/0x47c
+[  481.148245]  rcu_gp_kthread+0x10c/0x158
+[  481.152000]  kthread+0x10c/0x114
+[  481.155820]  ret_from_fork+0x10/0x20
+[  481.159355] rcu: Stack dump where RCU GP kthread last ran:
+[  481.162858] CPU: 3 UID: 0 PID: 0 Comm: swapper/3 Not tainted 6.12.122 #0
+[  481.168217] Hardware name: MF601STC_V02 (DT)
+[  481.175007] pstate: 60000005 (nZCv daif -PAN -UAO -TCO -DIT -SSBS BTYPE=--)
+[  481.179328] pc : default_idle_call+0x24/0x40
+[  481.185945] lr : default_idle_call+0x20/0x40
+[  481.190458] sp : ffff8000800e3e00
+[  481.194771] x29: ffff8000800e3e00 x28: 0000000000000000 x27: 0000000000000000
+[  481.197932] x26: 0000000000000000 x25: ffff47e40115c880 x24: 0000000000000000
+[  481.205110] x23: ffffcf5d51838988 x22: ffff47e40115c880 x21: ffffcf5d51838940
+[  481.212229] x20: 0000000000000003 x19: 0000000000000000 x18: 0000000000000001
+[  481.219285] x17: ffffcf5d5190de48 x16: 00000000eaa2df45 x15: ffff47e41febc940
+[  481.226465] x14: 0000000000000000 x13: 00000000000002f4 x12: 0000000000000115
+[  481.233583] x11: 00000000000000c0 x10: 0000000000000950 x9 : ffff8000800e3d60
+[  481.240640] x8 : 00000000000000c0 x7 : ffffcf5d517a7d70 x6 : ffff47e41feb8d70
+[  481.247817] x5 : ffffcf5d517a7d80 x4 : 0000000000000000 x3 : 00000000000e7e0c
+[  481.254875] x2 : 00000000000e7e0c x1 : 0000000000000001 x0 : 4000000000000000
+[  481.262055] Call trace:
+[  481.269100]  default_idle_call+0x24/0x40
+[  481.271422]  do_idle+0x208/0x244
+[  481.275525]  cpu_startup_entry+0x30/0x38
+[  481.278740]  secondary_start_kernel+0x110/0x11c
+[  481.282708]  __secondary_switched+0x6c/0x70
+[  544.303099] rcu: INFO: rcu_preempt detected stalls on CPUs/tasks:
+[  544.303272] rcu: 	2-...0: (0 ticks this GP) idle=0a7c/1/0x4000000000000000 softirq=25/25 fqs=40339
+[  544.308257] rcu: 	(detected by 3, t=163079 jiffies, g=-1167, q=106 ncpus=4)
+[  544.317164] Sending NMI from CPU 3 to CPUs 2:
+[  554.319684] rcu: rcu_preempt kthread timer wakeup didn't happen for 3005 jiffies! g-1167 f0x0 RCU_GP_WAIT_FQS(5) ->state=0x402
+[  554.323176] rcu: 	Possible timer handling issue on cpu=3 timer-softirq=40247
+[  554.334446] rcu: rcu_preempt kthread starved for 3012 jiffies! g-1167 f0x0 RCU_GP_WAIT_FQS(5) ->state=0x402 ->cpu=3
+[  554.341663] rcu: 	Unless rcu_preempt kthread gets sufficient CPU time, OOM is now expected behavior.
+[  554.351814] rcu: RCU grace-period kthread stack dump:
+[  554.361115] task:rcu_preempt     state:I stack:0     pid:18    tgid:18    ppid:2      flags:0x00000008
+[  554.366137] Call trace:
+[  554.375258]  __switch_to+0xc4/0x100
+[  554.377667]  __schedule+0x258/0x64c
+[  554.381077]  schedule+0x30/0xbc
+[  554.384550]  schedule_timeout+0x60/0xc0
+[  554.387677]  rcu_gp_fqs_loop+0xdc/0x47c
+[  554.391557]  rcu_gp_kthread+0x10c/0x158
+[  554.395314]  kthread+0x10c/0x114
+[  554.399132]  ret_from_fork+0x10/0x20
+[  554.402667] rcu: Stack dump where RCU GP kthread last ran:
+[  554.406171] CPU: 3 UID: 0 PID: 0 Comm: swapper/3 Not tainted 6.12.122 #0
+[  554.411529] Hardware name: MF601STC_V02 (DT)
+[  554.418321] pstate: 60000005 (nZCv daif -PAN -UAO -TCO -DIT -SSBS BTYPE=--)
+[  554.422641] pc : default_idle_call+0x24/0x40
+[  554.429257] lr : default_idle_call+0x20/0x40
+[  554.433830] sp : ffff8000800e3e00
+[  554.438022] x29: ffff8000800e3e00 x28: 0000000000000000 x27: 0000000000000000
+[  554.441243] x26: 0000000000000000 x25: ffff47e40115c880 x24: 0000000000000000
+[  554.448420] x23: ffffcf5d51838988 x22: ffff47e40115c880 x21: ffffcf5d51838940
+[  554.455540] x20: 0000000000000003 x19: 0000000000000000 x18: 0000000000000000
+[  554.462596] x17: ffffcf5d5190de48 x16: 00000000eaa2df45 x15: ffff47e41febc940
+[  554.469777] x14: 0000000000000000 x13: 0000000000000264 x12: 0000000000000179
+[  554.476896] x11: 00000000000000c0 x10: 0000000000000950 x9 : ffff8000800e3d60
+[  554.483952] x8 : 00000000000000c0 x7 : ffffcf5d517a7d70 x6 : ffff47e41feb8d70
+[  554.491132] x5 : ffffcf5d517a7d80 x4 : 0000000000000000 x3 : 000000000010cd74
+[  554.498189] x2 : 000000000010cd74 x1 : 0000000000000001 x0 : 4000000000000000
+[  554.505305] Call trace:
+[  554.512413]  default_idle_call+0x24/0x40
+[  554.514735]  do_idle+0x208/0x244
+[  554.518839]  cpu_startup_entry+0x34/0x38
+[  554.522051]  secondary_start_kernel+0x110/0x11c
+[  554.526019]  __secondary_switched+0x6c/0x70
+[  617.546418] rcu: INFO: rcu_preempt detected stalls on CPUs/tasks:
+[  617.546591] rcu: 	2-...0: (0 ticks this GP) idle=0a7c/1/0x4000000000000000 softirq=25/25 fqs=45905
+[  617.551575] rcu: 	(detected by 3, t=185052 jiffies, g=-1167, q=106 ncpus=4)
+[  617.560482] Sending NMI from CPU 3 to CPUs 2:
+[  627.563003] rcu: rcu_preempt kthread timer wakeup didn't happen for 3005 jiffies! g-1167 f0x0 RCU_GP_WAIT_FQS(5) ->state=0x402
+[  627.566495] rcu: 	Possible timer handling issue on cpu=3 timer-softirq=45760
+[  627.577766] rcu: rcu_preempt kthread starved for 3012 jiffies! g-1167 f0x0 RCU_GP_WAIT_FQS(5) ->state=0x402 ->cpu=3
+[  627.584980] rcu: 	Unless rcu_preempt kthread gets sufficient CPU time, OOM is now expected behavior.
+[  627.595134] rcu: RCU grace-period kthread stack dump:
+[  627.604434] task:rcu_preempt     state:I stack:0     pid:18    tgid:18    ppid:2      flags:0x00000008
+[  627.609457] Call trace:
+[  627.618576]  __switch_to+0xc4/0x100
+[  627.620983]  __schedule+0x258/0x64c
+[  627.624395]  schedule+0x30/0xbc
+[  627.627867]  schedule_timeout+0x60/0xc0
+[  627.630994]  rcu_gp_fqs_loop+0xdc/0x47c
+[  627.634814]  rcu_gp_kthread+0x10c/0x158
+[  627.638634]  kthread+0x10c/0x114
+[  627.642450]  ret_from_fork+0x10/0x20
+[  627.645985] rcu: Stack dump where RCU GP kthread last ran:
+[  627.649486] CPU: 3 UID: 0 PID: 0 Comm: swapper/3 Not tainted 6.12.122 #0
+[  627.654845] Hardware name: MF601STC_V02 (DT)
+[  627.661639] pstate: 60000005 (nZCv daif -PAN -UAO -TCO -DIT -SSBS BTYPE=--)
+[  627.665959] pc : default_idle_call+0x24/0x40
+[  627.672575] lr : default_idle_call+0x20/0x40
+[  627.677151] sp : ffff8000800e3e00
+[  627.681340] x29: ffff8000800e3e00 x28: 0000000000000000 x27: 0000000000000000
+[  627.684623] x26: 0000000000000000 x25: ffff47e40115c880 x24: 0000000000000000
+[  627.691680] x23: ffffcf5d51838988 x22: ffff47e40115c880 x21: ffffcf5d51838940
+[  627.698861] x20: 0000000000000003 x19: 0000000000000000 x18: 0000000000000001
+[  627.705916] x17: ffffcf5d5190de48 x16: 00000000eaa2df45 x15: ffff47e41febc940
+[  627.713095] x14: 0000000000000000 x13: 000000000000032e x12: 000000000000028b
+[  627.720215] x11: 00000000000000c0 x10: 0000000000000950 x9 : ffff8000800e3d60
+[  627.727272] x8 : 00000000000000c0 x7 : ffffcf5d517a7d70 x6 : ffff47e41feb8d70
+[  627.734450] x5 : ffffcf5d517a7d80 x4 : 0000000000000000 x3 : 0000000000131cec
+[  627.741567] x2 : 0000000000131cec x1 : 0000000000000001 x0 : 4000000000000000
+[  627.748625] Call trace:
+[  627.755729]  default_idle_call+0x24/0x40
+[  627.758053]  do_idle+0x208/0x244
+[  627.762156]  cpu_startup_entry+0x30/0x38
+[  627.765370]  secondary_start_kernel+0x110/0x11c
+[  627.769340]  __secondary_switched+0x6c/0x70
+[  690.789737] rcu: INFO: rcu_preempt detected stalls on CPUs/tasks:
+[  690.789911] rcu: 	2-...0: (0 ticks this GP) idle=0a7c/1/0x4000000000000000 softirq=25/25 fqs=51431
+[  690.794895] rcu: 	(detected by 3, t=207025 jiffies, g=-1167, q=106 ncpus=4)
+[  690.803803] Sending NMI from CPU 3 to CPUs 2:
+[  700.806323] rcu: rcu_preempt kthread timer wakeup didn't happen for 3003 jiffies! g-1167 f0x0 RCU_GP_WAIT_FQS(5) ->state=0x402
+[  700.809814] rcu: 	Possible timer handling issue on cpu=3 timer-softirq=51286
+[  700.821025] rcu: rcu_preempt kthread starved for 3010 jiffies! g-1167 f0x0 RCU_GP_WAIT_FQS(5) ->state=0x402 ->cpu=3
+[  700.828300] rcu: 	Unless rcu_preempt kthread gets sufficient CPU time, OOM is now expected behavior.
+[  700.838454] rcu: RCU grace-period kthread stack dump:
+[  700.847755] task:rcu_preempt     state:I stack:0     pid:18    tgid:18    ppid:2      flags:0x00000008
+[  700.852776] Call trace:
+[  700.861896]  __switch_to+0xc4/0x100
+[  700.864307]  __schedule+0x258/0x64c
+[  700.867715]  schedule+0x30/0xbc
+[  700.871189]  schedule_timeout+0x60/0xc0
+[  700.874377]  rcu_gp_fqs_loop+0xdc/0x47c
+[  700.878133]  rcu_gp_kthread+0x10c/0x158
+[  700.881953]  kthread+0x10c/0x114
+[  700.885834]  ret_from_fork+0x10/0x20
+[  700.889244] rcu: Stack dump where RCU GP kthread last ran:
+[  700.892810] CPU: 3 UID: 0 PID: 0 Comm: swapper/3 Not tainted 6.12.122 #0
+[  700.898168] Hardware name: MF601STC_V02 (DT)
+[  700.904959] pstate: 60000005 (nZCv daif -PAN -UAO -TCO -DIT -SSBS BTYPE=--)
+[  700.909280] pc : default_idle_call+0x24/0x40
+[  700.915897] lr : default_idle_call+0x20/0x40
+[  700.920472] sp : ffff8000800e3e00
+[  700.924661] x29: ffff8000800e3e00 x28: 0000000000000000 x27: 0000000000000000
+[  700.927943] x26: 0000000000000000 x25: ffff47e40115c880 x24: 0000000000000000
+[  700.935000] x23: ffffcf5d51838988 x22: ffff47e40115c880 x21: ffffcf5d51838940
+[  700.942180] x20: 0000000000000003 x19: 0000000000000000 x18: 0000000000000000
+[  700.949236] x17: ffffcf5d5190de48 x16: 00000000eaa2df45 x15: ffff47e41febc940
+[  700.956417] x14: 0000000000000000 x13: 000000000000027d x12: 0000000000000115
+[  700.963535] x11: 00000000000000c0 x10: 0000000000000950 x9 : ffff8000800e3d60
+[  700.970590] x8 : 00000000000000c0 x7 : ffffcf5d517a7d70 x6 : ffff47e41feb8d70
+[  700.977770] x5 : ffffcf5d517a7d80 x4 : 0000000000000000 x3 : 0000000000156c4c
+[  700.984887] x2 : 0000000000156c4c x1 : 0000000000000001 x0 : 4000000000000000
+[  700.991946] Call trace:
+[  700.999050]  default_idle_call+0x24/0x40
+[  701.001373]  do_idle+0x224/0x244
+[  701.005476]  cpu_startup_entry+0x30/0x38
+[  701.008691]  secondary_start_kernel+0x110/0x11c
+[  701.012659]  __secondary_switched+0x6c/0x70
+[  764.033056] rcu: INFO: rcu_preempt detected stalls on CPUs/tasks:
+[  764.033230] rcu: 	2-...0: (0 ticks this GP) idle=0a7c/1/0x4000000000000000 softirq=25/25 fqs=57019
+[  764.038276] rcu: 	(detected by 3, t=228998 jiffies, g=-1167, q=106 ncpus=4)
+[  764.047059] Sending NMI from CPU 3 to CPUs 2:
+[  774.049579] rcu: rcu_preempt kthread timer wakeup didn't happen for 3003 jiffies! g-1167 f0x0 RCU_GP_WAIT_FQS(5) ->state=0x402
+[  774.053070] rcu: 	Possible timer handling issue on cpu=3 timer-softirq=56829
+[  774.064281] rcu: rcu_preempt kthread starved for 3010 jiffies! g-1167 f0x0 RCU_GP_WAIT_FQS(5) ->state=0x402 ->cpu=3
+[  774.071556] rcu: 	Unless rcu_preempt kthread gets sufficient CPU time, OOM is now expected behavior.
+[  774.081708] rcu: RCU grace-period kthread stack dump:
+[  774.091010] task:rcu_preempt     state:I stack:0     pid:18    tgid:18    ppid:2      flags:0x00000008
+[  774.096032] Call trace:
+[  774.105154]  __switch_to+0xc4/0x100
+[  774.107562]  __schedule+0x258/0x64c
+[  774.110972]  schedule+0x30/0xbc
+[  774.114443]  schedule_timeout+0x60/0xc0
+[  774.117631]  rcu_gp_fqs_loop+0xdc/0x47c
+[  774.121387]  rcu_gp_kthread+0x10c/0x158
+[  774.125207]  kthread+0x10c/0x114
+[  774.129088]  ret_from_fork+0x10/0x20
+[  774.132500] rcu: Stack dump where RCU GP kthread last ran:
+[  774.136066] CPU: 3 UID: 0 PID: 0 Comm: swapper/3 Not tainted 6.12.122 #0
+[  774.141424] Hardware name: MF601STC_V02 (DT)
+[  774.148215] pstate: 60000005 (nZCv daif -PAN -UAO -TCO -DIT -SSBS BTYPE=--)
+[  774.152536] pc : default_idle_call+0x24/0x40
+[  774.159152] lr : default_idle_call+0x20/0x40
+[  774.163725] sp : ffff8000800e3e00
+[  774.167916] x29: ffff8000800e3e00 x28: 0000000000000000 x27: 0000000000000000
+[  774.171201] x26: 0000000000000000 x25: ffff47e40115c880 x24: 0000000000000000
+[  774.178257] x23: ffffcf5d51838988 x22: ffff47e40115c880 x21: ffffcf5d51838940
+[  774.185436] x20: 0000000000000003 x19: 0000000000000000 x18: 0000000000000001
+[  774.192553] x17: ffff8000804f3c10 x16: 00000000492bfc3e x15: ffff47e41febc940
+[  774.199609] x14: 0000000000000000 x13: 00000000000001cd x12: 0000000000000227
+[  774.206789] x11: 00000000000000c0 x10: 0000000000000950 x9 : ffff8000800e3d60
+[  774.213847] x8 : 00000000000000c0 x7 : ffffcf5d517a7d70 x6 : ffff47e41feb8d70
+[  774.221026] x5 : ffffcf5d517a7d80 x4 : 0000000000000000 x3 : 000000000017bbb4
+[  774.228142] x2 : 000000000017bbb4 x1 : 0000000000000001 x0 : 4000000000000000
+[  774.235201] Call trace:
+[  774.242367]  default_idle_call+0x24/0x40
+[  774.244567]  do_idle+0x224/0x244
+[  774.248732]  cpu_startup_entry+0x34/0x38
+[  774.252007]  secondary_start_kernel+0x110/0x11c
+[  774.255854]  __secondary_switched+0x6c/0x70
+[  837.276375] rcu: INFO: rcu_preempt detected stalls on CPUs/tasks:
+[  837.276547] rcu: 	2-...0: (0 ticks this GP) idle=0a7c/1/0x4000000000000000 softirq=25/25 fqs=62550
+[  837.281594] rcu: 	(detected by 3, t=250971 jiffies, g=-1167, q=106 ncpus=4)
+[  837.290380] Sending NMI from CPU 3 to CPUs 2:
+[  847.292907] rcu: rcu_preempt kthread timer wakeup didn't happen for 3004 jiffies! g-1167 f0x0 RCU_GP_WAIT_FQS(5) ->state=0x402
+[  847.296400] rcu: 	Possible timer handling issue on cpu=3 timer-softirq=62363
+[  847.307608] rcu: rcu_preempt kthread starved for 3011 jiffies! g-1167 f0x0 RCU_GP_WAIT_FQS(5) ->state=0x402 ->cpu=3
+[  847.314885] rcu: 	Unless rcu_preempt kthread gets sufficient CPU time, OOM is now expected behavior.
+[  847.325038] rcu: RCU grace-period kthread stack dump:
+[  847.334339] task:rcu_preempt     state:I stack:0     pid:18    tgid:18    ppid:2      flags:0x00000008
+[  847.339361] Call trace:
+[  847.348481]  __switch_to+0xc4/0x100
+[  847.350889]  __schedule+0x258/0x64c
+[  847.354301]  schedule+0x30/0xbc
+[  847.357772]  schedule_timeout+0x60/0xc0
+[  847.360961]  rcu_gp_fqs_loop+0xdc/0x47c
+[  847.364718]  rcu_gp_kthread+0x10c/0x158
+[  847.368537]  kthread+0x10c/0x114
+[  847.372418]  ret_from_fork+0x10/0x20
+[  847.375829] rcu: Stack dump where RCU GP kthread last ran:
+[  847.379392] CPU: 3 UID: 0 PID: 0 Comm: swapper/3 Not tainted 6.12.122 #0
+[  847.384751] Hardware name: MF601STC_V02 (DT)
+[  847.391542] pstate: 60000005 (nZCv daif -PAN -UAO -TCO -DIT -SSBS BTYPE=--)
+[  847.395863] pc : default_idle_call+0x24/0x40
+[  847.402480] lr : default_idle_call+0x20/0x40
+[  847.407054] sp : ffff8000800e3e00
+[  847.411245] x29: ffff8000800e3e00 x28: 0000000000000000 x27: 0000000000000000
+[  847.414526] x26: 0000000000000000 x25: ffff47e40115c880 x24: 0000000000000000
+[  847.421585] x23: ffffcf5d51838988 x22: ffff47e40115c880 x21: ffffcf5d51838940
+[  847.428764] x20: 0000000000000003 x19: 0000000000000000 x18: 0000000000000001
+[  847.435882] x17: ffff8000804f3c10 x16: 00000000492bfc3e x15: ffff47e41febc940
+[  847.442938] x14: 0000000000000000 x13: 0000000000000189 x12: 0000000000000286
+[  847.450116] x11: 00000000000000c0 x10: 0000000000000950 x9 : ffff8000800e3d60
+[  847.457234] x8 : 00000000000000c0 x7 : ffffcf5d517a7d70 x6 : ffff47e41feb8d70
+[  847.464293] x5 : ffffcf5d517a7d80 x4 : 0000000000000000 x3 : 00000000001a0b24
+[  847.471472] x2 : 00000000001a0b24 x1 : 0000000000000001 x0 : 4000000000000000
+[  847.478529] Call trace:
+[  847.485694]  default_idle_call+0x24/0x40
+[  847.487895]  do_idle+0x208/0x244
+[  847.492060]  cpu_startup_entry+0x30/0x38
+[  847.495336]  secondary_start_kernel+0x110/0x11c
+[  847.499180]  __secondary_switched+0x6c/0x70
+
+ECC: 388 Corrected bytes, 0 unrecoverable blocks

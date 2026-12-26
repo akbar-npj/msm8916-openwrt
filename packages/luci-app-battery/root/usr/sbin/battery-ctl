@@ -8,8 +8,9 @@
 #   battery-ctl limit <pct>     stop charging at this % (uci)
 #   battery-ctl resume <pct>    resume charging at this % (uci)
 #   battery-ctl enable|disable  turn the charge-limit monitor on/off
+#   battery-ctl adaptive on|off enable/disable adaptive current limiting
 #
-# Config lives in uci: battery.@charge[0] { enabled, limit, resume }.
+# Config lives in uci: battery.@charge[0] { enabled, limit, resume, adaptive }.
 #
 # Note: `charge on|off` is a one-shot sysfs nudge. The charge-limit monitor
 # (battery-charge-limit) is the automation; if it is enabled it will re-apply
@@ -50,6 +51,7 @@ show() {
 	echo "  enabled         : $(cfg enabled)"
 	echo "  limit           : $(cfg limit) %"
 	echo "  resume          : $(cfg resume) %"
+	echo "  adaptive        : $(cfg adaptive)"
 }
 
 set_ce() {
@@ -81,6 +83,12 @@ case "$1" in
 		set_val enabled 1 ;;
 	disable)
 		set_val enabled 0 ;;
+	adaptive)
+		case "$2" in
+			on|1)  set_val adaptive 1 ;;
+			off|0) set_val adaptive 0 ;;
+			*) echo "usage: battery-ctl adaptive on|off" ;;
+		esac ;;
 	*)
-		echo "usage: battery-ctl [status|charge on|off|limit N|resume N|enable|disable]" ;;
+		echo "usage: battery-ctl [status|charge on|off|limit N|resume N|enable|disable|adaptive on|off]" ;;
 esac

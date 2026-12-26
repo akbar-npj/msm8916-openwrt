@@ -1,0 +1,79 @@
+#!/bin/sh
+# BOARDS: mf601stc-v02 mf800b-lcd jz08c-v50 mifid
+# Paint the LCD boot logo as soon as the panel driver has registered fb0.
+#
+# On MF601 panel-mipi-dbi is now a boot-stage module (/etc/modules-boot.d),
+# loaded by preinit's kmodloader right after the kernel mounts the rootfs.
+# This hook runs before the 7 s failsafe wait and before overlay/procd, so the
+# LCD shows text at ~2.5 s instead of staying lit and blank until the late
+# modules.d pass + rcS dashboard (~25 s).  /dev is a plain tmpfs in preinit,
+# so create /dev/fb0 from sysfs before opening it.  The real lcd-logo (S20)
+# and lcd-dashboard (S96) repaint over this later.
+
+lcd_early_logo() {
+	local dev board order b mx i
+
+	[ -x /usr/sbin/lcd-dashboard ] || return 0
+
+	# Headless boards have no fb0.  Only wait briefly when the boot-stage
+	# MDI panel module is installed (MF601); the module should already have
+	# probed by the time preinit hooks run.
+	if [ ! -e /sys/class/graphics/fb0 ]; then
+		[ -e "/lib/modules/$(uname -r)/panel-mipi-dbi.ko" ] || return 0
+		i=0
+		while [ $i -lt 20 ]; do
+			[ -e /sys/class/graphics/fb0 ] && break
+			usleep 50000 2>/dev/null || sleep 1
+			i=$((i + 1))
+		done
+	fi
+	[ -e /sys/class/graphics/fb0 ] || return 0
+
+	if [ ! -c /dev/fb0 ]; then
+		dev="$(cat /sys/class/graphics/fb0/dev 2>/dev/null)"
+		[ -n "$dev" ] || return 0
+		mknod /dev/fb0 c "${dev%%:*}" "${dev##*:}" 2>/dev/null
+	fi
+	[ -c /dev/fb0 ] || return 0
+
+	board="$(tr '\0' '\n' < /proc/device-tree/compatible 2>/dev/null | head -1)"
+	board="${board%%,*}"
+	order=bgr
+	case "$board" in
+		jz08c-v50|mf800b-lcd) order=rgb ;;
+	esac
+
+	/usr/sbin/lcd-dashboard --logo 0 en "$order" >/dev/null 2>&1
+
+	# Light the panel after painting so a dark panel never shows a blank
+	# lit frame; the hardware default may already be lit from the
+	# bootloader, in which case the logo is visible immediately.
+	for b in /sys/class/backlight/*; do
+		[ -w "$b/brightness" ] || continue
+		mx="$(cat "$b/max_brightness" 2>/dev/null)"
+		[ -n "$mx" ] || mx=1
+		echo "$mx" >"$b/brightness" 2>/dev/null
+	done
+
+	echo "lcd-early: boot logo painted on /dev/fb0" >/dev/kmsg 2>/dev/null
+
+	# Bring up the real dashboard immediately as well: the collector/renderer
+	# can already show battery, thermal, pstore and static config data while
+	# procd and the network/Wi-Fi/modem services are still starting; it
+	# refreshes every 5 s and replaces the logo.  procd takes over (and stops
+	# this preinit instance via the pidfile) at rcS S18lcd-dashboard.
+	enabled="$(uci -q get lcd-dashboard.main.enabled 2>/dev/null)"
+	case "$enabled" in
+		0|false|no|off) enabled=0 ;;
+		*) enabled=1 ;;
+	esac
+	if [ "$enabled" = 1 ] && \
+	   [ -x /usr/sbin/lcd-dashboardd ] && \
+	   [ -x /usr/sbin/lcd-dashboard-collect ] && \
+	   [ -x /usr/sbin/lcd-dashboard ]; then
+		/usr/sbin/lcd-dashboardd >/tmp/lcd-dashboardd.early.log 2>&1 &
+		echo "lcd-early: dashboard daemon started (pid $!)" >/dev/kmsg 2>/dev/null
+	fi
+}
+
+boot_hook_add preinit_main lcd_early_logo

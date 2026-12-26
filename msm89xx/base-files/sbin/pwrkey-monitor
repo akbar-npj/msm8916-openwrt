@@ -1,5 +1,5 @@
 #!/bin/sh
-# BOARDS: mifib-v12 mf800b jz02 mf800b-lcd -- shared PMIC pwrkey bridge
+# BOARDS: mifib-v12 mf800b jz02 mf800b-lcd mf601stc-v02 -- shared PMIC pwrkey bridge
 # pwrkey-monitor: bridge the PMIC pwrkey (pm8941_pwrkey evdev) to the OpenWrt
 # button-hotplug handler /etc/rc.button/power.
 #
@@ -20,6 +20,34 @@
 # patterns; the match does not depend on the timestamp width.
 
 log() { logger -t pwrkey-monitor "$1"; }
+
+# Single-instance guard: a second reader of /dev/input/event0 sees every
+# press/release too (evdev fans out to all open readers), so /etc/rc.button/
+# power would run twice per press -- the second run sees the first run's
+# double-press timestamp and reboots.  Refuse to start while a live instance
+# holds the lock; clear a stale lock left by a dead process.
+#
+# The lock is taken atomically with set -C (noclobber): a plain
+# "echo $$ > $LOCK" leaves a window where a procd respawn passes the
+# existence check before the first instance writes the file, and both
+# instances survive -- exactly the duplicate-reader bug this guards.
+LOCK=/var/run/pwrkey-monitor.lock
+if [ -f "$LOCK" ]; then
+    old=$(cat "$LOCK" 2>/dev/null)
+    if [ -n "$old" ] && kill -0 "$old" 2>/dev/null; then
+        log "already running as $old"
+        exit 1
+    fi
+    rm -f "$LOCK"
+fi
+set -C
+if ! echo $$ > "$LOCK"; then
+    set +C
+    log "lock race: another instance took the lock"
+    exit 1
+fi
+set +C
+trap 'rm -f "$LOCK"' EXIT TERM INT
 
 # The input device appears only once the PMIC pwrkey driver has probed, which can
 # be after this service starts.  Wait for it instead of exiting: a failed open
@@ -66,6 +94,7 @@ fi
 
 press_ms=0
 press_seq=0
+press_id=0
 timer_pid=""
 buf=""
 
@@ -80,6 +109,10 @@ while true; do
             *"01 00 74 00 01 00 00 00"*)
                 buf=$(echo "$buf" | sed 's/01 00 74 00 01 00 00 00//')
                 press_ms=$(awk '{ printf "%.0f", $1 * 1000 }' /proc/uptime)
+                # Unique per physical press; rc.button/power dedupes on
+                # it so a second evdev reader firing the same release
+                # cannot be mistaken for a double press.
+                press_id=$((press_id + 1))
                 log "press detected"
                 if [ "$MF800B_LCD" = 1 ]; then
                     press_seq=$((press_seq + 1))
@@ -114,17 +147,17 @@ while true; do
                             [ -n "$timer_pid" ] && kill "$timer_pid" 2>/dev/null
                             if [ "$dur_ms" -ge $((LONG_HOLD * 1000)) ]; then
                                 echo "$press_seq" > "$HELD"
-                                ACTION=long SEEN="$LONG_HOLD" BUTTON=power /etc/rc.button/power
+                                ACTION=long SEEN="$LONG_HOLD" BUTTON=power PRESS_ID="$press_id" /etc/rc.button/power
                             elif [ "$dur_ms" -lt $((SHORT_MAX * 1000)) ]; then
-                                ACTION=released SEEN=$((dur_ms / 1000)) BUTTON=power /etc/rc.button/power
+                                ACTION=released SEEN=$((dur_ms / 1000)) BUTTON=power PRESS_ID="$press_id" /etc/rc.button/power
                             else
-                                ACTION=dead SEEN=0 BUTTON=power /etc/rc.button/power
+                                ACTION=dead SEEN=0 BUTTON=power PRESS_ID="$press_id" /etc/rc.button/power
                             fi
                         fi
                         timer_pid=""
                     else
                         log "released after $dur_s s"
-                        ACTION=released SEEN="$dur_s" BUTTON=power /etc/rc.button/power
+                        ACTION=released SEEN="$dur_s" BUTTON=power PRESS_ID="$press_id" /etc/rc.button/power
                     fi
                 fi
                 ;;

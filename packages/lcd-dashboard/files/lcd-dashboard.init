@@ -1,20 +1,44 @@
 #!/bin/sh /etc/rc.common
 #
-# START=96 so the dashboard comes up after lcd-control (95) has seeded the
-# backlight.  A VT console is bound to fb0 on this board; leave it in place
-# (unbinding it would remove the serial-console fallback) - the renderer paints
-# every refresh, so any console repaint is corrected within one interval.
+# START=18 so the dashboard comes up right after boot/lcd-control instead of
+# waiting behind the whole rcS list.  A preinit hook may have started an early
+# instance (pidfile) to paint the dashboard from ~3.5 s; consume/stop that
+# instance here and hand over to procd.  A VT console is bound to fb0 on this
+# board; leave it in place (unbinding it would remove the serial-console
+# fallback) - the renderer paints every refresh, so any console repaint is
+# corrected within one interval.
 
-START=96
+START=18
 STOP=10
 USE_PROCD=1
 
 PROG=/usr/sbin/lcd-dashboardd
+PIDFILE=/var/run/lcd-dashboardd.pid
+
+stop_preinit_daemon() {
+	[ -f "$PIDFILE" ] || return 0
+	local pid n
+	pid=$(cat "$PIDFILE" 2>/dev/null)
+	if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+		kill "$pid" 2>/dev/null
+		n=0
+		while kill -0 "$pid" 2>/dev/null && [ "$n" -lt 20 ]; do
+			usleep 50000 2>/dev/null || sleep 1
+			n=$((n + 1))
+		done
+		# A sleeping early shell may defer TERM until its current sleep
+		# finishes; do not let it keep painting / cleaning up later.
+		kill -9 "$pid" 2>/dev/null || true
+	fi
+	rm -f "$PIDFILE"
+}
 
 start_service() {
 	config_load lcd-dashboard
 	local enabled
 	config_get_bool enabled main enabled 1
+
+	stop_preinit_daemon
 	[ "$enabled" -eq 0 ] && return 0
 
 	# Board gate: no framebuffer, no dashboard.
@@ -26,4 +50,18 @@ start_service() {
 	procd_set_param stdout 1
 	procd_set_param stderr 1
 	procd_close_instance
+}
+
+# Stop (service stop / rcS K): paint a shutdown message and stop the
+# daemon so fbcon (console=tty0) draws kernel text over it.  Power-button
+# shutdowns do not reach here -- busybox reboot/poweroff are syscalls, no
+# K-scripts run -- so /etc/rc.button/power paints the same message before
+# the syscall.  This is the fallback for other stop paths.
+stop_service() {
+	[ -c /dev/fb0 ] || return 0
+	killall lcd-dashboardd 2>/dev/null || true
+	[ -x /usr/sbin/lcd-control ] && /usr/sbin/lcd-control on 2>/dev/null
+	/usr/sbin/lcd-dashboard --msg rebooting \
+		"$(uci -q get lcd-dashboard.main.lang 2>/dev/null)" >/dev/null 2>&1
+	sleep 1
 }

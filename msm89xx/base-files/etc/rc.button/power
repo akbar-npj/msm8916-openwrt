@@ -19,8 +19,14 @@
 
 SHORT_MAX=2
 LONG_HOLD=4
-DBL_WINDOW=800
+# Double-press window.  Kept tight: a second press 1-2 s after the first
+# must be a new single press (LCD toggle), never a reboot.  The press-ID
+# dedupe below (PRESS_ID, set by pwrkey-monitor) is the primary guard
+# against a duplicate handler run from a second evdev reader; this window
+# only arbitrates genuine second presses.
+DBL_WINDOW=400
 STATE=/var/run/powerbtn.dbl
+SEEN_ID=/var/run/powerbtn.seen_id
 
 BOARD=$(cat /tmp/sysinfo/board_name 2>/dev/null)
 BOARD=${BOARD%%,*}
@@ -76,17 +82,45 @@ blink_led() {
     done
 }
 
-# BOARDS: mifid mf800b-lcd -- display hints apply only to the boards with
+# BOARDS: mifid mf800b-lcd mf601stc-v02 -- display hints apply only to the boards with
 # an ST7735R panel; lcd-control exits immediately without a backlight-lcd
 # node.
 # Any power-button press counts as display activity.
 [ -x /usr/sbin/lcd-control ] && /usr/sbin/lcd-control activity
+
+# lcd_shutdown_screen <rebooting|shutting down>: paint the message on the
+# panel, then stop the dashboard daemon so fbcon (console=tty0) draws the
+# kernel's shutdown text over it.  Must run here, before the busybox
+# reboot/poweroff syscall: those are kernel syscalls, no rcS K-scripts
+# run, so lcd-dashboard.init's stop_service() never fires on a
+# power-button shutdown.  No-op on boards without fb0 / the renderer.
+lcd_shutdown_screen() {
+    [ -c /dev/fb0 ] && [ -x /usr/sbin/lcd-dashboard ] || return 0
+    killall lcd-dashboardd 2>/dev/null || true
+    [ -x /usr/sbin/lcd-control ] && /usr/sbin/lcd-control on 2>/dev/null
+    /usr/sbin/lcd-dashboard --msg "$1" \
+        "$(uci -q get lcd-dashboard.main.lang 2>/dev/null)" >/dev/null 2>&1
+    sleep 1
+}
+
+# Dedupe: if two pwrkey-monitor readers (or a respawn race) fire this
+# handler twice for the same physical release, the second run carries the
+# same PRESS_ID and must do nothing -- otherwise it sees the first run's
+# timestamp above and reboots on a single press.  Untagged runs (gpio
+# hotplug path) skip the check.
+if [ -n "$PRESS_ID" ] && [ -f "$SEEN_ID" ] && \
+   [ "$(cat "$SEEN_ID" 2>/dev/null)" = "$PRESS_ID" ]; then
+    logger -t power-button "Duplicate press id $PRESS_ID, ignoring"
+    exit 0
+fi
+[ -n "$PRESS_ID" ] && echo "$PRESS_ID" > "$SEEN_ID"
 
 if [ "$ACTION" = "released" ] && [ "$SEEN" -le "$SHORT_MAX" ] 2>/dev/null; then
     if [ -f "$STATE" ]; then
         last=$(cat "$STATE" 2>/dev/null)
         if [ -n "$last" ] && [ $((now_ms - last)) -le "$DBL_WINDOW" ] 2>/dev/null; then
             rm -f "$STATE"
+            lcd_shutdown_screen rebooting
             logger -t power-button "Double-press: rebooting"
             sync
             reboot
@@ -102,6 +136,7 @@ elif [ "$SEEN" -ge "$LONG_HOLD" ] 2>/dev/null; then
     rm -f "$STATE"
 
     if [ "$MF800B_LCD" = 1 ]; then
+        lcd_shutdown_screen "shutting down"
         logger -t power-button "Power button held ${SEEN}s: powering off"
         if [ -n "$LED" ]; then
             blink_led
@@ -110,12 +145,14 @@ elif [ "$SEEN" -ge "$LONG_HOLD" ] 2>/dev/null; then
     fi
 
     if vbus_online; then
+        lcd_shutdown_screen rebooting
         logger -t power-button "Power button held ${SEEN}s on VBUS: rebooting"
         sync
         reboot
         exit 0
     fi
 
+    lcd_shutdown_screen "shutting down"
     logger -t power-button "Power button held ${SEEN}s: powering off"
     blink_led
     exec /sbin/poweroff

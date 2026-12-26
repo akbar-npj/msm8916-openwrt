@@ -60,6 +60,13 @@ So: unplug, hold the button, plug in, keep holding ~2 s.  On the button
 boards you land in recovery; on hmuf02v5 you land in EDL instead (which is also
 useful, just different).
 
+On `mf601stc-v02`, the reset button (GPIO 34) is wired to **EDL** instead of
+recovery: hold it while plugging USB to reach `05c6:9008` (see
+`msm89xx/image/generate_firmware.sh`: `*mf601stc-v02*` selects
+`EDL_KEY_GPIO=34 active_low=1`, and lk2nd patch `001` posts
+`VOLUMEUP+VOLUMEDOWN`). Recovery is still reachable via the WPS button
+(GPIO 107), the 3-strike fastboot failover, or `reboot recovery`.
+
 ### b) From a running system
 
 ```sh
@@ -81,7 +88,7 @@ magic 0x4C4B4643 ("LKFC") | count | padding to 512 bytes
 
 Every normal boot increments it; `S99recovery-bootcount` (from `reboot-edl`)
 clears it once userspace is up.  At `count >= 3` the bootloader clears the
-cookie and boots the recovery partition instead.  A healthy system resets the
+cookie and boots **fastboot** instead.  A healthy system resets the
 counter on every boot and never trips it — this is the only rescue path for a
 board whose boot partition is broken **and** which has no recovery key.
 

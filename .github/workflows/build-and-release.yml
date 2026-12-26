@@ -77,9 +77,9 @@ jobs:
           else
             # No tag given and not a tag push: derive it from the version file,
             # so a manual dispatch cannot publish "v25.12.6" for an r1 build.
-            TAG="v$(cat version 2>/dev/null || echo 25.12.6)"
+            TAG="v$(cat version 2>/dev/null || echo 25.12.7)"
           fi
-          VERSION=$(cat version 2>/dev/null || echo "25.12.6")
+          VERSION=$(cat version 2>/dev/null || echo "25.12.7")
           # Devices point CONFIG_VERSION_REPO at releases/<base>, where base is
           # the version WITHOUT the -rN suffix (see sync-version.sh).  Publish
           # the feed there as well, or every device gets a 404.
@@ -157,10 +157,28 @@ jobs:
           fi
 
           url="$PAGES/releases/$BASE/published-versions.json"
-          if ! body="$(curl -fsS --max-time 20 --retry 3 --retry-connrefused "$url")"; then
-            fail "Cannot read $url. Publish any package once with publish-package.yml to create the high-water mark, or check that gh-pages is reachable."
-            exit 0
-          fi
+          # A brand-new release base has no published-versions.json yet; that
+          # is the normal state of the first release on a new OpenWrt base, not
+          # an error.  Only a real fetch failure (or a non-404 HTTP status) is.
+          versions_tmp="$(mktemp)"
+          http="$(curl -sS --max-time 20 --retry 3 --retry-connrefused \
+                    -o "$versions_tmp" -w '%{http_code}' "$url" 2>/dev/null || true)"
+          case "$http" in
+            200)
+              body="$(cat "$versions_tmp")"
+              ;;
+            404)
+              rm -f "$versions_tmp"
+              echo "::notice::No $url yet (first release on base $BASE) - nothing to compare against; floor $floor accepted."
+              exit 0
+              ;;
+            *)
+              rm -f "$versions_tmp"
+              fail "Cannot read $url (HTTP ${http:-no response}). Publish any package once with publish-package.yml to create the high-water mark, or check that gh-pages is reachable."
+              exit 0
+              ;;
+          esac
+          rm -f "$versions_tmp"
 
           published="$(printf '%s' "$body" | jq -r '.packages["base-files"] // empty')"
           published_num="${published%%~*}"
@@ -480,6 +498,8 @@ jobs:
           fi
           MERGE=""
           if [ -f "$PREV" ]; then MERGE="--merge $PREV"; fi
+          # A board-specific warning shown on the LuCI upgrade page and in the
+          # firmware-upgrade CLI (MF601STC_V02 is experimental in 25.12.7-r1).
           python3 scripts/gen-firmware-manifest.py \
             --mk msm89xx/image/msm8916.mk \
             --bin-dir "$BIN" \
@@ -489,7 +509,8 @@ jobs:
             --out "$BIN/firmware.json" \
             --min-version "$MIN_VERSION" \
             $MERGE \
-            --notes "OpenWrt ${VERSION} for MSM8916"
+            --notes "OpenWrt ${VERSION} for MSM8916" \
+            --device-notes "generic-mf601stc-v02=EXPERIMENTAL board: random kernel memory corruption is still open; early-boot panics/crashes are possible. Keep EDL/IMEI backups and a recovery image ready; not for unattended use."
           echo "Generated $BIN/firmware.json"
 
       - name: Prepare GitHub Pages Feed Repository

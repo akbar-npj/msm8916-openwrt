@@ -1,10 +1,12 @@
 #!/bin/sh
 # MSM8916 eMMC sysupgrade dispatcher
+# BOARDS: all - shared sysupgrade path; /usr/bin/tr is needed by the fallback
+# partition-name cleanup and every board uses the same dispatcher.
 # Uses /bin/bash for robust pipeline execution, with POSIX ash fallback
 
 PART_NAME=firmware
 REQUIRE_IMAGE_METADATA=1
-RAMFS_COPY_BIN="/bin/bash /usr/sbin/mkfs.ext4 /sbin/mkfs.ext4 /usr/sbin/e2fsck /sbin/e2fsck /usr/sbin/fsck.ext4 /sbin/fsck.ext4 /bin/tar /usr/bin/tar /bin/dd /bin/sync /bin/grep /bin/sed /bin/cut /bin/readlink /usr/bin/readlink /bin/basename /bin/mount /bin/umount"
+RAMFS_COPY_BIN="/bin/bash /usr/sbin/mkfs.ext4 /sbin/mkfs.ext4 /usr/sbin/e2fsck /sbin/e2fsck /usr/sbin/fsck.ext4 /sbin/fsck.ext4 /bin/tar /usr/bin/tar /bin/dd /bin/sync /bin/grep /bin/sed /bin/cut /usr/bin/tr /bin/readlink /usr/bin/readlink /bin/basename /bin/mount /bin/umount"
 RAMFS_COPY_DATA="/lib/upgrade/platform.bash /etc/mke2fs.conf /etc/fstab"
 
 log_upgrade() {

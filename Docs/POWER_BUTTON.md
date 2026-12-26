@@ -7,6 +7,7 @@ These boards in this project have a power button:
 | `mifib-v12` | `pm8941_pwrkey` (PMIC PON) | GPIO 102, also the recovery key |
 | `mf800b` | `pm8941_pwrkey` (PMIC PON) | GPIO 102, also the recovery key |
 | `mf800b-lcd` | PMIC power key | GPIO 23, also the recovery key |
+| `mf601stc-v02` | `pm8941_pwrkey` (PMIC PON) | GPIO 34; held at power-on (USB connect) enters Qualcomm 9008 EDL |
 | `hmuf02v5`, `uf02`, `ufi001b`, `ufi003`, `uz801` | none | GPIO 37 / GPIO 23 — plain reset, no power key |
 
 On the buttonless boards `pwrkey-monitor` is not started and the handler is
@@ -18,8 +19,8 @@ never invoked; nothing else changes.
 
 | Press | Result |
 | :---- | :----- |
-| short press (released in under 2 s) | toggles the LCD on boards with `backlight-lcd` (`mifid`, `mf800b-lcd`); no-op on the other power-key boards |
-| **two** short presses within 800 ms | clean `sync; reboot`; the first short press toggles the LCD |
+| short press (released in under 2 s) | toggles the LCD on boards with `backlight-lcd` (`mifid`, `mf800b-lcd`, `mf601stc-v02`); no-op on the other power-key boards |
+| **two** short presses within 400 ms | clean `sync; reboot`; the first short press toggles the LCD |
 | hold ≥ 4 s | `mf800b-lcd`: `poweroff` at the threshold, skipping the LED blink; other power-key boards: long action on release (`poweroff` on battery, clean reboot on VBUS) |
 | hold ≥ 2 s and < 4 s | nothing |
 | hold ≥ ~10–15 s | the PMIC hard-resets on its own; software cannot prevent it |
@@ -42,7 +43,7 @@ release, and a long press on VBUS requests a clean reboot instead of
 ```
 pm8941_pwrkey  (evdev, /dev/input/eventN)
         │
-        │  /sbin/pwrkey-monitor   (procd, START=94)
+        │  /sbin/pwrkey-monitor   (procd, START=15)
         ▼
 /etc/rc.button/power            ACTION=long SEEN=4 BUTTON=power
                                 ACTION=released SEEN=<seconds> BUTTON=power
@@ -51,7 +52,7 @@ pm8941_pwrkey  (evdev, /dev/input/eventN)
         ├─ mf800b-lcd: ACTION=long, or released with SEEN ≥ 4 → skip blink if no LED + poweroff
         ├─ mf800b-lcd: ACTION=dead → activity recorded, no action
         ├─ other boards: released with SEEN ≥ 4 → blink + poweroff, or clean reboot on VBUS
-        ├─ released with SEEN ≤ 2  → double-press window (800 ms) → reboot, else LCD toggle
+        ├─ released with SEEN ≤ 2  → double-press window (400 ms) → reboot, else LCD toggle
         ├─ released with 2 < SEEN < 4 → nothing
         └─ otherwise → nothing
 ```
@@ -92,7 +93,7 @@ reads `LONG_HOLD` from that file:
 | :------- | :------ | :------ |
 | `SHORT_MAX` | 2 | short-press threshold (seconds); `mf800b-lcd` treats releases strictly under this as short |
 | `LONG_HOLD` | 4 | hold that triggers poweroff (seconds); on `mf800b-lcd` the monitor fires it while held |
-| `DBL_WINDOW` | 800 | double-press window (milliseconds) |
+| `DBL_WINDOW` | 400 | double-press window (milliseconds) |
 
 Keep `LONG_HOLD` below ~10 s: past that the PMIC resets the board itself before
 the long action can run.
@@ -118,4 +119,4 @@ cat /sys/class/input/input*/name          # expect pm8941_pwrkey
 | nothing happens on any press | `pwrkey-monitor` not running, or no `pm8941_pwrkey` node (board has no power key) |
 | a 2 to 4 s hold does nothing | the release is above `SHORT_MAX` and below `LONG_HOLD` |
 | board reboots ~10 s into a long press | PMIC hard reset, not the script |
-| double press does not reboot | the two presses were more than 800 ms apart |
+| double press does not reboot | the two presses were more than 400 ms apart |

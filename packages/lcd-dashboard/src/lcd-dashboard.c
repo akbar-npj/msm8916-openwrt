@@ -4,10 +4,10 @@
  * Reads two plain key=value files produced by /usr/sbin/lcd-dashboard-collect:
  *   /var/run/lcd-dashboard/view   slot->source mapping, theme colours
  *   /var/run/lcd-dashboard/state  current values for every source
- * and paints /dev/fb0 (128x128, 32bpp) directly.  No libc font or
- * graphics library is used: a compact 5x7 bitmap font and a few rect icons are
- * embedded below.  After drawing, FBIOPAN_DISPLAY flushes the deferred-IO
- * pages to the panel.
+ * and paints /dev/fb0 (128x128 or larger, 32bpp XRGB8888 or 16bpp
+ * RGB565) directly.  No libc font or graphics library is used: a compact 5x7
+ * bitmap font and a few rect icons are embedded below.  After drawing,
+ * FBIOPAN_DISPLAY flushes the deferred-IO pages to the panel.
  *
  * This program never touches the backlight - that is owned by lcd-control.
  */
@@ -35,7 +35,7 @@
 
 /* ---- framebuffer -------------------------------------------------------- */
 
-static uint32_t *fb;
+static uint8_t *fb;
 static int fb_fd;
 static struct fb_var_screeninfo vinfo;
 static struct fb_fix_screeninfo finfo;
@@ -61,8 +61,11 @@ static int fb_open(void)
 		close(fb_fd);
 		return -1;
 	}
-	/* This dashboard is written for the 128x128 st7735r panel. */
-	if (vinfo.xres < W || vinfo.yres < H || vinfo.bits_per_pixel != 32) {
+	/* This dashboard is written for 128x128-or-larger panels.  The
+	 * tinydrm st7735r fbdev is 32bpp, while panel-mipi-dbi's default
+	 * RGB565 client is 16bpp; support both. */
+	if (vinfo.xres < W || vinfo.yres < H ||
+	    (vinfo.bits_per_pixel != 32 && vinfo.bits_per_pixel != 16)) {
 		close(fb_fd);
 		return -1;
 	}
@@ -98,9 +101,49 @@ static inline uint32_t rgb_to_panel(uint32_t c)
 	return ((c & 0x0000ffu) << 16) | (c & 0x00ff00u) | ((c & 0xff0000u) >> 16);
 }
 
+/* Force the panel to update by writing the framebuffer content back.
+ * The panel-mipi-dbi driver tracks write() as a dirty page update and
+ * pushes the updated pixels to the SPI panel. This is the working
+ * combination for MF601STC-V02 (E17). */
+static void fb_flush_panel(void)
+{
+	/* Write the current framebuffer content back to itself to mark it dirty.
+	 * The panel-mipi-dbi driver's write() handler triggers a full update. */
+	static char *buf = NULL;
+	static size_t size = 0;
+	ssize_t n;
+
+	if (fb_fd < 0)
+		return;
+
+	/* Allocate buffer on first call if not already done */
+	if (buf == NULL && finfo.smem_len > 0) {
+		size = finfo.smem_len;
+		buf = malloc(size);
+		if (buf == NULL)
+			return;
+	}
+
+	if (buf == NULL || size == 0)
+		return;
+
+	/* Read current framebuffer content */
+	if (lseek(fb_fd, 0, SEEK_SET) < 0)
+		return;
+	n = read(fb_fd, buf, size);
+	if (n != (ssize_t)size)
+		return;
+
+	/* Write it back to trigger a dirty page update */
+	if (lseek(fb_fd, 0, SEEK_SET) < 0)
+		return;
+	write(fb_fd, buf, size);
+}
+
 static inline void pixel(int x, int y, uint32_t c)
 {
 	int px, py;
+	uint32_t col;
 
 	if (x < 0 || y < 0 || x >= W || y >= H)
 		return;
@@ -125,7 +168,19 @@ static inline void pixel(int x, int y, uint32_t c)
 		break;
 	}
 
-	fb[(size_t)py * (finfo.line_length / 4) + px] = rgb_to_panel(c);
+	col = rgb_to_panel(c);
+	if (vinfo.bits_per_pixel == 16) {
+		/* Convert 0xRRGGBB to RGB565: R=5 bits, G=6 bits, B=5 bits */
+		uint8_t r = (col >> 16) & 0xff;
+		uint8_t g = (col >> 8) & 0xff;
+		uint8_t b = col & 0xff;
+		uint16_t c565 = ((r >> 3) << 11) |   /* R5: bits 15-11 */
+				((g >> 2) << 5) |   /* G6: bits 10-5 */
+				((b >> 3));         /* B5: bits 4-0 */
+		((uint16_t *)(fb + (size_t)py * finfo.line_length))[px] = c565;
+	} else {
+		((uint32_t *)(fb + (size_t)py * finfo.line_length))[px] = col;
+	}
 }
 
 static void rect(int x, int y, int w, int h, uint32_t c)
@@ -771,6 +826,25 @@ static void draw_logo(int lang_ru)
 	rect(16, 98, 96, 1, 0x3fb34f);
 }
 
+/* One-shot shutdown/reboot message (called from lcd-dashboard.init's
+ * stop_service()).  Paints over the dashboard, then the caller unbinds
+ * fbcon from tty0 so the kernel's shutdown messages take the panel. */
+static void draw_msg(const char *text)
+{
+	/* Scale 2 fits 10 chars on a 128 px panel (6 px/char); the English
+	 * fallback words are shorter than "shutting down", so shrink to 1
+	 * when the text would overflow. */
+	int scale = 2;
+	rect(0, 0, W, H, 0x101010);
+	rect(0, 0, W, 32, 0x3fb34f);
+	draw_text_centred(0, 8, W, "OpenWrt", 2, 0xffffff);
+	if (text_width(text, 2) > W - 4)
+		scale = 1;
+	draw_text_centred(0, 52, W, text, scale, 0xffffff);
+	rect(16, 80, 96, 8, 0x1e6fe0);
+	rect(16, 98, 96, 1, 0x3fb34f);
+}
+
 /* ---- render ------------------------------------------------------------- */
 
 static int atoi_safe(const char *s, int def)
@@ -862,7 +936,15 @@ int main(int argc, char **argv)
 		lang_ru = (argc > 3 && !strcmp(argv[3], "ru"));
 		colour_order_rgb = (argc > 4 && !strcmp(argv[4], "rgb"));
 		draw_logo(lang_ru);
-		ioctl(fb_fd, FBIOPAN_DISPLAY, &vinfo);
+		fb_flush_panel();
+		fb_close();
+		return 0;
+	}
+
+	/* --msg <text> [lang] is the one-shot shutdown/reboot message. */
+	if (argc > 1 && !strcmp(argv[1], "--msg")) {
+		draw_msg(argc > 2 ? argv[2] : "rebooting");
+		fb_flush_panel();
 		fb_close();
 		return 0;
 	}
@@ -1160,7 +1242,12 @@ int main(int argc, char **argv)
 		}
 	}
 
-	ioctl(fb_fd, FBIOPAN_DISPLAY, &vinfo);
+	/* Force a full panel update: the tinydrm fbdev does not track mmap
+	 * writes as dirty pages, so FBIOPAN_DISPLAY alone commits nothing.
+	 * FBIOBLANK power-down then unblank forces a full atomic commit
+	 * that includes the updated framebuffer, pushing pixels to the
+	 * SPI panel via mipi_dbi_pipe_update. */
+	fb_flush_panel();
 	fb_close();
 	return 0;
 

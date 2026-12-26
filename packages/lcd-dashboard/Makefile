@@ -60,7 +60,7 @@ define Package/lcd-dashboard/install
 	$(INSTALL_BIN) ./files/95-lcd-dashboard $(1)/etc/uci-defaults/95-lcd-dashboard
 	$(INSTALL_DIR) $(1)/etc/rc.d
 	$(LN) ../init.d/lcd-logo $(1)/etc/rc.d/S20lcd-logo
-	$(LN) ../init.d/lcd-dashboard $(1)/etc/rc.d/S96lcd-dashboard
+	$(LN) ../init.d/lcd-dashboard $(1)/etc/rc.d/S18lcd-dashboard
 endef
 
 $(eval $(call BuildPackage,lcd-dashboard))

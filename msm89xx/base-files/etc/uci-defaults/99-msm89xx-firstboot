@@ -71,13 +71,13 @@ sed -i \
 #
 # This is the public half of the persistent key the CI release job signs the
 # package feed with (repo secret APK_SIGNING_KEY).  It is also embedded in the
-# image at /etc/apk/keys/akbar-npj-v25.12.6.pem via base-files.  The apk-key-refresh
+# image at /etc/apk/keys/akbar-npj-v25.12.7.pem via base-files.  The apk-key-refresh
 # service keeps it in sync with the canonical key published at a stable URL, so a
 # device flashed with an older image self-heals instead of rejecting the feed with
 # "UNTRUSTED signature".
-if [ ! -f /etc/apk/keys/akbar-npj-v25.12.6.pem ]; then
+if [ ! -f /etc/apk/keys/akbar-npj-v25.12.7.pem ]; then
     mkdir -p /etc/apk/keys
-    cat << 'EOF' > /etc/apk/keys/akbar-npj-v25.12.6.pem
+    cat << 'EOF' > /etc/apk/keys/akbar-npj-v25.12.7.pem
 -----BEGIN PUBLIC KEY-----
 MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEVuQP6A+xWmNj1/rPFN+9adeTnVrG
 oxFMGAsoNcx1eInT4k6nu3H8Azjzaluvuk1VPQ11tE+XaIgDBEI8rms84A==
@@ -93,7 +93,12 @@ fi
 ###############################################################################
 
 LAN_IP="$(uci -q get network.lan.ipaddr 2>/dev/null)"
-if [ -z "$LAN_IP" ] || [ "$LAN_IP" = "192.168.1.1" ]; then
+# BOARDS: all - config_generate stores the address WITH a CIDR prefix
+# (192.168.1.1/24, since base-files d989d9a8ec), so strip any /prefix before
+# comparing or the guard never matches and a fresh device keeps the upstream
+# default.
+LAN_IP_BARE="${LAN_IP%%/*}"
+if [ -z "$LAN_IP_BARE" ] || [ "$LAN_IP_BARE" = "192.168.1.1" ]; then
 	uci -q batch << 'EOF'
 set network.lan.ipaddr='192.168.8.1'
 set network.lan.netmask='255.255.255.0'

@@ -159,7 +159,7 @@ suite() {
 	grep -qF 'wifi-defaults' "$T/log" && ok "wifi-defaults invoked" || bad "wifi-defaults not invoked"
 	grep -qF '"device": "br-lan"' "$T/etc/board.json" && ok "board.json eth0 rewritten" \
 		|| bad "board.json eth0 not rewritten"
-	test -f "$T/etc/apk/keys/akbar-npj-v25.12.6.pem" && ok "feed key written" \
+	test -f "$T/etc/apk/keys/akbar-npj-v25.12.7.pem" && ok "feed key written" \
 		|| bad "feed key missing"
 
 	# --- second run on the fresh config is a no-op ------------------------
@@ -222,6 +222,25 @@ suite() {
 	run
 	assert_eq "unset LAN address gets default" "$(val network.lan.ipaddr)" "192.168.8.1"
 	assert_eq "unset hostname gets board name" "$(val system.@system[0].hostname)" "hmuf02v5"
+
+	# --- real config_generate writes a CIDR suffix (ipaddr/$prefix) -------
+	# base-files commit d989d9a8ec made config_generate store the LAN address
+	# WITH a netmask (192.168.1.1/24), so a fresh boot never holds the bare
+	# "192.168.1.1" the guard compares against.  The guard must strip the
+	# prefix before matching or a fresh device keeps the upstream default.
+	fixture "$script"
+	printf 'network.lan.ipaddr=192.168.1.1/24\n' >> "$T/uci.db"
+	printf 'network.lan.netmask=255.255.255.0\n' >> "$T/uci.db"
+	run
+	assert_eq "CIDR-suffixed upstream default LAN replaced" \
+		"$(val network.lan.ipaddr)" "192.168.8.1"
+
+	# a user-chosen address with a CIDR suffix must be preserved
+	fixture "$script"
+	printf 'network.lan.ipaddr=192.168.9.1/24\n' >> "$T/uci.db"
+	run
+	assert_eq "CIDR-suffixed user LAN address preserved" \
+		"$(val network.lan.ipaddr)" "192.168.9.1/24"
 }
 
 printf '== firstboot-guard ==\n'
@@ -256,7 +275,7 @@ if [ "$SELF_CHECK" -eq 1 ]; then
 	}
 
 	mutant "LAN IP overwritten unconditionally" \
-		's/if \[ -z "\$LAN_IP" \] || \[ "\$LAN_IP" = "192\.168\.1\.1" \]; then/if true; then/'
+		's/if \[ -z "\$LAN_IP_BARE" \] || \[ "\$LAN_IP_BARE" = "192\.168\.1\.1" \]; then/if true; then/'
 	mutant "hostname overwritten unconditionally" \
 		's/if \[ -z "\$HOSTNAME" \] || \[ "\$HOSTNAME" = "OpenWrt" \]; then/if true; then/'
 	mutant "modem section overwritten unconditionally" \
