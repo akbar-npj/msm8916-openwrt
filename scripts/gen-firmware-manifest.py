@@ -98,7 +98,17 @@ def main():
     ap.add_argument("--min-version", default=None,
                     help="minimum supported version (refuses auto-upgrade below)")
     ap.add_argument("--notes", default="", help="optional global notes string")
+    ap.add_argument("--device-notes", action="append", default=[], metavar="DEVICE=TEXT",
+                    help="per-device notes override (repeatable), e.g. "
+                         "--device-notes 'generic-mf601stc-v02=experimental warning'")
     args = ap.parse_args()
+
+    device_notes = {}
+    for spec in args.device_notes:
+        if "=" not in spec:
+            sys.exit("error: --device-notes must be DEVICE=TEXT, got %r" % spec)
+        dev, text = spec.split("=", 1)
+        device_notes[dev] = text
 
     base = re.split(r"-r\d+$", args.version)[0]
 
@@ -139,7 +149,7 @@ def main():
             "sha256": sha,
             "size": size,
             "min_version": args.min_version or "",
-            "notes": args.notes,
+            "notes": device_notes.get(device, args.notes),
         }
         if not supported:
             sys.stderr.write("warning: device %s has no SUPPORTED_DEVICES, skipping\n" % device)
