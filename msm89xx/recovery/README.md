@@ -2,7 +2,8 @@
 
 Rescue boot images for the msm8916 boards: a minimal kernel + initramfs that
 gives a root shell over USB (ACM console + NCM network with SSH) and a one-line
-escape into Qualcomm EDL (`reboot-edl`). Built with `./build-recovery.sh <board>`
+The escape helper is `/sbin/reboot-edl` (Qualcomm EDL) or
+`/sbin/reboot-bootloader` (fastboot); the web UI exposes both. Built with `./build-recovery.sh <board>`
 from the repo root; output lands here as `<board>.img`.
 
 ## What the image is
@@ -246,7 +247,8 @@ So:
   recovery that is wedged, half-configured or stuck in a bad WiFi join is
   always escaped this way. Nothing in the recovery image writes the boot
   partition.
-* `reboot-mode-raw bootloader` → fastboot; `/sbin/reboot-edl` → EDL
+* `reboot-mode-raw bootloader` → fastboot; `/sbin/reboot-bootloader` wrapper
+  (same); `/sbin/reboot-edl` → EDL
   `05c6:9008` for a full reflash.
 
 ### 8. WiFi
@@ -274,7 +276,8 @@ story — there is no station mode (see *Why there is no WiFi station mode*).
   `600-allow-blank-root-password.patch`; `/etc/passwd` field 2 is empty)
 * Web UI on <http://192.168.10.1/> (busybox `httpd` + CGI in `/www`):
   upload a `*-sysupgrade.bin` for a fresh install (`sysupgrade -n` semantics),
-  write a raw image to a single partition, reboot, or reboot into EDL
+  write a raw image to a single partition, reboot, reboot into fastboot, or
+  reboot into EDL
 * Status banner re-emitted every 5 s (boot-time output is lost when the host
   is not reading the ACM port yet), including the mounted pstore files
 * Previous-boot crash log at `/sys/fs/pstore/console-ramoops-0` and
@@ -286,7 +289,8 @@ story — there is no station mode (see *Why there is no WiFi station mode*).
   IP + SSH+WEB / pstore + EDL. 45 s idle blanks MF601, short power press
   toggles off/on, double press reboots to normal OpenWrt. Text banner fallback
   if the renderer is absent from the build tree.
-* Green LED blink = alive; `/sbin/reboot-edl` → EDL `05c6:9008`
+* Green LED blink = alive; `/sbin/reboot-edl` → EDL `05c6:9008`;
+  `/sbin/reboot-bootloader` → fastboot; web UI Power also offers Fastboot
 
 Nothing secret is baked in: the dropbear host key is generated at first boot.
 
@@ -317,12 +321,13 @@ frozen and re-attached unchanged to every release by the release workflow
 | `hmuf02v5` | `hmuf02v5.img` | 11 986 944 | `538397cd4392ace6553adb0335628978d186e6d422161faedab534a69256677f` | the device's own p13 (25.12.6-r2 kernel) | 2026-11-01 — `fastboot boot` + p17 boot; SSH, web UI, `reboot-edl`, **WiFi AP `OpenWrt-Recovery` on wlan0 (hostapd, ch 6)** |
 | `jz0145` | `jz0145.img` | 11 919 360 | `117828ac3635adc1caa81ed38f63bf21675bf6ee913da503e8f0c7cc90eeedea` | its own production `boot.img` (2026-11-09 build) | 2026-11-09 — attached by the board contributor in #79; **not re-verified by the maintainer** (see below) |
 | `mf800b-lcd` | `mf800b-lcd.img` | 12 177 408 | `a5ca870c4654ced0e5c7d70624e90371a549b3dce25354aaced9a6bcf54514cb` | its own production `boot.img` (2026-12-15 build) | 2026-12-15 — p17 boot; SSH `root@192.168.10.1`, web UI served, reboot back to production; staged on the fork release `v25.12.6-r4`, pending upstream tag upload |
+| `mf601stc-v02` | `mf601stc-v02.img` | 12 752 896 | `4318bb3253e5150b219a50781cee7af3c8ebb7a06f9b6fb2a5cde0bdab572801` | its own production `boot.img` (25.12.7-r1 build, 2026-12-26) | 2026-12-27 — p17 boot via `reboot-recovery -f`; SSH `192.168.10.1`, web UI (`Reboot to Fastboot`), fb0, **WiFi AP `OpenWrt-Recovery` on wlan0**, `reboot-edl`, fastboot from recovery (`/sbin/reboot-bootloader` + web action) and `fastboot reboot` back to production (`warn=0`) |
 
-`mf800b`, `jz02` and `mf601stc-v02` also set `GPT_RECOVERY=1` but have
-**no frozen image yet**; the MF800B/MF601 units are not ready to freeze one
-(MF601 is experimental and its recovery image has not been re-verified on the
-25.12.7-kernel build). The release flasher refuses repartitioning without an
-image for the selected board.
+`mf800b` and `jz02` also set `GPT_RECOVERY=1` but have **no frozen image
+yet**; those units are not ready to freeze one. `mf601stc-v02` is experimental
+(its random-corruption issue remains open), but its frozen recovery image is
+listed above and hardware-verified on 2026-12-27. The release flasher refuses
+repartitioning without an image for the selected board.
 
 **`jz0145` — read this before trusting its row.** The 2026-11-11 build that was
 verified on hardware (11 921 408 bytes, `22c7ce0d…`) was never published: the
@@ -490,7 +495,7 @@ If it is ever wanted back it is in git history (`a43efba`).
 | `GET /cgi-bin/info` | JSON: kernel, uptime, free RAM, partition list |
 | `POST /cgi-bin/flash?mode=sysupgrade` | body = `*-sysupgrade.bin` (tar) |
 | `POST /cgi-bin/flash?mode=partition&target=<name>` | body = raw image |
-| `POST /cgi-bin/power?action=reboot\|edl` | reset, or reset into EDL 9008 |
+| `POST /cgi-bin/power?action=reboot\|fastboot\|edl` | reset to production, fastboot, or EDL 9008 |
 
 The upload body is the **raw request body** (`fetch`/`XHR` send the File
 directly), not multipart, so the CGI is a plain `cat > /tmp/upload.img` -
@@ -598,9 +603,12 @@ On `mf601stc-v02` the reset button (TLMM GPIO 34, active-low) is the **EDL**
 key, not recovery: `generate_firmware.sh` auto-selects
 `EDL_KEY_GPIO=34` / `EDL_KEY_ACTIVE_LOW=1`, and lk2nd patch `001` posts both
 `KEY_VOLUMEUP` and `KEY_VOLUMEDOWN` when it is held while powering on, so
-aboot enters Qualcomm **9008 EDL**. Recovery on this board is still reachable
-via the WPS key (GPIO 107), the 3-strike fastboot failover, or
-`reboot recovery` / `reboot-recovery`.
+aboot enters Qualcomm **9008 EDL**. Recovery on this board is reachable via
+the WPS key (GPIO 107), the 3-strike boot failover (MF601 is built with
+`BOOT_FAILOVER_TARGET_RECOVERY=1`, so it boots recovery), or
+`reboot recovery` / `reboot-recovery`. From recovery, the web UI
+**Reboot to Fastboot** button or `/sbin/reboot-bootloader` returns to
+fastboot; `/sbin/reboot-edl` enters EDL.
 
 ### The three software triggers
 
@@ -621,12 +629,18 @@ All three are handled by lk2nd (the aboot replacement built by
    alive enough to run a command (SSH, serial, failsafe shell).
 3. **Automatic boot failover.** lk2nd counts consecutive boots that never
    reach userspace in the last 512-byte block of the `misc` partition and
-   boots **fastboot** once the count reaches `BOOT_FAILOVER_COUNT` (3).
-   OpenWrt clears the cookie in `S99recovery-bootcount` (reboot-edl package)
-   as soon as userspace is up, so routine reboots of a healthy system never
-   trip it. The recovery initramfs clears the same cookie at startup and
-   before rebooting, so a rescue boot does not count toward failover. This is
-   the only automatic rescue path for a board whose boot partition is broken.
+   boots **recovery** once the count reaches `BOOT_FAILOVER_COUNT` (3) on
+   boards built with `BOOT_FAILOVER_TARGET_RECOVERY=1` (`mf601stc-v02`), or
+   **fastboot** on other boards (the default). `generate_firmware.sh` selects
+   the target per board and accepts `BOOT_FAILOVER_TARGET=recovery|fastboot`
+   as an override. OpenWrt clears the cookie in `S99recovery-bootcount`
+   (reboot-edl package) as soon as userspace is up, so routine reboots of a
+   healthy system never trip it. The recovery initramfs clears the same cookie
+   at startup and before rebooting, so a rescue boot does not count toward
+   failover. This is the automatic rescue path for a board whose boot
+   partition is broken. From recovery, the web UI “Reboot to Fastboot” button
+   or `/sbin/reboot-bootloader` returns to fastboot; `/sbin/reboot-edl` enters
+   EDL.
 
 Bootloader patches live in `msm89xx/image/lk2nd-patches/` and are applied by
 `generate_firmware.sh`, which also prepends the `DEFINES` to

@@ -1,0 +1,5 @@
+#!/bin/busybox sh
+# Reboot from the recovery initramfs into fastboot (aboot bootloader).
+# The production reboot-bootloader symlink goes through reboot-mode.sh;
+# recovery only carries the raw syscall helper, so pass the mode explicitly.
+exec /sbin/reboot-mode-raw bootloader

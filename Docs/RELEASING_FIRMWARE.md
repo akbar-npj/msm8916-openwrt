@@ -351,6 +351,7 @@ mkdir -p /tmp/rel
 cp msm89xx/recovery/mifib-v12.img /tmp/rel/recovery-mifib-v12.img
 cp msm89xx/recovery/hmuf02v5.img /tmp/rel/recovery-hmuf02v5.img
 cp msm89xx/recovery/jz0145.img /tmp/rel/recovery-jz0145.img
+cp msm89xx/recovery/mf601stc-v02.img /tmp/rel/recovery-mf601stc-v02.img
 sha256sum /tmp/rel/*.img            # must match the frozen table
 gh release upload v25.12.6-r4 /tmp/rel/recovery-*.img --clobber
 ```

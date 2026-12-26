@@ -1,6 +1,6 @@
 --- /dev/null
 +++ b/arch/arm64/boot/dts/qcom/msm8916-generic-ufi001b.dts
-@@ -0,0 +1,133 @@
+@@ -0,0 +1,143 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +
 +/dts-v1/;
@@ -133,4 +133,14 @@
 +		output-low;
 +		line-name = "4G_L3";
 +	};
++};
++
++/*
++ * Keep the modem A2 (BAM) power domain alive on UFI001B as well.
++ * Same driver-managed a2_pin hold as the other HiMI/UFI profiles: the
++ * property makes qcom_bam_dmux call pm_runtime_forbid() so A2 never
++ * powers down while a data bearer is active.
++ */
++&bam_dmux {
++	qcom,a2-pin;
 +};

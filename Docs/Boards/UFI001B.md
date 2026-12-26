@@ -2,8 +2,9 @@
 
 This page records the OpenWrt profile and hardware validation for the
 **UFI001B** MSM8916 modem stick. It is the *reference* board the other profiles
-are baselined against, but its modem is a different revision (V2.0) that does
-**not** need — and does not get — the A2 power-rail hold.
+are baselined against. Its modem is a V2.0 revision; the board now carries the
+same driver-managed **`qcom,a2-pin` A2 power-rail hold** as the other boards
+(patch 806).
 
 ## Build identity and storage
 
@@ -52,11 +53,11 @@ Follows the common baseline:
 - Bluetooth
 - WPA3-SAE and multi-SSID
 - CPU CPR and the 800 MHz cap
+- **`qcom,a2-pin` modem A2 hold** — keeps the modem BAM power domain pinned on
+  through `qcom_bam_dmux` (patch 806, enabled 2026-12-27)
 
-Deliberately **no A2 power-rail hold**: its modem is `MPSS.DPM.2.0.2` (V2.0),
-which does not manifest the `a2_power.c:1189` quiesce wedge, so it keeps the
-normal runtime-suspend path. Also leaves out the HMUF02-V5 thermal maps,
-`qcom-time-daemon`, and the recovery partition.
+Leaves out the HMUF02-V5 thermal maps, `qcom-time-daemon`, and the recovery
+partition.
 
 ## Notes
 

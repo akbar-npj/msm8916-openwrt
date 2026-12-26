@@ -223,10 +223,12 @@ if [ ! -f "$BUILDDIR/lk2nd/build-lk1st-msm8916/emmc_appsboot.mbn" ]; then
     #     `reboot recovery` and the 3-strike auto-failover.
     # Derive the family from the firmware.zip path ($1); explicit
     # RECOVERY_KEY_GPIO / EDL_KEY_GPIO env vars still override auto-detection.
+    # The boot-failover target defaults to fastboot for every board; MF601
+    # targets its hardware-verified recovery partition instead.
     FW_NAME="$(basename "${OUT_FILE%.zip}")"
-    _auto_kind=""; _auto_gpio=""; _auto_low=""
+    _auto_kind=""; _auto_gpio=""; _auto_low=""; _auto_failover=fastboot
     case "$FW_NAME" in
-        *mf601stc-v02*) _auto_kind=edl; _auto_gpio=34; _auto_low=1 ;;
+        *mf601stc-v02*) _auto_kind=edl; _auto_gpio=34; _auto_low=1; _auto_failover=recovery ;;
         *mf800b-lcd*) _auto_kind=recovery; _auto_gpio=23; _auto_low=1 ;;
         *mifib-v12*|*mf800b*) _auto_kind=recovery; _auto_gpio=102; _auto_low=1 ;;
     esac
@@ -243,10 +245,19 @@ if [ ! -f "$BUILDDIR/lk2nd/build-lk1st-msm8916/emmc_appsboot.mbn" ]; then
         KEY_GPIO="$_auto_gpio"
         KEY_ACTIVE_LOW="$_auto_low"
     fi
-    if [ -n "$KEY_KIND" ]; then
-        WANT_KEY_LINE="${KEY_KIND} gpio=${KEY_GPIO} active_low=${KEY_ACTIVE_LOW:-1}"
+    if [ -n "${BOOT_FAILOVER_TARGET:-}" ]; then
+        FAILOVER_TARGET="$BOOT_FAILOVER_TARGET"
     else
-        WANT_KEY_LINE="none"
+        FAILOVER_TARGET="$_auto_failover"
+    fi
+    case "$FAILOVER_TARGET" in
+        recovery|fastboot) ;;
+        *) echo "[!] Error: BOOT_FAILOVER_TARGET must be 'recovery' or 'fastboot'" >&2; exit 1 ;;
+    esac
+    if [ -n "$KEY_KIND" ]; then
+        WANT_KEY_LINE="${KEY_KIND} gpio=${KEY_GPIO} active_low=${KEY_ACTIVE_LOW:-1} failover=${FAILOVER_TARGET}"
+    else
+        WANT_KEY_LINE="none failover=${FAILOVER_TARGET}"
     fi
 
     # Force a rebuild when the boot-key setting changes between boards, so a
@@ -270,6 +281,7 @@ if [ ! -f "$BUILDDIR/lk2nd/build-lk1st-msm8916/emmc_appsboot.mbn" ]; then
         -e '/^DEFINES += EDL_KEY_GPIO=/d' \
         -e '/^DEFINES += EDL_KEY_ACTIVE_LOW=/d' \
         -e '/^DEFINES += BOOT_FAILOVER_COUNT=/d' \
+        -e '/^DEFINES += BOOT_FAILOVER_TARGET_RECOVERY=/d' \
         project/lk1st-msm8916.mk
     {
         # The boot key is OPT-IN.  It is board-specific, and a pin that does
@@ -289,6 +301,9 @@ if [ ! -f "$BUILDDIR/lk2nd/build-lk1st-msm8916/emmc_appsboot.mbn" ]; then
                 ;;
         esac
         echo 'DEFINES += BOOT_FAILOVER_COUNT=3'
+        if [ "$FAILOVER_TARGET" = "recovery" ]; then
+            echo 'DEFINES += BOOT_FAILOVER_TARGET_RECOVERY=1'
+        fi
         cat project/lk1st-msm8916.mk
     } > project/lk1st-msm8916.mk.new
     mv project/lk1st-msm8916.mk.new project/lk1st-msm8916.mk
@@ -323,6 +338,14 @@ OUTDIR="$BUILDDIR/output"
 
 mkdir -p "$OUTDIR"
 
+# MF601 keeps its stock SBL1/RPM on the device, so do not bundle the
+# DragonBoard 410c copies for that board (flash.sh skips writing them too).
+# Other boards still use the full five-file DragonBoard bootloader set.
+KEEP_STOCK_SBL1_RPM=false
+case "$(basename "${OUT_FILE%.zip}")" in
+    *mf601stc-v02*) KEEP_STOCK_SBL1_RPM=true ;;
+esac
+
 ###############################################################################
 # Qualcomm firmware
 ###############################################################################
@@ -349,12 +372,21 @@ fi
 # Extract required firmware files
 ###############################################################################
 
-unzip -o -j \
-    -d "$OUTDIR" \
-    "$FWZIP" \
-    dragonboard-410c-bootloader-emmc-linux-176/rpm.mbn \
-    dragonboard-410c-bootloader-emmc-linux-176/sbl1.mbn \
-    dragonboard-410c-bootloader-emmc-linux-176/tz.mbn
+if [ "$KEEP_STOCK_SBL1_RPM" = true ]; then
+    echo "[+] MF601: keeping stock SBL1/RPM (only bundling tz from DragonBoard)"
+    rm -f "$OUTDIR/rpm.mbn" "$OUTDIR/sbl1.mbn"
+    unzip -o -j \
+        -d "$OUTDIR" \
+        "$FWZIP" \
+        dragonboard-410c-bootloader-emmc-linux-176/tz.mbn
+else
+    unzip -o -j \
+        -d "$OUTDIR" \
+        "$FWZIP" \
+        dragonboard-410c-bootloader-emmc-linux-176/rpm.mbn \
+        dragonboard-410c-bootloader-emmc-linux-176/sbl1.mbn \
+        dragonboard-410c-bootloader-emmc-linux-176/tz.mbn
+fi
 
 ###############################################################################
 # Sign binaries

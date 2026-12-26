@@ -9,9 +9,9 @@
 > occasional crashes/resets were observed on the tested unit, and it is **not
 > ready for unattended deployment**. Keep EDL/radio backups and a verified
 > recovery image available. Other boards are not covered by this warning.
-> A frozen `recovery-mf601stc-v02.img` is not part of this release yet, so
-> `flash.sh --mode migrate` on MF601 needs a separately verified recovery
-> image; an existing OpenWrt install can use `--mode update`.
+> A hardware-verified `recovery-mf601stc-v02.img` is included in this release;
+> MF601 `flash.sh --mode migrate` saves the unit's stock `sbl1`/`rpm` before
+> repartitioning and writes them back, replacing only `tz`/`hyp`/`aboot`.
 
 - 🆕 **OpenWrt 25.12.7 / Linux 6.12.122** — rebases the firmware on OpenWrt
   25.12.7 with Linux 6.12.122. The newer kernel carries the MGLRU fixes

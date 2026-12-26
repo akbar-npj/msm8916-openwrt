@@ -93,8 +93,8 @@ Recent additions on top of the base port:
 > backups and a verified recovery image available. Other boards are not covered
 > by this warning. See
 > [`Docs/Boards/MF601STC_V02.md`](Docs/Boards/MF601STC_V02.md) for the full
-> status and evidence; a frozen `recovery-mf601stc-v02.img` is not yet part of
-> the release's recovery assets.
+> status and evidence. A hardware-verified `recovery-mf601stc-v02.img` is
+> included in the release recovery assets.
 
 ### Per-board feature matrix
 
@@ -153,7 +153,9 @@ On the nine boards with the 17-partition layout (**hmuf02v5**, **jz02**,
 **jz0145**, **jz08c-v50**, **mf800b**, **mf800b-lcd**, **mifib-v12**, **mifid**,
 **mf601stc-v02**) there is also a real **recovery partition**: run
 `reboot-recovery`, use **System → Reboot to Recovery** in LuCI, or let the
-bootloader fall back to it after three failed boots. The physical recovery key
+bootloader fall back to recovery after three failed boots on boards built for
+recovery failover (`mf601stc-v02`; other boards default to fastboot until
+configured with `BOOT_FAILOVER_TARGET=recovery`). The physical recovery key
 is board-specific. See
 **[`Docs/RECOVERY/`](Docs/RECOVERY/)** for the layout, the key per board and the
 failover counter.

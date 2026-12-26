@@ -1738,3 +1738,166 @@ MF601 warning**. Release preparation in the tree:
   10 normal reboot cycles were all clean (T37). The frozen r9-config backup
   used is `/tmp/opencode/mifib-v12-r9-config/r9-config-clean-20261226.tar.gz`
   (sha256 `c5ae1ff7…`).
+
+### T39 — 2026-12-26: MF601 in fastboot; ramoops collected — early execute-from-non-exec panic
+
+MF601STC_V02 (`fe41ca7`) was found in lk2nd fastboot (`18d1:d00d`). Used
+`fastboot boot /tmp/opencode/revert-stage/boot-p13.img` (RAM-only, no flash
+writes) to bring up the baseline system; it came up healthy as
+`e10c9f4e-2e7f-4b78-a8ec-5b635f236cda` (LAN 192.168.8.1 via USB; p13
+`f4b0f4ab…`, p14 `ab0d720f…` unchanged; `misc` all zero; `bootstatus=0`,
+`warn=0`; runtime MGLRU set to `0x0000`).
+
+Pstore from the failed boot before fastboot (`/tmp/opencode/mf601-ramoops-20261226-224729/`,
+also copied to `Docs/Kernel Panics/dumps/2026-12-26-mf601-early-exec-nonexec-*`):
+
+- `console-ramoops-0` 15,429 B: at **0.774513 s**,
+  `Unable to handle kernel execute from non-executable memory at virtual
+  address 0xffffb408872b7d00`; `ESR 0x8600000f` = IABT (current EL), level-3
+  permission fault; CPU3 PID1 `swapper/0`, `pstate 600000c5 (-PAN)`;
+  `pc = lr = 0xffffb408872b7d00`; call trace has only that address;
+  `Code: 86686e50 ffffb408 00000000 00000000 (8668030c)`.
+- With KASLR offset `0x340806600000`, the fault address maps to link
+  `0xffff800080cb7d00` — inside the kernel's non-executable data/rodata mapping
+  (near `__sched_class`/ro_after_init data), so this is a corrupted
+  control-flow target, not a real code fault. Registers are garbage (e.g.
+  `x17 = 0x3832312d73353337` = ASCII `735s-128`, a fragment of the
+  `sitronix,st7735s-128128` string printed one line earlier by the st7735r SPI
+  registration). Same random-victim corruption class as T14–T34.
+- `0.959218 s`: `Kernel panic - not syncing: Oops: Fatal exception`;
+  `2.127586 s`: `Rebooting in 5 seconds..`; pstore ended
+  `ECC: 78 Corrected bytes, 0 unrecoverable blocks`.
+- Record added: `Docs/Kernel Panics/2026-12-26-mf601-early-exec-nonexec-ramoops.md`
+  (README row + incident count updated). The MF601 unit is currently up on
+  the fastboot-booted baseline for further testing; T39 and the new panic
+  record are left uncommitted locally while PR #251 CI is running (no push
+  during CI to avoid cancelling the all-board build).
+
+### T40 — 2026-12-27: MF601 stock `sbl1`/`rpm` flash gate, stress test and recovery re-verification
+
+After the T39 evidence the user reflashed stock Android on the test unit and
+left it in EDL; stock GPT and bootloader dumps were verified (`sbl1`
+`25c52297…`, `rpm` `490cf353…`, `tz` `d3bc9ed2…`, `hyp` `d48bff77…`,
+`aboot` `45f59d25…`).
+
+**MF601-only flash gate (follow-up to PR #251):**
+
+- `msm89xx/image/generate_firmware.sh` omits the DragonBoard `rpm.mbn` and
+  `sbl1.mbn` from the MF601 firmware bundle; MF601 `firmware.zip` now contains
+  only `aboot.mbn`, `hyp.mbn`, `tz.mbn`.
+- `msm89xx/image/flash.sh` backs up this unit's stock `sbl1` and `rpm` from
+  the device before `flash_gpt` (must be ELF and non-empty), then writes those
+  saved images into the **new** OpenWrt GPT `sbl1`/`rpm` offsets after
+  repartitioning. Only `tz`, `hyp` and `aboot` are replaced. Other boards keep
+  the original five-file DragonBoard bootloader flash.
+- `tests/flash-gpt/run.sh` extended with MF601/other-board gate tests and
+  mutants: **55 passed, 0 failed**, self-check passed. Local
+  `./build.sh build mf601stc-v02` → `BUILD_EXIT=0`; generated MF601 firmware
+  zip contains only the three non-stock files.
+- Clean migration on the unit:
+  - saved stock `saved/sbl1.bin` = `25c52297…`, `saved/rpm.bin` = `490cf353…`
+  - radio backup restored and read-back verified
+  - first boot `5f594574-e279-458d-b00d-01a8a682b702`, LAN/Wi-Fi up, `warn=0`
+
+**24-cycle warm-reboot test (stock `sbl1`/`rpm`):**
+
+- Log `/tmp/opencode/mf601-stock-sbl1-cycles.log`: **23 successful boots**.
+- Cycle 10: `wdt_bootstatus=32` and elapsed 80 s (vs 43–49 s normal), consistent
+  with a hidden failed boot/retry.
+- Cycle 24: after `sync; reboot -f` at 01:43:03 the unit never returned within
+  150 s; it was dark off USB and required a battery pull (ramoops lost).
+- Conclusion: stock `sbl1`/`rpm` may reduce crash frequency (longest run so
+  far), but **still does not eliminate the random corruption**. MF601 remains
+  experimental.
+
+**30-minute mixed stress test (stock `sbl1`/`rpm`):**
+
+- Script/logs under `/tmp/opencode/mf601-stress-run/` (`host.log`, `device.log`,
+  pstore capture); baseline boot `64cd3e60-6da7-4e01-962d-22242d9c3b38`.
+- Workload for 1800 s: 3×24 MiB tmpfs write/sync/sha256 loops, 2×16 MiB
+  overlay ext4 loops, 2 CPU sha256 loops, `/proc`+`/sys` process churn,
+  `sync; echo 3 > /proc/sys/vm/drop_caches` every 10 s, and 2 local USB SSH
+  data streams (one each direction); no internet routing over USB.
+- Result: clean — same boot_id throughout, `warn=0`, `bootstatus=16`
+  (unchanged from battery power-on), temp 50–59 °C, MemAvailable 173–239 MiB,
+  final pstore capture 0 bytes, all stress files/processes cleaned up.
+- One clean stress run is encouraging but does not change the experimental
+  status because the 24-cycle run had already failed.
+
+**Recovery image re-verification:**
+
+- p17 contained image sha256
+  `a010fbb7a7944954ddcf064c673df2b519fe453f36592ec2e5a1b9d1e21d4276`
+  (12,752,896 B); preserved at
+  `/tmp/opencode/mf601-recovery-tested-20261227-024108.img`.
+- `reboot-recovery -f` booted it: recovery boot_id
+  `7e515dae-cd0f-4f6c-a408-1889265422d1`, `fb0` present, Wi-Fi AP
+  `OpenWrt-Recovery` on `wlan0`, SSH `192.168.10.1`, web UI served,
+  `/sbin/reboot-edl` present, no oops.
+- `reboot -f` returned to production boot_id
+  `af9b6e74-0cbd-4198-9321-b8830263cbd1`, model `MF601STC_V02`, `warn=0`.
+- A local rebuild (`22381680…`, same size) was compared: identical kernel
+  payload, same 75 initramfs entries and file contents; only 19 CPIO `mtime`
+  values differ (build timestamp), so it is functionally identical. The
+  hardware-tested `a010fbb7…` image is the one frozen for release.
+
+**Release actions:**
+
+- PR #251 merged (merge commit `b76d2ee2`); PR #247 closed as superseded.
+- Release workflow `52007087614` dispatched from `main` for `v25.12.7-r1`.
+- MF601 download-page assets to be replaced/added separately after the
+  release finishes: gated `flash.sh`, gated three-file `firmware.zip`, verified
+  `recovery-mf601stc-v02.img`, and updated `sha256sums`.
+- Follow-up PR carries the gate/tests/docs and adds `mf601stc-v02` to the
+  frozen-recovery workflow list; the verified recovery image is uploaded to
+  the frozen recovery source tag so later releases attach it automatically.
+
+### T41 — 2026-12-27: MF601 failover target → recovery, recovery → fastboot, UFI001B A2 hold
+
+User requested these source changes for the next firmware build (explicitly no
+local firmware compile/flash this round; existing `v25.12.7-r1` build is not
+changed):
+
+- **MF601 boot-failover target is now recovery** after three failed boots:
+  - lk2nd patch `001` selects `boot_into_recovery = 1` when
+    `BOOT_FAILOVER_TARGET_RECOVERY` is defined, else keeps the previous
+    `boot_into_fastboot = 1` default.
+  - `generate_firmware.sh` maps `*mf601stc-v02*` to
+    `_auto_failover=recovery` (all other boards default `fastboot`), supports
+    `BOOT_FAILOVER_TARGET=recovery|fastboot` as an explicit override, includes
+    the target in the lk2nd build-cache stamp, strips stale
+    `DEFINES += BOOT_FAILOVER_TARGET_RECOVERY=` lines, and emits
+    `DEFINES += BOOT_FAILOVER_TARGET_RECOVERY=1` for MF601 only.
+  - `tests/lk2nd-fastboot-failover` updated to 10 checks (target selection in
+    patch, MF601 recovery target, other-board fastboot default, comments);
+    local run will be recorded with the follow-up commit.
+- **Recovery can now reboot back to fastboot**:
+  - new executable `msm89xx/recovery/irfs/sbin/reboot-bootloader` invokes
+    `/sbin/reboot-mode-raw bootloader` (a symlink to `reboot-mode-raw` would
+    default to `edl`, so a wrapper is used).
+  - recovery web UI (`www/index.html`) adds **Reboot to Fastboot** and
+    `www/cgi-bin/power` accepts `action=fastboot` → `/sbin/reboot-bootloader`.
+  - recovery `/init` banner/status and `lcd_banner` mention
+    `/sbin/reboot-bootloader`; `Docs/RECOVERY/README.md` and
+    `msm89xx/recovery/README.md` document it.
+  - Built locally with `./build-recovery.sh mf601stc-v02` (size 12,752,896 B,
+    sha256 `4318bb3253e5150b219a50781cee7af3c8ebb7a06f9b6fb2a5cde0bdab572801`)
+    and tested on hardware: p17 write verified by readback, `reboot-recovery -f`
+    booted `c932e329-…` with fb0, SSH, Wi-Fi AP and web UI `Reboot to Fastboot`;
+    both `/sbin/reboot-bootloader` and `POST /cgi-bin/power?action=fastboot`
+    reached fastboot (`18d1:d00d`, `fe41ca7`), then `fastboot reboot` returned to
+    production `5923dd0c-…` (`warn=0`). The new image was uploaded to the
+    frozen-recovery source tag `v25.12.6-r4` (clobbering the old `a010fbb7…`
+    asset).
+- **UFI001B enables the A2 modem hold**:
+  - patch `806-arm64-dts-qcom-add-msm8916-generic-ufi001b.patch` now adds
+    `&bam_dmux { qcom,a2-pin; };` (same driver-managed `pm_runtime_forbid()`
+    hold as HMUF02-V5/UF02/UZ801/UFI003/etc.); patch `851`/`849` comments and
+    `msm89xx/base-files/etc/config/modem-watchdog` and `Docs/Boards/UFI001B.md`
+    updated accordingly.
+- **PR #254**: all of the above added as a follow-up commit on the
+  `fix/mf601-stock-bootloader-gate` branch/PR; no full firmware image was
+  compiled into the in-flight `25.12.7-r1` release workflow. The rebuilt
+  recovery image (`4318bb32…`) and the gated MF601 flash/firmware assets are
+  uploaded/updated on the release/download page separately after the release
+  build completes.

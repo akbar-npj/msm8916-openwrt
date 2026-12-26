@@ -33,10 +33,11 @@ fix belongs in the normal `Docs/` tree and should be linked from here.
 | 2026-12-26 | MF601 | 6.12.122 | Oops — kpti=off `kmem_cache_create` panic | `__kmem_cache_create_args+0x330` fault `00202000d4201fa0`, repeated `d4202000` pointer pattern, from `fib_trie_init` at 0.552 s | [record](2026-12-26-mf601-25127-kpti-off-kmem-cache-create-panic.md) |
 | 2026-12-26 | MF601 | 6.12.122 | Oops — cpuidle-off tick panic | `tick_nohz_handler+0xe0` load fault at `0x1` on CPU1 `swapper/1`, from `hrtimer_interrupt`←`default_idle_call` at 0.765 s | [record](2026-12-26-mf601-25127-cpuidle-off-tick-nohz-panic.md) |
 | 2026-12-26 | MF601 | 6.12.122 | Oops — restored-soak `finish_swait` boot panic | `finish_swait+0x24` (`ldar x0,[x20]`, `x20=8`, `x1=0`) NULL swait queue in CPU0 `swapper/0` softirq at 0.835 s; panic → `panic=5` auto-reboot | [record](2026-12-26-mf601-soak-finish-swait-early-panic.md) |
+| 2026-12-26 | MF601 | 6.12.122 | Oops — early execute from non-executable memory | `IABT` level-3 permission fault at `0xffffb408872b7d00` (= link `0xffff800080cb7d00` data) on CPU3 PID1 `swapper/0` at 0.774 s; `PC=LR` garbage, `x17` ASCII `735s-128`; panic → `panic=5` reboot | [record](2026-12-26-mf601-early-exec-nonexec-ramoops.md) |
 
 ### The cross-cutting pattern
 
-Four boards, nineteen incidents, and the victims have nothing in common: `execve`,
+Four boards, twenty incidents, and the victims have nothing in common: `execve`,
 `mmap`, page-table teardown, `poll()`, cpufreq/RPM, SMD, IPv4 NAT forwarding,
 the RX forwarding softirq, sysfs/procfs/squashfs lookups and an ethtool ioctl.
 What they *do* share is the shape of the fault — a **pointer that is garbage

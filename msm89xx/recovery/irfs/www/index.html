@@ -77,10 +77,12 @@
     <h2>Power</h2>
     <div class="row">
       <button id="b-reboot">Reboot</button>
+      <button id="b-fastboot">Reboot to Fastboot</button>
       <button class="danger" id="b-edl">Reboot to EDL</button>
     </div>
-    <div class="muted" style="margin-top:8px">EDL = Qualcomm 9008 mode, for a full
-      reflash with <code>flash.sh</code> / QFIL.</div>
+    <div class="muted" style="margin-top:8px">Fastboot = Qualcomm bootloader fastboot
+      (useful for <code>fastboot boot</code>/recovery rescue); EDL = Qualcomm 9008 mode,
+      for a full reflash with <code>flash.sh</code> / QFIL.</div>
   </div>
 </div>
 
@@ -156,6 +158,7 @@ function power(action, msg) {
 }
 
 $("b-reboot").onclick = () => power("reboot", "Reboot now?");
+$("b-fastboot").onclick = () => power("fastboot", "Reboot into fastboot?\nThe board will enter the bootloader fastboot protocol.");
 $("b-edl").onclick = () => power("edl", "Reboot into EDL (9008)?\nThe board will stop booting until you reflash it.");
 
 refresh();

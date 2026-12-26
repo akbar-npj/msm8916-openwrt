@@ -210,6 +210,149 @@ t_flash_gpt_short() {
         || bad "a medium shorter than the table is caught" "rc=$rc $out"
 }
 
+# --- MF601 bootloader gate ---------------------------------------------------
+
+run_verify_mbn() { # <token> <firmware-dir>
+    local token="$1" dir="$2"
+    (
+        cd "$TMP" || exit 99
+        FLASH_LIB_ONLY=1 . "$FLASH"
+        BOARD_TOKEN="$token"
+        firmware_dir="$dir"
+        verify_mbn
+        echo "VERIFIED"
+    ) 2>&1
+}
+
+run_flash_bootloader() { # <token> <firmware-dir> [workdir]
+    local token="$1" dir="$2" wd="${3:-$TMP}"
+    (
+        cd "$wd" || exit 99
+        FLASH_LIB_ONLY=1 . "$FLASH"
+        BOARD_TOKEN="$token"
+        firmware_dir="$dir"
+        : > "$EDL_CALLS"
+        flash_bootloader
+        echo "FLASHED"
+    ) 2>&1
+}
+
+run_backup_stock() { # <workdir> <fake-device-dir>
+    local dir="$1" dev="$2"
+    (
+        cd "$dir" || exit 99
+        FLASH_LIB_ONLY=1 . "$FLASH"
+        BOARD_TOKEN=mf601stc-v02
+        export FAKE_DEVICE="$dev"
+        backup_stock_bootloader
+    ) 2>&1
+}
+
+t_bootloader_mf601_gate() {
+    local d="$TMP/fw-mf601" w="$TMP/w-fw-mf601" out rc
+    mkdir -p "$d" "$w/saved"
+    for p in aboot hyp tz; do : > "$d/$p.mbn"; done
+    printf 'stock-sbl1\n' > "$w/saved/sbl1.bin"
+    printf 'stock-rpm\n'  > "$w/saved/rpm.bin"
+
+    out=$(run_verify_mbn mf601stc-v02 "$d"); rc=$?
+    [ "$rc" -eq 0 ] && grep -q VERIFIED <<<"$out" \
+        && ok "MF601 verifies with only aboot/hyp/tz" \
+        || bad "MF601 verifies with only aboot/hyp/tz" "rc=$rc $out"
+
+    out=$(run_flash_bootloader mf601stc-v02 "$d" "$w"); rc=$?
+    [ "$rc" -eq 0 ] && grep -q FLASHED <<<"$out" \
+        && ok "MF601 bootloader flash succeeds without DragonBoard sbl1/rpm files" \
+        || bad "MF601 bootloader flash succeeds without DragonBoard sbl1/rpm files" "rc=$rc $out"
+    grep -q '^w aboot ' "$EDL_CALLS" && grep -q '^w hyp ' "$EDL_CALLS" \
+        && grep -q '^w tz ' "$EDL_CALLS" \
+        && ok "MF601 flashes aboot, hyp and tz" \
+        || bad "MF601 flashes aboot, hyp and tz" "$(cat "$EDL_CALLS")"
+    grep -qx 'w rpm saved/rpm.bin' "$EDL_CALLS" \
+        && grep -qx 'w sbl1 saved/sbl1.bin' "$EDL_CALLS" \
+        && ok "MF601 writes back the saved stock sbl1 and rpm" \
+        || bad "MF601 writes back the saved stock sbl1 and rpm" "$(cat "$EDL_CALLS")"
+    if grep -qE '^w (rpm|sbl1) .*(rpm|sbl1)\\.mbn' "$EDL_CALLS"; then
+        bad "MF601 never writes the DragonBoard sbl1/rpm blobs" "$(cat "$EDL_CALLS")"
+    else
+        ok "MF601 never writes the DragonBoard sbl1/rpm blobs"
+    fi
+    grep -q 'restoring stock sbl1 and rpm saved from this device' <<<"$out" \
+        && ok "MF601 says the saved stock sbl1/rpm are restored" \
+        || bad "MF601 says the saved stock sbl1/rpm are restored" "$out"
+
+    rm -f "$w/saved/rpm.bin"
+    out=$(run_flash_bootloader mf601stc-v02 "$d" "$w"); rc=$?
+    [ "$rc" -ne 0 ] \
+        && ok "MF601 refuses to flash the bootloader without a saved stock rpm" \
+        || bad "MF601 refuses to flash the bootloader without a saved stock rpm" "rc=$rc $out"
+
+    rm -f "$d/tz.mbn"
+    out=$(run_verify_mbn mf601stc-v02 "$d"); rc=$?
+    [ "$rc" -ne 0 ] \
+        && ok "MF601 still requires the tz replacement" \
+        || bad "MF601 still requires the tz replacement" "rc=$rc $out"
+}
+
+t_bootloader_other_board() {
+    local d="$TMP/fw-other" out rc
+    mkdir -p "$d"
+    for p in aboot hyp tz; do : > "$d/$p.mbn"; done
+
+    out=$(run_verify_mbn mifib-v12 "$d"); rc=$?
+    [ "$rc" -ne 0 ] \
+        && ok "other boards still require rpm and sbl1 files" \
+        || bad "other boards still require rpm and sbl1 files" "rc=$rc $out"
+
+    for p in aboot hyp rpm sbl1 tz; do : > "$d/$p.mbn"; done
+    out=$(run_verify_mbn mifib-v12 "$d"); rc=$?
+    [ "$rc" -eq 0 ] && grep -q VERIFIED <<<"$out" \
+        && ok "other boards verify all five bootloader files" \
+        || bad "other boards verify all five bootloader files" "rc=$rc $out"
+
+    out=$(run_flash_bootloader mifib-v12 "$d"); rc=$?
+    [ "$rc" -eq 0 ] && grep -q FLASHED <<<"$out" \
+        && ok "other boards flash the five-part bootloader" \
+        || bad "other boards flash the five-part bootloader" "rc=$rc $out"
+    [ "$(grep -c '^w ' "$EDL_CALLS")" = "5" ] \
+        && grep -qE '^w (rpm) ' "$EDL_CALLS" && grep -qE '^w (sbl1) ' "$EDL_CALLS" \
+        && ok "other boards still write rpm and sbl1" \
+        || bad "other boards still write rpm and sbl1" "$(cat "$EDL_CALLS")"
+    if grep -q 'restoring stock' <<<"$out"; then
+        bad "other boards do not print the MF601 stock-restore message" "$out"
+    else
+        ok "other boards do not print the MF601 stock-restore message"
+    fi
+}
+
+t_stock_bootloader_backup() {
+    local dev="$TMP/dev-stock" baddev="$TMP/dev-stock-bad" w="$TMP/w-stock" w2="$TMP/w-stock-bad" out rc
+    mkdir -p "$dev" "$baddev" "$w" "$w2"
+    printf '\177ELFstock-sbl1\n' > "$dev/sbl1.bin"
+    printf '\177ELFstock-rpm\n'  > "$dev/rpm.bin"
+    printf 'not-an-elf\n'        > "$baddev/sbl1.bin"
+    printf '\177ELFstock-rpm\n'  > "$baddev/rpm.bin"
+
+    out=$(run_backup_stock "$w" "$dev"); rc=$?
+    [ "$rc" -eq 0 ] && [[ -s "$w/saved/sbl1.bin" ]] && [[ -s "$w/saved/rpm.bin" ]] \
+        && cmp -s "$dev/sbl1.bin" "$w/saved/sbl1.bin" \
+        && cmp -s "$dev/rpm.bin" "$w/saved/rpm.bin" \
+        && ok "MF601 backs up stock sbl1/rpm before repartitioning" \
+        || bad "MF601 backs up stock sbl1/rpm before repartitioning" "rc=$rc $out"
+    : > "$EDL_CALLS"
+    out=$(run_backup_stock "$w" "$dev"); rc=$?
+    [ "$rc" -eq 0 ] && grep -q 'Reusing saved/sbl1.bin' <<<"$out" \
+        && grep -q 'Reusing saved/rpm.bin' <<<"$out" \
+        && [ ! -s "$EDL_CALLS" ] \
+        && ok "MF601 reuses the saved stock sbl1/rpm on a rerun" \
+        || bad "MF601 reuses the saved stock sbl1/rpm on a rerun" "rc=$rc $out"
+
+    out=$(run_backup_stock "$w2" "$baddev"); rc=$?
+    [ "$rc" -ne 0 ] && [[ ! -e "$w2/saved/sbl1.bin" ]] \
+        && ok "MF601 rejects a non-ELF sbl1 backup before repartitioning" \
+        || bad "MF601 rejects a non-ELF sbl1 backup before repartitioning" "rc=$rc $out"
+}
+
 # --- radio backup ownership --------------------------------------------------
 
 # A fake device: the 7 radio partitions, each tagged so a mismatch is visible.
@@ -399,6 +542,9 @@ run_suite() {
     t_flash_gpt_ok
     t_flash_gpt_no_rootfs
     t_flash_gpt_short
+    t_bootloader_mf601_gate
+    t_bootloader_other_board
+    t_stock_bootloader_backup
     t_radio_same_unit
     t_radio_other_unit
     t_radio_interrupted
@@ -479,6 +625,33 @@ self_check() {
         failed=$((failed + 1))
     else
         echo "  ok   mutant 'a cloned NV is accepted as this unit' caught"
+    fi
+
+    cp "$FLASH" "$mutant"
+    sed -i 's/^        mf601stc-v02|generic-mf601stc-v02) return 0 ;;$/        mf601stc-v02|generic-mf601stc-v02) return 1 ;;/' "$mutant"
+    if FLASH="$mutant" bash "$0" >/dev/null 2>&1; then
+        echo "  FAIL mutant 'MF601 writes DragonBoard sbl1/rpm' was not caught"
+        failed=$((failed + 1))
+    else
+        echo "  ok   mutant 'MF601 writes DragonBoard sbl1/rpm' caught"
+    fi
+
+    cp "$FLASH" "$mutant"
+    sed -i 's/^        \*) return 1 ;;$/        *) return 0 ;;/' "$mutant"
+    if FLASH="$mutant" bash "$0" >/dev/null 2>&1; then
+        echo "  FAIL mutant 'other boards also skip sbl1/rpm' was not caught"
+        failed=$((failed + 1))
+    else
+        echo "  ok   mutant 'other boards also skip sbl1/rpm' caught"
+    fi
+
+    cp "$FLASH" "$mutant"
+    sed -i 's/^    keeps_stock_sbl1_rpm || return 0$/    return 0/' "$mutant"
+    if FLASH="$mutant" bash "$0" >/dev/null 2>&1; then
+        echo "  FAIL mutant 'MF601 skips the stock sbl1/rpm backup' was not caught"
+        failed=$((failed + 1))
+    else
+        echo "  ok   mutant 'MF601 skips the stock sbl1/rpm backup' caught"
     fi
 
     cp "$MK" "$mutant"

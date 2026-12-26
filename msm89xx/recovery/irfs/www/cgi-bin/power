@@ -1,5 +1,5 @@
 #!/bin/busybox sh
-# POST /cgi-bin/power?action=reboot|edl
+# POST /cgi-bin/power?action=reboot|fastboot|edl
 # The reply is flushed before the reset so the browser sees it.
 . /www/cgi-bin/lib.sh
 hdr text/plain
@@ -10,6 +10,10 @@ case "$(qs_get action)" in
 reboot)
 	echo "rebooting..."
 	( sleep 2; /bin/reboot ) >/dev/null 2>&1 &
+	;;
+fastboot)
+	echo "rebooting into fastboot..."
+	( sleep 2; /sbin/reboot-bootloader ) >/dev/null 2>&1 &
 	;;
 edl)
 	echo "rebooting into EDL (05c6:9008)..."
