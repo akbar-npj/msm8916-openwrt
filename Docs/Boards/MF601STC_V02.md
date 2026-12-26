@@ -1127,9 +1127,14 @@ included in the **25.12.7-r1 release for all boards**, with `mf601stc-v02`
 marked **EXPERIMENTAL** and this warning carried in `RELEASE_NOTES.md`,
 `README.md` and the per-board `firmware.json` notes. This is not a
 stable-MF601 claim; the remaining validation/root-cause items below still
-apply. The frozen recovery asset list is unchanged (`mf601stc-v02.img` is not
-attached yet, so MF601 `flash.sh --mode migrate` needs a separately verified
-recovery image).
+apply. **Update 2026-12-27:** MF601 `flash.sh --mode migrate` now preserves the
+unit's stock `sbl1`/`rpm` (saved before repartitioning and written back;
+`tz`/`hyp`/`aboot` are still replaced), a hardware-verified
+`recovery-mf601stc-v02.img` (`a010fbb7…`) is included in the recovery assets,
+and a 30-minute mixed stress run passed without a crash (T40). The 24-cycle
+reboot run still ended with a failure at cycle 24 and a hidden boot anomaly at
+cycle 10, and a clean stress run is not a stability proof — MF601 remains
+**EXPERIMENTAL**.
 
 **Original recommendation (still the standard for a stable MF601 release):**
 Do not promote this as a stable production release yet. It is the best

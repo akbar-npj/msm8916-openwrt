@@ -323,6 +323,14 @@ OUTDIR="$BUILDDIR/output"
 
 mkdir -p "$OUTDIR"
 
+# MF601 keeps its stock SBL1/RPM on the device, so do not bundle the
+# DragonBoard 410c copies for that board (flash.sh skips writing them too).
+# Other boards still use the full five-file DragonBoard bootloader set.
+KEEP_STOCK_SBL1_RPM=false
+case "$(basename "${OUT_FILE%.zip}")" in
+    *mf601stc-v02*) KEEP_STOCK_SBL1_RPM=true ;;
+esac
+
 ###############################################################################
 # Qualcomm firmware
 ###############################################################################
@@ -349,12 +357,21 @@ fi
 # Extract required firmware files
 ###############################################################################
 
-unzip -o -j \
-    -d "$OUTDIR" \
-    "$FWZIP" \
-    dragonboard-410c-bootloader-emmc-linux-176/rpm.mbn \
-    dragonboard-410c-bootloader-emmc-linux-176/sbl1.mbn \
-    dragonboard-410c-bootloader-emmc-linux-176/tz.mbn
+if [ "$KEEP_STOCK_SBL1_RPM" = true ]; then
+    echo "[+] MF601: keeping stock SBL1/RPM (only bundling tz from DragonBoard)"
+    rm -f "$OUTDIR/rpm.mbn" "$OUTDIR/sbl1.mbn"
+    unzip -o -j \
+        -d "$OUTDIR" \
+        "$FWZIP" \
+        dragonboard-410c-bootloader-emmc-linux-176/tz.mbn
+else
+    unzip -o -j \
+        -d "$OUTDIR" \
+        "$FWZIP" \
+        dragonboard-410c-bootloader-emmc-linux-176/rpm.mbn \
+        dragonboard-410c-bootloader-emmc-linux-176/sbl1.mbn \
+        dragonboard-410c-bootloader-emmc-linux-176/tz.mbn
+fi
 
 ###############################################################################
 # Sign binaries

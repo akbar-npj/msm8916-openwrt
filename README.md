@@ -93,8 +93,8 @@ Recent additions on top of the base port:
 > backups and a verified recovery image available. Other boards are not covered
 > by this warning. See
 > [`Docs/Boards/MF601STC_V02.md`](Docs/Boards/MF601STC_V02.md) for the full
-> status and evidence; a frozen `recovery-mf601stc-v02.img` is not yet part of
-> the release's recovery assets.
+> status and evidence. A hardware-verified `recovery-mf601stc-v02.img` is
+> included in the release recovery assets.
 
 ### Per-board feature matrix
 

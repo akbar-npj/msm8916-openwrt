@@ -307,6 +307,18 @@ board_token() {
     printf '%s\n' "${base%%-squashfs-*}"
 }
 
+# MF601 keeps its stock SBL1 and RPM.  The DragonBoard 410c copies in
+# firmware.zip are required by the other boards, but writing them over the
+# MF601 bootloader is linked to the random early-boot corruption seen on this
+# board.  Only tz/hyp/aboot are replaced there; existing sbl1 and rpm are left
+# untouched.  Scoped to MF601 only.
+keeps_stock_sbl1_rpm() {
+    case "${BOARD_TOKEN:-}" in
+        mf601stc-v02|generic-mf601stc-v02) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
 # Like find_image but silent when absent (the recovery image only exists for
 # boards whose GPT has the 'recovery' partition).
 #
@@ -484,8 +496,11 @@ extract_firmware() {
 
 verify_mbn() {
     echo "[*] Verifying firmware partitions..."
-    local part missing=false
-    for part in aboot hyp rpm sbl1 tz; do
+    local parts=(aboot hyp tz) part missing=false
+    if ! keeps_stock_sbl1_rpm; then
+        parts+=(rpm sbl1)
+    fi
+    for part in "${parts[@]}"; do
         if [[ ! -f "$firmware_dir/${part}.mbn" ]]; then
             echo "[-] ${part}.mbn not found"
             missing=true
@@ -640,6 +655,49 @@ describe_saved_unit() { # <dir>
 # untouched. Each read is validated (exit code AND a non-empty file) so a
 # "successful" but empty/truncated read can never slip through to the restore
 # step after the eMMC has been repartitioned.
+# On MF601, capture this unit's stock sbl1/rpm BEFORE rewriting the GPT.  The
+# OpenWrt layout places those partitions at different offsets, so skipping the
+# writes after repartitioning would leave stale data there and the bootloader
+# would fail to start.  The saved copies are written back by flash_bootloader().
+# Other boards keep flashing the DragonBoard sbl1/rpm from firmware.zip.
+backup_stock_bootloader() {
+    keeps_stock_sbl1_rpm || return 0
+    echo
+    echo "=== Stock Bootloader Backup (EDL, MF601) ==="
+    mkdir -p saved
+    local n tmp fsz
+    for n in sbl1 rpm; do
+        if [[ -s "saved/$n.bin" ]]; then
+            echo "[+] Reusing saved/$n.bin (stock $n)"
+            continue
+        fi
+        tmp="saved/$n.bin.new"
+        rm -f "$tmp"
+        echo "[*] Backing up stock $n..."
+        if ! edl r "$n" "$tmp"; then
+            rm -f "$tmp"
+            die "BACKUP FAILED for stock '$n' (edl read returned an error).
+    No changes have been made to the device - nothing was repartitioned or flashed.
+    Fix the EDL connection and run the script again."
+        fi
+        if [[ ! -s "$tmp" ]]; then
+            rm -f "$tmp"
+            die "BACKUP FAILED for stock '$n' (the file is empty or was not created).
+    Refusing to repartition without the stock sbl1/rpm backup."
+        fi
+        if [[ "$(od -An -tx1 -N4 "$tmp" 2>/dev/null | tr -d ' \n')" != "7f454c46" ]]; then
+            fsz=$(wc -c < "$tmp")
+            rm -f "$tmp"
+            die "BACKUP FAILED for stock '$n': the $fsz-byte partition does not start with an ELF header.
+    The device may not be on the stock Android bootloader layout any more;
+    refusing to overwrite the GPT with an unusable bootloader backup."
+        fi
+        mv -f "$tmp" "saved/$n.bin"
+        echo "    -> saved/$n.bin ($(wc -c < "saved/$n.bin") bytes)"
+    done
+    echo "[+] Stock bootloader backup complete: saved/sbl1.bin and saved/rpm.bin"
+}
+
 backup_radio() {
     mkdir -p saved
     echo
@@ -1027,9 +1085,24 @@ flash_bootloader() {
     echo "=== Flashing Bootloader (EDL) ==="
     edl w aboot "$firmware_dir/aboot.mbn" || die "flashing aboot"
     edl w hyp   "$firmware_dir/hyp.mbn"   || die "flashing hyp"
-    edl w rpm   "$firmware_dir/rpm.mbn"   || die "flashing rpm"
-    edl w sbl1  "$firmware_dir/sbl1.mbn"  || die "flashing sbl1"
-    edl w tz    "$firmware_dir/tz.mbn"    || die "flashing tz"
+    if keeps_stock_sbl1_rpm; then
+        local n len fsz
+        for n in rpm sbl1; do
+            [[ -s "saved/$n.bin" ]] || die "missing saved stock $n image (saved/$n.bin); refusing to write the bootloader"
+            len=$(gpt_field "$n" Length)
+            fsz=$(wc -c < "saved/$n.bin")
+            if [[ -n "$len" ]] && (( fsz > 0x$len )); then
+                die "saved/$n.bin is $fsz bytes but the '$n' partition is $((0x$len)) bytes; refusing to write it"
+            fi
+        done
+        echo "[*] MF601: restoring stock sbl1 and rpm saved from this device"
+        edl w rpm   "saved/rpm.bin"  || die "flashing stock rpm"
+        edl w sbl1  "saved/sbl1.bin" || die "flashing stock sbl1"
+    else
+        edl w rpm   "$firmware_dir/rpm.mbn"  || die "flashing rpm"
+        edl w sbl1  "$firmware_dir/sbl1.mbn" || die "flashing sbl1"
+    fi
+    edl w tz    "$firmware_dir/tz.mbn"   || die "flashing tz"
 }
 
 flash_boot_rootfs() {
@@ -1138,6 +1211,7 @@ do_migrate() {
     confirm_migrate
 
     backup_radio
+    backup_stock_bootloader
     flash_gpt
     # The GPT was just rewritten: re-read it so all partition-name lookups
     # below (misc zeroing, recovery flash, rootfs_data wipe) resolve against

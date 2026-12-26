@@ -317,12 +317,13 @@ frozen and re-attached unchanged to every release by the release workflow
 | `hmuf02v5` | `hmuf02v5.img` | 11 986 944 | `538397cd4392ace6553adb0335628978d186e6d422161faedab534a69256677f` | the device's own p13 (25.12.6-r2 kernel) | 2026-11-01 — `fastboot boot` + p17 boot; SSH, web UI, `reboot-edl`, **WiFi AP `OpenWrt-Recovery` on wlan0 (hostapd, ch 6)** |
 | `jz0145` | `jz0145.img` | 11 919 360 | `117828ac3635adc1caa81ed38f63bf21675bf6ee913da503e8f0c7cc90eeedea` | its own production `boot.img` (2026-11-09 build) | 2026-11-09 — attached by the board contributor in #79; **not re-verified by the maintainer** (see below) |
 | `mf800b-lcd` | `mf800b-lcd.img` | 12 177 408 | `a5ca870c4654ced0e5c7d70624e90371a549b3dce25354aaced9a6bcf54514cb` | its own production `boot.img` (2026-12-15 build) | 2026-12-15 — p17 boot; SSH `root@192.168.10.1`, web UI served, reboot back to production; staged on the fork release `v25.12.6-r4`, pending upstream tag upload |
+| `mf601stc-v02` | `mf601stc-v02.img` | 12 752 896 | `a010fbb7a7944954ddcf064c673df2b519fe453f36592ec2e5a1b9d1e21d4276` | its own production `boot.img` (25.12.7-r1 build, 2026-12-26) | 2026-12-27 — p17 boot via `reboot-recovery -f`; SSH `192.168.10.1`, web UI, fb0, **WiFi AP `OpenWrt-Recovery` on wlan0**, `reboot-edl`, reboot back to production (`warn=0`) |
 
-`mf800b`, `jz02` and `mf601stc-v02` also set `GPT_RECOVERY=1` but have
-**no frozen image yet**; the MF800B/MF601 units are not ready to freeze one
-(MF601 is experimental and its recovery image has not been re-verified on the
-25.12.7-kernel build). The release flasher refuses repartitioning without an
-image for the selected board.
+`mf800b` and `jz02` also set `GPT_RECOVERY=1` but have **no frozen image
+yet**; those units are not ready to freeze one. `mf601stc-v02` is experimental
+(its random-corruption issue remains open), but its frozen recovery image is
+listed above and hardware-verified on 2026-12-27. The release flasher refuses
+repartitioning without an image for the selected board.
 
 **`jz0145` — read this before trusting its row.** The 2026-11-11 build that was
 verified on hardware (11 921 408 bytes, `22c7ce0d…`) was never published: the
