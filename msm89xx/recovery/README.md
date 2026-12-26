@@ -297,8 +297,8 @@ Nothing secret is baked in: the dropbear host key is generated at first boot.
 ## Flashing
 
 * Boards with `GPT_RECOVERY=1` in `msm89xx/image/msm8916.mk` (`hmuf02v5`,
-  `jz02`, `jz0145`, `jz08c-v50`, `mf800b`, `mf800b-lcd`, `mifib-v12`, `mifid`)
-  have a dedicated 16 MiB `recovery`
+  `jz02`, `jz0145`, `jz08c-v50`, `mf800b`, `mf800b-lcd`, `mifib-v12`, `mifid`,
+  `mf601stc-v02`) have a dedicated 16 MiB `recovery`
   GPT partition (plus 1 MiB `misc`, matching the stock Android layout) — flash
   `<board>.img` there.
 * Other boards: one-shot boot over fastboot (`fastboot boot <board>.img`).

@@ -1,15 +1,17 @@
 # MF601STC_V02 — USB / Wi-Fi bring-up (headless boot)
 
-Status: **PORT WORKS / STABILITY OPEN (2026-12-26; shipping as EXPERIMENTAL in
+Status: **PORT WORKS / STABILITY OPEN (2026-12-27; shipping as EXPERIMENTAL in
 25.12.7-r1)** — board bring-up, USB NCM/ACM, Wi-Fi AP, LCD dashboard, modem,
 battery and cpufreq 200/400/800 MHz all work from a fresh `sysupgrade -n`,
 and the best local stage so far has run clean for ~1 h (T26) and is currently
 soaking (T35). **Not a stable quality claim**: random kernel memory corruption
-is still open (early-boot panics including T34), and it is not yet known
+is still open (early-boot panics including T34/T39), and it is not yet known
 whether that is unit-specific or shared with other boards. The 25.12.7-r1
-release ships this board as experimental with explicit warnings (§19.4). The
-exact best-known baseline, patch level vs PR #251 and release assessment are
-in §19; the historical
+release ships this board as experimental with explicit warnings (§19.4). PR
+#251 (`b76d2ee2`) and follow-up PR #254 (`c1593133`) are merged; the release
+build now includes the stock `sbl1`/`rpm` flash gate, recovery failover and
+recovery-to-fastboot support. The exact best-known baseline, PR status and
+release assessment are in §19; the historical
 first-boot-reset root cause was the QCOM interconnect provider left enabled
 on the main-port branch, see §17 and
 `MF601STC_V02_PORTING_PROGRESS.md`. The earlier bring-up history is kept
@@ -799,12 +801,44 @@ button is the only one available on UFI-001C"*; the MF601 keys are the `reset`
 patch 889 have only GPIO34/GPIO107. Do not expect GPIO37 to do anything on
 MF601STC_V02.
 
-### 15.3 Software routes
+### 15.3 Unlocking the stock bootloader with fastboot
+
+The **stock MF601 Android bootloader** (`aboot`) implements the legacy
+fastboot unlock command. Its command table contains `oem unlock` and
+`oem device-info`, and it prints `Device unlocked: %s` /
+`use_signed_kernel=%d, is_unlocked=%d, is_tampered=%d` (inspected in the stock
+MF601 `aboot` dump, 2026-12-27). It does **not** implement the newer
+`flashing unlock` spelling seen in the DragonBoard `emmc_appsboot.mbn`.
+
+From stock Android with ADB (or whenever the stock bootloader is already in
+fastboot):
+
+```sh
+adb reboot bootloader          # or power-cycle into fastboot
+fastboot devices
+fastboot oem device-info       # shows: Device unlocked: false
+fastboot oem unlock
+fastboot oem device-info       # verify: Device unlocked: true
+fastboot reboot
+```
+
+Caveats:
+
+- Unlocking the stock bootloader can clear user data or change verified-boot
+  state; back up anything you need first.
+- This is the **stock Android bootloader** path. OpenWrt replaces `aboot` with
+  **lk2nd**, whose fastboot accepts `boot`/`rootfs` flashes directly and does
+  not use the Android unlock flag. `flash.sh --mode migrate` installs via EDL
+  and does not require unlocking either.
+- Never flash `sbl1`/`rpm`/bootloader partitions without a full backup and a
+  hardware EDL fallback (D+ to GND, §15.1).
+
+### 15.4 Software routes
 
 `adb reboot edl` (stock Android), `fastboot oem edl` / `fastboot reboot edl`
 (lk2nd), or OpenWrt `reboot-edl` (patch 813 + `packages/reboot-edl`).
 
-### 15.4 Other exposed test pads (same photos)
+### 15.5 Other exposed test pads (same photos)
 
 | Pads | Location | Use |
 |---|---|---|
@@ -1084,18 +1118,19 @@ at best, not a proven stable firmware.
 
 ### 19.2 Patch level vs PR #251
 
-- PR #251 on GitHub (`feat/mf601stc-v02-main-port`) currently points at
-  `a5b568a8255a870c19d62187edbcd7d117df0eb9` (2026-12-24, project version
-  `25.12.6-r10`, pre-25.12.7 base). The local branch tip `7c799ef9` is
-  **23 commits ahead** of that (`version` `25.12.7-r1`, base 25.12.7 /
-  6.12.122, early dashboard/PON/EDL/failover/battery/S3/MGLRU/PR#247 fixes,
-  docs pending).
-- So the baseline is the same *branch* as PR #251 but **not the same patch
-  level as PR #251 currently shows**. Pushing these 23 commits (after commits
-  for the pending docs) would update PR #251 to the tested patch level.
-  Before merging, the PR title/description ("proven on hardware") must be
-  corrected to state that the board works but random kernel memory
-  corruption is still open.
+*Snapshot from 2026-12-26; kept for history.* PR #251 on GitHub
+(`feat/mf601stc-v02-main-port`) pointed at
+`a5b568a8255a870c19d62187edbcd7d117df0eb9` (2026-12-24, project version
+`25.12.6-r10`, pre-25.12.7 base), while local branch tip `7c799ef9` was 23
+commits ahead (`version` `25.12.7-r1`, base 25.12.7 / 6.12.122, early
+dashboard/PON/EDL/failover/battery/S3/MGLRU/PR#247 fixes).
+
+**Current state (2026-12-27):** PR #251 was merged as `b76d2ee2`, and the
+follow-up PR #254 was merged as `c1593133`. Both the tested baseline and the
+MF601 flash gate / failover-to-recovery / recovery-to-fastboot changes are now
+on `main`. The PR title/description and these docs consistently record that
+the board works but random kernel memory corruption is still open and that
+MF601 ships **EXPERIMENTAL**.
 
 ### 19.3 Is the crash only on this unit? Other boards (HM-MIFIB-V12 etc.)
 
@@ -1138,14 +1173,16 @@ reboot run still ended with a failure at cycle 24 and a hidden boot anomaly at
 cycle 10, and a clean stress run is not a stability proof — MF601 remains
 **EXPERIMENTAL**.
 
-**Update 2026-12-27 (next release):** the MF601 boot failover target is being
-changed from fastboot to the hardware-verified recovery partition
+**Update 2026-12-27 (included via PR #254):** the MF601 boot failover target
+is now the hardware-verified recovery partition
 (`BOOT_FAILOVER_TARGET_RECOVERY=1` from `generate_firmware.sh`; other boards
-stay on fastboot), and recovery now exposes a fastboot reboot path
+stay on fastboot), and recovery exposes a fastboot reboot path
 (`/sbin/reboot-bootloader` and the web UI **Reboot to Fastboot** button).
 UFI001B also enables the driver-managed `qcom,a2-pin` A2 power-rail hold.
-These are source changes queued for the next firmware build, not part of the
-already-running `25.12.7-r1` release build.
+These changes are merged on `main` (`c1593133`) and included in the rebuilt
+`25.12.7-r1` release. The stock MF601 bootloader can also be unlocked via
+fastboot (`fastboot oem unlock`; see §15.3). MF601 still remains
+**EXPERIMENTAL** because the random corruption issue is unresolved.
 
 **Original recommendation (still the standard for a stable MF601 release):**
 Do not promote this as a stable production release yet. It is the best
@@ -1157,12 +1194,10 @@ Suggested path:
 1. **Freeze the baseline** (done in this section + T35) and keep the target
    soaking with `crashwatch` archiving pstore on every boot; leave MGLRU at
    `0x0000` for comparability and note that default boot is `0x0001`.
-2. **Update PR #251 truthfully** (needs explicit push approval): push the 23
-   commits + docs so PR #251 matches the tested patch level, run local
-   tests + CI build, and add a known-issue section/description that random
-   kernel memory corruption is open. Do not merge to `main` as "proven/
-   stable" until the release gate below is met — or merge only if the
-   project explicitly wants an experimental board port.
+2. **Keep PR/release notes truthful** (PR #251 and PR #254 are merged): every
+   release note, board page and manifest must keep the experimental warning
+   and the open random-corruption known issue visible. Do not describe the
+   board as proven/stable until the release gate below is met.
 3. **If an early build is needed**, publish it only as a TEST/prerelease
    (`Docs/RELEASING_FIRMWARE.md`) labelled experimental for MF601, with a
    clear "may reboot/crash; early-boot panics observed; flash only via

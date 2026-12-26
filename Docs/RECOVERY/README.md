@@ -35,8 +35,8 @@ partition number up to `p14` keeps its offset, so a stick that already runs
 OpenWrt does not need its boot/rootfs moved.
 
 Boards built with this layout today: **hmuf02v5**, **jz02**, **jz0145**,
-**jz08c-v50**, **mf800b**, **mf800b-lcd**, **mifib-v12** and **mifid**. The other
-five keep the 15-partition layout (no
+**jz08c-v50**, **mf800b**, **mf800b-lcd**, **mifib-v12**, **mifid** and
+**mf601stc-v02**. The other five keep the 15-partition layout (no
 `misc`, no `recovery`) — the LuCI entry hides itself there and the failover
 stays inert.
 
@@ -54,6 +54,7 @@ reports it as **VOLUMEUP**, which is exactly what the stock bootloader treats as
 | :---- | :----------- |
 | `mf800b`, `mifib-v12` | reset button, GPIO 102, active-low |
 | `mf800b-lcd` | reset button, GPIO 23, active-low |
+| `mf601stc-v02` | **WPS button, GPIO 107, active-low** — its reset button (GPIO 34) is wired to EDL instead (see below) |
 | `hmuf02v5` | **none** — its reset button is GPIO 37, which is also the EDL strap: holding it at power-on drops the SoC into EDL before `lk2nd` runs |
 
 So: unplug, hold the button, plug in, keep holding ~2 s.  On the button
@@ -127,7 +128,7 @@ built before that patch answers both with
 Adding the partitions is **not** a `sysupgrade` operation — the GPT has to be
 rewritten.  You need:
 
-1. A `flash.sh` run with `GPT_RECOVERY=1` in the device profile (all eight
+1. A `flash.sh` run with `GPT_RECOVERY=1` in the device profile (all nine
    boards above ship it that way).
 2. `aboot.mbn` built with `BOOT_FAILOVER_COUNT=3` (and
    `BOOT_FAILOVER_TARGET_RECOVERY=1` if the failover target should be recovery
@@ -207,5 +208,5 @@ reasoning, and git history (`a43efba`) has the code if it is ever wanted back.
   killed the host's internet, the `dd` that did not land) with cause and fix.
 * [`Docs/EDL/`](../EDL/) — getting into EDL, and the firehose quirks of these
   sticks.
-* [`Docs/POWER_BUTTON.md`](../POWER_BUTTON.md) — the button that triggers the
-  recovery key on the two button boards.
+* [`Docs/POWER_BUTTON.md`](../POWER_BUTTON.md) — power-key behaviour and the
+  board reset buttons (including the recovery/EDL mapping per board).

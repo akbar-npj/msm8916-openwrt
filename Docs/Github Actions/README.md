@@ -90,7 +90,7 @@ jobs:
 | Input | Default | Notes |
 |---|---|---|
 | `release_tag` | derived from `version` | `v25.12.6-r4` |
-| `boards` | empty = all eight | space-separated, for a targeted fix release |
+| `boards` | empty = all boards (currently 14) | space-separated, for a targeted fix release |
 
 ### Concurrency
 
@@ -149,8 +149,8 @@ The only job that writes anything public.
 | GitHub Release | attaches every image and the checksum file, as a **prerelease** |
 
 **Why the merges matter.** A targeted release (`boards=uf02 uz801`) builds two boards. The manifest
-and the checksum file are shared by all eight, so both are downloaded, edited and re-uploaded rather
-than regenerated — otherwise the other six boards would silently disappear from the release metadata.
+and the checksum file are shared by all boards, so both are downloaded, edited and re-uploaded rather
+than regenerated — otherwise the other boards would silently disappear from the release metadata.
 
 **Why a test build leaves the shared feed alone.** `releases/<base>` is what every device reads,
 and the feed directory is additive (`keep_files: true`), so a build that published there would add
