@@ -17,54 +17,42 @@ Related:
 
 ## Current status (summary)
 
-**Verified on hardware, 2026-12-25 (T20–T24):**
+**Current state, 2026-12-27:**
 
-- **Early LCD on normal boot and recovery** — `panel-mipi-dbi` is a
-  boot-stage module and `06_lcd_early_logo` paints the logo from preinit at
-  ~3.4 s (recovery: dashboard from ~1.7 s). The same preinit hook starts an
-  early dashboard daemon, so the normal-boot dashboard is visible from
-  ~5.4–5.6 s instead of ~25 s; procd takes over the daemon at
-  `S18lcd-dashboard`.
-- **Recovery** — LCD dashboard (no SIM/cellular fields), 45 s idle blank,
-  single-press toggle, double-press reboot to production, pstore mount and
-  lk2nd failover cookie clear all verified on the final image. Recovery
-  reuses the production `lcd-control`, `pwrkey-monitor` and
-  `rc.button/power` scripts.
-- **Reboot reset type** — patch `813` now programs PM8916 PON PS_HOLD to
-  WARM_RESET on every normal restart (and SHUTDOWN on poweroff). Without
-  this, a kernel reboot could inherit a stale PON reset type and power the
-  unit off instead of resetting it.
-- **MF601 EDL key / failover** — `EDL_KEY_GPIO=34` active-low restore and
-  `BOOT_FAILOVER_COUNT=3` are in `aboot.mbn` and the unit's aboot carries
-  `EDL key pressed` / failover strings.
-- **PR #247 non-board fixes** — sysupgrade no-misc handling, firstboot
-  `192.168.8.1` CIDR fix, CI board picker, `build.sh -j$(nproc)` OOM fix and
-  the OPP `dev_err_probe` patch (`894`) are cherry-picked.
-- **Restored 60-minute soak stage (T32–T35, 2026-12-26)** — p13/p14 are
-  back on the T26 HARD-reset/default-LRU image
-  (`f4b0f4ab…` / `ab0d720f…`) with a freshly wiped `rootfs_data` (p15
-  reformatted), runtime MGLRU disabled (`0x0000`), `misc` (p16) all zero
-  (no failover cookie). Device booted clean and `ramoops` was clean at T33,
-  but the random pointer corruption recurred in T34 (~14 min after boot
-  `48413963…`; the follow-up boot panicked at 0.835 s in `finish_swait` and
-  auto-rebooted via `panic=5` into healthy boot `7023f946…`). T35 records
-  this as the best-known baseline (`MF601STC_V02.md` §19): **not** a stable
-  release yet, and local branch `7c799ef9` is 23 commits ahead of PR #251's
-  current head `a5b568a8` (25.12.6-r10), so PR #251 needs updating before
-  any release. PR #247 is superseded by PR #251; its CI artifact was tried
-  as an A/B control but never actually booted (see T33). `openwrt/bin`
-  artifacts are not verified release outputs — do a clean rebuild before
-  flashing/publishing.
-
-**Still open — random kernel memory corruption.** T14's board-scoped ICC
-node disable fixed the immediate ICC-triggered resets and is kept, but
-pstore shows the same random-victim corruption still occurs on the current
-tree with `bimc`/`pcnoc`/`snoc` disabled (crashes at 0.3–12 s and a
-`clear_inode` `nrpages` underflow during sysupgrade unmount). The
-`init_on_alloc=1 init_on_free=1` cmdline mitigation reduces early-boot
-failures (4/4 clean manual reboots, successful `sysupgrade -n`) but does
-not prove the corruptor is gone. See T23 for the evidence and raw crash
-signatures.
+- **Merged / shipping status** — PR #251 (`feat/mf601stc-v02-main-port`) was
+  merged as `b76d2ee2`, and follow-up PR #254 was merged as `c1593133`.
+  `25.12.7-r1` ships `mf601stc-v02` **EXPERIMENTAL** with the explicit
+  warnings in `README.md`, `RELEASE_NOTES.md` and `firmware.json`. PR #247
+  is closed as superseded.
+- **Verified hardware features** — early LCD/dashboard (~3.4 s boot logo,
+  ~1.7 s recovery dashboard, ~5.4–5.6 s production dashboard), USB NCM/ACM,
+  WCN3620 Wi-Fi AP, LTE modem, battery, 200/400/800 MHz CPU, recovery p17
+  boot, and HARD reset on normal reboot all work on the test unit (T20–T41).
+- **MF601 flash gate / recovery** — `msm89xx/image/flash.sh` backs up and
+  restores the unit's stock `sbl1`/`rpm` across GPT rewrite; MF601
+  `firmware.zip` contains only aboot/hyp/tz. The verified frozen recovery
+  image is `recovery-mf601stc-v02.img` sha256
+  `4318bb3253e5150b219a50781cee7af3c8ebb7a06f9b6fb2a5cde0bdab572801`.
+- **Failover / fastboot** — after three failed boots MF601 now boots its
+  recovery partition (`BOOT_FAILOVER_TARGET_RECOVERY=1`); other boards
+  default to fastboot. Recovery web UI/CLI can reboot to fastboot
+  (`/sbin/reboot-bootloader`) and `/sbin/reboot-edl` enters EDL.
+- **Bootloader unlock** — the stock MF601 Android `aboot` implements legacy
+  fastboot unlock: `fastboot oem device-info` / `fastboot oem unlock` (see
+  `MF601STC_V02.md` §15.3). OpenWrt installs via EDL and does not require
+  unlocking; lk2nd fastboot has no Android lock flag.
+- **Still open — random kernel memory corruption.** T14's board-scoped ICC
+  node disable fixed the immediate ICC-triggered resets and is kept, but
+  pstore shows the same random-victim corruption still occurs on the current
+  tree with `bimc`/`pcnoc`/`snoc` disabled (crashes at 0.3–12 s and a
+  `clear_inode` `nrpages` underflow during sysupgrade unmount). The
+  `init_on_alloc=1 init_on_free=1` cmdline mitigation reduces early-boot
+  failures but does not prove the corruptor is gone; T39 recorded another
+  early execute-from-non-executable-memory panic. The 24-cycle reboot test
+  ended with a failure at cycle 24 and a hidden anomaly at cycle 10 (T40). A
+  30-minute mixed stress test passed cleanly, but MF601 remains
+  **EXPERIMENTAL** and is not for unattended deployment. See T23, T39 and
+  `MF601STC_V02.md` §19 for evidence.
 
 ---
 
@@ -142,7 +130,7 @@ timeout 20 edl peek 0x8db00000 256 /tmp/peek256.bin
 
 Interpretation: the `fhprg_peek.bin` loader is a read-only peek loader, but
 the ramoops region could not be read this way. More importantly, the second
-EDL invocation hit the documented trap in `MF601STC_V02.md` §15.4: **one EDL
+EDL invocation hit the documented trap in `MF601STC_V02.md` §15.5: **one EDL
 command per power cycle**. `edl printgpt` had already consumed the Sahara
 session; after the next attempt the device sits at `05c6:9008` in Sahara
 error state and needs a real reset/power cycle before any further EDL.
@@ -1895,9 +1883,25 @@ changed):
     hold as HMUF02-V5/UF02/UZ801/UFI003/etc.); patch `851`/`849` comments and
     `msm89xx/base-files/etc/config/modem-watchdog` and `Docs/Boards/UFI001B.md`
     updated accordingly.
-- **PR #254**: all of the above added as a follow-up commit on the
-  `fix/mf601-stock-bootloader-gate` branch/PR; no full firmware image was
-  compiled into the in-flight `25.12.7-r1` release workflow. The rebuilt
-  recovery image (`4318bb32…`) and the gated MF601 flash/firmware assets are
-  uploaded/updated on the release/download page separately after the release
-  build completes.
+- **PR #254**: all of the above were merged into `main` as `c1593133`; the
+  old in-flight release workflow was cancelled and a fresh `25.12.7-r1`
+  build was dispatched from merged `main`, so the rebuilt recovery image
+  (`4318bb32…`) and the gated MF601 flash/firmware assets are built/attached
+  automatically. (At the time T41 was written the old workflow was still
+  running; this paragraph records the follow-up.)
+
+### T42 — 2026-12-27: documentation refresh; fastboot bootloader unlock
+
+- Stock MF601 `aboot` inspection confirmed the fastboot command table has
+  legacy `oem unlock` and `oem device-info` plus `Device unlocked: %s` /
+  `use_signed_kernel=…, is_unlocked=…`. Unlike DragonBoard
+  `emmc_appsboot.mbn` it has no `flashing unlock` command. Documented the
+  procedure and caveats in `MF601STC_V02.md` §15.3.
+- Refreshed stale cross-repo documentation: `README.md` (shipped recovery
+  images, MF601 feature/recovery rows, current `qcom,a2-pin` enablement
+  including UFI001B and MF601, stock-MF601 fastboot unlock note),
+  `RELEASE_NOTES.md` (PR #254 changes in 25.12.7-r1), `Docs/RECOVERY/README.md`
+  and `msm89xx/recovery/README.md` (nine GPT_RECOVERY boards, MF601 key),
+  `Docs/ANDROID_BOOTLOOP_RECOVERY.md` (MF601 `oem unlock` note), and board /
+  release docs with stale counts or "next release" wording.
+- No bootloader or firmware code changed in this documentation-only commit.

@@ -1,6 +1,6 @@
 > 📖 **Full build & flashing guide →** <https://github.com/akbar-npj/msm8916-openwrt/wiki/Build-and-Flashing-Reference>
 
-## v25.12.7-r1 (2026-12-26) — built from `main`
+## v25.12.7-r1 (2026-12-27) — built from `main`
 
 > ⚠️ **MF601STC_V02 (`mf601stc-v02`) is EXPERIMENTAL in this release.**
 > The new board port works on the bench (LCD/dashboard, WCN3620 Wi-Fi, LTE
@@ -12,6 +12,8 @@
 > A hardware-verified `recovery-mf601stc-v02.img` is included in this release;
 > MF601 `flash.sh --mode migrate` saves the unit's stock `sbl1`/`rpm` before
 > repartitioning and writes them back, replacing only `tz`/`hyp`/`aboot`.
+> After three failed boots MF601 falls back to its recovery partition, which
+> can reboot back to fastboot from its web UI or `/sbin/reboot-bootloader`.
 
 - 🆕 **OpenWrt 25.12.7 / Linux 6.12.122** — rebases the firmware on OpenWrt
   25.12.7 with Linux 6.12.122. The newer kernel carries the MGLRU fixes
@@ -25,8 +27,11 @@
   modem, 3000 mAh battery, USB NCM/ACM, 200/400/800 MHz CPU and a recovery
   partition. Board-specific work includes disabling the QCOM ICC provider
   nodes, fixing PM8916 S3 at 1.35 V for the LPDDR rails, the panel firmware,
-  `kmod-sound-msm8916-voice`, onboard `qmi-raw`, and reset-button EDL entry
-  with 3-strike boot failover. **See the warning above before flashing MF601.**
+  `kmod-sound-msm8916-voice`, onboard `qmi-raw`, and reset-button EDL entry.
+  The stock MF601 Android bootloader also supports legacy fastboot unlock
+  (`fastboot oem device-info` / `fastboot oem unlock`; see
+  `Docs/Boards/MF601STC_V02.md` §15.3) — the OpenWrt EDL install path does not
+  require it. **See the warning above before flashing MF601.**
 
 - 🔁 **Clean normal reboots** — the PM8916 PON driver now programs **HARD
   reset** for a normal Linux restart (matching lk2nd; WARM stays on the
@@ -48,6 +53,16 @@
   dashboard (AP/battery/temperature/pstore/client pages, 45 s idle blank and
   power-button behavior on MF601), mounts pstore, clears the lk2nd failover
   cookie and gets universal ramoops on `uf02`/`uz801`.
+
+- 🔁 **Recovery failover and fastboot** — after three failed boots MF601 now
+  boots its verified recovery partition (`BOOT_FAILOVER_TARGET_RECOVERY=1`);
+  other boards keep the fastboot default and can override with
+  `BOOT_FAILOVER_TARGET=recovery|fastboot`. Recovery images expose a
+  **Reboot to Fastboot** web action and `/sbin/reboot-bootloader`, while
+  `/sbin/reboot-edl` enters EDL.
+
+- 📡 **UFI001B A2 modem hold** — UFI001B now sets `qcom,a2-pin` on `&bam_dmux`
+  (patch 806), matching every board except MF800B.
 
 - 🔧 **Fixes** — fresh installs reliably come up on `192.168.8.1` (CIDR-aware
   firstboot LAN match); sysupgrade keeps `misc` untouched; boot failover

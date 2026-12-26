@@ -77,7 +77,24 @@ Typical output on a locked stock unit:
 - **Unlocked** → fastboot is your recovery path: `fastboot flash boot …`,
   `fastboot flash system …`, then `fastboot reboot`.
 - **Locked** → `fastboot flash` fails (`FAILED (remote: 'flash write failure')`
-  or `not allowed in locked state`). Use EDL instead.
+  or `not allowed in locked state`). Use EDL instead, or unlock where the
+  bootloader supports it.
+
+**MF601STC_V02 exception:** its stock Android `aboot` implements the legacy
+fastboot unlock commands. From fastboot:
+
+~~~sh
+fastboot -s <serial> oem device-info     # Device unlocked: false
+fastboot -s <serial> oem unlock
+fastboot -s <serial> oem device-info     # Device unlocked: true
+fastboot -s <serial> reboot
+~~~
+
+This is `oem unlock` only — the MF601 stock `aboot` does not have the newer
+`flashing unlock` command (that is in the DragonBoard aboot). Unlocking may
+clear user data or change verified-boot state, so back up first. Also note
+that `Docs/Boards/MF601STC_V02.md` §15.3 documents this; OpenWrt installs via
+EDL (no unlock needed), and OpenWrt's lk2nd `aboot` has no Android lock flag.
 
 Minimal ABOOTs answer only a few variables. `getvar all` may be empty; query
 individually (`getvar product`, `getvar serialno`, `getvar partition-size:system`).
@@ -220,6 +237,10 @@ dump and a hardware EDL fallback.**
 
 On a locked ABOOT, fastboot will not write; and minimal ABOOTs often do not
 implement `oem edl`. So fastboot is not a recovery path on a locked unit.
+On MF601STC_V02 the stock Android `aboot` can be unlocked through fastboot
+(`fastboot oem unlock`; see `Docs/Boards/MF601STC_V02.md` §15.3); once
+OpenWrt's lk2nd is installed, its fastboot accepts `boot`/`rootfs` flashes
+directly and the EDL route remains available.
 
 ### 7.3 `reboot-edl` from a booting OpenWrt
 

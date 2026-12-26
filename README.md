@@ -20,7 +20,7 @@ Recent additions on top of the base port:
 * **⬆️ In-device firmware upgrade (r3+)** — the device checks the published `firmware.json`, downloads the image for **its own board**, verifies the SHA-256 and flashes it — from **System → Firmware Upgrade** in LuCI or `firmware-upgrade` on the console. No `scp`, no manual download; settings are kept by default (untick **Keep settings** for `sysupgrade -n`), and a `min_version` floor refuses a jump the device could not apply. **This is the first release with it: r1/r2 have no client, so flash r3 by hand once — from r3 on, every release updates itself.**
 * **📦 Custom packages that update without a reflash** — the LED monitors, station-mode helpers, watchdog and upgrade pages live in `packages/` rather than `base-files`, so a fix reaches devices as a **signed package hotfix** (`apk update && apk upgrade <name>`) instead of a 35 MB flash. CI rebuilds the one package against the released toolchain and kernel, splices it into the live feed and re-signs the index; `luci-app-update-notify` shows "N package updates are available" on the dashboard.
 * **📲 Physical SIM hot-swap** — pull the card and insert another: `sim-hotplug` detects the swap, re-announces the card to the baseband, re-reads it through ModemManager and restores data in **~15 s**, with **no reboot** (even a different carrier).
-* **🆘 Rescue image in the recovery partition** — the shipped recovery images for `hmuf02v5`, `mifib-v12` and `jz0145` boot the **production kernel** and bring up USB **and** a Wi-Fi AP (`OpenWrt-Recovery`, 802.11n + WMM) with a web UI to reflash the rootfs, write a single partition or reboot to EDL. Its DHCP lease is address-only, so joining it never hijacks the client's internet. See [`Docs/RECOVERY/`](Docs/RECOVERY/).
+* **🆘 Rescue image in the recovery partition** — the shipped frozen recovery images (`hmuf02v5`, `mifib-v12`, `jz0145`, `mifid` and `mf601stc-v02`) boot the **production kernel** and bring up USB **and** a Wi-Fi AP (`OpenWrt-Recovery`, 802.11n + WMM) with a web UI to reflash the rootfs, write a single partition, reboot to EDL or reboot to fastboot. Its DHCP lease is address-only, so joining it never hijacks the client's internet. See [`Docs/RECOVERY/`](Docs/RECOVERY/) and the frozen-image table in [`msm89xx/recovery/README.md`](msm89xx/recovery/README.md#shipped-frozen-images).
 * **🛟 Failsafe mode** — a single tap of the **Restart button** during the first 7 s of boot drops a headless dongle into a rescue shell over USB (`192.168.10.1` or `/dev/ttyACM0`); a **5-second hold** performs a factory reset. The failsafe DHCP lease carries no router and no DNS, so plugging the dongle in does not replace the host's default route.
 * **🔵 Bluetooth** — the WCNSS BT core (SMD) with BlueZ 5.83, an SSP pairing-repair guard, and a Bluetooth **Serial Port Profile** server/client (a serial console or TCP bridge over Bluetooth).
 * **🔐 WPA3-SAE Wi-Fi** — PMF/SAE support in the wcn36xx driver, plus **multi-SSID** (two APs on the one radio) and **concurrent AP+STA** (the radio keeps serving its AP while it joins another network as a client).
@@ -101,7 +101,7 @@ Recent additions on top of the base port:
 | Board     | Failsafe mode | Bluetooth | WPA3-SAE / Multi-SSID | CPU CPR + 800 MHz cap | Wi-Fi/PMIC cooling maps | `a2_pin` modem hold | `qcom-time-daemon` |
 | :-------- | :-----------: | :-------: | :-------------------: | :-------------------: | :---------------------: | :-----------------: | :----------------: |
 | `hmuf02v5`   |      ✅       |    ✅     |          ✅           |          ✅           |           ✅            |         ✅          |         ✅         |
-| `ufi001b` |      ✅       |    ✅     |          ✅           |          ✅           |           ✅            |         —           |         —          |
+| `ufi001b` |      ✅       |    ✅     |          ✅           |          ✅           |           ✅            |         ✅           |         —          |
 | `ufi003`  |      ✅       |    ✅     |          ✅           |          ✅           |           ✅            |         ✅          |         —          |
 | `uz801`   |      ✅       |    ❌     |          ✅           |          ✅           |           ✅            |         ✅          |         —          |
 | `uf02`    |      ✅       |    ✅     |          ✅           |          ✅           |           ✅            |         ✅          |         —          |
@@ -111,6 +111,7 @@ Recent additions on top of the base port:
 | `jz02` |    —       |    ✅     |          ✅           |          ✅           |           ✅            |         ✅          |         —          |
 | `jz0145` |    ✅    |    ✅    |          ✅           |          ✅           |           ✅            |         ✅          |         —          |
 | `mf800b-lcd` |    ✅    |    ✅    |          ✅           |          ✅           |           ✅            |         ✅          |         —          |
+| `mf601stc-v02` ⚠️ | ✅ |    ✅     |          ✅           |          ✅           |           ✅            |         ✅          |         —          |
 
 * UZ801 v3 has no Bluetooth antenna; its image includes the software, but Bluetooth is unavailable on that board.
 * **Concurrent AP+STA** (Station Mode) is available on **every board** — the service, the mac80211 patches and `luci-app-wifi-sta` are all target-wide; see [the guide](Docs/WiFi/AP_STA_AND_LUCI_APP.md).
@@ -130,13 +131,14 @@ Recent additions on top of the base port:
 | `jz02` |         ✅           |      ✅      |         ✅         |      —      |
 | `jz0145` |       —            |      —       |         ✅         |      —      |
 | `mf800b-lcd` |           ✅           |      ✅      |         ✅         |      —      |
+| `mf601stc-v02` ⚠️ |      ✅           |      ✅      |         ✅         |      —      |
 
 * **Recovery partition** — the 17-partition layout (`misc` + `recovery`).  A `—` means the board keeps the 15-partition layout; see [`Docs/RECOVERY/`](Docs/RECOVERY/).
 * **3-SIM selection** — the JZ02 has three SIM switch lines (GPIO 1 / 22 / 23) but only the external slot (3) is accessible on the tested unit; the `sim-select` init script picks the slot from `uci sim.slot` (default 3). It is not automatic hot-swap.
-* **Power button** — mifib-v12, mf800b, jz02 and mf800b-lcd have a PMIC power key; see [`Docs/POWER_BUTTON.md`](Docs/POWER_BUTTON.md).
+* **Power button** — mifib-v12, mf800b, mf800b-lcd, jz02 and mf601stc-v02 have a PMIC power key; see [`Docs/POWER_BUTTON.md`](Docs/POWER_BUTTON.md).
 * **SIM hot-swap** — the `sim-hotplug` service ships and is enabled on **every** board.  The table marks where the `sim_hotplug` line has been **confirmed**: HMUF02-V5 (verified end-to-end, ~15 s) and mifib-v12 (same modem family, enabled, not yet soaked).  A `—` means the line is untested on that board, not that the service is missing — see [`Docs/SIM_HOT_SWAP.md`](Docs/SIM_HOT_SWAP.md).
 
-> The Wi-Fi/PMIC cooling maps are in the **shared `msm8916-ufi.dtsi`** (patch 861), which every board in the target includes, so all boards get them. The `a2_pin` modem-rail hold is enabled on the **HMUF02-V5, UZ801, UF02, HM-MIFIB-V12, JZ02, UFI003, MIFID and MF800B-LCD** boards — the first four carry the same HiMI baseband family (`HIMI_U01_MODEM_V1.0`) exposed to the `a2_power.c:1189` quiesce wedge, the JZ02 (`M8936FAAAANUZM`) hit the same SSR loop (`modem pc-ack timeout during resume`), and UFI003's board DTS sets `qcom,a2-pin` on `&bam_dmux`; `UFI001B` (modem `MPSS.DPM.2.0.2`, V2.0) and `MF800B` do not set it, and **UF896 does not need it** (field-tested on real hardware — no `a2_power.c:1189` quiesce wedge was observed). Everything else applies to every board. Failsafe mode is enabled on **every board except the JZ02**, whose reset pinhole is not software-visible (hardware test: no GPIO, PMIC-GPIO or power-key event), so it has no button-triggered rescue mode; failsafe has been **live-verified on the HMUF02-V5 and JZ0145**.
+> The Wi-Fi/PMIC cooling maps are in the **shared `msm8916-ufi.dtsi`** (patch 861), which every board in the target includes, so all boards get them. The `a2_pin` modem-rail hold (`qcom,a2-pin` on `&bam_dmux`) is enabled on **every board except MF800B**: HMUF02-V5, UZ801, UF02, HM-MIFIB-V12, JZ02, UFI003, UFI001B, MIFID, MF800B-LCD, UF896, JZ0145, JZ08C-V50 and MF601STC_V02. The first four carry the same HiMI baseband family (`HIMI_U01_MODEM_V1.0`) exposed to the `a2_power.c:1189` quiesce wedge; the JZ02 (`M8936FAAAANUZM`) hit the same SSR loop (`modem pc-ack timeout during resume`); UFI003, UFI001B (patch 806) and MF601STC_V02 (patch 889) set it on their board DTS; and the remaining board DTSes (patch 851/853/867/868/872/877/882/883) follow the same driver-managed hold. Everything else applies to every board. Failsafe mode is enabled on **every board except the JZ02**, whose reset pinhole is not software-visible (hardware test: no GPIO, PMIC-GPIO or power-key event), so it has no button-triggered rescue mode; failsafe has been **live-verified on the HMUF02-V5 and JZ0145**.
 
 ### 🛠️ Adding a new board
 
@@ -155,10 +157,12 @@ On the nine boards with the 17-partition layout (**hmuf02v5**, **jz02**,
 `reboot-recovery`, use **System → Reboot to Recovery** in LuCI, or let the
 bootloader fall back to recovery after three failed boots on boards built for
 recovery failover (`mf601stc-v02`; other boards default to fastboot until
-configured with `BOOT_FAILOVER_TARGET=recovery`). The physical recovery key
-is board-specific. See
-**[`Docs/RECOVERY/`](Docs/RECOVERY/)** for the layout, the key per board and the
-failover counter.
+configured with `BOOT_FAILOVER_TARGET=recovery`). Recovery images can reboot
+back to fastboot through their web UI **Reboot to Fastboot** button or
+`/sbin/reboot-bootloader`; `/sbin/reboot-edl` enters EDL, and the web UI can
+also reboot to normal OpenWrt. The physical recovery key is board-specific.
+See **[`Docs/RECOVERY/`](Docs/RECOVERY/)** for the layout, the key per board and
+the failover counter.
 
 ### Failsafe mode (recover a broken config)
 
@@ -392,7 +396,7 @@ Then verify the device:
 fastboot devices
 ```
 
-Fastboot can be used for bootloader-level recovery operations where supported by the device's bootloader.
+Fastboot can be used for bootloader-level recovery operations where supported by the device's bootloader. On **MF601STC_V02's stock Android bootloader**, the legacy unlock command is available: `fastboot oem device-info` reports the state and `fastboot oem unlock` unlocks it (see [`Docs/Boards/MF601STC_V02.md`](Docs/Boards/MF601STC_V02.md#153-unlocking-the-stock-bootloader-with-fastboot)). OpenWrt ships lk2nd as `aboot`, and its EDL-based install does not require unlocking.
 
 ---
 
@@ -550,7 +554,7 @@ The Qualcomm baseband on these sticks can hit a **~900 s deadline** after a warm
 
 | Component | What it does |
 | :--- | :--- |
-| **`a2_pin` (HMUF02-V5, UZ801, UF02, UFI003)** | Holds the A2 power rail **on** in the `qcom_bam_dmux` driver so the modem is not power-collapsed mid-handshake. Enabled via device tree on these boards. |
+| **`a2_pin` (all boards except MF800B)** | Holds the A2 power rail **on** in the `qcom_bam_dmux` driver so the modem is not power-collapsed mid-handshake. Enabled via `qcom,a2-pin` in each board DTS (UFI001B added in patch 806, MF601 in patch 889). |
 | **`himi-ok-guard`** | Rewrites the modem NV item `HiMI_OK` after **every** modem boot (cold and each SSR), so the RF task's identity check passes and the ~900 s deadline never arms. Enabled on the HMUF02-V5, UZ801 v3 and UF02 boards; writes only when the item reads all-zero (factory data is never overwritten). |
 | **`modem-bearer-watchdog`** | Watches the modem and data bearer; performs a pre-emptive subsystem restart and recovers a zombie bearer/ModemManager without a reboot. Automatically switches to a handover-safe **30/5 stall profile when moving** (`auto_mobile`, on by default — detects serving-cell changes over ModemManager D-Bus), reverting to the stationary profile after `mobile_grace_secs` (180 s) of stillness, and vice versa. A manual `mobile_optimized` force mode is also available. Optional voice-only SIM handling (`voice_alive`, `data_plan`, `drop_default_route`) is off by default; see [watchdog configuration](Docs/Modem%20Stability/MODEM_BEARER_WATCHDOG.md#2-configuration). |
 | **`qcom-time-daemon`** | Anchors the modem's time base (ATS) before LTE attach so the QMI time sync is valid. |
