@@ -41,6 +41,13 @@ diffconfigs/uz801  @isprogrammer @giraygokirmak @akbar-npj
 877-arm64-dts-qcom-add-msm8916-generic-mifid.patch  @akbar-npj
 diffconfigs/mifid                                                      @akbar-npj
 
+# --- mf601stc-v02 (maintained by @akbar-npj) ---
+889-arm64-dts-qcom-add-msm8916-generic-mf601stc-v02.patch  @akbar-npj
+891-power-supply-pm8916-zero-tmp-before-16bit-bulk-read.patch @akbar-npj
+892-drm-tiny-st7735r-drop-spi-id-table-match.patch          @akbar-npj
+diffconfigs/mf601stc-v02                                    @akbar-npj
+Docs/Boards/MF601STC_V02.md                                 @akbar-npj
+
 # --- mf800b-lcd (maintained by @leonid-dalin) ---
 883-arm64-dts-qcom-add-msm8916-generic-mf800b-lcd.patch  @leonid-dalin @akbar-npj
 884-drm-tiny-st7735r-add-128x128-o32-variant.patch        @leonid-dalin @akbar-npj

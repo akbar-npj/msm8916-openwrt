@@ -64,6 +64,7 @@ and update it when a unit arrives, dies or is repaired.
 | `uf896` | UF896 (v1.1) | `uf896,v1.1` | @akbar-npj | **none — needs a tester** | patch 867; `diffconfigs/uf896` |
 | `mifid` | MIFID 4G MiFi | `mifid,generic` | @akbar-npj | **none — needs a tester** | patch 877; `diffconfigs/mifid` |
 | `mf800b-lcd` | MF800B-LCD 4G MiFi | `mf800b-lcd,generic` | @leonid-dalin | bench | patches 883-886; `diffconfigs/mf800b-lcd`; `Docs/Boards/MF800B_LCD.md`; long-term field use planned |
+| `mf601stc-v02` | THWC MF601STC_V02 | `mf601stc-v02,generic` | @akbar-npj | bench | patches 889, 891, 892; `diffconfigs/mf601stc-v02`; `Docs/Boards/MF601STC_V02.md` |
 
 Boards with **no working unit** (`dead` or `none`) are still maintained — the
 code is kept current and the image builds — but nothing in a release has been

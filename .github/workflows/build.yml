@@ -30,6 +30,7 @@ on:
           - mifid
           - jz08c-v50
           - mf800b-lcd
+          - mf601stc-v02
 
 env:
   UPLOAD_FIRMWARE: true

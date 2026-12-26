@@ -204,44 +204,55 @@ if [ ! -f "$BUILDDIR/lk2nd/build-lk1st-msm8916/emmc_appsboot.mbn" ]; then
         done
     fi
 
-    # --- Per-board recovery-key selection -------------------------------------
-    # The recovery key is the GPIO lk2nd samples at power-on to decide whether
-    # to boot the recovery partition.  It is board-specific:
+    # --- Per-board boot-key selection ----------------------------------------
+    # The boot key is the GPIO lk2nd samples at power-on.  Two actions exist:
+    #   * recovery: post KEY_VOLUMEUP -> aboot boots the recovery partition.
+    #   * edl:      post KEY_VOLUMEUP + KEY_VOLUMEDOWN -> aboot enters EDL.
+    # It is board-specific:
     #   * mf800b / mifib-v12 are buttonless; their reset button is wired to
     #     TLMM GPIO102 (active-low) and is safe to use as the recovery key.
     #   * mf800b-lcd (H807 Pro) uses reset button GPIO23 (active-low).
+    #   * mf601stc-v02 uses reset button GPIO34 (active-low) as its EDL key:
+    #     hold it while powering on to enter EDL (VOLUMEUP+VOLUMEDOWN).
     #   * hmuf02v5 (== hmu05, same board) has its reset button on TLMM GPIO37,
     #     which is ALSO the EDL strap: holding it at power-on drops the SoC
     #     straight into EDL before lk2nd runs, so it can never act as a
     #     recovery key.  Leave it unset there - recovery stays reachable via
     #     `reboot recovery` and the 3-strike auto-failover.
-    # Derive the family from the firmware.zip path ($1); an explicit
-    # RECOVERY_KEY_GPIO env var still overrides the auto-detection.
+    # Derive the family from the firmware.zip path ($1); explicit
+    # RECOVERY_KEY_GPIO / EDL_KEY_GPIO env vars still override auto-detection.
     FW_NAME="$(basename "${OUT_FILE%.zip}")"
-    _auto_gpio=""; _auto_low=""
+    _auto_kind=""; _auto_gpio=""; _auto_low=""
     case "$FW_NAME" in
-        *mf800b-lcd*) _auto_gpio=23; _auto_low=1 ;;
-        *mifib-v12*|*mf800b*) _auto_gpio=102; _auto_low=1 ;;
+        *mf800b-lcd*) _auto_kind=recovery; _auto_gpio=23; _auto_low=1 ;;
+        *mifib-v12*|*mf800b*) _auto_kind=recovery; _auto_gpio=102; _auto_low=1 ;;
     esac
-    if [ -n "${RECOVERY_KEY_GPIO:-}" ]; then
-        RECOVERY_KEY_ACTIVE_LOW="${RECOVERY_KEY_ACTIVE_LOW:-1}"
+    if [ -n "${EDL_KEY_GPIO:-}" ]; then
+        KEY_KIND=edl
+        KEY_GPIO="$EDL_KEY_GPIO"
+        KEY_ACTIVE_LOW="${EDL_KEY_ACTIVE_LOW:-1}"
+    elif [ -n "${RECOVERY_KEY_GPIO:-}" ]; then
+        KEY_KIND=recovery
+        KEY_GPIO="$RECOVERY_KEY_GPIO"
+        KEY_ACTIVE_LOW="${RECOVERY_KEY_ACTIVE_LOW:-1}"
     else
-        RECOVERY_KEY_GPIO="$_auto_gpio"
-        RECOVERY_KEY_ACTIVE_LOW="$_auto_low"
+        KEY_KIND="$_auto_kind"
+        KEY_GPIO="$_auto_gpio"
+        KEY_ACTIVE_LOW="$_auto_low"
     fi
-    if [ -n "$RECOVERY_KEY_GPIO" ]; then
-        WANT_KEY_LINE="gpio=${RECOVERY_KEY_GPIO} active_low=${RECOVERY_KEY_ACTIVE_LOW:-1}"
+    if [ -n "$KEY_KIND" ]; then
+        WANT_KEY_LINE="${KEY_KIND} gpio=${KEY_GPIO} active_low=${KEY_ACTIVE_LOW:-1}"
     else
         WANT_KEY_LINE="none"
     fi
 
-    # Force a rebuild when the recovery-key setting changes between boards, so a
+    # Force a rebuild when the boot-key setting changes between boards, so a
     # lk2nd binary cached from a previous board is never silently reused.
     LK_BUILDDIR="$BUILDDIR/lk2nd/build-lk1st-msm8916"
     KEY_STAMP="$BUILDDIR/.recovery_key.stamp"
     if [ -f "$LK_BUILDDIR/emmc_appsboot.mbn" ] && \
        [ "$(cat "$KEY_STAMP" 2>/dev/null)" != "$WANT_KEY_LINE" ]; then
-        echo "[+] recovery key setting changed ($(cat "$KEY_STAMP" 2>/dev/null || echo none) -> $WANT_KEY_LINE); forcing lk2nd rebuild"
+        echo "[+] boot key setting changed ($(cat "$KEY_STAMP" 2>/dev/null || echo none) -> $WANT_KEY_LINE); forcing lk2nd rebuild"
         rm -f "$LK_BUILDDIR/emmc_appsboot.mbn"
     fi
 
@@ -253,19 +264,28 @@ if [ ! -f "$BUILDDIR/lk2nd/build-lk1st-msm8916/emmc_appsboot.mbn" ]; then
     sed -i \
         -e '/^DEFINES += RECOVERY_KEY_GPIO=/d' \
         -e '/^DEFINES += RECOVERY_KEY_ACTIVE_LOW=/d' \
+        -e '/^DEFINES += EDL_KEY_GPIO=/d' \
+        -e '/^DEFINES += EDL_KEY_ACTIVE_LOW=/d' \
         -e '/^DEFINES += BOOT_FAILOVER_COUNT=/d' \
         project/lk1st-msm8916.mk
     {
-        # The recovery key is OPT-IN.  It is board-specific, and a pin that
-        # does not match the board's own DTS (or one that idles low) makes
-        # every single boot land in recovery.  Enable it per board with
+        # The boot key is OPT-IN.  It is board-specific, and a pin that does
+        # not match the board's own DTS (or one that idles low) makes every
+        # single boot land in recovery or EDL.  Enable it per board with
         #   RECOVERY_KEY_GPIO=<n> [RECOVERY_KEY_ACTIVE_LOW=0|1]
+        #   EDL_KEY_GPIO=<n> [EDL_KEY_ACTIVE_LOW=0|1]
         # only after the pin has been verified from Linux on real hardware.
-        if [ -n "${RECOVERY_KEY_GPIO:-}" ]; then
-            echo "DEFINES += RECOVERY_KEY_GPIO=${RECOVERY_KEY_GPIO}"
-            echo "DEFINES += RECOVERY_KEY_ACTIVE_LOW=${RECOVERY_KEY_ACTIVE_LOW:-1}"
-        fi
-        echo 'DEFINES += BOOT_FAILOVER_COUNT=3'
+        case "$KEY_KIND" in
+            recovery)
+                echo "DEFINES += RECOVERY_KEY_GPIO=${KEY_GPIO}"
+                echo "DEFINES += RECOVERY_KEY_ACTIVE_LOW=${KEY_ACTIVE_LOW:-1}"
+                ;;
+            edl)
+                echo "DEFINES += EDL_KEY_GPIO=${KEY_GPIO}"
+                echo "DEFINES += EDL_KEY_ACTIVE_LOW=${KEY_ACTIVE_LOW:-1}"
+                ;;
+        esac
+        echo 'DEFINES += BOOT_FAILOVER_COUNT=2'
         cat project/lk1st-msm8916.mk
     } > project/lk1st-msm8916.mk.new
     mv project/lk1st-msm8916.mk.new project/lk1st-msm8916.mk
