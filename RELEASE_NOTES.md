@@ -83,9 +83,11 @@
   - **km1590mf `.convs` ownership** — `km1590mf` owns `km1590mf.convs` and
     `ghostscript` no longer installs a duplicate (#256).
   - **MF601 PR #247 hardware feedback** — battery settings now match the
-    spare unit's stock Android profile: 4.20 V charge target with a 4.35 V
-    design/health ceiling (patch 896 lets `pm8916_lbc` use the explicit
-    constant-charge limit), documented the confirmed PBL `FORCE_USB_BOOT`
+    spare unit's stock Android profile (its generic 1400 mAh reference vs the
+    physical 3000 mAh pack; design capacity/OCV stay at 3000 mAh): 4.20 V
+    charge target with a 4.35 V design/health ceiling (patch 896 lets
+    `pm8916_lbc` use the explicit constant-charge limit), documented the
+    confirmed PBL `FORCE_USB_BOOT`
     EDL test pad, and enabled `kmod-nf-conntrack-netlink` built-in plus
     `ip-full` for the MF601 kmod/tooling set. A new compact 128×104
     `lcd-dashboard` layout (default on MF601) keeps both bottom lines above

@@ -945,11 +945,12 @@ Verified on device: cmdline ttyMSM0-only, fbcon unbound, dashboard visible,
 PWM duty 1000000 ns (100 %), battery 97 % Good 3000 mAh design.
 
 **2026-12-28 follow-up (battery/LCD feedback):** the spare stock Android unit
-at `192.168.100.1` reports battery `qrd_skub_4v2_1400mAh` with
-`max-voltage-uv=4200000`, charger `vddmax-mv=4200` and `vddsafe-mv=4350`, so
-the MF601 DTS keeps the stock 4.20 V charge target, uses 4.35 V only as the
-design/health ceiling, and patch 896 makes `pm8916_lbc` honour
-`constant-charge-voltage-max`. The M9S-LCD bezel physically covers the bottom
+at `192.168.100.1` reports the generic vendor battery reference
+`qrd_skub_4v2_1400mAh` (the physical pack is 3000 mAh, so MF601 keeps the
+3000 mAh design capacity/OCV scaling) with `max-voltage-uv=4200000`, charger
+`vddmax-mv=4200` and `vddsafe-mv=4350`, so the MF601 DTS keeps the stock
+4.20 V charge target, uses 4.35 V only as the design/health ceiling, and
+patch 896 makes `pm8916_lbc` honour `constant-charge-voltage-max`. The M9S-LCD bezel physically covers the bottom
 ~24 px of the 128×128 panel; `lcd-dashboard` now has a `layout=compact`
 128×104 mode and MF601's UCI defaults select it so both bottom lines remain
 visible.

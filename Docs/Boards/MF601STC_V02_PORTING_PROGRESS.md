@@ -1923,8 +1923,10 @@ changed):
   test-build devices must reflash manually because the version is unchanged.
 
 - PR #247 user-feedback audit folded into the rebuild: battery DTS now matches
-  the spare stock Android unit at `192.168.100.1` (`qrd_skub_4v2_1400mAh`,
-  `max-voltage-uv=4200000`, `vddmax-mv=4200`, `vddsafe-mv=4350`): patch 896
+  the spare stock Android unit at `192.168.100.1` (generic vendor reference
+  `qrd_skub_4v2_1400mAh`; physical pack is 3000 mAh and design capacity/OCV
+  stay at 3000 mAh; `max-voltage-uv=4200000`, `vddmax-mv=4200`,
+  `vddsafe-mv=4350`): patch 896
   makes `pm8916_lbc` use `constant-charge-voltage-max-microvolt`, so MF601
   keeps the 4.20 V charge target with a 4.35 V design/health ceiling. PBL
   `FORCE_USB_BOOT`/`FB` test-pad EDL entry documented, `kmod-nf-conntrack-netlink=y`
