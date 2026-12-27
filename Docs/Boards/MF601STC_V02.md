@@ -1,22 +1,20 @@
 # MF601STC_V02 — USB / Wi-Fi bring-up (headless boot)
 
-Status: **PORT WORKS / STABILITY OPEN (2026-12-27; shipping as EXPERIMENTAL in
-25.12.7-r1)** — board bring-up, USB NCM/ACM, Wi-Fi AP, LCD dashboard, modem,
-battery and cpufreq 200/400/800 MHz all work from a fresh `sysupgrade -n`,
-and the best local stage so far has run clean for ~1 h (T26) and is currently
-soaking (T35). **Not a stable quality claim**: random kernel memory corruption
-is still open (early-boot panics including T34/T39), and it is not yet known
-whether that is unit-specific or shared with other boards. The 25.12.7-r1
-release ships this board as experimental with explicit warnings (§19.4). PR
-#251 (`b76d2ee2`) and follow-up PR #254 (`c1593133`) are merged; the release
-build now includes the stock `sbl1`/`rpm` flash gate, recovery failover and
-recovery-to-fastboot support. The exact best-known baseline, PR status and
-release assessment are in §19; the historical
-first-boot-reset root cause was the QCOM interconnect provider left enabled
-on the main-port branch, see §17 and
-`MF601STC_V02_PORTING_PROGRESS.md`. The earlier bring-up history is kept
-below unchanged. This document records every test run so the next session
-can resume without repeating work.
+Status: **PORT WORKS / SHIPPED IN REBUILT 25.12.7-r1 (2026-12-28)** — board
+bring-up, USB NCM/ACM, Wi-Fi AP, LCD dashboard, modem, battery and cpufreq
+200/400/800 MHz all work. **MF601 requires the unit's own stock `sbl1` and
+`rpm`**: `flash.sh --mode migrate` saves them before repartitioning, writes
+them back, replaces only `tz`/`hyp`/`aboot`, and backs up/restores the radio
+partitions. Latest bench check (2026-12-28): the unit ran 17 h 34 m with
+`bootstatus=0`, zero panic/Oops/WARNING signatures in the current boot, and
+live `sbl1`/`rpm` hashes matching the saved stock copies; the
+hardware-verified `recovery-mf601stc-v02.img` (`4318bb32…`) is included in the
+release assets. The historical incident record and earlier stability testing
+are kept below unchanged (§19.4 records the 2026-12-28 update). The
+first-boot-reset root cause was the QCOM interconnect provider left enabled on
+the main-port branch, see §17 and `MF601STC_V02_PORTING_PROGRESS.md`. This
+document records every test run so the next session can resume without
+repeating work.
 
 Build codename: `mf601stc-v02` · patch 889 (board DTS) + 890 (peripheral
 carve-out). Branch: `test/mf601stc-v02`.
@@ -762,6 +760,18 @@ boards); it is **not** explicitly reported for MF601STC_V02 yet, so treat it as
 expected-but-unverified on this exact silk. The board's labeled `DP`/`DM` pads
 make it the lowest-risk physical entry to try.
 
+**Confirmed PBL-level `FORCE_USB_BOOT` test-pad method (2026-12-22 hardware
+test on a hard-bricked unit):** disconnect battery and USB for ~5 s, then
+bridge the **middle-top unmarked square pad** next to the `TX`/`RX`/`RES` edge
+pads (`FORCE_USB_BOOT` / GPIO37, 0 V with USB connected and not shorted to GND)
+to the **right-top square pad labelled `FB`** (~1.8 V; a 1–4.7 kΩ resistor is
+recommended for safety). Hold the bridge while plugging USB, wait 2–3 s, then
+release. The unit enumerates immediately as `05c6:9008` (`QHSUSB__BULK`); this
+restored a full 3.7 GB eMMC image on a unit whose SBL1 hung before USB init.
+The five round pads on the opposite edge (`VCC RES CLK DATA GND`) are the
+SIM/eSIM interface, not eMMC. See ArgynSys's redacted teardown:
+<https://github.com/ArgynSys/MF601STC_V02-M9S-LCD>.
+
 ### 15.2 Reset button / `RES` pad — bootloader-dependent, not PBL
 
 The board has one white tactile reset switch on the bottom edge and exposes a
@@ -798,8 +808,8 @@ way. Our lk2nd build does:
 lists `edl { gpios = <&tlmm 37 ...>; }`, but its own comment says *"The EDL
 button is the only one available on UFI-001C"*; the MF601 keys are the `reset`
 (GPIO34) and `wps` (GPIO107) entries. Both the Null-Spectra stock DTS and our
-patch 889 have only GPIO34/GPIO107. Do not expect GPIO37 to do anything on
-MF601STC_V02.
+patch 889 have only GPIO34/GPIO107. GPIO37 is instead wired to the
+`FORCE_USB_BOOT` test pad described in §15.1; it is not a user button.
 
 ### 15.3 Unlocking the stock bootloader with fastboot
 
@@ -845,6 +855,7 @@ Caveats:
 | `VCC RES CLK DATA GND` | top edge, 5 round pads | SIM interface test points |
 | `TX RX RES` | bottom edge, right of the reset switch | UART (`ttyMSM0`) + reset line |
 | `VBUS DM DP` | left of micro-USB | USB power / D− / D+ test pads |
+| unmarked middle-top + `FB` | component side next to `TX RX RES` | `FORCE_USB_BOOT` (GPIO37) to `FB` probes: PBL EDL entry (§15.1) |
 
 Caution: the battery keeps the SoC powered, so a cable pull is not a power
 cycle; use one EDL command per power cycle (Sahara can otherwise be left in an
@@ -1184,7 +1195,17 @@ These changes are merged on `main` (`c1593133`) and included in the rebuilt
 fastboot (`fastboot oem unlock`; see §15.3). MF601 still remains
 **EXPERIMENTAL** because the random corruption issue is unresolved.
 
-**Original recommendation (still the standard for a stable MF601 release):**
+**Update 2026-12-28:** the bench unit on the stock-`sbl1`/`rpm` migration path
+ran 17 h 34 m with `bootstatus=0`, zero panic/Oops/WARNING signatures in the
+current boot, and live `sbl1`/`rpm` hashes (`25c52297…`/`490cf353…`) matching
+the saved stock copies. The earlier crashes are attributed to the non-stock
+bootloader path; the rebuilt `25.12.7-r1` release ships MF601 with
+`flash.sh --mode migrate` preserving the unit's stock `sbl1`/`rpm` and radio
+partitions and includes the verified recovery image. This supersedes the
+earlier experimental status.
+
+**Historical recommendation (2026-12-26/27, superseded 2026-12-28; kept for
+record):**
 Do not promote this as a stable production release yet. It is the best
 local baseline, so preserving/documenting it is right, but the observed
 crash rate is incompatible with a "stable" claim on unattended devices.

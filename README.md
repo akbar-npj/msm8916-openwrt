@@ -80,21 +80,20 @@ Recent additions on top of the base port:
 | **`uf02`**    | `generic-uf02`    | Generic UF02 / UF2 Stick   | MSM8916 | 512 MB | 4 GB eMMC | Green / Blue / Red      |
 | **`mf800b`**  | `generic-mf800b`  | Generic MF800B 4G MiFi     | MSM8916 | 512 MB | 4 GB eMMC | Bi-colour WLAN/WAN      |
 | **`mifib-v12`** | `generic-mifib-v12` | HM-MIFIB-V12 4G LTE Dongle | MSM8916 | 512 MB | 4 GB eMMC | Bi-colour WLAN/WAN, 4-bar battery, SIM hot-swap |
-| **`mf601stc-v02`** ⚠️ | `generic-mf601stc-v02` | MF601STC_V02 (experimental — see warning) | MSM8916 | 512 MB | 4 GB eMMC | None (no LEDs); 128x128 ST7735S SPI LCD |
+| **`mf601stc-v02`** | `generic-mf601stc-v02` | MF601STC_V02 (stock `sbl1`/`rpm` required) | MSM8916 | 512 MB | 4 GB eMMC | None (no LEDs); 128x128 ST7735S SPI LCD |
 | **`uf896`**     | `generic-uf896`     | UF896 (v1.1) 4G LTE Router  | MSM8916 | 512 MB | 4 GB eMMC | Tri-colour + charger/network/wifi/data LEDs |
 | **`jz02`**      | `generic-jz02`      | JZ02 Battery MiFi (3 SIM switch lines) | MSM8916 | 512 MB | 4 GB eMMC | Network tri-colour + Wi-Fi red + battery red/green |
 | **`jz0145`**    | `generic-jz0145`    | JZ0145 V33 Stick | MSM8916 | 512 MB | 4 GB eMMC | Green / Blue / Red |
 
-> ⚠️ **MF601STC_V02 (`mf601stc-v02`) is EXPERIMENTAL.** The board port works
+> **MF601STC_V02 (`mf601stc-v02`) bootloader requirement.** The board port works
 > (LCD/dashboard, WCN3620 Wi-Fi, LTE modem, battery, USB NCM/ACM, audio and
-> 200/400/800 MHz CPU), but a **random kernel memory corruption bug is still
-> open on this board**: early-boot panics and occasional crashes/resets have
-> been observed on the tested unit. Do not deploy it unattended; keep EDL/radio
-> backups and a verified recovery image available. Other boards are not covered
-> by this warning. See
+> 200/400/800 MHz CPU), but it must keep the unit's own stock `sbl1` and
+> `rpm` — do not write DragonBoard bootloader images onto it. `flash.sh
+> --mode migrate` saves and restores the stock `sbl1`/`rpm`, replaces only
+> `tz`/`hyp`/`aboot`, and backs up/restores the radio partitions. Keep EDL/radio
+> backups and the hardware-verified `recovery-mf601stc-v02.img` available. See
 > [`Docs/Boards/MF601STC_V02.md`](Docs/Boards/MF601STC_V02.md) for the full
-> status and evidence. A hardware-verified `recovery-mf601stc-v02.img` is
-> included in the release recovery assets.
+> status and evidence.
 
 ### Per-board feature matrix
 
@@ -111,7 +110,7 @@ Recent additions on top of the base port:
 | `jz02` |    —       |    ✅     |          ✅           |          ✅           |           ✅            |         ✅          |         —          |
 | `jz0145` |    ✅    |    ✅    |          ✅           |          ✅           |           ✅            |         ✅          |         —          |
 | `mf800b-lcd` |    ✅    |    ✅    |          ✅           |          ✅           |           ✅            |         ✅          |         —          |
-| `mf601stc-v02` ⚠️ | ✅ |    ✅     |          ✅           |          ✅           |           ✅            |         ✅          |         —          |
+| `mf601stc-v02` | ✅ |    ✅     |          ✅           |          ✅           |           ✅            |         ✅          |         —          |
 
 * UZ801 v3 has no Bluetooth antenna; its image includes the software, but Bluetooth is unavailable on that board.
 * **Concurrent AP+STA** (Station Mode) is available on **every board** — the service, the mac80211 patches and `luci-app-wifi-sta` are all target-wide; see [the guide](Docs/WiFi/AP_STA_AND_LUCI_APP.md).
@@ -131,7 +130,7 @@ Recent additions on top of the base port:
 | `jz02` |         ✅           |      ✅      |         ✅         |      —      |
 | `jz0145` |       —            |      —       |         ✅         |      —      |
 | `mf800b-lcd` |           ✅           |      ✅      |         ✅         |      —      |
-| `mf601stc-v02` ⚠️ |      ✅           |      ✅      |         ✅         |      —      |
+| `mf601stc-v02` |      ✅           |      ✅      |         ✅         |      —      |
 
 * **Recovery partition** — the 17-partition layout (`misc` + `recovery`).  A `—` means the board keeps the 15-partition layout; see [`Docs/RECOVERY/`](Docs/RECOVERY/).
 * **3-SIM selection** — the JZ02 has three SIM switch lines (GPIO 1 / 22 / 23) but only the external slot (3) is accessible on the tested unit; the `sim-select` init script picks the slot from `uci sim.slot` (default 3). It is not automatic hot-swap.

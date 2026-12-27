@@ -1,19 +1,19 @@
 > 📖 **Full build & flashing guide →** <https://github.com/akbar-npj/msm8916-openwrt/wiki/Build-and-Flashing-Reference>
 
-## v25.12.7-r1 (2026-12-27) — built from `main`
+## v25.12.7-r1 (2026-12-28, rebuilt) — built from `main`
 
-> ⚠️ **MF601STC_V02 (`mf601stc-v02`) is EXPERIMENTAL in this release.**
-> The new board port works on the bench (LCD/dashboard, WCN3620 Wi-Fi, LTE
-> modem, battery, USB NCM/ACM, audio and 800 MHz CPU), but a **random kernel
-> memory corruption bug is still open** on this board: early-boot panics and
-> occasional crashes/resets were observed on the tested unit, and it is **not
-> ready for unattended deployment**. Keep EDL/radio backups and a verified
-> recovery image available. Other boards are not covered by this warning.
-> A hardware-verified `recovery-mf601stc-v02.img` is included in this release;
-> MF601 `flash.sh --mode migrate` saves the unit's stock `sbl1`/`rpm` before
-> repartitioning and writes them back, replacing only `tz`/`hyp`/`aboot`.
-> After three failed boots MF601 falls back to its recovery partition, which
-> can reboot back to fastboot from its web UI or `/sbin/reboot-bootloader`.
+> 🔄 **This `r1` test release was rebuilt on 2026-12-28** with every fix merged
+> since the first `r1` build (#256, #258, #259, #260). Devices that installed
+> the earlier `r1` test build report the same version, so they will not be
+> offered an automatic upgrade — reflash them manually. Devices on
+> `25.12.6-r10` receive this rebuild normally.
+>
+> **MF601STC_V02 (`mf601stc-v02`) bootloader requirement:** keep the unit's own
+> stock `sbl1` and `rpm`. MF601 `flash.sh --mode migrate` saves them before
+> repartitioning, writes them back, replaces only `tz`/`hyp`/`aboot`, and
+> backs up/restores the radio partitions. A hardware-verified
+> `recovery-mf601stc-v02.img` is included; after three failed boots MF601 falls
+> back to recovery, which can reboot to EDL or fastboot.
 
 - 🆕 **OpenWrt 25.12.7 / Linux 6.12.122** — rebases the firmware on OpenWrt
   25.12.7 with Linux 6.12.122. The newer kernel carries the MGLRU fixes
@@ -22,16 +22,16 @@
   backport. Use the normal firmware-upgrade path and do not mix 25.12.6 kmods
   with the new kernel ABI.
 
-- 🆕 **New board: MF601STC_V02 (`mf601stc-v02`) — experimental** — a THWC
-  MF601 with a 128×128 ST7735S SPI LCD and dashboard, WCN3620 Wi-Fi, LTE
-  modem, 3000 mAh battery, USB NCM/ACM, 200/400/800 MHz CPU and a recovery
-  partition. Board-specific work includes disabling the QCOM ICC provider
-  nodes, fixing PM8916 S3 at 1.35 V for the LPDDR rails, the panel firmware,
-  `kmod-sound-msm8916-voice`, onboard `qmi-raw`, and reset-button EDL entry.
-  The stock MF601 Android bootloader also supports legacy fastboot unlock
-  (`fastboot oem device-info` / `fastboot oem unlock`; see
-  `Docs/Boards/MF601STC_V02.md` §15.3) — the OpenWrt EDL install path does not
-  require it. **See the warning above before flashing MF601.**
+- 🆕 **New board: MF601STC_V02 (`mf601stc-v02`)** — a THWC MF601 with a 128×128
+  ST7735S SPI LCD and dashboard, WCN3620 Wi-Fi, LTE modem, 3000 mAh battery,
+  USB NCM/ACM, 200/400/800 MHz CPU and a recovery partition. Board-specific
+  work includes disabling the QCOM ICC provider nodes, fixing PM8916 S3 at
+  1.35 V for the LPDDR rails, the panel firmware, `kmod-sound-msm8916-voice`,
+  onboard `qmi-raw`, and reset-button EDL entry. The stock MF601 Android
+  bootloader also supports legacy fastboot unlock (`fastboot oem device-info` /
+  `fastboot oem unlock`; see `Docs/Boards/MF601STC_V02.md` §15.3) — the OpenWrt
+  EDL install path does not require it. Use `flash.sh --mode migrate` so the
+  unit's own stock `sbl1`/`rpm` and radio partitions are preserved.
 
 - 🔁 **Clean normal reboots** — the PM8916 PON driver now programs **HARD
   reset** for a normal Linux restart (matching lk2nd; WARM stays on the
@@ -69,11 +69,30 @@
   count is 3; MF601's reset button enters EDL (`9008`); and the PR #247
   non-board fixes are included (OPP probe-defer log silence, `-j$(nproc)`
   build OOM fix, CI board picker from the PR file list, sysupgrade no-misc
-  guard).
+  guard). This rebuilt `r1` adds:
+  - **Tailscale restore/sysupgrade fix** — a restored `enabled=1` now enables
+    and starts Tailscale at boot, config backups preserve the service link and
+    state, and deliberate System → Startup choices are respected (#259).
+  - **Flash recovery preflight** — migration and repartition require the exact
+    `recovery-<board>.img`, reject empty recovery files before any EDL write,
+    and exact board-token matching keeps sibling boards' GPT/boot/rootfs/
+    firmware assets out of the flash directory selection (#258).
+  - **BAM-DMUX no-ACK recovery** — reconcile a missed PC down transition when
+    the modem vote ACK never toggles, quiescing the stale channels and acking
+    the deassert (#260, patch 895).
+  - **km1590mf `.convs` ownership** — `km1590mf` owns `km1590mf.convs` and
+    `ghostscript` no longer installs a duplicate (#256).
+  - **MF601 PR #247 hardware feedback** — battery limits corrected to the
+    fitted 4.35 V pack (`voltage-max-design` and constant-charge voltage
+    `4350000`), documented the confirmed PBL `FORCE_USB_BOOT` EDL test pad,
+    and enabled `kmod-nf-conntrack-netlink` built-in plus `ip-full` for the
+    MF601 kmod/tooling set.
 
 - 🧪 **Validation** — `mifib-v12` on 25.12.7-r1 with its restored r9 config
   passed 10/10 normal `sync; reboot` cycles (46–52 s per boot, zero
-  Oops/panic/WARNING, working LTE/Wi-Fi after the final boot). MF601 bench
-  validation is recorded in `Docs/Boards/MF601STC_V02_PORTING_PROGRESS.md`
-  and remains experimental. The release CI builds every board in
-  `diffconfigs/`.
+  Oops/panic/WARNING, working LTE/Wi-Fi after the final boot). MF601STC_V02
+  on its `migrate` install preserving stock `sbl1`/`rpm` passed a 17 h 34 m
+  stability check: `bootstatus=0`, zero panic/Oops/WARNING signatures in the
+  current boot, live `sbl1`/`rpm` hashes matching the saved stock copies, and
+  a hardware-reverified frozen recovery image (`4318bb32…`). The release CI
+  builds every board in `diffconfigs/`.

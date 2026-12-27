@@ -311,10 +311,10 @@ board_token() {
 }
 
 # MF601 keeps its stock SBL1 and RPM.  The DragonBoard 410c copies in
-# firmware.zip are required by the other boards, but writing them over the
-# MF601 bootloader is linked to the random early-boot corruption seen on this
-# board.  Only tz/hyp/aboot are replaced there; existing sbl1 and rpm are left
-# untouched.  Scoped to MF601 only.
+# firmware.zip are required by the other boards, but MF601's early-boot
+# corruption was tied to non-stock bootloader images.  Only tz/hyp/aboot are
+# replaced there; existing sbl1 and rpm are saved and restored untouched.
+# Scoped to MF601 only.
 keeps_stock_sbl1_rpm() {
     case "${BOARD_TOKEN:-}" in
         mf601stc-v02|generic-mf601stc-v02) return 0 ;;
