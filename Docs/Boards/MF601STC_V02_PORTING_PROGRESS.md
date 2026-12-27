@@ -1921,3 +1921,10 @@ changed):
 - Rebuilt `25.12.7-r1` from current `main` (includes #256, #258, #259, #260)
   and promoted it to production after CI + bench validation; earlier `r1`
   test-build devices must reflash manually because the version is unchanged.
+
+- PR #247 user-feedback audit folded into the rebuild: battery DTS limits
+  raised to 4.35 V (ArgynSys verified), PBL `FORCE_USB_BOOT`/`FB` test-pad EDL
+  entry documented, MF601 `kmod-nf-conntrack-netlink=y` and `ip-full` enabled.
+  Remaining feedback items not changed here are recorded in the PR audit:
+  MPSS auth retry script, watchdog SSR retry/board default, diag_efs 0x7d
+  escaping, IMS MCFG MF601 guard, and compact LCD layout.

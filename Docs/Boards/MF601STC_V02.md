@@ -760,6 +760,18 @@ boards); it is **not** explicitly reported for MF601STC_V02 yet, so treat it as
 expected-but-unverified on this exact silk. The board's labeled `DP`/`DM` pads
 make it the lowest-risk physical entry to try.
 
+**Confirmed PBL-level `FORCE_USB_BOOT` test-pad method (2026-12-22 hardware
+test on a hard-bricked unit):** disconnect battery and USB for ~5 s, then
+bridge the **middle-top unmarked square pad** next to the `TX`/`RX`/`RES` edge
+pads (`FORCE_USB_BOOT` / GPIO37, 0 V with USB connected and not shorted to GND)
+to the **right-top square pad labelled `FB`** (~1.8 V; a 1–4.7 kΩ resistor is
+recommended for safety). Hold the bridge while plugging USB, wait 2–3 s, then
+release. The unit enumerates immediately as `05c6:9008` (`QHSUSB__BULK`); this
+restored a full 3.7 GB eMMC image on a unit whose SBL1 hung before USB init.
+The five round pads on the opposite edge (`VCC RES CLK DATA GND`) are the
+SIM/eSIM interface, not eMMC. See ArgynSys's redacted teardown:
+<https://github.com/ArgynSys/MF601STC_V02-M9S-LCD>.
+
 ### 15.2 Reset button / `RES` pad — bootloader-dependent, not PBL
 
 The board has one white tactile reset switch on the bottom edge and exposes a
@@ -796,8 +808,8 @@ way. Our lk2nd build does:
 lists `edl { gpios = <&tlmm 37 ...>; }`, but its own comment says *"The EDL
 button is the only one available on UFI-001C"*; the MF601 keys are the `reset`
 (GPIO34) and `wps` (GPIO107) entries. Both the Null-Spectra stock DTS and our
-patch 889 have only GPIO34/GPIO107. Do not expect GPIO37 to do anything on
-MF601STC_V02.
+patch 889 have only GPIO34/GPIO107. GPIO37 is instead wired to the
+`FORCE_USB_BOOT` test pad described in §15.1; it is not a user button.
 
 ### 15.3 Unlocking the stock bootloader with fastboot
 
@@ -843,6 +855,7 @@ Caveats:
 | `VCC RES CLK DATA GND` | top edge, 5 round pads | SIM interface test points |
 | `TX RX RES` | bottom edge, right of the reset switch | UART (`ttyMSM0`) + reset line |
 | `VBUS DM DP` | left of micro-USB | USB power / D− / D+ test pads |
+| unmarked middle-top + `FB` | component side next to `TX RX RES` | `FORCE_USB_BOOT` (GPIO37) to `FB` probes: PBL EDL entry (§15.1) |
 
 Caution: the battery keeps the SoC powered, so a cable pull is not a power
 cycle; use one EDL command per power cycle (Sahara can otherwise be left in an
