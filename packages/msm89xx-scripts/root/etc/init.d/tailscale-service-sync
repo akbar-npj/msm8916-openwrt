@@ -1,0 +1,18 @@
+#!/bin/sh /etc/rc.common
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Reconcile Tailscale boot autostart before the feed's S80tailscale starts.
+# Runs before S80 so a restored config enabled=1 can enable the symlink and
+# start the daemon itself (rcS globs S* once at boot, so a link created at
+# START=79 is not picked up by the already-built run queue).
+
+START=79
+
+boot() {
+	[ -x /usr/sbin/tailscale-service-sync ] &&
+		/usr/sbin/tailscale-service-sync boot
+}
+
+start() {
+	boot
+}

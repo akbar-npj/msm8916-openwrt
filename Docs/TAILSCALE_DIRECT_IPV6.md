@@ -8,8 +8,9 @@ instead of the 140–490 ms the Mumbai relay costs.
 
 This page is the recipe and the two traps.  It covers **host ↔ unit**.  The
 local board can also be a tailnet node — `94-tailscale-default` leaves
-`tailscaled` off, but once it is enabled the same recipe gives a board ↔ board
-link.
+`tailscaled` off on a fresh install, but once it is enabled (or `enabled=1`
+is restored from a config backup, which `tailscale-service-sync` applies at
+boot) the same recipe gives a board ↔ board link.
 
 ## Why it relays by default
 

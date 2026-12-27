@@ -7,30 +7,27 @@
 # old behaviour instead: off until the user asks for it.
 #
 # A fresh install (including `sysupgrade -n`) has the feed's default config,
-# which carries no `enabled` option, so it ends up disabled.  A
-# config-preserving upgrade from the vendored app keeps that app's choice:
-# /etc/config/tailscale is the feed package's conffile, and both apps use the
-# same `settings` section, so `enabled 1` survives and stays enabled.
+# which carries no `enabled` option, so it ends up disabled.  A config backup
+# restored after a clean flash carries `enabled 1` (the old vendored app's
+# setting) but not /etc/rc.d/S80tailscale; tailscale-service-sync notices the
+# restored option at boot and enables/starts the service.  It also remembers
+# the last option it acted on, so a later deliberate System -> Startup disable
+# is not overridden.  See /usr/sbin/tailscale-service-sync.
+#
+# Package upgrades skip this script: 94 is re-run by apk's post-install, and
+# acting there would overwrite a System -> Startup choice when the feed config
+# has no `enabled` option.  The boot service reconciles after an upgrade.
+#
+# Runs once -- uci-defaults delete themselves after a successful run.
 #
 # Enable it from System -> Startup, or:
 #   /etc/init.d/tailscale enable && /etc/init.d/tailscale start
-#
-# Runs once -- uci-defaults delete themselves after a successful run -- so a
-# later deliberate enable or disable is never overridden.
 
 [ -x /etc/init.d/tailscale ] || exit 0
 
-enabled=0
-if [ -f /etc/config/tailscale ]; then
-	. /lib/functions.sh
-	config_load tailscale
-	config_get_bool enabled settings enabled 0
-fi
+[ "${PKG_UPGRADE:-}" = 1 ] && exit 0
 
-if [ "$enabled" = "1" ]; then
-	/etc/init.d/tailscale enable
-else
-	/etc/init.d/tailscale disable
-fi
+[ -x /usr/sbin/tailscale-service-sync ] &&
+	/usr/sbin/tailscale-service-sync default
 
 exit 0

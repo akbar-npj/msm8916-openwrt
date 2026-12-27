@@ -69,14 +69,30 @@ The feed init has no `enabled` gate, so `default_postinst` alone would start
 tailscaled on every boot. `msm89xx-scripts` ships
 `/etc/uci-defaults/94-tailscale-default`, which keeps the old behaviour
 instead: **Tailscale is installed but disabled by default** on a fresh install
-(including `sysupgrade -n`), and a config-preserving upgrade keeps the old
-page's `enabled` choice. Its sibling `95-tailscale-community` performs the
+(including `sysupgrade -n`). Its sibling `95-tailscale-community` performs the
 switch on an upgraded unit — install the community app first, then drop the
 vendored one, so a unit that cannot reach the feed keeps a working page. Both
 live in the package rather than in `base-files` so the whole change can ship as
 a package hotfix (see [Shipping a package without a
-reflash](#shipping-a-package-without-a-reflash)). Turn Tailscale on from
-**System → Startup**, or `/etc/init.d/tailscale enable && /etc/init.d/tailscale start`.
+reflash](#shipping-a-package-without-a-reflash)).
+
+A clean flash followed by restoring an old config archive is the tricky case:
+94 has already run against the default config and deleted itself, and the
+old archive's generated `10_disable_services` can still disable the feed
+service, while `/etc/rc.d/S80tailscale` is not a package conffile. The boot
+service `/etc/init.d/tailscale-service-sync` (START=79) closes that gap. It
+reads `tailscale.settings.enabled`, records the last value it acted on in
+`/etc/tailscale-service.state`, and when the option changes (for example a
+restored `enabled '1'`) enables `S80tailscale` and starts the daemon itself if
+the boot run queue cannot pick the new link up. When the option is unchanged
+the symlink remains authoritative, so a deliberate **System → Startup**
+enable/disable is not overridden. `/lib/upgrade/keep.d/tailscale-service`
+keeps both the symlink and the state file in every config backup, so a
+config-preserving sysupgrade — including a remote one — keeps Tailscale on.
+`96-tailscale-service-sync` enables the boot service and the package also
+ships `etc/rc.d/S79tailscale-service-sync` for an in-place `apk upgrade`.
+Turn Tailscale on from **System → Startup**, or
+`/etc/init.d/tailscale enable && /etc/init.d/tailscale start`.
 The community page has no on/off switch of its own — it only logs in and out of
 a running daemon.
 
