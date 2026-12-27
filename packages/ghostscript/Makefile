@@ -134,6 +134,8 @@ define Package/ghostscript/install
 	$(INSTALL_DIR) $(1)/usr/lib/cups/filter
 	$(INSTALL_BIN) ./files/pdftoraster $(1)/usr/lib/cups/filter/pdftoraster
 	$(INSTALL_DIR) $(1)/usr/share/cups/mime
+	# This package owns the PDF -> CUPS raster rule; km1590mf depends on
+	# ghostscript and must not install a second copy (apk overwrite conflict).
 	$(INSTALL_DATA) ./files/km1590mf.convs $(1)/usr/share/cups/mime/km1590mf.convs
 endef
 

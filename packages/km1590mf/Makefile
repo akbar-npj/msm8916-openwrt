@@ -17,7 +17,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=km1590mf
 PKG_VERSION:=1.0.0
-PKG_RELEASE:=7
+PKG_RELEASE:=8
 
 PKG_SOURCE_VERSION:=b8c37bc3985629f449cf48332edb74077ea194b7
 PKG_SOURCE:=$(PKG_SOURCE_VERSION).tar.gz
@@ -171,12 +171,11 @@ define Package/km1590mf/install
 	$(INSTALL_DIR) $(1)/usr/share/cups/mime
 	$(INSTALL_DATA) ./files/km1590mf-postscript.convs \
 		$(1)/usr/share/cups/mime/km1590mf-postscript.convs
-	# application/pdf -> CUPS raster.  ghostscript's pdftoraster does the
-	# work, but nothing on this feed declares the conversion, so a PDF job
-	# would reach cupsd with no filter able to produce CUPS raster.
-	$(INSTALL_DATA) ./files/km1590mf.convs \
-		$(1)/usr/share/cups/mime/km1590mf.convs
-	# text/plain and bitmaps -> PDF, which the rule above then rasterises.
+	# application/pdf -> CUPS raster comes from the ghostscript package
+	# (usr/share/cups/mime/km1590mf.convs).  Do not ship a second copy here:
+	# km1590mf depends on ghostscript, and a duplicate file makes apk refuse
+	# the transaction with an overwrite conflict.
+	# text/plain and bitmaps -> PDF, which the PDF rule then rasterises.
 	$(INSTALL_DATA) ./files/km1590mf-import.convs \
 		$(1)/usr/share/cups/mime/km1590mf-import.convs
 	# km1590mf:// backend: same transport as socket://, plus PJL status.
