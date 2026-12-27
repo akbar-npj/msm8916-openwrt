@@ -1,0 +1,190 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# tailscale-service-sync -- keep the feed tailscale service enablement in step
+# with /etc/config/tailscale after a configuration restore or image upgrade.
+#
+# The feed init script has no `enabled` gate: boot autostart depends only on
+# the /etc/rc.d/S80tailscale symlink.  That symlink is not part of a normal
+# config backup, and a clean flash runs 94-tailscale-default once (with the
+# default config, before the user's archive is restored) so it is gone by the
+# time a restored `option enabled '1'` arrives.  Even a config-preserving
+# upgrade can be told to disable the service by an old backup's generated
+# /etc/uci-defaults/10_disable_services (the r9 vendored app used a different
+# init script, so its backup says the feed service was disabled).
+#
+# This helper remembers the last `enabled` option it acted on in
+# /etc/tailscale-service.state (kept across sysupgrade by
+# /lib/upgrade/keep.d/tailscale-service, together with /etc/rc.d/S80tailscale).
+# When the option changes, it follows it:
+#
+#   enabled=1                 enable S80tailscale; if it was not already
+#                             enabled, start tailscaled now (the boot rcS list
+#                             was already taken and will not pick up a new link)
+#   enabled=0 or removed      disable S80tailscale
+#   option absent, no state   fresh install / System -> Startup choice: leave
+#                             the current symlink state alone
+#
+# When the option is unchanged, the symlink is authoritative: enabling or
+# disabling from System -> Startup is never overridden on the next boot.
+#
+# `--default` is the one-shot first-boot default used by
+# 94-tailscale-default: disabled unless the config already says enabled=1.
+
+set -u
+
+STATE=/etc/tailscale-service.state
+INIT=/etc/init.d/tailscale
+RC_LINK=/etc/rc.d/S80tailscale
+LOG_TAG=tailscale-service-sync
+
+log() {
+	logger -t "$LOG_TAG" "$*" 2>/dev/null || true
+}
+
+usage() {
+	cat <<'EOF'
+Usage: tailscale-service-sync [boot | default | --help]
+
+  boot     Reconcile /etc/rc.d/S80tailscale with the `enabled` option in
+           /etc/config/tailscale after a configuration restore or upgrade.
+           Called from /etc/init.d/tailscale-service-sync (S79).
+  default  First-boot default for 94-tailscale-default: enabled only when the
+           config already says enabled=1, otherwise disabled.
+  --help   Show this help and exit.
+
+State is recorded in /etc/tailscale-service.state.  Kept for sysupgrade by
+/lib/upgrade/keep.d/tailscale-service.  Log tag: tailscale-service-sync.
+EOF
+}
+
+read_cfg() {
+	local val
+
+	cfg=absent
+	val=$(uci -q get tailscale.settings.enabled 2>/dev/null) || return 0
+
+	case "$val" in
+		1|true|TRUE|True|yes|YES|Yes|on|ON|On|enabled|ENABLED)
+			cfg=1
+			;;
+		*)
+			cfg=0
+			;;
+	esac
+}
+
+read_state() {
+	local line
+
+	state=missing
+	[ -f "$STATE" ] || return 0
+	line=$(sed -n '1p' "$STATE" 2>/dev/null)
+	case "$line" in
+		cfg=1|cfg=0|cfg=absent)
+			state=$line
+			;;
+	esac
+}
+
+write_state() {
+	local tmp="${STATE}.$$"
+
+	mkdir -p "${STATE%/*}" 2>/dev/null || true
+	if printf 'cfg=%s\n' "$cfg" >"$tmp" 2>/dev/null &&
+	   mv -f "$tmp" "$STATE" 2>/dev/null; then
+		return 0
+	fi
+	rm -f "$tmp" 2>/dev/null
+	log "WARNING: could not write $STATE"
+	return 1
+}
+
+service_enabled() {
+	[ -L "$RC_LINK" ]
+}
+
+reconcile_default() {
+	if [ "$cfg" = 1 ]; then
+		"$INIT" enable || log "WARNING: could not enable tailscale"
+	else
+		"$INIT" disable || log "WARNING: could not disable tailscale"
+	fi
+	write_state
+}
+
+reconcile_boot() {
+	local status=0
+
+	# First boot of an install that has not recorded a state yet.  With no
+	# `enabled` option this is the System -> Startup toggle: leave whatever
+	# the symlink currently says alone rather than disabling a unit the user
+	# already turned on.
+	if [ "$state" = missing ] && [ "$cfg" = absent ]; then
+		write_state
+		return 0
+	fi
+
+	# Same option as last time: the symlink state is the user's choice
+	# (System -> Startup enable/disable) and must not be touched.
+	[ "$state" = "cfg=$cfg" ] && return 0
+
+	case "$cfg" in
+		1)
+			if ! service_enabled; then
+				if "$INIT" enable; then
+					if "$INIT" start; then
+						log "enabled and started tailscale (config enabled=1)"
+					else
+						log "enabled tailscale (config enabled=1); start failed"
+					fi
+				else
+					log "WARNING: could not enable tailscale (config enabled=1)"
+					status=1
+				fi
+			fi
+			;;
+		0|absent)
+			if service_enabled; then
+				if "$INIT" disable; then
+					log "disabled tailscale (config enabled=${cfg})"
+				else
+					log "WARNING: could not disable tailscale (config enabled=${cfg})"
+					status=1
+				fi
+			fi
+			;;
+	esac
+
+	[ "$status" -eq 0 ] && write_state
+	return "$status"
+}
+
+main() {
+	local mode="${1:-boot}"
+
+	case "$mode" in
+		-h|--help)
+			usage
+			return 0
+			;;
+		boot|default)
+			;;
+		*)
+			echo "tailscale-service-sync: unknown action '$mode' (try --help)" >&2
+			return 2
+			;;
+	esac
+
+	[ -x "$INIT" ] || return 0
+
+	read_cfg
+	if [ "$mode" = default ]; then
+		reconcile_default
+	else
+		read_state
+		reconcile_boot
+	fi
+}
+
+main "$@"

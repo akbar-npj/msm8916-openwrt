@@ -1,0 +1,11 @@
+#!/bin/sh
+# BOARDS: hmuf02v5, jz02, mf800b, mifib-v12, uf02, uf896, ufi001b, ufi003, uz801
+#
+# Enable the boot-time Tailscale enablement sync.  The package also ships
+# /etc/rc.d/S79tailscale-service-sync so an in-place apk upgrade carries the
+# link; this keeps a fresh install and an overlay heal in step as well.
+
+[ -x /etc/init.d/tailscale-service-sync ] &&
+	/etc/init.d/tailscale-service-sync enable
+
+exit 0
