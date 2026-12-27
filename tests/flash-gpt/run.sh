@@ -618,6 +618,29 @@ t_recovery_ungated_gpt() {
         || bad "boot and rootfs still flash without recovery" "$out"
 }
 
+t_recovery_prefix_sibling() {
+    local d="$TMP/rec-prefix" out rc
+    new_recovery_dir "$d" mf800b gated
+    printf 'placeholder\n' > "$d/recovery-mf800b-lcd.img"
+    out=$(run_flash_mode "$d" migrate "$TMP/dump-gated"); rc=$?
+    [ "$rc" -ne 0 ] && ok "mf800b refuses mf800b-lcd recovery" \
+        || bad "mf800b refuses mf800b-lcd recovery" "rc=$rc $out"
+    case "$out" in
+    *"recovery-mf800b.img"*) ok "the refusal names recovery-mf800b.img" ;;
+    *) bad "the refusal names recovery-mf800b.img" "$out" ;;
+    esac
+    [ -z "$(mutating_edl_calls)" ] && ok "no mutating EDL call on prefix sibling" \
+        || bad "no mutating EDL call on prefix sibling" "$(mutating_edl_calls)"
+    ! grep -q '^milestone:' <<<"$out" && ok "no write stage runs on prefix sibling" \
+        || bad "no write stage runs on prefix sibling" "$out"
+
+    out=$(run_flash_mode "$d" repartition "$TMP/dump-gated"); rc=$?
+    [ "$rc" -ne 0 ] && ok "repartition refuses mf800b-lcd recovery for mf800b" \
+        || bad "repartition refuses mf800b-lcd recovery for mf800b" "rc=$rc $out"
+    [ -z "$(mutating_edl_calls)" ] && ok "repartition writes nothing on prefix sibling" \
+        || bad "repartition writes nothing on prefix sibling" "$(mutating_edl_calls)"
+}
+
 t_recovery_shared_helper() {
     local d="$TMP/rec-shared" out rc
     new_recovery_dir "$d" mf800b-lcd gated
@@ -698,6 +721,7 @@ run_suite() {
     t_recovery_sibling_only
     t_recovery_mixed
     t_recovery_ungated_gpt
+    t_recovery_prefix_sibling
     t_recovery_shared_helper
     t_tree
     echo
@@ -811,7 +835,7 @@ self_check() {
     fi
 
     cp "$FLASH" "$mutant"
-    sed -i 's/-iname "\*\${token}\*" ! -iname/-iname "*" ! -iname/' "$mutant"
+    sed -i 's#-f "\$dir/\$exact"#-f "$dir/$exact" || -n "$(find "$dir" -maxdepth 1 -type f -name '\''recovery-*.img'\'' | head -n 1)"#' "$mutant"
     if FLASH="$mutant" bash "$0" >/dev/null 2>&1; then
         echo "  FAIL mutant 'another board recovery is selected' was not caught"
         failed=$((failed + 1))
