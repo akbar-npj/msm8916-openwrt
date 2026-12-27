@@ -1,0 +1,62 @@
+diff --git a/drivers/net/wwan/qcom_bam_dmux.c b/drivers/net/wwan/qcom_bam_dmux.c
+--- a/drivers/net/wwan/qcom_bam_dmux.c
++++ b/drivers/net/wwan/qcom_bam_dmux.c
+@@ -2234,6 +2234,41 @@ static inline void bam_dmux_record_resume_time(struct bam_dmux *dmux, u64 t_star
+ 	atomic64_set(&dmux->pm_last_handshake_ms, elapsed);
+ }
+ 
++/*
++ * The modem can miss a vote entirely: the ACK never toggles while the live
++ * PC pin is already low and its edge IRQ was lost, leaving pc_state stale
++ * high.  Trust the pin over the cached edge and process only the power-down
++ * direction -- quiesce the channels and acknowledge the deassert, exactly as
++ * bam_dmux_pc_irq() does on a real deassert -- so the modem's A2 handshake is
++ * not left waiting and the next resume starts from a consistent state.
++ * Never allocates channels without an acknowledged vote.
++ */
++static bool bam_dmux_reconcile_pc_down(struct bam_dmux *dmux)
++{
++	bool did = false;
++
++	mutex_lock(&dmux->state_lock);
++	if (READ_ONCE(dmux->pc_state) &&
++	    !bam_dmux_pc_line_asserted(dmux)) {
++		WRITE_ONCE(dmux->pm_suspend_start_ns, 0);
++		WRITE_ONCE(dmux->pc_state, false);
++		if (READ_ONCE(dmux->in_teardown))
++			bam_dmux_power_off(dmux);
++		else
++			bam_dmux_pm_quiesce(dmux);
++		bam_dmux_pc_ack(dmux);
++		dev_warn_ratelimited(dmux->dev,
++				     "bam_dmux: reconciled missed PC down transition without ACK\n");
++		did = true;
++	}
++	mutex_unlock(&dmux->state_lock);
++	if (did) {
++		complete_all(&dmux->pc_ack_completion);
++		wake_up_all(&dmux->pc_wait);
++	}
++	return did;
++}
++
+ static int __maybe_unused bam_dmux_runtime_resume(struct device *dev)
+ {
+ 	struct bam_dmux *dmux = dev_get_drvdata(dev);
+@@ -2304,6 +2339,16 @@ static int __maybe_unused bam_dmux_runtime_resume(struct device *dev)
+ 		 * baseline (ws1_preregistration.md P-W2).
+ 		 */
+ 		if (!bam_dmux_pc_line_asserted(dmux)) {
++			/*
++			 * ACK never arrived and the live PC line is low: the
++			 * modem really powered down and its PC edge IRQ was
++			 * lost (stale pc_state=1).  Process that missed down
++			 * transition before handing recovery to the RX
++			 * watchdog: quiesce the stale channels and ack the
++			 * deassert, so the modem's A2 handshake is not left
++			 * waiting and the next resume starts consistent.
++			 */
++			bam_dmux_reconcile_pc_down(dmux);
+ 			WRITE_ONCE(dmux->pc_state, false);
+ 			schedule_delayed_work(&dmux->rx_watchdog_work,
+ 					      msecs_to_jiffies(10));
