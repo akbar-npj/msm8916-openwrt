@@ -34,6 +34,9 @@ setup() {
     export EDL_DUMP="$TMP/edl-dump"
     : > "$EDL_CALLS"
 
+    printf 'sectors:0x748000\np13 boot\np14 rootfs\np15 rootfs_data\np16 misc\np17 recovery\n' > "$TMP/dump-gated"
+    printf 'sectors:0x748000\np13 boot\np14 rootfs\np15 rootfs_data\n' > "$TMP/dump-ungated"
+
     cat > "$TMP/bin/edl" <<'EOF'
 #!/bin/sh
 echo "$*" >> "$EDL_CALLS"
@@ -494,6 +497,145 @@ t_radio_marker_name() {
         || bad "an unnamed run records name=-" "$(cat "$w2/saved/.unit" 2>/dev/null)"
 }
 
+make_gpt_parts() {
+    python3 - "$1" "$2" "${@:3}" <<'PY'
+import struct, sys
+path, sectors, names = sys.argv[1], int(sys.argv[2]), sys.argv[3:]
+blob = bytearray(70 * 512)
+struct.pack_into("<Q", blob, 544, sectors - 1)
+struct.pack_into("<Q", blob, 584, 2)
+struct.pack_into("<II", blob, 592, 128, 128)
+for i, name in enumerate(names):
+    off = 2 * 512 + i * 128 + 56
+    enc = (name + "\0").encode("utf-16le")
+    blob[off:off + len(enc)] = enc
+open(path, "wb").write(blob)
+PY
+}
+
+install_flash_stubs() {
+    encourage_backup() { :; }
+    extract_firmware() { :; }
+    verify_mbn() { :; }
+    confirm_migrate() { :; }
+    confirm_repartition() { :; }
+    confirm_update() { :; }
+    prompt_config() { :; }
+    backup_radio() { echo "milestone:backup_radio"; }
+    backup_stock_bootloader() { echo "milestone:backup_stock_bootloader"; }
+    flash_gpt() { echo "milestone:flash_gpt"; }
+    zero_misc() { echo "milestone:zero_misc"; }
+    flash_bootloader() { echo "milestone:flash_bootloader"; }
+    restore_radio() { echo "milestone:restore_radio"; }
+    flash_boot_rootfs() { echo "milestone:flash_boot_rootfs"; }
+    wipe_rootfs_data() { echo "milestone:wipe_rootfs_data"; }
+}
+
+new_recovery_dir() {
+    local d="$1" board="$2"
+    local -a parts=(boot rootfs rootfs_data)
+    mkdir -p "$d"
+    if [ "$3" = gated ]; then parts+=(misc recovery); fi
+    make_gpt_parts "$d/msm8916-openwrt-msm89xx-msm8916-generic-$board-squashfs-gpt_both0.bin" \
+        7634944 "${parts[@]}"
+    printf 'placeholder\n' > "$d/msm8916-openwrt-msm89xx-msm8916-generic-$board-squashfs-boot.img"
+    printf 'placeholder\n' > "$d/msm8916-openwrt-msm89xx-msm8916-generic-$board-squashfs-system.img"
+}
+
+run_flash_mode() {
+    (
+        cd "$1" || exit 99
+        FLASH_LIB_ONLY=1 . "$FLASH"
+        install_flash_stubs
+        EDL_DUMP="$3"
+        : > "$EDL_CALLS"
+        main --mode "$2" --yes
+    ) 2>&1
+}
+
+mutating_edl_calls() {
+    grep -vE '^(printgpt|r|rs)( |$)' "$EDL_CALLS" || true
+}
+
+t_recovery_missing() {
+    local d="$TMP/rec-missing" out rc
+    new_recovery_dir "$d" mf800b-lcd gated
+    out=$(run_flash_mode "$d" migrate "$TMP/dump-gated"); rc=$?
+    [ "$rc" -ne 0 ] && ok "migration refuses a gated GPT without recovery" \
+        || bad "migration refuses a gated GPT without recovery" "rc=$rc $out"
+    case "$out" in
+    *"recovery-mf800b-lcd.img"*) ok "the refusal names the board's recovery file" ;;
+    *) bad "the refusal names the board's recovery file" "$out" ;;
+    esac
+    [ -z "$(mutating_edl_calls)" ] && ok "no mutating EDL call before the refusal" \
+        || bad "no mutating EDL call before the refusal" "$(mutating_edl_calls)"
+    ! grep -q '^milestone:' <<<"$out" && ok "no write stage runs before the refusal" \
+        || bad "no write stage runs before the refusal" "$out"
+}
+
+t_recovery_sibling_only() {
+    local d="$TMP/rec-sibling" out rc
+    new_recovery_dir "$d" mf800b-lcd gated
+    printf 'placeholder\n' > "$d/recovery-mifid.img"
+    out=$(run_flash_mode "$d" migrate "$TMP/dump-gated"); rc=$?
+    [ "$rc" -ne 0 ] && ok "another board's recovery alone is refused" \
+        || bad "another board's recovery alone is refused" "rc=$rc $out"
+    case "$out" in
+    *"recovery-mf800b-lcd.img"*) ok "the refusal asks for the matching board's recovery" ;;
+    *) bad "the refusal asks for the matching board's recovery" "$out" ;;
+    esac
+    [ -z "$(mutating_edl_calls)" ] && ok "sibling recovery causes no mutating EDL call" \
+        || bad "sibling recovery causes no mutating EDL call" "$(mutating_edl_calls)"
+}
+
+t_recovery_mixed() {
+    local d="$TMP/rec-mixed" out rc
+    new_recovery_dir "$d" mf800b-lcd gated
+    printf 'placeholder\n' > "$d/recovery-mifid.img"
+    printf 'placeholder\n' > "$d/recovery-mf800b-lcd.img"
+    out=$(run_flash_mode "$d" migrate "$TMP/dump-gated"); rc=$?
+    [ "$rc" = 0 ] && ok "a mixed directory migrates cleanly" \
+        || bad "a mixed directory migrates cleanly" "rc=$rc $out"
+    grep -qx 'w recovery ./recovery-mf800b-lcd.img' "$EDL_CALLS" \
+        && ok "the matching image reaches the EDL stub" \
+        || bad "the matching image reaches the EDL stub" "$(cat "$EDL_CALLS")"
+    ! grep -q 'recovery-mifid.img' "$EDL_CALLS" \
+        && ok "the sibling image is never flashed" \
+        || bad "the sibling image is never flashed" "$(cat "$EDL_CALLS")"
+}
+
+t_recovery_ungated_gpt() {
+    local d="$TMP/rec-ungated" out rc
+    new_recovery_dir "$d" mf800b ungated
+    out=$(run_flash_mode "$d" migrate "$TMP/dump-ungated"); rc=$?
+    [ "$rc" = 0 ] && ok "a GPT without recovery still migrates" \
+        || bad "a GPT without recovery still migrates" "rc=$rc $out"
+    ! grep -q '^w recovery ' "$EDL_CALLS" \
+        && ok "no recovery write on a GPT without recovery" \
+        || bad "no recovery write on a GPT without recovery" "$(cat "$EDL_CALLS")"
+    grep -qx 'milestone:flash_boot_rootfs' <<<"$out" \
+        && ok "boot and rootfs still flash without recovery" \
+        || bad "boot and rootfs still flash without recovery" "$out"
+}
+
+t_recovery_shared_helper() {
+    local d="$TMP/rec-shared" out rc
+    new_recovery_dir "$d" mf800b-lcd gated
+    printf 'placeholder\n' > "$d/recovery-mifid.img"
+    out=$(run_flash_mode "$d" repartition "$TMP/dump-gated"); rc=$?
+    [ "$rc" -ne 0 ] && ok "repartition still requires the matching recovery" \
+        || bad "repartition still requires the matching recovery" "rc=$rc $out"
+    [ -z "$(mutating_edl_calls)" ] && ok "repartition refuses before any write" \
+        || bad "repartition refuses before any write" "$(mutating_edl_calls)"
+
+    out=$(run_flash_mode "$d" update "$TMP/dump-gated"); rc=$?
+    [ "$rc" = 0 ] && ok "update permits recovery to be absent" \
+        || bad "update permits recovery to be absent" "rc=$rc $out"
+    ! grep -q 'recovery-mifid.img' "$EDL_CALLS" \
+        && ok "update never selects another board's recovery" \
+        || bad "update never selects another board's recovery" "$(cat "$EDL_CALLS")"
+}
+
 # --- the tree ----------------------------------------------------------------
 
 t_tree() {
@@ -552,6 +694,11 @@ run_suite() {
     t_radio_unreadable
     t_radio_sec_mismatch
     t_radio_marker_name
+    t_recovery_missing
+    t_recovery_sibling_only
+    t_recovery_mixed
+    t_recovery_ungated_gpt
+    t_recovery_shared_helper
     t_tree
     echo
     printf '%d passed, %d failed\n' "$PASS" "$FAIL"
@@ -652,6 +799,24 @@ self_check() {
         failed=$((failed + 1))
     else
         echo "  ok   mutant 'MF601 skips the stock sbl1/rpm backup' caught"
+    fi
+
+    cp "$FLASH" "$mutant"
+    sed -i 's/^    if gpt_has_partition "\$gpt_path" recovery && \[\[ -z "\$recovery_path" \]\]; then$/    if false; then/' "$mutant"
+    if FLASH="$mutant" bash "$0" >/dev/null 2>&1; then
+        echo "  FAIL mutant 'a late recovery refusal' was not caught"
+        failed=$((failed + 1))
+    else
+        echo "  ok   mutant 'a late recovery refusal' caught"
+    fi
+
+    cp "$FLASH" "$mutant"
+    sed -i 's/-iname "\*\${token}\*" ! -iname/-iname "*" ! -iname/' "$mutant"
+    if FLASH="$mutant" bash "$0" >/dev/null 2>&1; then
+        echo "  FAIL mutant 'another board recovery is selected' was not caught"
+        failed=$((failed + 1))
+    else
+        echo "  ok   mutant 'another board recovery is selected' caught"
     fi
 
     cp "$MK" "$mutant"

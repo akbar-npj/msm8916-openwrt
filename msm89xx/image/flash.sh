@@ -321,19 +321,10 @@ keeps_stock_sbl1_rpm() {
 
 # Like find_image but silent when absent (the recovery image only exists for
 # boards whose GPT has the 'recovery' partition).
-#
-# The board token is preferred so that a directory holding several boards'
-# recovery images can never flash the wrong one; an unqualified match is only
-# accepted when it is unambiguous. Legacy '*DIAG*' boot-images from build
-# output directories are always excluded.
 find_optional_image() {  # $1=dir  $2=pattern  [$3=exact filename]
     local dir="$1" pattern="$2" exact="${3:-}" token candidates
     token="${BOARD_TOKEN:-$(board_token "${boot_path:-}")}"
 
-    # An exact name always wins.  A build directory can hold several
-    # '*recovery*' files (leftover '-embedded'/'-ext'/'-test' images from
-    # experiments) and the alphabetically first one is not necessarily the
-    # release image.
     if [[ -n "$exact" && -f "$dir/$exact" ]]; then
         printf '%s\n' "$dir/$exact"
         return 0
@@ -346,12 +337,6 @@ find_optional_image() {  # $1=dir  $2=pattern  [$3=exact filename]
             printf '%s\n' "$candidates" | head -n 1
             return 0
         fi
-    fi
-
-    candidates=$(find "$dir" -maxdepth 1 -type f -name "$pattern" \
-                      ! -iname '*diag*' 2>/dev/null | sort)
-    if [[ "$(printf '%s\n' "$candidates" | grep -c .)" == 1 ]]; then
-        printf '%s\n' "$candidates"
     fi
 }
 
@@ -390,6 +375,12 @@ detect_images_migrate() {
     recovery_path=$(find_optional_image "." "*recovery*.img" "recovery-${BOARD_TOKEN}.img")
 
     select_gpt
+
+    if gpt_has_partition "$gpt_path" recovery && [[ -z "$recovery_path" ]]; then
+        die "this image's GPT has a 'recovery' partition but no matching recovery
+    image was found in the current directory.
+    Get recovery-${BOARD_TOKEN}.img from the release and re-run the script."
+    fi
 
     echo "[+] GPT:      $(basename "$gpt_path") (${TOT_SECTORS} sectors)"
     echo "[+] Boot:     $(basename "$boot_path")"
