@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # Hardware-free test for the BAM-DMUX no-ACK-toggle PC-down reconcile patch
-# (msm89xx/patches/875-bam-dmux-ack-notoggle-pc-reconcile.patch).
+# (msm89xx/patches/895-bam-dmux-ack-notoggle-pc-reconcile.patch).
 #
 # The patch adds bam_dmux_reconcile_pc_down(): when a resume vote ACK never
 # arrives and the live PC pin is already low while pc_state is cached high,
@@ -18,7 +18,7 @@
 set -uo pipefail
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-PATCH="$ROOT/msm89xx/patches/875-bam-dmux-ack-notoggle-pc-reconcile.patch"
+PATCH="${BAM_DMUX_PATCH:-$ROOT/msm89xx/patches/895-bam-dmux-ack-notoggle-pc-reconcile.patch}"
 SERIES="$ROOT/msm89xx/patches/series"
 SELF_CHECK=0
 [ "${1:-}" = "--self-check" ] && SELF_CHECK=1
@@ -29,7 +29,7 @@ ok()  { pass=$((pass + 1)); printf '  ok   %s\n' "$*"; }
 bad() { fail=$((fail + 1)); printf '  FAIL %s\n' "$*"; }
 
 [ -r "$PATCH" ] || { echo "missing $PATCH"; exit 1; }
-if grep -Fxq '875-bam-dmux-ack-notoggle-pc-reconcile.patch' "$SERIES"; then
+if grep -Fxq '895-bam-dmux-ack-notoggle-pc-reconcile.patch' "$SERIES"; then
 	ok "patch is queued in series"
 else
 	bad "patch is not queued in series"
@@ -170,10 +170,33 @@ else
 fi
 
 if [ "$SELF_CHECK" = 1 ]; then
-	sed 's/bam_dmux_pc_ack(dmux);//' "$PATCH" > "$T/mut.patch"
-	if ! grep -Fq 'bam_dmux_pc_ack(dmux);' "$T/mut.patch"; then
-		ok "self-check mutation removes the ack call"
-	fi
+	mutant() { # mutant <name> <sed expression>
+		local name=$1 expr=$2 file
+		file=$(mktemp /tmp/bam-dmux-mutant.XXXXXX)
+		sed "$expr" "$PATCH" > "$file"
+		if [ "$(grep -c . "$file")" -lt 15 ]; then
+			bad "$name (sed produced an empty patch)"
+			rm -f "$file"
+			return
+		fi
+		if BAM_DMUX_PATCH="$file" bash "$0" >/dev/null 2>&1; then
+			bad "$name (mutant survived)"
+		else
+			ok "$name caught"
+		fi
+		rm -f "$file"
+	}
+
+	mutant "ack call removed" \
+		's/^+\t\tbam_dmux_pc_ack(dmux);$/+\t\t\/\* ack removed \*\//'
+	mutant "quiesce replaced with power_off" \
+		's/bam_dmux_pm_quiesce(dmux);/bam_dmux_power_off(dmux);/'
+	mutant "completion not completed" \
+		's/complete_all(&dmux->pc_ack_completion);//'
+	mutant "top-level pc_state guard inverted" \
+		's/READ_ONCE(dmux->pc_state) \&\&/READ_ONCE(dmux->pc_state) ||/'
+	mutant "timeout wiring removed" \
+		's/^+\t\t\tbam_dmux_reconcile_pc_down(dmux);$/+\t\t\t\/\* wiring removed \*\//'
 fi
 
 printf 'pass=%d fail=%d\n' "$pass" "$fail"
