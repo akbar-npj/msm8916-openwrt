@@ -200,6 +200,13 @@ CASES = [
      state(sms="2", extra="ip=192.168.8.123\n")),
     ("47-top-left-ssid-call", view("modern", top_left="ssid"),
      state(call="1", extra="ssid=SSID-TEST\n")),
+    ("48-compact-bottom",
+     view("modern", "layout=compact\n",
+          bottom="bottom1=ssid\nbottom2=key\n"),
+     state(extra="ssid=SSID-TEST\nkey=KEY-TEST\n")),
+    ("49-standard-bottom",
+     view("modern", bottom="bottom1=ssid\nbottom2=key\n"),
+     state(extra="ssid=SSID-TEST\nkey=KEY-TEST\n")),
 ]
 
 
@@ -265,6 +272,19 @@ def unrotate_frame(data, degrees):
 
 
 def check_layout_and_states(rendered):
+    compact = rendered["48-compact-bottom"]
+    standard = rendered["49-standard-bottom"]
+    for y in range(104, 128):
+        for x in range(128):
+            if pixel(compact, x, y) != 0:
+                sys.exit(f"compact layout drew below its 104-row viewport at {x},{y}")
+    if pixel(standard, 10, 104) != 0x1e6fe0:
+        sys.exit("standard layout no longer uses the full 128x128 frame")
+    for label, y0, y1 in (("line 1", 71, 84), ("line 2", 87, 100)):
+        if not any(pixel(compact, x, y) == 0xffffff
+                   for x in range(128) for y in range(y0, y1 + 1)):
+            sys.exit(f"compact bottom {label} is not visible above the bezel")
+
     modern = rendered["01-modern"]
     classic = rendered["04-classic"]
     if pixel(modern, 10, 35) != 0x101010 or pixel(modern, 10, 38) != 0x3fb34f:

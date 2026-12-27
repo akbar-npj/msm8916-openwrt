@@ -51,6 +51,8 @@ log() {
 CUSTOM_APN_DB="/etc/qcom-carrier-autocfg/custom-apns.tsv"
 SYSTEM_APN_DB="/usr/share/qcom-carrier-autocfg/apns.tsv"
 BOARD_NAME_FILE="${BOARD_NAME_FILE:-/tmp/sysinfo/board_name}"
+VOLTE_SETUP_BIN="${VOLTE_SETUP_BIN:-/usr/sbin/volte-setup}"
+GENERIC_ROW_MBN="generic/common/row/gen_3gpp/mcfg_sw.mbn"
 
 # mmcli mode values contain ": "; split on the first colon.
 carrier_kv_get() {
@@ -443,6 +445,13 @@ pdc_desc_matches() {
 	local desc="$1" rel="$2" token
 
 	[ -n "$desc" ] && [ -n "$rel" ] || return 1
+	# generic/common/row holds both the stripped factory fallback
+	# "ROW_Generic_3GPP" (no IMS) and the official IMS-capable "Gen_3GPP".
+	# The plain "row" token matches either, so require the official name.
+	if [ "$rel" = "$GENERIC_ROW_MBN" ]; then
+		printf '%s\n' "$desc" | grep -qi 'gen_3gpp'
+		return $?
+	fi
 	token=$(pdc_carrier_token "$rel")
 	[ -n "$token" ] || return 1
 	printf '%s\n' "$desc" | tr 'A-Z' 'a-z' |
@@ -467,6 +476,47 @@ pdc_id_for_carrier() {
 	token=$(pdc_carrier_token "$rel")
 	[ -n "$token" ] || return 1
 	own=$(mcfg_uploaded_ids | tr '\n' ' ')
+
+	if [ "$rel" = "$GENERIC_ROW_MBN" ]; then
+		# Ignore the stripped ROW_Generic_3GPP factory fallback: only the
+		# official Gen_3GPP profile carries the IMS configuration.
+		qmi_retry qmicli -p -d "$qmi" --pdc-list-configs=software 2>/dev/null |
+		awk -v own="$own" '
+			function is_ours(id,   n, a, i) {
+				if (own == "")
+					return 0
+				n = split(own, a, " ")
+				for (i = 1; i <= n; i++)
+					if (a[i] == id)
+						return 1
+				return 0
+			}
+			function lower(v, bv) {
+				return bv == "" || length(v) < length(bv) ||
+				       (length(v) == length(bv) && v < bv)
+			}
+			/^[[:space:]]*Description:/ {
+				d = $0
+				sub(/^[[:space:]]*Description:[[:space:]]*/, "", d)
+				sub(/[[:space:]]+$/, "", d)
+				official = (tolower(d) ~ /gen_3gpp/)
+			}
+			/^[[:space:]]*Version:/ { v = $2 }
+			/^[[:space:]]*ID:/ {
+				if (official) {
+					if (is_ours($2)) {
+						if (lower(v, own_v)) { own_id = $2; own_v = v }
+					} else if (lower(v, best_v)) {
+						best = $2; best_v = v
+					}
+				}
+			}
+			END {
+				if (best != "")      print best
+				else if (own_id != "") print own_id
+			}'
+		return 0
+	fi
 
 	qmi_retry qmicli -p -d "$qmi" --pdc-list-configs=software 2>/dev/null |
 	awk -v tok="$(printf '%s' "$token" | tr 'A-Z' 'a-z')" -v own="$own" '
@@ -572,9 +622,31 @@ wait_modem_back() {
 	return 1
 }
 
+# The official Gen_3GPP MCFG supplies the IMS NV items, but the modem still
+# needs the EFS voice/IMS settings written by volte-setup (ufi-voice).  It is
+# idempotent: nothing is restarted once the items already match.
+provision_generic_row_voice() {
+	local qmi="$1" out
+
+	[ -x "$VOLTE_SETUP_BIN" ] || return 0
+	[ "$(uci -q get ufivoice.main.volte)" = "1" ] || return 0
+	ims_stack_present && return 0
+
+	out=$("$VOLTE_SETUP_BIN" apply --restart 2>&1)
+	case "$out" in
+		*"nothing to change"*)
+			return 0
+			;;
+	esac
+	log "Generic Gen_3GPP IMS EFS settings applied; restarted the modem."
+	[ -n "$qmi" ] && wait_modem_back "$qmi"
+	return 0
+}
+
 # 0 = the wanted MBN is active, 1 = left alone or failed.
 provision_carrier_mbn() {
 	local rel="$1" qmi file want active id attempts profile active_desc
+	local is_generic_row=0
 
 	[ -n "$rel" ] || return 1
 
@@ -589,6 +661,28 @@ provision_carrier_mbn() {
 		log "Carrier MCFG $rel is not in the firmware; leaving the active profile alone."
 		return 1
 	}
+
+	# The factory ROW_Generic_3GPP fallback carries no IMS.  The official
+	# Gen_3GPP profile does, so when the voice stack is present/enabled we
+	# activate it and apply the IMS EFS items; otherwise leave the stock
+	# fallback alone.  Other generic ROW paths are still data-only.
+	case "$rel" in
+		"$GENERIC_ROW_MBN")
+			if [ ! -x "$VOLTE_SETUP_BIN" ] ||
+			   [ "$(uci -q get ufivoice.main.volte)" != "1" ]; then
+				log "Carrier MCFG $rel is the generic ROW profile and IMS voice is disabled; nothing to activate."
+				rm -f "$MCFG_ATTEMPTS"
+				return 0
+			fi
+			is_generic_row=1
+			;;
+		*common/row/*)
+			log "Carrier MCFG $rel is the generic ROW profile; nothing to activate."
+			rm -f "$MCFG_ATTEMPTS"
+			return 0
+			;;
+	esac
+
 	qmi=$(ls /dev/wwan*qmi* 2>/dev/null | head -n 1)
 	[ -n "$qmi" ] || return 1
 
@@ -601,20 +695,9 @@ provision_carrier_mbn() {
 		[ -f "$MCFG_OWNED" ] && set_mcfg_autoselect_off
 		log "Carrier MCFG $rel is already active ($want bytes)."
 		rm -f "$MCFG_ATTEMPTS"
+		[ "$is_generic_row" = "1" ] && provision_generic_row_voice "$qmi"
 		return 0
 	fi
-
-	# The generic ROW profile carries no IMS, and it is what the modem falls
-	# back to on its own; activating it buys nothing and the PDC size of that
-	# config does not match the file size, so it would never look "already
-	# active" and would restart the modem on every boot.
-	case "$rel" in
-		*common/row/*)
-			log "Carrier MCFG $rel is the generic ROW profile; nothing to activate."
-			rm -f "$MCFG_ATTEMPTS"
-			return 0
-			;;
-	esac
 
 	# Some profile that carries IMS is already serving, which is all this
 	# function is for.  Do not restart the modem to swap one IMS profile for
@@ -633,6 +716,7 @@ provision_carrier_mbn() {
 	if pdc_desc_matches "$active_desc" "$rel"; then
 		log "PDC config '$active_desc' already serves this carrier; leaving it active."
 		rm -f "$MCFG_ATTEMPTS"
+		[ "$is_generic_row" = "1" ] && provision_generic_row_voice "$qmi"
 		return 0
 	fi
 
@@ -679,7 +763,10 @@ provision_carrier_mbn() {
 	active_desc=$(pdc_active_desc "$qmi")
 	if [ "$active" = "$want" ] || pdc_desc_matches "$active_desc" "$rel"; then
 		rm -f "$MCFG_ATTEMPTS"
-		if ims_stack_present; then
+		if [ "$is_generic_row" = "1" ]; then
+			log "Carrier MCFG $rel is active."
+			provision_generic_row_voice "$qmi"
+		elif ims_stack_present; then
 			log "Carrier MCFG for $rel is active; the IMS stack is running."
 		else
 			log "Carrier MCFG for $rel is active but no IMS service appeared."

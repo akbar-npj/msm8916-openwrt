@@ -82,11 +82,18 @@
     the deassert (#260, patch 895).
   - **km1590mf `.convs` ownership** — `km1590mf` owns `km1590mf.convs` and
     `ghostscript` no longer installs a duplicate (#256).
-  - **MF601 PR #247 hardware feedback** — battery limits corrected to the
-    fitted 4.35 V pack (`voltage-max-design` and constant-charge voltage
-    `4350000`), documented the confirmed PBL `FORCE_USB_BOOT` EDL test pad,
-    and enabled `kmod-nf-conntrack-netlink` built-in plus `ip-full` for the
-    MF601 kmod/tooling set.
+  - **MF601 PR #247 hardware feedback** — battery settings now match the
+    spare unit's stock Android profile: 4.20 V charge target with a 4.35 V
+    design/health ceiling (patch 896 lets `pm8916_lbc` use the explicit
+    constant-charge limit), documented the confirmed PBL `FORCE_USB_BOOT`
+    EDL test pad, and enabled `kmod-nf-conntrack-netlink` built-in plus
+    `ip-full` for the MF601 kmod/tooling set. A new compact 128×104
+    `lcd-dashboard` layout (default on MF601) keeps both bottom lines above
+    the stock M9S-LCD bezel.
+  - **Generic-carrier IMS voice** — unknown carriers and generic ROW rows
+    now activate the official IMS-capable `Gen_3GPP` MCFG instead of the
+    stripped `ROW_Generic_3GPP` fallback, and run `volte-setup` when
+    `ufi-voice` VoLTE is enabled.
 
 - 🧪 **Validation** — `mifib-v12` on 25.12.7-r1 with its restored r9 config
   passed 10/10 normal `sync; reboot` cycles (46–52 s per boot, zero

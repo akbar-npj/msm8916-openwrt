@@ -29,6 +29,7 @@ bad() { FAIL=$((FAIL + 1)); printf '  FAIL %s\n' "$1"; [ $# -gt 1 ] && printf ' 
 # --- fixture -----------------------------------------------------------------
 
 setup() {
+    [ -n "${TMP:-}" ] && rm -rf "$TMP"
     TMP="$(mktemp -d)"
     trap 'rm -rf "$TMP"' EXIT
     mkdir -p "$TMP/bin"
@@ -600,9 +601,36 @@ for a in "$@"; do
         --pdc-list-configs=software) cat "$LISTFILE"; exit 0 ;;
         --pdc-load-config=*)
             echo "LOAD" >> "$LOG"
-            printf '\tDescription: Commercial-CSFB-SS-CU\n\tSize:        19132\n\tStatus:      Inactive\n\tVersion:     0x2011555\n\tID:          33:33\n' >> "$LISTFILE"
+            printf '\tDescription: %s\n\tSize:        %s\n\tStatus:      Inactive\n\tVersion:     %s\n\tID:          33:33\n' \
+                "${LOAD_DESC:-Commercial-CSFB-SS-CU}" "${LOAD_SIZE:-19132}" \
+                "${LOAD_VERSION:-0x2011555}" >> "$LISTFILE"
             ;;
-        --pdc-activate-config=*) echo "ACTIVATE ${a#*=}" >> "$LOG" ;;
+        --pdc-activate-config=*)
+            echo "ACTIVATE ${a#*=}" >> "$LOG"
+            id="${a#*=}"; id="${id#software,}"
+            python3 - "$LISTFILE" "$id" <<'PY'
+import sys
+path, wid = sys.argv[1], sys.argv[2]
+blocks, cur = [], []
+for line in open(path).read().splitlines():
+    if line.lstrip().startswith("Description:") and cur:
+        blocks.append(cur); cur = []
+    cur.append(line)
+if cur:
+    blocks.append(cur)
+out = []
+for block in blocks:
+    bid = None
+    for line in block:
+        if line.lstrip().startswith("ID:"):
+            bid = line.strip().split(None, 1)[1]
+    for line in block:
+        if line.lstrip().startswith("Status:"):
+            line = "\tStatus:      " + ("Active" if bid == wid else "Inactive")
+        out.append(line)
+open(path, "w").write("\n".join(out) + "\n")
+PY
+            ;;
         --pdc-deactivate-config=*) echo "DEACTIVATE ${a#*=}" >> "$LOG" ;;
         --pdc-delete-config=*)
             id="${a#*=}"; id="${id#software,}"
@@ -642,8 +670,13 @@ EOF
 [ "${IMS:-0}" = 1 ] && echo "33 0 0 0 ims"
 exit 0
 EOF
+    cat > "$TMP/bin/volte-setup" <<'EOF'
+#!/bin/sh
+printf 'VOLTE %s\n' "$*" >> "$VOLTE_LOG"
+exit 0
+EOF
     chmod +x "$TMP/bin/ls" "$TMP/bin/qmicli" "$TMP/bin/diag_efs" \
-        "$TMP/bin/diag_logtool" "$TMP/bin/qrtr-lookup"
+        "$TMP/bin/diag_logtool" "$TMP/bin/qrtr-lookup" "$TMP/bin/volte-setup"
 }
 
 run_mcfg() {
@@ -1143,6 +1176,110 @@ EOF
     unset IMS
 }
 
+# Unknown carriers (and the other generic ROW rows) default to the official
+# Gen_3GPP MCFG.  The factory ROW_Generic_3GPP fallback is stripped (8984 B,
+# no IMS), so the packaged 24772-byte Gen_3GPP must be uploaded/activated and
+# volte-setup must write the IMS EFS items when ufi-voice is enabled.
+t_mcfg_generic_row_activates_official_and_voice() {
+    setup_mcfg
+    mkdir -p "$MCFG_DIR/mcfg_sw/generic/common/row/gen_3gpp"
+    dd if=/dev/zero of="$MCFG_DIR/mcfg_sw/generic/common/row/gen_3gpp/mcfg_sw.mbn" \
+        bs=24772 count=1 2>/dev/null
+    export LOAD_DESC=Gen_3GPP LOAD_SIZE=24772 LOAD_VERSION=0x2010809
+    export VOLTE_SETUP_BIN="$TMP/bin/volte-setup" VOLTE_LOG="$TMP/volte"
+    : > "$VOLTE_LOG"
+    printf 'ufivoice.main.volte=1\n' >> "$UCI_FILE"
+    cat > "$LISTFILE" <<'EOF'
+	Description: ROW_Generic_3GPP
+	Size:        8984
+	Status:      Active
+	Version:     0x2010801
+	ID:          11:11
+EOF
+    run_mcfg generic/common/row/gen_3gpp/mcfg_sw.mbn
+    has "$LOG" "LOAD" "official Gen_3GPP is uploaded over the stripped ROW fallback"
+    has "$LOG" "ACTIVATE software,33:33" "official Gen_3GPP is activated"
+    has "$VOLTE_LOG" "VOLTE apply --restart" "volte-setup writes the IMS EFS items"
+    [ "$(cat "$NVDIR/val")" = 00 ] \
+        && ok "auto-selection is cleared for the Gen_3GPP activation" \
+        || bad "auto-selection is cleared for the Gen_3GPP activation"
+}
+
+t_mcfg_generic_row_official_active_runs_voice() {
+    setup_mcfg
+    mkdir -p "$MCFG_DIR/mcfg_sw/generic/common/row/gen_3gpp"
+    dd if=/dev/zero of="$MCFG_DIR/mcfg_sw/generic/common/row/gen_3gpp/mcfg_sw.mbn" \
+        bs=24772 count=1 2>/dev/null
+    export VOLTE_SETUP_BIN="$TMP/bin/volte-setup" VOLTE_LOG="$TMP/volte"
+    : > "$VOLTE_LOG"
+    printf 'ufivoice.main.volte=1\n' >> "$UCI_FILE"
+    cat > "$LISTFILE" <<'EOF'
+	Description: Gen_3GPP
+	Size:        24772
+	Status:      Active
+	Version:     0x2010809
+	ID:          33:33
+EOF
+    run_mcfg generic/common/row/gen_3gpp/mcfg_sw.mbn
+    lacks "$LOG" "LOAD" "official Gen_3GPP active needs no upload"
+    lacks "$LOG" "ACTIVATE" "official Gen_3GPP active needs no activation"
+    has "$VOLTE_LOG" "VOLTE apply --restart" "volte-setup is still ensured when Gen_3GPP is active"
+    [ "$(cat "$NVDIR/val")" = 05 ] \
+        && ok "auto-selection is left alone when Gen_3GPP is already active" \
+        || bad "auto-selection is left alone when Gen_3GPP is already active"
+}
+
+t_mcfg_generic_row_voice_disabled_noop() {
+    setup_mcfg
+    mkdir -p "$MCFG_DIR/mcfg_sw/generic/common/row/gen_3gpp"
+    dd if=/dev/zero of="$MCFG_DIR/mcfg_sw/generic/common/row/gen_3gpp/mcfg_sw.mbn" \
+        bs=24772 count=1 2>/dev/null
+    export VOLTE_SETUP_BIN="$TMP/bin/volte-setup" VOLTE_LOG="$TMP/volte"
+    : > "$VOLTE_LOG"
+    printf 'ufivoice.main.volte=0\n' >> "$UCI_FILE"
+    cat > "$LISTFILE" <<'EOF'
+	Description: ROW_Generic_3GPP
+	Size:        8984
+	Status:      Active
+	Version:     0x2010801
+	ID:          11:11
+EOF
+    run_mcfg generic/common/row/gen_3gpp/mcfg_sw.mbn
+    lacks "$LOG" "LOAD" "voice-disabled boards do not upload Gen_3GPP"
+    lacks "$LOG" "ACTIVATE" "voice-disabled boards do not activate Gen_3GPP"
+    lacks "$VOLTE_LOG" "VOLTE" "voice-disabled boards do not touch IMS EFS"
+    [ "$(cat "$NVDIR/val")" = 05 ] \
+        && ok "auto-selection is left alone when IMS voice is disabled" \
+        || bad "auto-selection is left alone when IMS voice is disabled"
+}
+
+t_mcfg_generic_row_activates_existing_official() {
+    setup_mcfg
+    mkdir -p "$MCFG_DIR/mcfg_sw/generic/common/row/gen_3gpp"
+    dd if=/dev/zero of="$MCFG_DIR/mcfg_sw/generic/common/row/gen_3gpp/mcfg_sw.mbn" \
+        bs=24772 count=1 2>/dev/null
+    export VOLTE_SETUP_BIN="$TMP/bin/volte-setup" VOLTE_LOG="$TMP/volte"
+    : > "$VOLTE_LOG"
+    printf 'ufivoice.main.volte=1\n' >> "$UCI_FILE"
+    cat > "$LISTFILE" <<'EOF'
+	Description: ROW_Generic_3GPP
+	Size:        8984
+	Status:      Active
+	Version:     0x2010801
+	ID:          11:11
+	Description: Gen_3GPP
+	Size:        24772
+	Status:      Inactive
+	Version:     0x2010809
+	ID:          44:44
+EOF
+    run_mcfg generic/common/row/gen_3gpp/mcfg_sw.mbn
+    lacks "$LOG" "LOAD" "an existing official Gen_3GPP is reused, not uploaded"
+    has "$LOG" "ACTIVATE software,44:44" "the existing official Gen_3GPP is activated"
+    lacks "$LOG" "ACTIVATE software,11:11" "the stripped ROW fallback is not activated"
+    has "$VOLTE_LOG" "VOLTE apply --restart" "IMS EFS is applied after activating Gen_3GPP"
+}
+
 # The NV item is only restored when this package is the one that cleared it.
 t_mcfg_restore_only_when_owned() {
     setup_mcfg
@@ -1245,6 +1382,10 @@ run_suite() {
     t_mcfg_uploads_when_absent
     t_mcfg_off_is_noop
     t_mcfg_ims_present_skips
+    t_mcfg_generic_row_activates_official_and_voice
+    t_mcfg_generic_row_official_active_runs_voice
+    t_mcfg_generic_row_voice_disabled_noop
+    t_mcfg_generic_row_activates_existing_official
     t_mcfg_restore_only_when_owned
     t_mcfg_restore_command
     t_mcfg_restore_names_only_uploaded
@@ -1354,6 +1495,14 @@ self_check() {
     cp "$SCRIPT" "$mutant"
     sed -i 's/if \[ "$capability_read_ok" = "0" \]; then/if false; then/' "$mutant"
     verify_mutant 'a failed capability read overwrites known-good mode'
+
+    cp "$SCRIPT" "$mutant"
+    sed -i 's/if \[ "\$rel" = "\$GENERIC_ROW_MBN" \]; then/if false; then/g' "$mutant"
+    verify_mutant 'the stripped ROW fallback counts as official Gen_3GPP'
+
+    cp "$SCRIPT" "$mutant"
+    sed -i 's/provision_generic_row_voice "\$qmi"/:/g' "$mutant"
+    verify_mutant 'Gen_3GPP IMS EFS setup is skipped'
 
     rm -f "$mutant"
     return "$failed"

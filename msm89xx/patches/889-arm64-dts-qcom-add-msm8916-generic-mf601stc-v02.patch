@@ -31,6 +31,11 @@
 +	 * OCV curve decoded from the stock profile 'qrd_skub_4v2_1400mAh'
 +	 * (25 C column).  The vendor reference profile is for a 1400 mAh cell,
 +	 * so only the design capacity is changed to the fitted 3000 mAh pack.
++	 *
++	 * Stock Android sets max-voltage-uv = 4.20 V and charger vddmax-mv =
++	 * 4200 (vddsafe-mv = 4350).  Keep that 4.20 V charge target while
++	 * using the 4.35 V cell rating as the design maximum, so the gauge
++	 * does not raise a false Over voltage health flag at 4.2 V.
 +	 */
 +	battery: battery {
 +		compatible = "simple-battery";
@@ -38,7 +43,7 @@
 +		voltage-max-design-microvolt = <4350000>;
 +		charge-full-design-microamp-hours = <3000000>;
 +		charge-term-current-microamp = <100000>;
-+		constant-charge-voltage-max-microvolt = <4350000>;
++		constant-charge-voltage-max-microvolt = <4200000>;
 +		ocv-capacity-celsius = <(-20) 0 25 40 60>;
 +		ocv-capacity-table-0 =
 +			<4189000 100>, <4073000 95>, <4044000 90>, <4039000 85>,

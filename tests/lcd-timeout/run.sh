@@ -34,7 +34,10 @@ run_case() {
 	T=$(mktemp -d /tmp/lcd-timeout-test.XXXXXX)
 	mkdir -p "$T/tmp/sysinfo" "$T/etc/init.d" "$T/bin"
 	printf '%s' "$1" > "$T/tmp/sysinfo/board_name"
-	if [ "$2" = "1" ]; then touch "$T/etc/init.d/lcd-control"; chmod +x "$T/etc/init.d/lcd-control"; fi
+	if [ "$2" = "1" ]; then
+		touch "$T/etc/init.d/lcd-control" "$T/etc/init.d/lcd-dashboard"
+		chmod +x "$T/etc/init.d/lcd-control" "$T/etc/init.d/lcd-dashboard"
+	fi
 	cat > "$T/bin/uci" <<'EOF'
 #!/bin/sh
 # Stub uci: record `set` commands; commit is a no-op.
@@ -63,6 +66,8 @@ assert_status "right board exits 0" 0 "$RC"
 # The shell strips quotes before uci sees them, so the stub logs timeout=45.
 assert_eq "timeout is 45 s" "$(grep -c '^set lcd-control.general.timeout=45$' "$OUT" || true)" "1"
 assert_eq "uci commit runs" "$(grep -c '^commit lcd-control$' "$OUT" || true)" "1"
+assert_eq "MF601 dashboard defaults to compact layout" "$(grep -c '^set lcd-dashboard.main.layout=compact$' "$OUT" || true)" "1"
+assert_eq "dashboard uci commit runs" "$(grep -c '^commit lcd-dashboard$' "$OUT" || true)" "1"
 assert_eq "no 86400 (stay-lit) value" "$(grep -c "86400" "$OUT" || true)" "0"
 rm -f "$OUT"
 

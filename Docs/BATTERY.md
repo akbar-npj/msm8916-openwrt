@@ -2,7 +2,8 @@
 
 Seven boards carry a Li-ion pack: **mifib-v12** (4.2 V / 2150 mAh), **mf800b**
 (4.35 V / 2100 mAh), **mf800b-lcd** (4.2 V / 3650 mAh), **mifid**,
-**jz08c-v50**, **jz02** and **mf601stc-v02** (4.2 V / 3000 mAh).  Everything
+**jz08c-v50**, **jz02** and **mf601stc-v02** (4.2 V charge / 3000 mAh;
+4.35 V design ceiling).  Everything
 battery-related ships in one package,
 [`packages/luci-app-battery`](../packages/luci-app-battery/), which only the
 battery boards install — the others have no cell, so they get no LuCI page and
@@ -91,8 +92,12 @@ The 85 % hold still takes precedence: while held, `charge_enabled` is 0 and
 the current stays at the 90 mA floor.  The adaptive loop runs every 5 s and
 uses the PM8916 VADC channels (`iio:device0/in_voltage0_input` and
 `in_temp8_input`); missing VADC channels simply leave the voltage/thermal
-derating inactive.  Our own PM8916 patches and the **3000 mAh** MF601 DTS
-battery configuration stay unchanged; Null's 2100 mAh config is not used.
+derating inactive.  The MF601 DTS uses the stock Android 4.20 V charge limit
+(`constant-charge-voltage-max-microvolt = 4200000`, matching the spare
+unit's `max-voltage-uv`/charger `vddmax-mv`) with the 4.35 V cell rating as
+the design/health ceiling; kernel patch 896 makes `pm8916_lbc` prefer the
+explicit constant-charge voltage instead of treating the design maximum as
+the charge target.  Null's 2100 mAh config is not used.
 
 ---
 

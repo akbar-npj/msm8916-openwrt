@@ -274,6 +274,10 @@ return view.extend({
 					{ value: 'classic', title: _('Classic') },
 					{ value: 'modern', title: _('Modern (128x128 panels)') }
 				]),
+				selectField('layout', _('Layout'), [
+					{ value: 'standard', title: _('Standard (full 128x128)') },
+					{ value: 'compact', title: _('Compact (fits clipped bezels, 128x104)') }
+				]),
 				E('h3', {}, _('Notifications')),
 				boolCheck('notification.enabled', _('Show new SMS / incoming call popups'), ''),
 				numberField('notification.duration', _('Popup duration (seconds)'), '6')

@@ -5,4 +5,10 @@
 [ -x /etc/init.d/lcd-control ] || exit 0
 uci set lcd-control.general.timeout='45'
 uci commit lcd-control
+if [ -x /etc/init.d/lcd-dashboard ]; then
+	# The stock M9S-LCD bezel covers the bottom ~24 px of the panel; keep the
+	# whole dashboard visible in the compact 128x104 layout.
+	uci set lcd-dashboard.main.layout='compact'
+	uci commit lcd-dashboard
+fi
 exit 0
