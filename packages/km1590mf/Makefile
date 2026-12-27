@@ -171,10 +171,13 @@ define Package/km1590mf/install
 	$(INSTALL_DIR) $(1)/usr/share/cups/mime
 	$(INSTALL_DATA) ./files/km1590mf-postscript.convs \
 		$(1)/usr/share/cups/mime/km1590mf-postscript.convs
-	# application/pdf -> CUPS raster comes from the ghostscript package
-	# (usr/share/cups/mime/km1590mf.convs).  Do not ship a second copy here:
-	# km1590mf depends on ghostscript, and a duplicate file makes apk refuse
-	# the transaction with an overwrite conflict.
+	# application/pdf -> CUPS raster.  ghostscript's pdftoraster does the
+	# work, but nothing on this feed declares the conversion, so a PDF job
+	# would reach cupsd with no filter able to produce CUPS raster.  This
+	# rule belongs to this package (the driver's conversion chain); the
+	# ghostscript package must not also install it.
+	$(INSTALL_DATA) ./files/km1590mf.convs \
+		$(1)/usr/share/cups/mime/km1590mf.convs
 	# text/plain and bitmaps -> PDF, which the PDF rule then rasterises.
 	$(INSTALL_DATA) ./files/km1590mf-import.convs \
 		$(1)/usr/share/cups/mime/km1590mf-import.convs

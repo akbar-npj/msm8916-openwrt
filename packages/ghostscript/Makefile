@@ -21,7 +21,7 @@ include $(TOPDIR)/rules.mk
 PKG_NAME:=ghostscript
 PKG_VERSION:=10.04.0
 PKG_VERSION_LIBDIR:=10.04.0
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 
 PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
 PKG_SOURCE_URL:=https://github.com/ArtifexSoftware/ghostpdl-downloads/releases/download/gs10040/
@@ -62,8 +62,9 @@ the pagepro 1590MF filter consumes CUPS raster, and CUPS alone cannot turn
 a PDF into it.
 
 The bundled lcms2mt, jbig2dec and openjpeg sources are used, so no lcms2
-or libjbigkit package is required.  The package also installs the
-pdftoraster filter and the .convs rule that routes application/pdf to it.
+or libjbigkit package is required.  The package installs the pdftoraster
+filter; the km1590mf package supplies the .convs rule that routes
+application/pdf to it.
 endef
 
 define Build/Configure
@@ -133,10 +134,8 @@ define Package/ghostscript/install
 	$(INSTALL_DIR) $(1)/etc/cups
 	$(INSTALL_DIR) $(1)/usr/lib/cups/filter
 	$(INSTALL_BIN) ./files/pdftoraster $(1)/usr/lib/cups/filter/pdftoraster
-	$(INSTALL_DIR) $(1)/usr/share/cups/mime
-	# This package owns the PDF -> CUPS raster rule; km1590mf depends on
-	# ghostscript and must not install a second copy (apk overwrite conflict).
-	$(INSTALL_DATA) ./files/km1590mf.convs $(1)/usr/share/cups/mime/km1590mf.convs
+	# The application/pdf -> CUPS raster .convs rule is owned by km1590mf,
+	# which depends on this package; do not duplicate it here.
 endef
 
 $(eval $(call HostBuild))

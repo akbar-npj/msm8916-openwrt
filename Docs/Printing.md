@@ -54,8 +54,8 @@ text/plain, image/jpeg, image/png
 | :--- | :--- | :--- |
 | `cups-daemon` | `cupsd`, the web UI, `cupsd.conf` listening on `:631` | `cups-libs` |
 | `cups-client` | `lp`, `lpadmin`, `lpstat`, `cancel` | `cups-libs` |
-| `ghostscript` | `gs` with the `cups` device, `pdftoraster`, the `.convs` rule | `cups-libs`, freetype, fontconfig, tiff, jpeg, png, expat, zlib |
-| `km1590mf` | `rastertokm1590mf`, the four PPDs in `/usr/share/cups/model/` | `cups-libs`, `libstdcpp`, `ghostscript` |
+| `ghostscript` | `gs` with the `cups` device, `pdftoraster` | `cups-libs`, freetype, fontconfig, tiff, jpeg, png, expat, zlib |
+| `km1590mf` | `rastertokm1590mf`, the four PPDs in `/usr/share/cups/model/`, the `km1590mf.convs` rule (PDF → CUPS raster) | `cups-libs`, `libstdcpp`, `ghostscript` |
 | `km1590mf-sane` | SANE backend, `/etc/sane.d/km1590mf.conf`, udev rule | `libsane`, `libusb-1.0`, `libjpeg` |
 | `km1590mf-escl` | `escl_shim` (AirScan, HTTP and TLS), init script, UCI config | `zlib`, `libmbedtls` |
 | `sane-frontends` | `scanimage` (from the feed) | `libsane`, `libjpeg`, `libpng` |
