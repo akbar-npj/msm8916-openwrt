@@ -62,8 +62,10 @@ and update it when a unit arrives, dies or is repaired.
 | `jz02` | JZ02 Battery MiFi | `jz02,generic` | @GargoilXD | bench (@GargoilXD) | patch 868; `diffconfigs/jz02`; `sim-select`, `sim-test`, `20-usb0-bridge` |
 | `jz0145` | JZ0145 V33 Stick | `jz0145,v33` | @mskvortsov | bench (@mskvortsov) | patch 872; `diffconfigs/jz0145`; `Docs/Boards/JZ0145.md` |
 | `uf896` | UF896 (v1.1) | `uf896,v1.1` | @akbar-npj | **none — needs a tester** | patch 867; `diffconfigs/uf896` |
-| `mifid` | MIFID 4G MiFi | `mifid,generic` | @akbar-npj | **none — needs a tester** | patch 877; `diffconfigs/mifid` |
+| `mifid` | HM-MIFIB-V18 | `mifid,generic` | @akbar-npj, @naeternitas | bench (@naeternitas) | patch 877; `diffconfigs/mifid` |
 | `mf800b-lcd` | MF800B-LCD 4G MiFi | `mf800b-lcd,generic` | @leonid-dalin | bench | patches 883-886; `diffconfigs/mf800b-lcd`; `Docs/Boards/MF800B_LCD.md`; long-term field use planned |
+| `jz08c-v50` | JZ08C V50 | `jz08c-v50,generic` | @akbar-npj | bench (port hardware-tested by @ZuyVladislav) | patch 882; `diffconfigs/jz08c-v50`; `Docs/Boards/JZ08C_V50.md` |
+| `mf601stc-v02` | MF601STC_V02 — **experimental** | `mf601stc-v02,generic` | @akbar-npj | bench | patch 889; `diffconfigs/mf601stc-v02`; `Docs/Boards/MF601STC_V02*.md` |
 
 Boards with **no working unit** (`dead` or `none`) are still maintained — the
 code is kept current and the image builds — but nothing in a release has been
