@@ -23,6 +23,9 @@ load_refresh() {
 	local value
 	value=$(uci -q get lcd-dashboard.main.refresh 2>/dev/null)
 	case "$value" in ''|*[!0-9]*) value=5 ;; esac
+	while [ "${#value}" -gt 1 ] && [ "${value#0}" != "$value" ]; do
+		value=${value#0}
+	done
 	[ "$value" -ge 1 ] || value=5
 	refresh=$value
 }
