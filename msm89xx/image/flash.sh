@@ -153,7 +153,7 @@ select_gpt() {
         if [ ! -f "$f" ]; then
             continue
         fi
-        if [ -n "$BOARD_TOKEN" ] && [[ "$f" != *"$BOARD_TOKEN"* ]]; then
+        if [ -n "$BOARD_TOKEN" ] && [[ "$(board_token "$f")" != "$BOARD_TOKEN" ]]; then
             continue
         fi
         if ! size=$(gpt_sectors "$f"); then
@@ -267,11 +267,12 @@ show_menu() {
 
 find_image() {
     local dir="$1" pattern="$2" file
-    local -a args=(-maxdepth 1 -type f -name "$pattern")
-    # A directory can hold several boards' images; without this filter
-    # find(1) returns whichever name sorts first, i.e. the WRONG board.
-    [[ -n "$BOARD_TOKEN" ]] && args+=(-iname "*${BOARD_TOKEN}*")
-    file=$(find "$dir" "${args[@]}" 2>/dev/null | sort | head -n 1 || true)
+    file=$(find "$dir" -maxdepth 1 -type f -name "$pattern" 2>/dev/null \
+           | while read -r f; do
+                 if [[ -z "$BOARD_TOKEN" ]] || [[ "$(board_token "$f")" == "$BOARD_TOKEN" ]]; then
+                     printf '%s\n' "$f"
+                 fi
+             done | sort | head -n 1 || true)
     if [[ -z "${file:-}" ]]; then
         echo "[-] Error: Image not found with pattern: $pattern (board: ${BOARD_TOKEN:-any})" >&2
         return 1
@@ -304,7 +305,9 @@ board_token() {
     local base
     base=$(basename "${1:-}")
     base=${base#*-generic-}
-    printf '%s\n' "${base%%-squashfs-*}"
+    base=${base%%-squashfs-*}
+    base=${base%%-firmware.zip}
+    printf '%s\n' "$base"
 }
 
 # MF601 keeps its stock SBL1 and RPM.  The DragonBoard 410c copies in
@@ -364,7 +367,7 @@ detect_images_migrate() {
 
     select_gpt
 
-    if gpt_has_partition "$gpt_path" recovery && [[ -z "$recovery_path" ]]; then
+    if gpt_has_partition "$gpt_path" recovery && [[ ! -s "${recovery_path:-}" ]]; then
         die "this image's GPT has a 'recovery' partition but no matching recovery
     image was found in the current directory.
     Get recovery-${BOARD_TOKEN}.img from the release and re-run the script."
@@ -432,7 +435,7 @@ detect_images_repartition() {
     overlay. Rebuild the image with GPT_RECOVERY := 1 for this board
     (msm89xx/image/msm8916.mk)."
     fi
-    if [[ -z "$recovery_path" ]]; then
+    if [[ ! -s "${recovery_path:-}" ]]; then
         die "no recovery image found in $(pwd) (expected: recovery-${BOARD_TOKEN}.img).
     Repartitioning would create an empty 'recovery' partition.
     Get recovery-${BOARD_TOKEN}.img from the release and re-run the script."
@@ -1120,13 +1123,13 @@ flash_recovery() {
         echo "[!] No recovery partition - nothing to flash"
         return 0
     fi
-    if [[ -z "$recovery_path" ]]; then
+    if [[ ! -s "${recovery_path:-}" ]]; then
         if [[ "$required" == "required" ]]; then
-            die "this image's GPT has a 'recovery' partition but no recovery
-    image was found in the current directory (pattern: *recovery*.img).
-    Get recovery-<board>.img from the release and re-run the script."
+            die "this image's GPT has a 'recovery' partition but no usable recovery
+    image was found in the current directory.
+    Get recovery-${BOARD_TOKEN}.img from the release and re-run the script."
         fi
-        echo "[!] WARNING: recovery partition present but no *recovery*.img
+        echo "[!] WARNING: recovery partition present but no usable *recovery*.img
     found in the current directory - the rescue image was NOT updated."
         return 0
     fi

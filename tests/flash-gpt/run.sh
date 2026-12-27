@@ -36,6 +36,7 @@ setup() {
 
     printf 'sectors:0x748000\np13 boot\np14 rootfs\np15 rootfs_data\np16 misc\np17 recovery\n' > "$TMP/dump-gated"
     printf 'sectors:0x748000\np13 boot\np14 rootfs\np15 rootfs_data\n' > "$TMP/dump-ungated"
+    printf 'sectors:0x710000\np13 boot\np14 rootfs\np15 rootfs_data\np16 misc\np17 recovery\n' > "$TMP/dump-small"
 
     cat > "$TMP/bin/edl" <<'EOF'
 #!/bin/sh
@@ -542,6 +543,14 @@ new_recovery_dir() {
     printf 'placeholder\n' > "$d/msm8916-openwrt-msm89xx-msm8916-generic-$board-squashfs-system.img"
 }
 
+make_small_gpt() {
+    local d="$1" board="$2"
+    local -a parts=(boot rootfs rootfs_data)
+    if [ "$3" = gated ]; then parts+=(misc recovery); fi
+    make_gpt_parts "$d/msm8916-openwrt-msm89xx-msm8916-generic-$board-squashfs-gpt-7405568.bin" \
+        7405568 "${parts[@]}"
+}
+
 run_flash_mode() {
     (
         cd "$1" || exit 99
@@ -549,7 +558,7 @@ run_flash_mode() {
         install_flash_stubs
         EDL_DUMP="$3"
         : > "$EDL_CALLS"
-        main --mode "$2" --yes
+        main --mode "$2" --yes "${@:4}"
     ) 2>&1
 }
 
@@ -641,6 +650,75 @@ t_recovery_prefix_sibling() {
         || bad "repartition writes nothing on prefix sibling" "$(mutating_edl_calls)"
 }
 
+t_board_mixed_assets() {
+    local d="$TMP/board-mixed" out rc
+    new_recovery_dir "$d" mf800b gated
+    new_recovery_dir "$d" mf800b-lcd gated
+    make_small_gpt "$d" mf800b gated
+    make_small_gpt "$d" mf800b-lcd gated
+    printf 'payload\n' > "$d/recovery-mf800b.img"
+    printf 'payload\n' > "$d/recovery-mf800b-lcd.img"
+    out=$(run_flash_mode "$d" migrate "$TMP/dump-small" --board mf800b); rc=$?
+    [ "$rc" = 0 ] && ok "--board migrates from a mixed directory" \
+        || bad "--board migrates from a mixed directory" "rc=$rc $out"
+    grep -Fq '[+] GPT:      msm8916-openwrt-msm89xx-msm8916-generic-mf800b-squashfs-gpt-7405568.bin' <<<"$out" \
+        && ok "--board selects its own small-eMMC GPT" \
+        || bad "--board selects its own small-eMMC GPT" "$out"
+    grep -Fq '[+] Boot:     msm8916-openwrt-msm89xx-msm8916-generic-mf800b-squashfs-boot.img' <<<"$out" \
+        && ok "--board selects its own boot image" \
+        || bad "--board selects its own boot image" "$out"
+    grep -Fq '[+] Rootfs:   msm8916-openwrt-msm89xx-msm8916-generic-mf800b-squashfs-system.img' <<<"$out" \
+        && ok "--board selects its own rootfs image" \
+        || bad "--board selects its own rootfs image" "$out"
+    grep -qx 'w recovery ./recovery-mf800b.img' "$EDL_CALLS" \
+        && ok "--board passes its own recovery to EDL" \
+        || bad "--board passes its own recovery to EDL" "$(cat "$EDL_CALLS")"
+    ! grep -q 'mf800b-lcd' <<<"$out" && ! grep -q 'mf800b-lcd' "$EDL_CALLS" \
+        && ok "no sibling board asset is selected" \
+        || bad "no sibling board asset is selected" "$out $(cat "$EDL_CALLS")"
+}
+
+t_board_sibling_fallback() {
+    local d="$TMP/board-fallback" out rc
+    new_recovery_dir "$d" mf800b gated
+    printf 'payload\n' > "$d/recovery-mf800b.img"
+    make_small_gpt "$d" mf800b-lcd gated
+    out=$(run_flash_mode "$d" migrate "$TMP/dump-small" --board mf800b); rc=$?
+    [ "$rc" -ne 0 ] && ok "sibling-only GPT fallback is refused" \
+        || bad "sibling-only GPT fallback is refused" "rc=$rc $out"
+    grep -Fq 'no GPT table here fits this device' <<<"$out" \
+        && ok "the refusal reports no fitting table" \
+        || bad "the refusal reports no fitting table" "$out"
+    [ -z "$(mutating_edl_calls)" ] && ok "sibling-only GPT fallback causes zero writes" \
+        || bad "sibling-only GPT fallback causes zero writes" "$(mutating_edl_calls)"
+    ! grep -q 'mf800b-lcd' <<<"$out" \
+        && ok "the sibling table is never chosen" \
+        || bad "the sibling table is never chosen" "$out"
+}
+
+t_empty_recovery() {
+    local d="$TMP/rec-empty" out rc
+    new_recovery_dir "$d" mf800b-lcd gated
+    : > "$d/recovery-mf800b-lcd.img"
+    out=$(run_flash_mode "$d" migrate "$TMP/dump-gated"); rc=$?
+    [ "$rc" -ne 0 ] && ok "empty required recovery is refused in migrate" \
+        || bad "empty required recovery is refused in migrate" "rc=$rc $out"
+    case "$out" in
+    *"recovery-mf800b-lcd.img"*) ok "the refusal names the expected recovery" ;;
+    *) bad "the refusal names the expected recovery" "$out" ;;
+    esac
+    [ -z "$(mutating_edl_calls)" ] && ok "empty required recovery yields zero writes" \
+        || bad "empty required recovery yields zero writes" "$(mutating_edl_calls)"
+    ! grep -q '^milestone:' <<<"$out" && ok "no write stage runs before the refusal" \
+        || bad "no write stage runs before the refusal" "$out"
+
+    out=$(run_flash_mode "$d" repartition "$TMP/dump-gated"); rc=$?
+    [ "$rc" -ne 0 ] && ok "empty required recovery is refused in repartition" \
+        || bad "empty required recovery is refused in repartition" "rc=$rc $out"
+    [ -z "$(mutating_edl_calls)" ] && ok "repartition yields zero writes on empty recovery" \
+        || bad "repartition yields zero writes on empty recovery" "$(mutating_edl_calls)"
+}
+
 t_recovery_shared_helper() {
     local d="$TMP/rec-shared" out rc
     new_recovery_dir "$d" mf800b-lcd gated
@@ -722,6 +800,9 @@ run_suite() {
     t_recovery_mixed
     t_recovery_ungated_gpt
     t_recovery_prefix_sibling
+    t_board_mixed_assets
+    t_board_sibling_fallback
+    t_empty_recovery
     t_recovery_shared_helper
     t_tree
     echo
@@ -745,7 +826,7 @@ self_check() {
     fi
 
     cp "$FLASH" "$mutant"
-    sed -i 's/^        if \[ -n "\$BOARD_TOKEN" \] && \[\[ "\$f" != \*"\$BOARD_TOKEN"\* \]\]; then$/        if false; then/' "$mutant"
+    sed -i 's/^        if \[ -n "\$BOARD_TOKEN" \] && \[\[ "\$(board_token "\$f")" != "\$BOARD_TOKEN" \]\]; then$/        if false; then/' "$mutant"
     if FLASH="$mutant" bash "$0" >/dev/null 2>&1; then
         echo "  FAIL mutant 'another board table is used' was not caught"
         failed=$((failed + 1))
@@ -826,7 +907,7 @@ self_check() {
     fi
 
     cp "$FLASH" "$mutant"
-    sed -i 's/^    if gpt_has_partition "\$gpt_path" recovery && \[\[ -z "\$recovery_path" \]\]; then$/    if false; then/' "$mutant"
+    sed -i 's/^    if gpt_has_partition "\$gpt_path" recovery && \[\[ ! -s "\${recovery_path:-}" \]\]; then$/    if false; then/' "$mutant"
     if FLASH="$mutant" bash "$0" >/dev/null 2>&1; then
         echo "  FAIL mutant 'a late recovery refusal' was not caught"
         failed=$((failed + 1))
@@ -835,12 +916,39 @@ self_check() {
     fi
 
     cp "$FLASH" "$mutant"
-    sed -i 's#-f "\$dir/\$exact"#-f "$dir/$exact" || -n "$(find "$dir" -maxdepth 1 -type f -name '\''recovery-*.img'\'' | head -n 1)"#' "$mutant"
+    sed -i 's#^    local dir="\$1" exact="\$2"$#    local dir="$1" exact="$2"; exact=$(find "$dir" -maxdepth 1 -type f -name "recovery-*.img" | sort | head -n 1); exact=${exact\#./}#' "$mutant"
     if FLASH="$mutant" bash "$0" >/dev/null 2>&1; then
         echo "  FAIL mutant 'another board recovery is selected' was not caught"
         failed=$((failed + 1))
     else
         echo "  ok   mutant 'another board recovery is selected' caught"
+    fi
+
+    cp "$FLASH" "$mutant"
+    sed -i 's#^    if gpt_has_partition "\$gpt_path" recovery && \[\[ ! -s "\${recovery_path:-}" \]\]; then$#    if gpt_has_partition "$gpt_path" recovery \&\& [[ -z "${recovery_path:-}" ]]; then#' "$mutant"
+    if FLASH="$mutant" bash "$0" >/dev/null 2>&1; then
+        echo "  FAIL mutant 'an empty required recovery is accepted' was not caught"
+        failed=$((failed + 1))
+    else
+        echo "  ok   mutant 'an empty required recovery is accepted' caught"
+    fi
+
+    cp "$FLASH" "$mutant"
+    sed -i 's/^        if \[ -n "\$BOARD_TOKEN" \] && \[\[ "\$(board_token "\$f")" != "\$BOARD_TOKEN" \]\]; then$/        if false; then/' "$mutant"
+    if FLASH="$mutant" bash "$0" >/dev/null 2>&1; then
+        echo "  FAIL mutant 'the GPT fallback ignores --board' was not caught"
+        failed=$((failed + 1))
+    else
+        echo "  ok   mutant 'the GPT fallback ignores --board' caught"
+    fi
+
+    cp "$FLASH" "$mutant"
+    sed -i 's/^                 if \[\[ -z "\$BOARD_TOKEN" \]\] || \[\[ "\$(board_token "\$f")" == "\$BOARD_TOKEN" \]\]; then$/                 if true; then/' "$mutant"
+    if FLASH="$mutant" bash "$0" >/dev/null 2>&1; then
+        echo "  FAIL mutant 'find_image ignores --board' was not caught"
+        failed=$((failed + 1))
+    else
+        echo "  ok   mutant 'find_image ignores --board' caught"
     fi
 
     cp "$MK" "$mutant"
