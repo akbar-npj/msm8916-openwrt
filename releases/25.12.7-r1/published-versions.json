@@ -1,0 +1,23 @@
+{
+  "updated": "2026-12-27",
+  "packages": {
+    "ufi-voice-asterisk": "1.0-r29",
+    "km1590mf-sane": "1.0.0-r2",
+    "luci-app-ufi-voice": "1.0-r5",
+    "cups-daemon": "2.4.20-r10",
+    "uci-usb-gadget": "1.0.0-r6",
+    "msm89xx-scripts": "1.0-r32",
+    "luci-app-wifi-sta": "1.0-r12",
+    "luci-app-led-setup": "1.0-r6",
+    "luci-app-firmware-upgrade": "1.0-r6",
+    "lcd-dashboard": "1.0-r6",
+    "km1590mf-escl": "1.0.0-r5",
+    "km1590mf": "1.0.0-r7",
+    "base-files": "1724~981c978eff",
+    "qcom-carrier-autocfg": "1.0.0-r7",
+    "msm89xx-firmware-upgrade": "1.0-r20",
+    "msm-firmware-dumper": "1.1-r4",
+    "luci-app-update-notify": "1.0-r16",
+    "luci-app-lcd-dashboard": "1.0-r4"
+  }
+}

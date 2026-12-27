@@ -1,0 +1,15 @@
+{
+  "build": "25.12.7-r1",
+  "hotfixes": [
+    {
+      "id": "2026-12-27-msm89xx-scripts",
+      "package": "msm89xx-scripts",
+      "version": "1.0-r32",
+      "title": "Keep Tailscale enabled after restoring a config on a clean flash and across sysupgrade",
+      "restart": [
+        "tailscale-service-sync"
+      ],
+      "published": "2026-12-27"
+    }
+  ]
+}
