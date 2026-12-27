@@ -36,6 +36,7 @@
 867-arm64-dts-qcom-add-msm8916-generic-uf896.patch
 868-arm64-dts-qcom-add-msm8916-generic-jz02.patch
 874-bam-dmux-pc-irq-recheck-state-under-lock.patch
+895-bam-dmux-ack-notoggle-pc-reconcile.patch
 834-arm64-dts-qcom-msm8916-cpu-interconnect.patch
 838-arm64-dts-qcom-msm8916-cpu-opp-max-800mhz.patch
 841-soc-qcom-spm-v3.0-set-vdd.patch
