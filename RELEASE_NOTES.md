@@ -96,6 +96,12 @@
     now activate the official IMS-capable `Gen_3GPP` MCFG instead of the
     stripped `ROW_Generic_3GPP` fallback, and run `volte-setup` when
     `ufi-voice` VoLTE is enabled.
+  - **Carrier auto-provisioning fixes (#261)** — `cycle_modem_radio()` now
+    re-enables the modem after the low-power cycle, roaming serving-PLMN
+    operator mismatches no longer force a cache flush, and the main loop
+    compares `LAST_OPERATOR_CODE`/`LAST_IMSI` before updating them so SIM
+    swaps take the hot-swap path. The LTE-only radio-mode check and
+    unknown-carrier IPv4 preservation from #246 are also in this rebuild.
 
 - 🧪 **Validation** — `mifib-v12` on 25.12.7-r1 with its restored r9 config
   passed 10/10 normal `sync; reboot` cycles (46–52 s per boot, zero
