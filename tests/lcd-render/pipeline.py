@@ -222,6 +222,20 @@ def test_long_page_list(harness):
     print("ok long-page-list")
 
 
+def test_layout_setting(harness):
+    harness.ctl_set("layout=compact", "colour_order=rgb")
+    assert harness.uci_get("lcd-dashboard.main.layout") == "compact"
+    assert harness.read_view()["layout"] == "compact"
+    result = subprocess.run(["sh", str(harness.ctl), "--set", "layout=wide"],
+                            env=harness.env, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, timeout=30)
+    assert result.returncode != 0, result.stdout
+    assert b"bad layout" in result.stdout, result.stdout
+    harness.ctl_set("layout=standard")
+    assert harness.read_view()["layout"] == "standard"
+    print("ok layout-setting")
+
+
 def test_rotation_booleans(harness):
     for key, other in (("tile_rotate", "bottom_rotate"),
                        ("bottom_rotate", "tile_rotate")):
@@ -433,6 +447,7 @@ def main():
         (tmp / "ctl").mkdir()
         harness = Harness(tmp / "ctl")
         test_long_page_list(harness)
+        test_layout_setting(harness)
         test_rotation_booleans(harness)
         test_collector_sources(harness)
         test_daemon_cadence(tmp)

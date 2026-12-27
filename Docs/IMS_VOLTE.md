@@ -71,9 +71,14 @@ Short version:
 
 ### 2.1 Modem profile
 
-Use the generic ROW MCFG referenced by `volte-setup`; it must include IMS
-support and the settings required by the target network. Keep network-specific
-profile data device-local and out of shared configuration or documentation.
+Use the official generic ROW `Gen_3GPP` MCFG referenced by `volte-setup`; it
+must include IMS support and the settings required by the target network. The
+stripped `ROW_Generic_3GPP` fallback has no IMS configuration. When
+`ufi-voice` is installed and `ufivoice.main.volte=1`, `qcom-carrier-autocfg`
+activates the packaged `generic/common/row/gen_3gpp/mcfg_sw.mbn` for unknown
+carriers and generic ROW rows and runs `volte-setup apply --restart`. Keep
+network-specific profile data device-local and out of shared configuration or
+documentation.
 
 ### 2.2 EFS items
 

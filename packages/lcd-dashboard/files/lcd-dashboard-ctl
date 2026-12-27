@@ -39,6 +39,8 @@ set_one() {
 			case "$val" in bgr|rgb) ;; *) echo "bad colour order for $key (want bgr|rgb)" >&2; return 1 ;; esac ;;
 		icon_set)
 			case "$val" in classic|modern) ;; *) echo "bad icon set for $key (want classic|modern)" >&2; return 1 ;; esac ;;
+		layout)
+			case "$val" in standard|compact) ;; *) echo "bad layout for $key (want standard|compact)" >&2; return 1 ;; esac ;;
 		lang)
 			case "$val" in en|ru) ;; *) echo "bad language for $key (want en|ru)" >&2; return 1 ;; esac ;;
 		color_*)
@@ -70,7 +72,7 @@ set_one() {
 case "$cmd" in
 	--show)
 		# One tab-separated "key<TAB>value" line per setting.
-		for k in enabled refresh rotation colour_order icon_set lang color_top_bg color_top_fg color_mid_bg \
+		for k in enabled refresh rotation colour_order icon_set layout lang color_top_bg color_top_fg color_mid_bg \
 		         color_bottom_bg color_bottom_fg color_tile_on color_tile_off \
 		         color_popup_bg color_popup_fg top_left top_right tile1 tile2 \
 		         tile3 tile4 bottom1 bottom2 custom1 custom2 tile_rotate tile_pages bottom_rotate bottom_pages rotate_interval \
@@ -122,6 +124,7 @@ case "$cmd" in
 		esac
 		uci set lcd-dashboard.main.colour_order=$reset_order
 		uci set lcd-dashboard.main.icon_set=$reset_icons
+		uci set lcd-dashboard.main.layout=standard
 		uci set lcd-dashboard.main.lang=en
 		uci set lcd-dashboard.main.color_top_bg=#3fb34f
 		uci set lcd-dashboard.main.color_top_fg=#ffffff

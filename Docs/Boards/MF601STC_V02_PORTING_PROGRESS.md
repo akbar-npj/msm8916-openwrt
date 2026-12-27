@@ -1922,9 +1922,17 @@ changed):
   and promoted it to production after CI + bench validation; earlier `r1`
   test-build devices must reflash manually because the version is unchanged.
 
-- PR #247 user-feedback audit folded into the rebuild: battery DTS limits
-  raised to 4.35 V (ArgynSys verified), PBL `FORCE_USB_BOOT`/`FB` test-pad EDL
-  entry documented, MF601 `kmod-nf-conntrack-netlink=y` and `ip-full` enabled.
-  Remaining feedback items not changed here are recorded in the PR audit:
-  MPSS auth retry script, watchdog SSR retry/board default, diag_efs 0x7d
-  escaping, IMS MCFG MF601 guard, and compact LCD layout.
+- PR #247 user-feedback audit folded into the rebuild: battery DTS now matches
+  the spare stock Android unit at `192.168.100.1` (generic vendor reference
+  `qrd_skub_4v2_1400mAh`; physical pack is 3000 mAh and design capacity/OCV
+  stay at 3000 mAh; `max-voltage-uv=4200000`, `vddmax-mv=4200`,
+  `vddsafe-mv=4350`): patch 896
+  makes `pm8916_lbc` use `constant-charge-voltage-max-microvolt`, so MF601
+  keeps the 4.20 V charge target with a 4.35 V design/health ceiling. PBL
+  `FORCE_USB_BOOT`/`FB` test-pad EDL entry documented, `kmod-nf-conntrack-netlink=y`
+  and `ip-full` enabled, a compact 128×104 `lcd-dashboard` layout added and
+  selected by default on MF601 for the M9S-LCD bezel, and generic/unknown
+  carrier MCFG handling now activates the official `Gen_3GPP` profile plus
+  `volte-setup` IMS EFS items when `ufi-voice` VoLTE is enabled. Remaining
+  feedback items not changed here are recorded in the PR audit: MPSS auth
+  retry script, watchdog SSR retry/board default, and diag_efs 0x7d escaping.

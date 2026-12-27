@@ -921,6 +921,8 @@ int main(int argc, char **argv)
 	char alert_text[16] = "";
 	int i, lang_ru = 0, icons_128x128, alert_kind = 0;
 	int left_scale = 2, left_max_width = 0;
+	int compact, top_h, mid_y, mid_h, bot_y, bot_h;
+	int top_text_y, label_y, icon_shift, bot_line1, bot_line2;
 
 	/* Board gate: the renderer is harmless if fb0 is missing or not ours. */
 	if (fb_open() < 0)
@@ -972,6 +974,20 @@ int main(int argc, char **argv)
 
 	/* Colour order: "bgr" (the default) swaps red and blue, "rgb" does not. */
 	colour_order_rgb = !strcmp(V("colour_order", "bgr"), "rgb");
+
+	/* Compact layout fits the whole dashboard in the top 104 rows, for
+	 * housings whose bezel covers the bottom ~24 px of the panel. */
+	compact = !strcmp(V("layout", "standard"), "compact");
+	top_h = compact ? 28 : 32;
+	mid_y = compact ? 28 : 32;
+	mid_h = compact ? 39 : 48;
+	bot_y = compact ? 67 : 80;
+	bot_h = compact ? 37 : 48;
+	top_text_y = compact ? 7 : 12;
+	label_y = compact ? 59 : 64;
+	icon_shift = compact ? -5 : 0;
+	bot_line1 = compact ? 71 : 92;
+	bot_line2 = compact ? 87 : 112;
 
 	top_bg   = parse_colour(V("color_top_bg",   "#3fb34f"), 0x3fb34f);
 	top_fg   = parse_colour(V("color_top_fg",   "#ffffff"), 0xffffff);
@@ -1044,9 +1060,9 @@ int main(int argc, char **argv)
 
 	/* clear + three bands */
 	rect(0, 0, W, H, 0);
-	rect(0, 0,   W, 32, top_bg);
-	rect(0, 32,  W, 48, mid_bg);
-	rect(0, 80,  W, 48, bot_bg);
+	rect(0, 0,    W, top_h, top_bg);
+	rect(0, mid_y, W, mid_h, mid_bg);
+	rect(0, bot_y, W, bot_h, bot_bg);
 
 	/* top band: signal bars on the left, status text on the right */
 	v = slot[0];
@@ -1055,11 +1071,12 @@ int main(int argc, char **argv)
 	} else if (!strcmp(v, "signal")) {
 		int lvl = atoi_safe(S("signal", "-1"), -1);
 		/* Bars only: the operator zone to the right owns the text area. */
-		icon_signal(3, 5, lvl, top_fg, (top_bg >> 1) & 0x7f7f7f);
+		icon_signal(3, compact ? 3 : 5, lvl, top_fg,
+			    (top_bg >> 1) & 0x7f7f7f);
 	} else if (left_scale == 1) {
-		draw_text_fitted(3, 12, S(v, ""), 1, top_fg, left_max_width);
+		draw_text_fitted(3, top_text_y, S(v, ""), 1, top_fg, left_max_width);
 	} else {
-		draw_text(3, 12, S(v, ""), 2, top_fg);
+		draw_text(3, top_text_y, S(v, ""), 2, top_fg);
 	}
 	{
 		const char *r = slot[1];
@@ -1072,7 +1089,8 @@ int main(int argc, char **argv)
 			snprintf(buf, sizeof(buf), "%s", op);
 			t = buf;
 		}
-		draw_text_centred(64, alert_kind ? 17 : 12, 60, t, 2, top_fg);
+		draw_text_centred(64, alert_kind ? (compact ? 13 : 17) : top_text_y,
+				  60, t, 2, top_fg);
 	}
 
 	/* A hidden SMS or call source gets the readable top-band plate.  An
@@ -1086,7 +1104,7 @@ int main(int argc, char **argv)
 	for (i = 0; i < 4; i++) {
 		const char *src = slot[2 + i];
 		int tx = i * 32;
-		int icon_y = icons_128x128 ? 37 : 34;
+		int icon_y = (icons_128x128 ? 37 : 34) + icon_shift;
 		int on = 0, pct = 0;
 		char label[16] = "";
 		uint32_t ic;
@@ -1147,7 +1165,7 @@ int main(int argc, char **argv)
 			if (icons_128x128)
 				icon_vpn_shield(tx + 7, icon_y, ic, mid_bg);
 			else
-				icon_vpn(tx + 8, icons_128x128 ? 37 : 30, ic);
+				icon_vpn(tx + 8, (icons_128x128 ? 37 : 30) + icon_shift, ic);
 			snprintf(label, sizeof(label), "%s", on ? "VPN" : (lang_ru ? "ВЫКЛ" : "OFF"));
 		} else if (!strcmp(src, "cpu_temp")) {
 			int t = atoi_safe(S("cpu_temp", "-1"), -1);
@@ -1157,7 +1175,8 @@ int main(int argc, char **argv)
 				snprintf(val, sizeof(val), "%s", lang_ru ? "Н/Д" : "N/A");
 			else
 				snprintf(val, sizeof(val), "%dC", t);
-			draw_text_centred(tx + 1, icons_128x128 ? 43 : 40, 30, val, 1, ic);
+			draw_text_centred(tx + 1, (icons_128x128 ? 43 : 40) + icon_shift,
+					  30, val, 1, ic);
 			snprintf(label, sizeof(label), "%s", lang_ru ? "ТЕМП" : "TEMP");
 		} else if (!strcmp(src, "sms")) {
 			int n = atoi_safe(S("sms_unread", "-1"), -1);
@@ -1184,10 +1203,10 @@ int main(int argc, char **argv)
 		} else {
 			ic = tile_on;
 			snprintf(label, sizeof(label), "%.12s", S(src, ""));
-			draw_text_centred(tx + 1, 40, 30, label, 1, ic);
+			draw_text_centred(tx + 1, 40 + icon_shift, 30, label, 1, ic);
 			continue;
 		}
-		draw_text_centred(tx + 1, 64, 30, label, 1, ic);
+		draw_text_centred(tx + 1, label_y, 30, label, 1, ic);
 	}
 
 	/* bottom band: two text lines */
@@ -1209,8 +1228,8 @@ int main(int argc, char **argv)
 			snprintf(bufb, sizeof(bufb), "%s:%s", lang_ru ? "КЛЮЧ" : "KEY", S("key", ""));
 			tb = bufb;
 		}
-		draw_text_centred(0, 92, W, ta, 2, bot_fg);
-		draw_text_centred(0, 112, W, tb, 2, bot_fg);
+		draw_text_centred(0, bot_line1, W, ta, 2, bot_fg);
+		draw_text_centred(0, bot_line2, W, tb, 2, bot_fg);
 	}
 
 	/* notification overlay: expiry<TAB>text */

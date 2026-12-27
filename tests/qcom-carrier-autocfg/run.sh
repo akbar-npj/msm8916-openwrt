@@ -29,6 +29,7 @@ bad() { FAIL=$((FAIL + 1)); printf '  FAIL %s\n' "$1"; [ $# -gt 1 ] && printf ' 
 # --- fixture -----------------------------------------------------------------
 
 setup() {
+    [ -n "${TMP:-}" ] && rm -rf "$TMP"
     TMP="$(mktemp -d)"
     trap 'rm -rf "$TMP"' EXIT
     mkdir -p "$TMP/bin"
@@ -398,13 +399,14 @@ cache_kv() {
 }
 
 run_cache_check() {
+    local is_jio="$1" mode="$2" target_op="${3:-25020}"
     (
         load_script
         STORED_IMSI_FILE="$TMP/stored-imsi"
         flush_bearer_cache() { printf 'flush %s\n' "$*" >> "$CALLS"; }
         reset_baseband_cache() { printf 'reset %s\n' "$*" >> "$CALLS"; }
         check_and_flush_radio_cache modem internet.tele2.ru ipv4 fixture-sim \
-            25020 Generic "$1" "$2"
+            "$target_op" Generic "$is_jio" "$mode"
     ) >/dev/null 2>&1
 }
 
@@ -534,6 +536,62 @@ modem.generic.supported-modes.value[2]        : allowed: 3g, 4g; preferred: 4g"
     has "$CALLS" '^flush ' 'a configurable Jio modem with 3G still flushes'
 }
 
+# Issue #261: modem.3gpp.operator-code is the serving PLMN, so a roaming
+# network legitimately differs from the SIM's home operator-code.
+t_cache_roaming_operator_mismatch_no_flush() {
+    setup_cache
+    export CACHE_KV="$(cache_kv 'allowed: 3g, 4g; preferred: 4g')
+modem.3gpp.registration-state                     : roaming
+modem.generic.supported-modes.length            : 2
+modem.generic.supported-modes.value[1]        : allowed: 4g; preferred: none
+modem.generic.supported-modes.value[2]        : allowed: 3g, 4g; preferred: 4g"
+    run_cache_check 0 '3g|4g' 20801
+    lacks "$CALLS" '^flush ' 'a roaming serving PLMN does not trigger a flush'
+    lacks "$CALLS" '^reset ' 'a roaming serving PLMN does not power-cycle the modem'
+}
+
+t_cache_home_operator_mismatch_flushes() {
+    setup_cache
+    export CACHE_KV="$(cache_kv 'allowed: 3g, 4g; preferred: 4g')
+modem.3gpp.registration-state                     : home
+modem.generic.supported-modes.length            : 2
+modem.generic.supported-modes.value[1]        : allowed: 4g; preferred: none
+modem.generic.supported-modes.value[2]        : allowed: 3g, 4g; preferred: 4g"
+    run_cache_check 0 '3g|4g' 20801
+    has "$CALLS" '^flush ' 'a non-roaming operator mismatch still flushes'
+}
+
+# Issue #261: --set-power-state-on restores power but leaves the modem
+# disabled in ModemManager; cycle_modem_radio must explicitly enable it.
+t_cycle_modem_radio_enables_modem() {
+    setup
+    export STATE_FILE="$TMP/power-state"
+    cat > "$TMP/bin/mmcli" <<'EOF'
+#!/bin/sh
+printf 'MMCLI %s\n' "$*" >> "$CALLS"
+for a in "$@"; do
+    case "$a" in
+        --set-power-state-low) echo disabled > "$STATE_FILE" ;;
+        --set-power-state-on) : ;;
+        -e|--enable) echo enabled > "$STATE_FILE" ;;
+    esac
+done
+exit 0
+EOF
+    cat > "$TMP/bin/qmicli" <<'EOF'
+#!/bin/sh
+printf 'QMICLI %s\n' "$*" >> "$CALLS"
+[ "$(cat "$STATE_FILE" 2>/dev/null)" = enabled ]
+EOF
+    chmod +x "$TMP/bin/mmcli" "$TMP/bin/qmicli"
+    if ( load_script; cycle_modem_radio /org/freedesktop/ModemManager1/Modem/0 /dev/wwan0qmi0 ) >/dev/null 2>&1; then
+        ok 'cycle_modem_radio re-enables the disabled modem'
+    else
+        bad 'cycle_modem_radio left the modem disabled'
+    fi
+    has "$CALLS" 'MMCLI .* -e$' 'cycle_modem_radio invokes mmcli -e'
+}
+
 t_uz801_migration_two_passes() {
     setup
     printf 'yiming,uz801-v3\n' > "$BOARD_NAME_FILE"
@@ -572,6 +630,61 @@ EOF
         || bad 'the settled pass does not reload netifd'
 }
 
+# Issue #261: LAST_OPERATOR_CODE/LAST_IMSI used to be overwritten before the
+# if/elif that compares them.  An operator change with an unchanged IMSI must
+# take the HOT-SWAP branch, not the cache-mismatch branch.
+t_main_loop_detects_operator_change() {
+    setup
+    export STORED_IMSI_FILE="$TMP/stored-imsi" SCRIPT TMP
+    export OP_FILE="$TMP/op" IMSI_FILE="$TMP/imsi"
+    export LOOP_COUNT="$TMP/loop-count" MAIN_OUT="$TMP/main-out"
+    printf '25020\n' > "$OP_FILE"
+    printf 'fixture-imsi\n' > "$IMSI_FILE"
+    echo 0 > "$LOOP_COUNT"
+    cat > "$TMP/main-preamble" <<'EOF'
+QCOM_CARRIER_AUTOCFG_LIB_ONLY=1 . "$SCRIPT"
+STORED_IMSI_FILE="$TMP/stored-imsi"
+mmcli() {
+    case "$*" in
+        -L) printf '/org/freedesktop/ModemManager1/Modem/0\n' ;;
+        -i*) printf 'sim.properties.operator-code : %s\nsim.properties.operator-name : Test\nsim.properties.imsi : %s\n' "$(cat "$OP_FILE")" "$(cat "$IMSI_FILE")" ;;
+        -m*) printf 'modem.generic.sim : /org/freedesktop/ModemManager1/SIM/0\n' ;;
+    esac
+}
+lookup_carrier_profile() {
+    CARRIER_NAME=Generic
+    CARRIER_APN=internet
+    CARRIER_IPTYPE=ipv4
+    CARRIER_MODE=4g
+    CARRIER_MBN=generic/common/row/gen_3gpp/mcfg_sw.mbn
+}
+provision_carrier_mbn() { :; }
+check_and_flush_radio_cache() { :; }
+provision_network() { :; }
+provision_carrier_bands() { :; }
+connect_bearer() {
+    printf 'CONNECT %s\n' "$*" >> "$MAIN_OUT"
+    [ -n "$3" ] && printf '%s\n' "$3" > "$STORED_IMSI_FILE"
+}
+sleep() {
+    n=$(cat "$LOOP_COUNT")
+    n=$((n + 1))
+    echo "$n" > "$LOOP_COUNT"
+    if [ "$n" = 1 ]; then
+        echo 25002 > "$OP_FILE"
+        return 0
+    fi
+    exit 0
+}
+EOF
+    {
+        cat "$TMP/main-preamble"
+        sed -n '/^INITIAL_BOOT_PROVISION=1/,$p' "$SCRIPT"
+    } | bash -s > "$MAIN_OUT" 2>&1
+    has "$MAIN_OUT" 'HOT-SWAP: Live APN' 'an operator change with the same IMSI takes the hot-swap branch'
+    lacks "$MAIN_OUT" 'RADIO CACHE MISMATCH' 'an operator change is not misread as a cache mismatch'
+}
+
 # --- carrier MCFG fixtures (issue #206) --------------------------------------
 
 # Stubs for provision_carrier_mbn(): a QMI device, a PDC list, the NV item and
@@ -600,9 +713,36 @@ for a in "$@"; do
         --pdc-list-configs=software) cat "$LISTFILE"; exit 0 ;;
         --pdc-load-config=*)
             echo "LOAD" >> "$LOG"
-            printf '\tDescription: Commercial-CSFB-SS-CU\n\tSize:        19132\n\tStatus:      Inactive\n\tVersion:     0x2011555\n\tID:          33:33\n' >> "$LISTFILE"
+            printf '\tDescription: %s\n\tSize:        %s\n\tStatus:      Inactive\n\tVersion:     %s\n\tID:          33:33\n' \
+                "${LOAD_DESC:-Commercial-CSFB-SS-CU}" "${LOAD_SIZE:-19132}" \
+                "${LOAD_VERSION:-0x2011555}" >> "$LISTFILE"
             ;;
-        --pdc-activate-config=*) echo "ACTIVATE ${a#*=}" >> "$LOG" ;;
+        --pdc-activate-config=*)
+            echo "ACTIVATE ${a#*=}" >> "$LOG"
+            id="${a#*=}"; id="${id#software,}"
+            python3 - "$LISTFILE" "$id" <<'PY'
+import sys
+path, wid = sys.argv[1], sys.argv[2]
+blocks, cur = [], []
+for line in open(path).read().splitlines():
+    if line.lstrip().startswith("Description:") and cur:
+        blocks.append(cur); cur = []
+    cur.append(line)
+if cur:
+    blocks.append(cur)
+out = []
+for block in blocks:
+    bid = None
+    for line in block:
+        if line.lstrip().startswith("ID:"):
+            bid = line.strip().split(None, 1)[1]
+    for line in block:
+        if line.lstrip().startswith("Status:"):
+            line = "\tStatus:      " + ("Active" if bid == wid else "Inactive")
+        out.append(line)
+open(path, "w").write("\n".join(out) + "\n")
+PY
+            ;;
         --pdc-deactivate-config=*) echo "DEACTIVATE ${a#*=}" >> "$LOG" ;;
         --pdc-delete-config=*)
             id="${a#*=}"; id="${id#software,}"
@@ -642,8 +782,13 @@ EOF
 [ "${IMS:-0}" = 1 ] && echo "33 0 0 0 ims"
 exit 0
 EOF
+    cat > "$TMP/bin/volte-setup" <<'EOF'
+#!/bin/sh
+printf 'VOLTE %s\n' "$*" >> "$VOLTE_LOG"
+exit 0
+EOF
     chmod +x "$TMP/bin/ls" "$TMP/bin/qmicli" "$TMP/bin/diag_efs" \
-        "$TMP/bin/diag_logtool" "$TMP/bin/qrtr-lookup"
+        "$TMP/bin/diag_logtool" "$TMP/bin/qrtr-lookup" "$TMP/bin/volte-setup"
 }
 
 run_mcfg() {
@@ -1143,6 +1288,110 @@ EOF
     unset IMS
 }
 
+# Unknown carriers (and the other generic ROW rows) default to the official
+# Gen_3GPP MCFG.  The factory ROW_Generic_3GPP fallback is stripped (8984 B,
+# no IMS), so the packaged 24772-byte Gen_3GPP must be uploaded/activated and
+# volte-setup must write the IMS EFS items when ufi-voice is enabled.
+t_mcfg_generic_row_activates_official_and_voice() {
+    setup_mcfg
+    mkdir -p "$MCFG_DIR/mcfg_sw/generic/common/row/gen_3gpp"
+    dd if=/dev/zero of="$MCFG_DIR/mcfg_sw/generic/common/row/gen_3gpp/mcfg_sw.mbn" \
+        bs=24772 count=1 2>/dev/null
+    export LOAD_DESC=Gen_3GPP LOAD_SIZE=24772 LOAD_VERSION=0x2010809
+    export VOLTE_SETUP_BIN="$TMP/bin/volte-setup" VOLTE_LOG="$TMP/volte"
+    : > "$VOLTE_LOG"
+    printf 'ufivoice.main.volte=1\n' >> "$UCI_FILE"
+    cat > "$LISTFILE" <<'EOF'
+	Description: ROW_Generic_3GPP
+	Size:        8984
+	Status:      Active
+	Version:     0x2010801
+	ID:          11:11
+EOF
+    run_mcfg generic/common/row/gen_3gpp/mcfg_sw.mbn
+    has "$LOG" "LOAD" "official Gen_3GPP is uploaded over the stripped ROW fallback"
+    has "$LOG" "ACTIVATE software,33:33" "official Gen_3GPP is activated"
+    has "$VOLTE_LOG" "VOLTE apply --restart" "volte-setup writes the IMS EFS items"
+    [ "$(cat "$NVDIR/val")" = 00 ] \
+        && ok "auto-selection is cleared for the Gen_3GPP activation" \
+        || bad "auto-selection is cleared for the Gen_3GPP activation"
+}
+
+t_mcfg_generic_row_official_active_runs_voice() {
+    setup_mcfg
+    mkdir -p "$MCFG_DIR/mcfg_sw/generic/common/row/gen_3gpp"
+    dd if=/dev/zero of="$MCFG_DIR/mcfg_sw/generic/common/row/gen_3gpp/mcfg_sw.mbn" \
+        bs=24772 count=1 2>/dev/null
+    export VOLTE_SETUP_BIN="$TMP/bin/volte-setup" VOLTE_LOG="$TMP/volte"
+    : > "$VOLTE_LOG"
+    printf 'ufivoice.main.volte=1\n' >> "$UCI_FILE"
+    cat > "$LISTFILE" <<'EOF'
+	Description: Gen_3GPP
+	Size:        24772
+	Status:      Active
+	Version:     0x2010809
+	ID:          33:33
+EOF
+    run_mcfg generic/common/row/gen_3gpp/mcfg_sw.mbn
+    lacks "$LOG" "LOAD" "official Gen_3GPP active needs no upload"
+    lacks "$LOG" "ACTIVATE" "official Gen_3GPP active needs no activation"
+    has "$VOLTE_LOG" "VOLTE apply --restart" "volte-setup is still ensured when Gen_3GPP is active"
+    [ "$(cat "$NVDIR/val")" = 05 ] \
+        && ok "auto-selection is left alone when Gen_3GPP is already active" \
+        || bad "auto-selection is left alone when Gen_3GPP is already active"
+}
+
+t_mcfg_generic_row_voice_disabled_noop() {
+    setup_mcfg
+    mkdir -p "$MCFG_DIR/mcfg_sw/generic/common/row/gen_3gpp"
+    dd if=/dev/zero of="$MCFG_DIR/mcfg_sw/generic/common/row/gen_3gpp/mcfg_sw.mbn" \
+        bs=24772 count=1 2>/dev/null
+    export VOLTE_SETUP_BIN="$TMP/bin/volte-setup" VOLTE_LOG="$TMP/volte"
+    : > "$VOLTE_LOG"
+    printf 'ufivoice.main.volte=0\n' >> "$UCI_FILE"
+    cat > "$LISTFILE" <<'EOF'
+	Description: ROW_Generic_3GPP
+	Size:        8984
+	Status:      Active
+	Version:     0x2010801
+	ID:          11:11
+EOF
+    run_mcfg generic/common/row/gen_3gpp/mcfg_sw.mbn
+    lacks "$LOG" "LOAD" "voice-disabled boards do not upload Gen_3GPP"
+    lacks "$LOG" "ACTIVATE" "voice-disabled boards do not activate Gen_3GPP"
+    lacks "$VOLTE_LOG" "VOLTE" "voice-disabled boards do not touch IMS EFS"
+    [ "$(cat "$NVDIR/val")" = 05 ] \
+        && ok "auto-selection is left alone when IMS voice is disabled" \
+        || bad "auto-selection is left alone when IMS voice is disabled"
+}
+
+t_mcfg_generic_row_activates_existing_official() {
+    setup_mcfg
+    mkdir -p "$MCFG_DIR/mcfg_sw/generic/common/row/gen_3gpp"
+    dd if=/dev/zero of="$MCFG_DIR/mcfg_sw/generic/common/row/gen_3gpp/mcfg_sw.mbn" \
+        bs=24772 count=1 2>/dev/null
+    export VOLTE_SETUP_BIN="$TMP/bin/volte-setup" VOLTE_LOG="$TMP/volte"
+    : > "$VOLTE_LOG"
+    printf 'ufivoice.main.volte=1\n' >> "$UCI_FILE"
+    cat > "$LISTFILE" <<'EOF'
+	Description: ROW_Generic_3GPP
+	Size:        8984
+	Status:      Active
+	Version:     0x2010801
+	ID:          11:11
+	Description: Gen_3GPP
+	Size:        24772
+	Status:      Inactive
+	Version:     0x2010809
+	ID:          44:44
+EOF
+    run_mcfg generic/common/row/gen_3gpp/mcfg_sw.mbn
+    lacks "$LOG" "LOAD" "an existing official Gen_3GPP is reused, not uploaded"
+    has "$LOG" "ACTIVATE software,44:44" "the existing official Gen_3GPP is activated"
+    lacks "$LOG" "ACTIVATE software,11:11" "the stripped ROW fallback is not activated"
+    has "$VOLTE_LOG" "VOLTE apply --restart" "IMS EFS is applied after activating Gen_3GPP"
+}
+
 # The NV item is only restored when this package is the one that cleared it.
 t_mcfg_restore_only_when_owned() {
     setup_mcfg
@@ -1225,6 +1474,9 @@ run_suite() {
     t_cache_lte_only_policy_no_flush
     t_cache_real_mismatch_still_flushes
     t_cache_jio_control_still_flushes
+    t_cache_roaming_operator_mismatch_no_flush
+    t_cache_home_operator_mismatch_flushes
+    t_cycle_modem_radio_enables_modem
     t_uz801_migration_two_passes
     t_generated_multi_rat_is_canonical
     t_explicit_subset_not_accepted
@@ -1236,6 +1488,7 @@ run_suite() {
     t_mcfg_mode_inventory_change_reprovisioned
     t_jio_entry_honours_resolved_policy '3g|4g'
     t_jio_entry_honours_resolved_policy 4g
+    t_main_loop_detects_operator_change
     t_mcfg_factory_carrier_left_alone
     t_mcfg_activates_existing_without_upload
     t_mcfg_prefers_factory_config
@@ -1245,6 +1498,10 @@ run_suite() {
     t_mcfg_uploads_when_absent
     t_mcfg_off_is_noop
     t_mcfg_ims_present_skips
+    t_mcfg_generic_row_activates_official_and_voice
+    t_mcfg_generic_row_official_active_runs_voice
+    t_mcfg_generic_row_voice_disabled_noop
+    t_mcfg_generic_row_activates_existing_official
     t_mcfg_restore_only_when_owned
     t_mcfg_restore_command
     t_mcfg_restore_names_only_uploaded
@@ -1354,6 +1611,26 @@ self_check() {
     cp "$SCRIPT" "$mutant"
     sed -i 's/if \[ "$capability_read_ok" = "0" \]; then/if false; then/' "$mutant"
     verify_mutant 'a failed capability read overwrites known-good mode'
+
+    cp "$SCRIPT" "$mutant"
+    sed -i 's/if \[ "\$rel" = "\$GENERIC_ROW_MBN" \]; then/if false; then/g' "$mutant"
+    verify_mutant 'the stripped ROW fallback counts as official Gen_3GPP'
+
+    cp "$SCRIPT" "$mutant"
+    sed -i 's/provision_generic_row_voice "\$qmi"/:/g' "$mutant"
+    verify_mutant 'Gen_3GPP IMS EFS setup is skipped'
+
+    cp "$SCRIPT" "$mutant"
+    sed -i 's#mmcli -m "\$m_path" -e >/dev/null 2>&1 || true#:#' "$mutant"
+    verify_mutant 'radio cycle leaves the modem disabled'
+
+    cp "$SCRIPT" "$mutant"
+    sed -i 's/if \[ "\$reg_state" = "roaming" \]; then/if false; then/' "$mutant"
+    verify_mutant 'roaming operator mismatch flushes the cache'
+
+    cp "$SCRIPT" "$mutant"
+    sed -i 's/^\([[:space:]]*\)if \[ "\$INITIAL_BOOT_PROVISION" = "1" \]; then$/\1LAST_OPERATOR_CODE="$OP_CODE"\n\1LAST_IMSI="$IMSI"\n\1if [ "$INITIAL_BOOT_PROVISION" = "1" ]; then/' "$mutant"
+    verify_mutant 'main loop overwrites LAST values before comparing'
 
     rm -f "$mutant"
     return "$failed"

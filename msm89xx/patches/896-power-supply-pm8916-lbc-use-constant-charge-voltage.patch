@@ -1,0 +1,33 @@
+pm8916-lbc: use the battery's constant-charge voltage as the target
+
+The charger currently programmes its VDD_MAX register from the battery's
+voltage-max-design property.  That attribute is the health-check ceiling,
+not the charge target; simple-battery also carries the explicit
+constant-charge-voltage-max property for boards whose cell rating and
+stock charge limit differ.
+
+Prefer constant_charge_voltage_max_uv when the battery provides it and
+fall back to voltage_max_design_uv otherwise.  The existing clamp against
+qcom,fast-charge-safe-voltage still applies.  On MF601 this keeps the
+stock Android 4.20 V charge limit while allowing a 4.35 V design maximum
+without a false Over voltage health flag.
+
+--- a/drivers/power/supply/pm8916_lbc.c
++++ b/drivers/power/supply/pm8916_lbc.c
+@@ -413,7 +413,15 @@ static int pm8916_lbc_charger_probe(struct platform_device *pdev)
+ 	chg->online = !!(tmp & PM8916_LBC_USB_USBIN_VALID);
+ 	extcon_set_state_sync(chg->edev, EXTCON_USB, chg->online);
+ 
+-	chg->charge_voltage_max = chg->info->voltage_max_design_uv;
++	/*
++	 * voltage_max_design_uv is the cell/health ceiling; the charge target
++	 * is the explicit constant-charge voltage when the battery declares it.
++	 */
++	if (chg->info->constant_charge_voltage_max_uv > 0)
++		chg->charge_voltage_max = chg->info->constant_charge_voltage_max_uv;
++	else
++		chg->charge_voltage_max = chg->info->voltage_max_design_uv;
++
+ 	ret = pm8916_lbc_charger_configure(chg);
+ 	if (ret)
+ 		return ret;

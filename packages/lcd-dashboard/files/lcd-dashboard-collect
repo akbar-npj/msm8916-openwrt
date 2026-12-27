@@ -203,6 +203,9 @@ mv "$TMP" "$RUN/state"
 	iset=$(cfg icon_set)
 	case "$iset" in modern) ;; *) iset=classic ;; esac
 	echo "icon_set=$iset"
+	layout=$(cfg layout)
+	case "$layout" in compact) ;; *) layout=standard ;; esac
+	echo "layout=$layout"
 	lang=$(cfg lang)
 	case "$lang" in en|ru) ;; *) lang=en ;; esac
 	echo "lang=$lang"
