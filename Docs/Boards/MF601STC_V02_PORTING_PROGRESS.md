@@ -1905,3 +1905,19 @@ changed):
   `Docs/ANDROID_BOOTLOOP_RECOVERY.md` (MF601 `oem unlock` note), and board /
   release docs with stale counts or "next release" wording.
 - No bootloader or firmware code changed in this documentation-only commit.
+
+### T43 — 2026-12-28: stock-sbl1/rpm stability check; rebuilt 25.12.7-r1
+
+- Bench unit at `192.168.8.1` (`mf601stc-v02`, boot id
+  `5fb55ab5-7886-439a-a960-2b1e4b132741`): uptime **17 h 34 m** (`63,285 s`),
+  `bootstatus=0`, load normal, MemAvailable ~255 MiB, modem present, **0**
+  panic/Oops/WARNING signatures in the current `dmesg`. The pstore file is the
+  previous pre-flash boot ending in the deliberate EDL reboot, not a crash.
+- Live bootloader partitions match the saved stock copies: `sbl1`
+  `25c52297d27166a991aaabf083da828396e422508a4c89dfebde548bbc449fcf`,
+  `rpm` `490cf3531ba5cd0b441075dbba6fc2f9324ebc7fdd89ecc1ce3cf6f0404f116e`,
+  matching `/home/shaanair/mf601-ci-flash/saved/{sbl1,rpm}.bin`. The earlier
+  instability is attributed to flashing non-stock `sbl1`/`rpm`.
+- Rebuilt `25.12.7-r1` from current `main` (includes #256, #258, #259, #260)
+  and promoted it to production after CI + bench validation; earlier `r1`
+  test-build devices must reflash manually because the version is unchanged.

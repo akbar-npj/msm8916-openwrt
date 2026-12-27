@@ -324,10 +324,10 @@ frozen and re-attached unchanged to every release by the release workflow
 | `mf601stc-v02` | `mf601stc-v02.img` | 12 752 896 | `4318bb3253e5150b219a50781cee7af3c8ebb7a06f9b6fb2a5cde0bdab572801` | its own production `boot.img` (25.12.7-r1 build, 2026-12-26) | 2026-12-27 — p17 boot via `reboot-recovery -f`; SSH `192.168.10.1`, web UI (`Reboot to Fastboot`), fb0, **WiFi AP `OpenWrt-Recovery` on wlan0**, `reboot-edl`, fastboot from recovery (`/sbin/reboot-bootloader` + web action) and `fastboot reboot` back to production (`warn=0`) |
 
 `mf800b` and `jz02` also set `GPT_RECOVERY=1` but have **no frozen image
-yet**; those units are not ready to freeze one. `mf601stc-v02` is experimental
-(its random-corruption issue remains open), but its frozen recovery image is
-listed above and hardware-verified on 2026-12-27. The release flasher refuses
-repartitioning without an image for the selected board.
+yet**; those units are not ready to freeze one. `mf601stc-v02` uses the frozen
+recovery image listed above (hardware-verified on 2026-12-27); its stock
+`sbl1`/`rpm` must be preserved by `flash.sh --mode migrate`. The release flasher
+refuses repartitioning without an image for the selected board.
 
 **`jz0145` — read this before trusting its row.** The 2026-11-11 build that was
 verified on hardware (11 921 408 bytes, `22c7ce0d…`) was never published: the

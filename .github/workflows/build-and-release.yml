@@ -501,8 +501,8 @@ jobs:
           fi
           MERGE=""
           if [ -f "$PREV" ]; then MERGE="--merge $PREV"; fi
-          # A board-specific warning shown on the LuCI upgrade page and in the
-          # firmware-upgrade CLI (MF601STC_V02 is experimental in 25.12.7-r1).
+          # A board-specific bootloader note shown on the LuCI upgrade page and
+          # in the firmware-upgrade CLI.
           python3 scripts/gen-firmware-manifest.py \
             --mk msm89xx/image/msm8916.mk \
             --bin-dir "$BIN" \
@@ -513,7 +513,7 @@ jobs:
             --min-version "$MIN_VERSION" \
             $MERGE \
             --notes "OpenWrt ${VERSION} for MSM8916" \
-            --device-notes "generic-mf601stc-v02=EXPERIMENTAL board: random kernel memory corruption is still open; early-boot panics/crashes are possible. Keep EDL/IMEI backups and a recovery image ready; not for unattended use."
+            --device-notes "generic-mf601stc-v02=MF601STC_V02: keep the unit's own stock sbl1/rpm; flash.sh --mode migrate preserves them and the radio partitions. A hardware-verified recovery image is included."
           echo "Generated $BIN/firmware.json"
 
       - name: Prepare GitHub Pages Feed Repository
