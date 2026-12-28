@@ -275,8 +275,9 @@ return view.extend({
 					{ value: 'modern', title: _('Modern (128x128 panels)') }
 				]),
 				selectField('layout', _('Layout'), [
-					{ value: 'standard', title: _('Standard (full 128x128)') },
-					{ value: 'compact', title: _('Compact (fits clipped bezels, 128x104)') }
+					{ value: 'standard', title: _('Standard (three full-height bands)') },
+					{ value: 'compact', title: _('Compact (fits clipped bezels, 128x104)') },
+					{ value: 'status', title: _('Status strip (full 128x128: VPN / CALL / SMS)') }
 				]),
 				E('h3', {}, _('Notifications')),
 				boolCheck('notification.enabled', _('Show new SMS / incoming call popups'), ''),

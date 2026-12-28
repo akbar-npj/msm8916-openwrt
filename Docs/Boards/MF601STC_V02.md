@@ -956,7 +956,9 @@ at `192.168.100.1` reports the generic vendor battery reference
 patch 896 makes `pm8916_lbc` honour `constant-charge-voltage-max`. The M9S-LCD bezel physically covers the bottom
 ~24 px of the 128×128 panel; `lcd-dashboard` now has a `layout=compact`
 128×104 mode and MF601's UCI defaults select it so both bottom lines remain
-visible.
+visible. For units whose housing exposes the full 128×128 panel, the optional
+`layout=status` mode fills that last 24 px with a fourth strip showing VPN
+state, live call/ring state, and unread SMS count (green when active).
 
 ---
 

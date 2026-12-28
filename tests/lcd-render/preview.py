@@ -207,6 +207,16 @@ CASES = [
     ("49-standard-bottom",
      view("modern", bottom="bottom1=ssid\nbottom2=key\n"),
      state(extra="ssid=SSID-TEST\nkey=KEY-TEST\n")),
+    ("50-status-on",
+     view("modern", "layout=status\n",
+          bottom="bottom1=ssid\nbottom2=key\n"),
+     state(sms="2", call="1",
+           extra="vpn=on\nssid=SSID-TEST\nkey=KEY-TEST\n")),
+    ("51-status-off",
+     view("modern", "layout=status\n",
+          bottom="bottom1=ssid\nbottom2=key\n"),
+     state(sms="0", call="0",
+           extra="vpn=off\nssid=SSID-TEST\nkey=KEY-TEST\n")),
 ]
 
 
@@ -274,6 +284,8 @@ def unrotate_frame(data, degrees):
 def check_layout_and_states(rendered):
     compact = rendered["48-compact-bottom"]
     standard = rendered["49-standard-bottom"]
+    status_on = rendered["50-status-on"]
+    status_off = rendered["51-status-off"]
     for y in range(104, 128):
         for x in range(128):
             if pixel(compact, x, y) != 0:
@@ -284,6 +296,27 @@ def check_layout_and_states(rendered):
         if not any(pixel(compact, x, y) == 0xffffff
                    for x in range(128) for y in range(y0, y1 + 1)):
             sys.exit(f"compact bottom {label} is not visible above the bezel")
+
+    def has_colour(data, x0, x1, y0, y1, colour):
+        return any(pixel(data, x, y) == colour
+                   for x in range(x0, x1 + 1) for y in range(y0, y1 + 1))
+
+    if pixel(status_on, 0, 104) != 0x101010 or pixel(status_on, 127, 127) != 0x101010:
+        sys.exit("status strip does not fill the bottom 24-row strip")
+    for y in range(104, 128):
+        if pixel(status_on, 42, y) != 0x101010 or pixel(status_on, 85, y) != 0x101010:
+            sys.exit("status strip cells spill across their separators")
+    cells = ((0, 41), (43, 84), (86, 127))
+    for x0, x1 in cells:
+        if not has_colour(status_on, x0, x1, 108, 114, 0xffffff):
+            sys.exit("status strip label is missing")
+        if not has_colour(status_on, x0, x1, 117, 123, 0x3fb34f):
+            sys.exit("active status-strip value is not green")
+    if not has_colour(status_off, 0, 41, 117, 123, 0xc62828):
+        sys.exit("VPN OFF status-strip value is not red")
+    for x0, x1 in cells[1:]:
+        if not has_colour(status_off, x0, x1, 117, 123, 0xffffff):
+            sys.exit("inactive call/SMS status-strip value is not neutral")
 
     modern = rendered["01-modern"]
     classic = rendered["04-classic"]

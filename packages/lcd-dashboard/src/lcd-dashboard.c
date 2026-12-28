@@ -921,7 +921,7 @@ int main(int argc, char **argv)
 	char alert_text[16] = "";
 	int i, lang_ru = 0, icons_128x128, alert_kind = 0;
 	int left_scale = 2, left_max_width = 0;
-	int compact, top_h, mid_y, mid_h, bot_y, bot_h;
+	int compact, layout_status, top_h, mid_y, mid_h, bot_y, bot_h;
 	int top_text_y, label_y, icon_shift, bot_line1, bot_line2;
 
 	/* Board gate: the renderer is harmless if fb0 is missing or not ours. */
@@ -976,8 +976,12 @@ int main(int argc, char **argv)
 	colour_order_rgb = !strcmp(V("colour_order", "bgr"), "rgb");
 
 	/* Compact layout fits the whole dashboard in the top 104 rows, for
-	 * housings whose bezel covers the bottom ~24 px of the panel. */
-	compact = !strcmp(V("layout", "standard"), "compact");
+	 * housings whose bezel covers the bottom ~24 px of the panel.
+	 * layout=status keeps those three bands and uses the remaining 24
+	 * rows for a VPN/call/SMS summary strip on fully visible panels. */
+	layout_status = !strcmp(V("layout", "standard"), "status");
+	compact = layout_status ||
+	          !strcmp(V("layout", "standard"), "compact");
 	top_h = compact ? 28 : 32;
 	mid_y = compact ? 28 : 32;
 	mid_h = compact ? 39 : 48;
@@ -1063,6 +1067,8 @@ int main(int argc, char **argv)
 	rect(0, 0,    W, top_h, top_bg);
 	rect(0, mid_y, W, mid_h, mid_bg);
 	rect(0, bot_y, W, bot_h, bot_bg);
+	if (layout_status)
+		rect(0, 104, W, 24, mid_bg);
 
 	/* top band: signal bars on the left, status text on the right */
 	v = slot[0];
@@ -1230,6 +1236,38 @@ int main(int argc, char **argv)
 		}
 		draw_text_centred(0, bot_line1, W, ta, 2, bot_fg);
 		draw_text_centred(0, bot_line2, W, tb, 2, bot_fg);
+	}
+
+	/* optional fourth strip (layout=status): VPN / call / SMS summary */
+	if (layout_status) {
+		int vpn_on = !strcmp(S("vpn", "off"), "on");
+		int ring = atoi_safe(S("call_active", "0"), 0);
+		int sms_n = atoi_safe(S("sms_unread", "-1"), -1);
+		char sms_val[16];
+		const char *vpn_lbl = "VPN";
+		const char *call_lbl = lang_ru ? "ВЫЗОВ" : "CALL";
+		const char *sms_lbl = lang_ru ? "СМС" : "SMS";
+		const char *vpn_val = lang_ru ? (vpn_on ? "ВКЛ" : "ВЫКЛ")
+					      : (vpn_on ? "ON" : "OFF");
+		const char *call_val = lang_ru ? (ring ? "ЗВОН" : "НЕТ")
+					       : (ring ? "RING" : "IDLE");
+		uint32_t vpn_col = vpn_on ? tile_on : tile_off;
+		uint32_t call_col = ring ? tile_on : top_fg;
+		uint32_t sms_col = sms_n > 0 ? tile_on : top_fg;
+
+		if (sms_n < 0)
+			snprintf(sms_val, sizeof(sms_val), "--");
+		else if (sms_n > 99)
+			snprintf(sms_val, sizeof(sms_val), "99+");
+		else
+			snprintf(sms_val, sizeof(sms_val), "%d", sms_n);
+
+		draw_text_centred(0, 108, 42, vpn_lbl, 1, top_fg);
+		draw_text_centred(43, 108, 42, call_lbl, 1, top_fg);
+		draw_text_centred(86, 108, 42, sms_lbl, 1, top_fg);
+		draw_text_centred(0, 117, 42, vpn_val, 1, vpn_col);
+		draw_text_centred(43, 117, 42, call_val, 1, call_col);
+		draw_text_centred(86, 117, 42, sms_val, 1, sms_col);
 	}
 
 	/* notification overlay: expiry<TAB>text */
