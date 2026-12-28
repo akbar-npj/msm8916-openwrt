@@ -611,6 +611,7 @@ def device_block(slug, info, vendor, reference_mk):
 def manifest_doc(slug, info, root, ref, packages):
     """Safe defaults for a new board; hardware-specific fields stay off."""
     compat = board_compatibles(slug, info)
+    pkg_list = [p for p in packages.replace("\\", " ").split() if p]
     features = []
     for pkg, feat in (
         ("luci-app-battery", "battery"),
@@ -620,7 +621,7 @@ def manifest_doc(slug, info, root, ref, packages):
         ("qmi-utils", "qmi_utils"),
         ("qcom-time-daemon", "qcom_time"),
     ):
-        if pkg in packages.split():
+        if pkg in pkg_list:
             features.append(feat)
 
     ref_manifest = os.path.join(root, "msm89xx/boards", ref + ".json")
@@ -640,6 +641,7 @@ def manifest_doc(slug, info, root, ref, packages):
         "model": info["model"] or slug,
         "dts": "msm8916-generic-" + slug,
         "compatibles": compat,
+        "packages": pkg_list,
         "features": sorted(set(features)),
         "gpt": gpt,
         "boot": {

@@ -8,6 +8,26 @@
     "hmuf02v5,250605v0s",
     "hmu05,250605v0s"
   ],
+  "packages": [
+    "msm89xx-scripts",
+    "wpad-basic-wolfssl",
+    "rmtfs",
+    "uci-usb-gadget",
+    "block-mount",
+    "f2fs-tools",
+    "tar",
+    "msm-firmware-dumper",
+    "reboot-edl",
+    "qcom-carrier-autocfg",
+    "qcom-time-daemon",
+    "464xlat",
+    "kmod-nat46",
+    "diag-efs",
+    "diag-logtool",
+    "msm89xx-firmware-upgrade",
+    "luci-app-update-notify",
+    "luci-app-led-setup"
+  ],
   "features": [
     "qcom_time",
     "sim_hotplug"

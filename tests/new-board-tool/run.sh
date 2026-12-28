@@ -190,6 +190,11 @@ t_write() {
 	else
 		bad "the manifest records the new alias"
 	fi
+	if grep -q '"packages":' "$T/msm89xx/boards/probe.json"; then
+		ok "the manifest records the package list"
+	else
+		bad "the manifest records the package list"
+	fi
 	contains "the generated profile database includes the board" \
 		msm89xx/base-files/usr/share/board-profiles.sh "BP_NAME='probe'"
 	if python3 "$T/scripts/board-profiles.py" --root "$T" check >/dev/null 2>&1; then

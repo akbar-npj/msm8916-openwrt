@@ -29,6 +29,7 @@ One JSON file per supported board lives in `msm89xx/boards/<alias>.json`:
   "model": "MF800B-LCD 4G MiFi",
   "dts": "msm8916-generic-mf800b-lcd",
   "compatibles": ["mf800b-lcd,generic"],
+  "packages": ["msm89xx-scripts", "..."],
   "features": ["battery", "lcd"],
   "gpt": {"sectors": 7634944, "recovery": true},
   "boot": {
@@ -47,6 +48,8 @@ Fields:
 - `device` — OpenWrt device profile (`define Device/<device>`).
 - `model`, `dts`, `compatibles` — identity; first compatible must match the
   DTS and `SUPPORTED_DEVICES`.
+- `packages` — the OpenWrt `DEVICE_PACKAGES` list, including any `-pkg`
+  removal tokens; this is the input for the future shared rootfs build.
 - `features` — runtime capabilities consumed by the profile helper:
   `battery`, `lcd`, `voice`, `qmi_raw`, `qmi_utils`, `qcom_time`,
   `sim_hotplug`, `sim_select`, `modem_autoconnect`,

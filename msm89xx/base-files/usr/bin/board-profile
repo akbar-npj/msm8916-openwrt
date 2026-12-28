@@ -16,13 +16,13 @@ usage() {
 	cat <<'EOF'
 Usage: board-profile <command> [arg]
 
-  alias | device | model | dts | compatibles | features
+  alias | device | model | dts | compatibles | packages | features
   show                 Print every field as key=value
   has <feature>        Exit 0 when the board has the feature
   get <field>          Print one field
   -h, --help           Show this help
 
-Fields for 'get': alias, hostname, device, model, dts, compatibles, features,
+Fields for 'get': alias, hostname, device, model, dts, compatibles, packages, features,
 gpt_sectors, gpt_recovery, boot_key_kind, boot_key_gpio,
 boot_key_active_low, boot_failover, keep_stock_sbl1_rpm,
 lcd_colour_order, lcd_icon_set, lcd_timeout, lcd_level, lcd_layout,
@@ -60,6 +60,7 @@ get_field() {
 		model) printf '%s\n' "$BP_MODEL" ;;
 		dts) printf '%s\n' "$BP_DTS" ;;
 		compatibles) printf '%s\n' "$BP_COMPATIBLES" ;;
+		packages) printf '%s\n' "$BP_PACKAGES" ;;
 		features) printf '%s\n' "$BP_FEATURES" ;;
 		gpt_sectors) printf '%s\n' "$BP_GPT_SECTORS" ;;
 		gpt_recovery) printf '%s\n' "$BP_GPT_RECOVERY" ;;
@@ -95,7 +96,7 @@ esac
 cmd="$1"
 shift
 case "$cmd" in
-	alias|device|model|dts|compatibles|features|show)
+	alias|device|model|dts|compatibles|packages|features|show)
 		[ "$#" -eq 0 ] || { usage >&2; exit 2; }
 		;;
 	has|get)
@@ -119,7 +120,7 @@ load_profile || {
 }
 
 case "$cmd" in
-	alias|device|model|dts|compatibles|features)
+	alias|device|model|dts|compatibles|packages|features)
 		get_field "$cmd"
 		;;
 	has)
@@ -135,7 +136,7 @@ case "$cmd" in
 		}
 		;;
 	show)
-		for field in alias hostname device model dts compatibles features \
+		for field in alias hostname device model dts compatibles packages features \
 			gpt_sectors gpt_recovery boot_key_kind boot_key_gpio \
 			boot_key_active_low boot_failover keep_stock_sbl1_rpm \
 			lcd_colour_order lcd_icon_set lcd_timeout lcd_level lcd_layout \

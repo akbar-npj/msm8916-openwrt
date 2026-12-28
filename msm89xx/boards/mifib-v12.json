@@ -7,6 +7,31 @@
   "compatibles": [
     "mifib-v12,generic"
   ],
+  "packages": [
+    "msm89xx-scripts",
+    "wpad-basic-wolfssl",
+    "rmtfs",
+    "uci-usb-gadget",
+    "block-mount",
+    "f2fs-tools",
+    "tar",
+    "msm-firmware-dumper",
+    "reboot-edl",
+    "qcom-carrier-autocfg",
+    "464xlat",
+    "kmod-nat46",
+    "diag-efs",
+    "diag-logtool",
+    "msm89xx-firmware-upgrade",
+    "luci-app-update-notify",
+    "luci-app-led-setup",
+    "luci-app-battery",
+    "kmod-sound-msm8916-voice",
+    "alsa-utils",
+    "ufi-voice",
+    "ufi-voice-asterisk",
+    "luci-app-ufi-voice"
+  ],
   "features": [
     "battery",
     "sim_hotplug",

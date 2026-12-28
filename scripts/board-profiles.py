@@ -59,6 +59,7 @@ REQUIRED_KEYS = {
     "model",
     "dts",
     "compatibles",
+    "packages",
     "features",
     "gpt",
     "boot",
@@ -176,6 +177,13 @@ def validate_manifest(alias, doc, root, mk, errors):
     elif len(set(compats)) != len(compats):
         err("compatibles contains duplicates")
 
+    packages = doc.get("packages")
+    if not isinstance(packages, list) or any(not isinstance(p, str) or not p for p in packages):
+        err("packages must be a non-empty list of strings")
+        packages = []
+    elif len(set(packages)) != len(packages):
+        err("packages contains duplicates")
+
     features = doc.get("features")
     if not isinstance(features, list) or any(not isinstance(f, str) for f in features):
         err("features must be a list of strings")
@@ -261,10 +269,12 @@ def validate_manifest(alias, doc, root, mk, errors):
         if gpt.get("recovery") != expected_recovery:
             err("gpt.recovery %r != effective %r" % (gpt.get("recovery"), expected_recovery))
 
-    packages = fields.get("DEVICE_PACKAGES", "").split()
+    mk_packages = fields.get("DEVICE_PACKAGES", "").split()
+    if packages != mk_packages:
+        err("packages %r != DEVICE_PACKAGES %r" % (packages, mk_packages))
     if isinstance(features, list):
         for pkg, feat in PACKAGE_FEATURES:
-            if (pkg in packages) != (feat in features):
+            if (pkg in mk_packages) != (feat in features):
                 err("feature %s must match DEVICE_PACKAGES entry %s" % (feat, pkg))
 
     dts = doc.get("dts")
@@ -334,6 +344,7 @@ def generate_shell(manifests):
         "    BP_MODEL=''",
         "    BP_DTS=''",
         "    BP_COMPATIBLES=''",
+        "    BP_PACKAGES=''",
         "    BP_FEATURES=''",
         "    BP_GPT_SECTORS=''",
         "    BP_GPT_RECOVERY=''",
@@ -359,6 +370,7 @@ def generate_shell(manifests):
         lines.append("            BP_MODEL=%s" % q(doc.get("model", "")))
         lines.append("            BP_DTS=%s" % q(doc.get("dts", "")))
         lines.append("            BP_COMPATIBLES=%s" % q(" ".join(doc.get("compatibles", []))))
+        lines.append("            BP_PACKAGES=%s" % q(" ".join(doc.get("packages", []))))
         lines.append("            BP_FEATURES=%s" % q(" ".join(sorted(doc.get("features", [])))))
         gpt = doc.get("gpt", {})
         boot = doc.get("boot", {})

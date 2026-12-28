@@ -50,7 +50,8 @@ for path in sorted(glob.glob(os.path.join(root, 'msm89xx/boards/*.json'))):
     fields = [
         d['alias'], d['compatibles'][0].split(',', 1)[0],
         d['device'], d['model'], d['dts'],
-        ' '.join(d['compatibles']), ' '.join(sorted(d['features'])),
+        ' '.join(d['compatibles']), ' '.join(d['packages']),
+        ' '.join(sorted(d['features'])),
         str(d['gpt']['sectors']), '1' if d['gpt']['recovery'] else '0',
         d['boot']['key_kind'],
         '' if d['boot']['key_gpio'] is None else str(d['boot']['key_gpio']),
@@ -60,7 +61,7 @@ for path in sorted(glob.glob(os.path.join(root, 'msm89xx/boards/*.json'))):
     ]
     print('|'.join(fields))
 PY
-    while IFS='|' read -r alias hostname device model dts compats features sectors recovery key_kind key_gpio key_low failover keep; do
+    while IFS='|' read -r alias hostname device model dts compats packages features sectors recovery key_kind key_gpio key_low failover keep; do
         for compat in $compats; do
             printf '%s\n' "$compat" > "$BOARD_NAME_FILE"
             : > "$BOARD_COMPAT_FILE"
@@ -72,7 +73,7 @@ PY
 
         printf '%s\n' "${compats%% *}" > "$BOARD_NAME_FILE"
         local all_ok=1 field got
-        for field in alias hostname device model dts compatibles features gpt_sectors gpt_recovery \
+        for field in alias hostname device model dts compatibles packages features gpt_sectors gpt_recovery \
                      boot_key_kind boot_key_gpio boot_key_active_low boot_failover keep_stock_sbl1_rpm; do
             case "$field" in
                 alias) want="$alias" ;;
@@ -81,6 +82,7 @@ PY
                 model) want="$model" ;;
                 dts) want="$dts" ;;
                 compatibles) want="$compats" ;;
+                packages) want="$packages" ;;
                 features) want="$features" ;;
                 gpt_sectors) want="$sectors" ;;
                 gpt_recovery) want="$recovery" ;;
@@ -175,6 +177,7 @@ t_show() {
     printf '%s\n' "$out" | grep -qx 'alias=mf800b-lcd' &&
     printf '%s\n' "$out" | grep -qx 'hostname=mf800b-lcd' &&
     printf '%s\n' "$out" | grep -qx 'features=battery lcd modem_autoconnect' &&
+    printf '%s\n' "$out" | grep -q '^packages=.*msm89xx-scripts' &&
     printf '%s\n' "$out" | grep -qx 'boot_key_gpio=23' &&
     printf '%s\n' "$out" | grep -qx 'boot_failover=fastboot' \
         && ok "show prints the full profile" \
