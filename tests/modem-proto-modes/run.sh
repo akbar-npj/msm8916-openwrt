@@ -256,6 +256,114 @@ t_changed_modem_object_gets_fresh_snapshot() {
     lacks "$CALLS" 'MMCLI .*--set-allowed-modes' 'a stale multi-combination snapshot does not trigger a setter'
 }
 
+# --- issue #249: deliberate carrier-cache/radio cycle -----------------------
+
+marker_with_live_pid() {
+    printf '%s\n' "$$" > "$QCOM_CARRIER_CYCLE_MARKER"
+}
+
+marker_with_dead_pid() {
+    local dead
+    sh -c ':' &
+    dead=$!
+    wait "$dead" 2>/dev/null || true
+    printf '%s\n' "$dead" > "$QCOM_CARRIER_CYCLE_MARKER"
+}
+
+run_teardown_with_failing_disconnect() {
+    (
+        load_script
+        uci_get() { echo 0; }
+        modemmanager_disconnect_owned_bearer() {
+            printf 'DISCONNECT_ATTEMPT\n' >> "$CALLS"
+            return 1
+        }
+        proto_modemmanager_teardown modem
+    ) >/dev/null 2>&1
+}
+
+run_setup_with_owned_teardown_failure() {
+    (
+        load_script
+        modemmanager_set_plmn() { return 0; }
+        modemmanager_disconnect_owned_bearer() {
+            printf 'DISCONNECT_ATTEMPT\n' >> "$CALLS"
+            return 1
+        }
+        proto_modemmanager_setup modem
+    ) >/dev/null 2>&1
+}
+
+run_setup_with_connect_cleanup_failure() {
+    (
+        load_script
+        modemmanager_set_plmn() { return 0; }
+        modemmanager_prepare_owned_bearer() { return 1; }
+        modemmanager_disconnect_owned_bearer() {
+            printf 'DISCONNECT_ATTEMPT\n' >> "$CALLS"
+            if [ ! -e "$TMP/disconnect-succeeded" ]; then
+                : > "$TMP/disconnect-succeeded"
+                return 0
+            fi
+            return 1
+        }
+        proto_modemmanager_setup modem
+    ) >/dev/null 2>&1
+}
+
+t_carrier_cycle_suppresses_teardown_disconnect_failed() {
+    setup
+    export QCOM_CARRIER_CYCLE_MARKER="$TMP/cycle-marker"
+    marker_with_live_pid
+    run_teardown_with_failing_disconnect
+    has "$CALLS" DISCONNECT_ATTEMPT 'teardown still attempts the owned bearer disconnect'
+    lacks "$NOTIFY" DISCONNECT_FAILED 'DISCONNECT_FAILED is suppressed during a carrier cycle'
+}
+
+t_no_carrier_cycle_reports_teardown_disconnect_failed() {
+    setup
+    export QCOM_CARRIER_CYCLE_MARKER="$TMP/cycle-marker"
+    run_teardown_with_failing_disconnect
+    has "$NOTIFY" DISCONNECT_FAILED 'without a carrier-cycle marker DISCONNECT_FAILED is reported'
+}
+
+t_stale_carrier_cycle_marker_does_not_suppress() {
+    setup
+    export QCOM_CARRIER_CYCLE_MARKER="$TMP/cycle-marker"
+    marker_with_dead_pid
+    run_teardown_with_failing_disconnect
+    has "$NOTIFY" DISCONNECT_FAILED 'a stale carrier-cycle marker does not suppress DISCONNECT_FAILED'
+}
+
+t_carrier_cycle_suppresses_setup_disconnect_failed() {
+    setup
+    export QCOM_CARRIER_CYCLE_MARKER="$TMP/cycle-marker"
+    marker_with_live_pid
+    run_setup_with_owned_teardown_failure
+    has "$CALLS" DISCONNECT_ATTEMPT 'setup still tries to finish the owned teardown'
+    lacks "$NOTIFY" DISCONNECT_FAILED 'setup suppresses DISCONNECT_FAILED during a carrier cycle'
+}
+
+t_carrier_cycle_suppresses_connect_cleanup_disconnect_failed() {
+    setup
+    export QCOM_CARRIER_CYCLE_MARKER="$TMP/cycle-marker"
+    marker_with_live_pid
+    run_setup_with_connect_cleanup_failure
+    has "$CALLS" DISCONNECT_ATTEMPT 'connect failure still attempts the owned bearer cleanup'
+    has "$NOTIFY" MM_CONNECT_FAILED 'connect failure still reports the actual connect error'
+    lacks "$NOTIFY" DISCONNECT_FAILED 'connect cleanup suppresses DISCONNECT_FAILED during a carrier cycle'
+}
+
+t_hotfix_proto_copy_matches_overlay() {
+    local overlay="$ROOT/openwrt-overlay/feeds/packages/net/modemmanager/files/lib/netifd/proto/modemmanager.sh"
+    local hotfix="$ROOT/packages/msm89xx-scripts/root/usr/share/msm89xx/modemmanager.sh.hotfix"
+    if cmp -s "$overlay" "$hotfix"; then
+        ok 'the hotfix proto copy matches the overlay proto'
+    else
+        bad 'the hotfix proto copy matches the overlay proto' 'run cp overlay hotfix'
+    fi
+}
+
 run_suite() {
     echo "== modem-proto-modes =="
     t_fixed_lte_with_stale_mode
@@ -272,6 +380,12 @@ run_suite() {
     t_unreadable_capability_keeps_setter
     t_generated_value_with_unreadable_fresh_snapshot
     t_changed_modem_object_gets_fresh_snapshot
+    t_carrier_cycle_suppresses_teardown_disconnect_failed
+    t_no_carrier_cycle_reports_teardown_disconnect_failed
+    t_stale_carrier_cycle_marker_does_not_suppress
+    t_carrier_cycle_suppresses_setup_disconnect_failed
+    t_carrier_cycle_suppresses_connect_cleanup_disconnect_failed
+    t_hotfix_proto_copy_matches_overlay
     echo
     printf '%d passed, %d failed\n' "$PASS" "$FAIL"
     [ "$FAIL" -eq 0 ]
@@ -330,6 +444,14 @@ self_check() {
     cp "$SCRIPT" "$mutant"
     sed -i '/2>\/dev\/null) || modemstatus=""/d' "$mutant"
     try_mutant 'stale snapshot reused' 'the fresh capability snapshot is read'
+
+    cp "$SCRIPT" "$mutant"
+    sed -i 's/if modemmanager_carrier_cycle_active; then/if false; then/' "$mutant"
+    try_mutant 'carrier-cycle disconnect suppression removed' 'DISCONNECT_FAILED is suppressed during a carrier cycle'
+
+    cp "$SCRIPT" "$mutant"
+    sed -i 's/^[[:space:]]*kill -0 "\$pid" 2>\/dev\/null$/:/' "$mutant"
+    try_mutant 'stale carrier-cycle marker accepted' 'a stale carrier-cycle marker does not suppress DISCONNECT_FAILED'
 
     rm -f "$mutant"
     [ "$failed" -eq 0 ]

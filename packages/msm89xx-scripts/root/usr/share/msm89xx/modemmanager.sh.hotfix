@@ -65,6 +65,30 @@ modemmanager_bearer_request() {
 		"$path" "org.freedesktop.ModemManager1.$method" "$@" >/dev/null
 }
 
+# True while qcom-carrier-autocfg is deliberately refreshing the carrier cache
+# or cycling the modem radio.  The producer writes its PID so a marker left by
+# a crashed daemon does not keep suppressing real disconnect errors.
+modemmanager_carrier_cycle_active() {
+	local marker="${QCOM_CARRIER_CYCLE_MARKER:-/var/run/qcom-carrier-autocfg.cycle}" pid
+
+	[ -r "$marker" ] || return 1
+	pid=$(sed -n '1p' "$marker" 2>/dev/null)
+	case "$pid" in
+		''|*[!0-9]*) return 1 ;;
+	esac
+	kill -0 "$pid" 2>/dev/null
+}
+
+modemmanager_notify_disconnect_failed() {
+	local interface="$1"
+
+	if modemmanager_carrier_cycle_active; then
+		echo "ignoring DISCONNECT_FAILED during the carrier cache/radio cycle"
+		return 0
+	fi
+	proto_notify_error "${interface}" DISCONNECT_FAILED
+}
+
 modemmanager_disconnect_owned_bearer() {
 	local device="$1" interface="$2" statefile="$3"
 	local owner current_owner modempath bearerpath modemstatus bearerstatus
@@ -983,7 +1007,7 @@ proto_modemmanager_setup() {
 	# Retry unfinished teardown before creating or recording a replacement bearer.
 	if [ "$device" = qcom-soc ] &&
 		! modemmanager_disconnect_owned_bearer "$device" "$interface" "$statefile"; then
-		proto_notify_error "${interface}" DISCONNECT_FAILED
+		modemmanager_notify_disconnect_failed "$interface"
 		return 1
 	fi
 
@@ -1028,7 +1052,7 @@ proto_modemmanager_setup() {
 	if [ "$?" -ne 0 ]; then
 		if [ "$device" = qcom-soc ]; then
 			modemmanager_disconnect_owned_bearer "$device" "$interface" "$statefile" ||
-				proto_notify_error "$interface" DISCONNECT_FAILED
+				modemmanager_notify_disconnect_failed "$interface"
 		fi
 		if [ -n "${force_connection}" ] && [ "${force_connection}" -eq 1 ]; then
 			echo "Connection failed -> requesting interface restart (force_connection=1)"
@@ -1147,7 +1171,7 @@ proto_modemmanager_teardown() {
 
 	if [ "$device" = qcom-soc ]; then
 		modemmanager_disconnect_owned_bearer "$device" "$interface" "/var/run/modemmanager-netifd-${interface}.bearer" ||
-			proto_notify_error "${interface}" DISCONNECT_FAILED
+			modemmanager_notify_disconnect_failed "$interface"
 	else
 		modemstatus=$(mmcli --modem="${device}" --output-keyvalue)
 		bearerpath=$(modemmanager_get_field "${modemstatus}" "modem.generic.bearers.value\[1\]")
