@@ -1,6 +1,6 @@
 --- /dev/null
 +++ b/arch/arm64/boot/dts/qcom/msm8916-generic-mf601stc-v02.dts
-@@ -0,0 +1,515 @@
+@@ -0,0 +1,520 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * MF601STC_V02 - Generic MSM8916 board.

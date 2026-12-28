@@ -329,6 +329,8 @@ define Device/generic-mf601stc-v02
 	# panic=5 + oops=panic: an oops becomes a warm reset (ramoops survives
 	# it) instead of a silent hang, so the next boot can read the record.
 	CMDLINE := "earlycon ignore_loglevel panic=5 oops=panic console=tty0 console=ttyMSM0,115200 root=/dev/mmcblk0p14 rootfstype=squashfs rootwait init_on_alloc=1 init_on_free=1"
+	# Full iproute2 (ip-full) conflicts with the target-default ip-tiny; swap
+	# the variant for MF601 (steer-like tools need the full ip).
 	DEVICE_PACKAGES := msm89xx-scripts wpad-basic-wolfssl rmtfs uci-usb-gadget \
 		block-mount f2fs-tools tar \
 		msm-firmware-dumper reboot-edl qcom-carrier-autocfg \
@@ -336,7 +338,8 @@ define Device/generic-mf601stc-v02
 		diag-efs diag-logtool msm89xx-firmware-upgrade luci-app-update-notify luci-app-led-setup \
 		luci-app-battery lcd-dashboard luci-app-lcd-dashboard \
 		qmi-raw wcn36xx-mf601 kmod-drm-panel-mipi-dbi \
-		kmod-sound-msm8916-voice alsa-utils
+		kmod-sound-msm8916-voice alsa-utils \
+		-ip-tiny ip-full
 endef
 TARGET_DEVICES += generic-mf601stc-v02
 

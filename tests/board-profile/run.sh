@@ -214,6 +214,25 @@ for cfg in "$ROOT"/diffconfigs/*; do
     esac
 done
 
+# ---- 6b. MF601 iproute2 variant --------------------------------------------
+section "MF601 iproute2 variant"
+mf601_mk=$(awk '
+    /^define Device\/generic-mf601stc-v02[[:space:]]*$/ { f = 1 }
+    f { print }
+    f && /^endef[[:space:]]*$/ { exit }
+' "$ROOT/msm89xx/image/msm8916.mk")
+if printf '%s\n' "$mf601_mk" | grep -q -- '-ip-tiny' &&
+   printf '%s\n' "$mf601_mk" | grep -q -- 'ip-full'; then
+    ok "MF601 swaps the default ip-tiny variant for ip-full"
+else
+    bad "MF601 must replace ip-tiny with ip-full in DEVICE_PACKAGES"
+fi
+if grep -q '^CONFIG_PACKAGE_ip-full=y$' "$ROOT/diffconfigs/mf601stc-v02"; then
+    bad "mf601 diffconfig selects ip-full directly (conflicts with default ip-tiny)"
+else
+    ok "mf601 diffconfig leaves ip-full to DEVICE_PACKAGES"
+fi
+
 # ---- 7. patch numbering ----------------------------------------------------
 section "patch series"
 dups=$(ls "$PATCHES" | sed -nE 's/^([0-9]{3})-.*/\1/p' | sort | uniq -d)
