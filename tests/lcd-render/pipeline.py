@@ -84,8 +84,13 @@ if "--voice-list-calls" in args:
         print("/org/freedesktop/ModemManager1/Call/0 (ringing)")
     sys.exit(0)
 if len(args) == 2 and args[0] == "-m":
-    print("  |     primary sim path: /org/freedesktop/ModemManager1/SIM/0")
+    if os.environ.get("FAKE_MM_NO_SIM", "0") != "1":
+        print("  |     primary sim path: /org/freedesktop/ModemManager1/SIM/0")
     print("  |                  operator name: TEST")
+    if os.environ.get("FAKE_MM_NO_NET", "0") == "1":
+        print("  |               registration: searching")
+    else:
+        print("  |               registration: home")
     sys.exit(0)
 sys.exit(0)
 '''
@@ -255,12 +260,14 @@ def test_rotation_booleans(harness):
 def test_collector_sources(harness):
     executable(harness.bin / "mmcli", FAKE_MMCLI)
     cases = (
-        ({"FAKE_SMS_COUNT": "0", "FAKE_ACTIVE_CALL": "0"}, "0", "0"),
-        ({"FAKE_SMS_COUNT": "2", "FAKE_ACTIVE_CALL": "0"}, "2", "0"),
-        ({"FAKE_SMS_COUNT": "0", "FAKE_ACTIVE_CALL": "1"}, "0", "1"),
-        ({"FAKE_SMS_COUNT": "2", "FAKE_ACTIVE_CALL": "1"}, "2", "1"),
+        ({"FAKE_SMS_COUNT": "0", "FAKE_ACTIVE_CALL": "0"}, "0", "0", "TEST"),
+        ({"FAKE_SMS_COUNT": "2", "FAKE_ACTIVE_CALL": "0"}, "2", "0", "TEST"),
+        ({"FAKE_SMS_COUNT": "0", "FAKE_ACTIVE_CALL": "1"}, "0", "1", "TEST"),
+        ({"FAKE_SMS_COUNT": "2", "FAKE_ACTIVE_CALL": "1"}, "2", "1", "TEST"),
+        ({"FAKE_MM_NO_NET": "1"}, "0", "0", "No Network"),
+        ({"FAKE_MM_NO_SIM": "1"}, "0", "0", "No SIM"),
     )
-    for extra, sms, call in cases:
+    for extra, sms, call, operator in cases:
         env = dict(harness.env, **extra)
         result = subprocess.run([str(harness.collector)], env=env,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -273,6 +280,8 @@ def test_collector_sources(harness):
                 state[key] = value
         assert state.get("sms_unread") == sms, state
         assert state.get("call_active") == call, state
+        assert state.get("operator") == operator, state
+        assert state.get("speed", "").isdigit(), state
         assert "missed_calls" not in state, state
     print("ok collector-sources")
 

@@ -1,0 +1,139 @@
+--- a/drivers/power/supply/pm8916_bms_vm.c
++++ b/drivers/power/supply/pm8916_bms_vm.c
+@@ -78,6 +78,8 @@
+ 	unsigned int vbat_now;
+ 	struct iio_channel *batt_therm;
+ 	int temp;
++	int reported_cap;
++	bool cap_valid;
+ };
+ 
+ /*
+@@ -127,6 +129,96 @@
+ 	return bat->vbat_now;
+ }
+ 
++/*
++ * The VM-BMS measures only voltage: while the charger is on, the battery
++ * terminal sits above its open-circuit voltage by I * R_internal.  Without
++ * compensating that drop the capacity lookup jumps by 15-20 % every time
++ * the charge-limit monitor toggles charging (on this pack the OCV curve is
++ * steep around 4.0 V).  Subtract the programmed charge current times the
++ * battery's internal resistance when estimating capacity from the loaded
++ * terminal voltage.
++ */
++static int pm8916_bms_vm_capacity_target(struct pm8916_bms_vm_battery *bat,
++					 bool *charging)
++{
++	struct power_supply_battery_info *info = bat->info;
++	union power_supply_propval val = { 0 };
++	int voltage;
++	int64_t vcomp;
++	bool fresh_ocv;
++	bool supplied = false;
++	bool charge_enabled = false;
++	int ret;
++
++	*charging = false;
++	fresh_ocv = bat->last_ocv &&
++		    ktime_get_seconds() - bat->last_ocv_time <= PM8916_BMS_VM_OCV_TIMEOUT_S;
++	voltage = pm8916_bms_vm_get_ocv(bat);
++
++	ret = power_supply_get_property_from_supplier(bat->battery,
++			POWER_SUPPLY_PROP_ONLINE, &val);
++	if (ret == 0 && val.intval) {
++		supplied = true;
++		val.intval = 0;
++		ret = power_supply_get_property_from_supplier(bat->battery,
++				POWER_SUPPLY_PROP_CHARGE_ENABLED, &val);
++		/*
++		 * If the charger does not expose CHARGE_ENABLED, match the
++		 * STATUS logic above and treat a supplied battery as charging.
++		 */
++		charge_enabled = (ret != 0) || val.intval;
++		if (charge_enabled)
++			*charging = true;
++	}
++
++	vcomp = voltage;
++	if (supplied && charge_enabled && !fresh_ocv) {
++		int current_ua = 0;
++		int ri_uohm = info->factory_internal_resistance_uohm;
++
++		val.intval = 0;
++		ret = power_supply_get_property_from_supplier(bat->battery,
++				POWER_SUPPLY_PROP_CONSTANT_CHARGE_CURRENT, &val);
++		if (ret == 0 && val.intval > 0)
++			current_ua = val.intval;
++		if (current_ua > 0 && ri_uohm > 0)
++			vcomp -= (int64_t)current_ua * ri_uohm / 1000000;
++	}
++
++	if (vcomp <= 0)
++		return -ENODATA;
++	return power_supply_batinfo_ocv2cap(info, (int)vcomp, bat->temp / 1000);
++}
++
++/*
++ * Advance the reported capacity at most 1 % per FIFO update (~50 s).  While
++ * not charging, never let capacity rise: surface charge left just after a
++ * charge stop would otherwise make the gauge bounce upwards even though the
++ * battery is only relaxing.  The first valid sample initializes the value.
++ */
++static void pm8916_bms_vm_update_capacity(struct pm8916_bms_vm_battery *bat)
++{
++	bool charging;
++	int target;
++
++	if (!bat->info || !bat->info->ocv_table[0])
++		return;
++	target = pm8916_bms_vm_capacity_target(bat, &charging);
++	if (target < 0)
++		return;
++	if (!bat->cap_valid) {
++		bat->reported_cap = target;
++		bat->cap_valid = true;
++		return;
++	}
++	if (!charging && target > bat->reported_cap)
++		target = bat->reported_cap;
++	if (target > bat->reported_cap)
++		bat->reported_cap += 1;
++	else if (target < bat->reported_cap)
++		bat->reported_cap -= 1;
++}
++
+ static int pm8916_bms_vm_battery_get_property(struct power_supply *psy,
+ 					      enum power_supply_property psp,
+ 					      union power_supply_propval *val)
+@@ -172,12 +264,17 @@
+ 		if (!info->ocv_table[0])
+ 			return -ENODATA;
+ 
+-		val->intval = power_supply_batinfo_ocv2cap(info,
+-							   pm8916_bms_vm_get_ocv(bat),
+-							   bat->temp / 1000);
+-		if (val->intval < 0)
+-			return val->intval;
++		if (!bat->cap_valid) {
++			bool charging;
+ 
++			val->intval = pm8916_bms_vm_capacity_target(bat,
++								   &charging);
++			if (val->intval < 0)
++				return val->intval;
++			bat->reported_cap = val->intval;
++			bat->cap_valid = true;
++		}
++		val->intval = bat->reported_cap;
+ 		return 0;
+ 
+ 	case POWER_SUPPLY_PROP_HEALTH:
+@@ -269,6 +366,7 @@
+ 		dev_warn_once(bat->dev, "failed to clear BMS FIFO: %d\n", ret);
+ 
+ 	pm8916_bms_vm_update_temp(bat);
++	pm8916_bms_vm_update_capacity(bat);
+ 
+ 	power_supply_changed(bat->battery);
+ 

@@ -73,7 +73,7 @@ case "$cmd" in
 	--show)
 		# One tab-separated "key<TAB>value" line per setting.
 		for k in enabled refresh rotation colour_order icon_set layout lang color_top_bg color_top_fg color_mid_bg \
-		         color_bottom_bg color_bottom_fg color_tile_on color_tile_off \
+		         color_bottom_bg color_bottom_fg color_tile_on color_tile_off color_tile_warn \
 		         color_popup_bg color_popup_fg top_left top_right tile1 tile2 \
 		         tile3 tile4 bottom1 bottom2 custom1 custom2 tile_rotate tile_pages bottom_rotate bottom_pages rotate_interval \
 		         notification.enabled notification.duration; do
@@ -82,6 +82,9 @@ case "$cmd" in
 			# the whole table).
 			v=$(uci -q get "lcd-dashboard.$k" 2>/dev/null || true)
 			[ -n "$v" ] || v=$(uci -q get "lcd-dashboard.main.$k" 2>/dev/null || true)
+			[ -n "$v" ] || case "$k" in
+				color_tile_warn) v='#f9a825' ;;
+			esac
 			printf '%s\t%s\n' "$k" "$v"
 		done
 		;;
@@ -116,15 +119,29 @@ case "$cmd" in
 		board=$(cut -d, -f1 /tmp/sysinfo/board_name 2>/dev/null || true)
 		reset_order=bgr
 		reset_icons=classic
+		reset_layout=standard
+		reset_tile1=sim
+		reset_tile2=wifi
+		reset_tile3=traffic
+		reset_tile4=battery
 		case "$board" in
 			jz08c-v50|mf800b-lcd) reset_order=rgb ;;
 		esac
 		case "$board" in
 			mf800b-lcd) reset_icons=modern ;;
 		esac
+		case "$board" in
+			mf601stc-v02)
+				reset_layout=compact
+				reset_tile1=traffic
+				reset_tile2=wifi
+				reset_tile3=battery
+				reset_tile4=cpu_temp
+				;;
+		esac
 		uci set lcd-dashboard.main.colour_order=$reset_order
 		uci set lcd-dashboard.main.icon_set=$reset_icons
-		uci set lcd-dashboard.main.layout=standard
+		uci set lcd-dashboard.main.layout=$reset_layout
 		uci set lcd-dashboard.main.lang=en
 		uci set lcd-dashboard.main.color_top_bg=#3fb34f
 		uci set lcd-dashboard.main.color_top_fg=#ffffff
@@ -133,14 +150,15 @@ case "$cmd" in
 		uci set lcd-dashboard.main.color_bottom_fg=#ffffff
 		uci set lcd-dashboard.main.color_tile_on=#3fb34f
 		uci set lcd-dashboard.main.color_tile_off=#c62828
+		uci set lcd-dashboard.main.color_tile_warn=#f9a825
 		uci set lcd-dashboard.main.color_popup_bg=#b71c1c
 		uci set lcd-dashboard.main.color_popup_fg=#ffffff
 		uci set lcd-dashboard.main.top_left=signal
 		uci set lcd-dashboard.main.top_right=operator
-		uci set lcd-dashboard.main.tile1=sim
-		uci set lcd-dashboard.main.tile2=wifi
-		uci set lcd-dashboard.main.tile3=traffic
-		uci set lcd-dashboard.main.tile4=battery
+		uci set lcd-dashboard.main.tile1=$reset_tile1
+		uci set lcd-dashboard.main.tile2=$reset_tile2
+		uci set lcd-dashboard.main.tile3=$reset_tile3
+		uci set lcd-dashboard.main.tile4=$reset_tile4
 		uci set lcd-dashboard.main.bottom1=ssid
 		uci set lcd-dashboard.main.bottom2=key
 		uci set lcd-dashboard.notification.enabled=1

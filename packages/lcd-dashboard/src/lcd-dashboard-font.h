@@ -19,7 +19,7 @@ struct lcd_font {
 };
 
 static const struct lcd_glyph lcd_small_ascii[95] = {
-  {     0,  0,  0,  0,  0,  0,  2 },
+  {     0,  0,  0,  0,  0,  0,  3 },
   {     0,  3,  6,  2,  2,  0,  0 },
   {    12,  4,  6,  2,  4,  0,  0 },
   {    24,  6,  6,  3,  6,  0,  0 },
@@ -377,7 +377,7 @@ static const struct lcd_font lcd_font_small = {
 };
 
 static const struct lcd_glyph lcd_large_ascii[95] = {
-  {     0,  0,  0,  0,  0,  0,  4 },
+  {     0,  0,  0,  0,  0,  0,  6 },
   {     0,  4, 10,  2,  4,  0,  0 },
   {    20,  6, 10,  3,  6,  0,  0 },
   {    50, 10, 10,  5, 10,  0,  0 },

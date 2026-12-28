@@ -347,9 +347,16 @@ if [ -f "$lcd_ctl_src" ]; then
             "$lcd_ctl_src" > "$tmp/lcd-dashboard-ctl"
         out=$(PATH="$tmp/bin:$PATH" sh "$tmp/lcd-dashboard-ctl" --reset)
         rc=$?
+        want_layout=standard
+        want_tile1=sim; want_tile2=wifi; want_tile3=traffic; want_tile4=battery
         case "$board" in
             mf800b-lcd) want_order=rgb; want_icons=modern; label="rgb and modern icons" ;;
             jz08c-v50)  want_order=rgb; want_icons=classic; label="rgb and classic icons" ;;
+            mf601stc-v02)
+                want_order=bgr; want_icons=classic; want_layout=compact
+                want_tile1=traffic; want_tile2=wifi; want_tile3=battery; want_tile4=cpu_temp
+                label="bgr, classic, compact layout and DATA/WIFI/BATTERY/TEMP tiles"
+                ;;
             missing)    want_order=bgr; want_icons=classic; label="bgr and classic icons (missing board name)" ;;
             *)          want_order=bgr; want_icons=classic; label="bgr and classic icons" ;;
         esac
@@ -358,6 +365,12 @@ if [ -f "$lcd_ctl_src" ]; then
         if [ "$rc" -eq 0 ] &&
            printf '%s\n' "$out" | grep -qxF "$order_line" &&
            printf '%s\n' "$out" | grep -qxF "$icons_line" &&
+           printf '%s\n' "$out" | grep -qxF "set lcd-dashboard.main.layout=$want_layout" &&
+           printf '%s\n' "$out" | grep -qxF "set lcd-dashboard.main.tile1=$want_tile1" &&
+           printf '%s\n' "$out" | grep -qxF "set lcd-dashboard.main.tile2=$want_tile2" &&
+           printf '%s\n' "$out" | grep -qxF "set lcd-dashboard.main.tile3=$want_tile3" &&
+           printf '%s\n' "$out" | grep -qxF "set lcd-dashboard.main.tile4=$want_tile4" &&
+           printf '%s\n' "$out" | grep -qxF "set lcd-dashboard.main.color_tile_warn=#f9a825" &&
            [ "$(printf '%s\n' "$out" | grep -c '^set lcd-dashboard.main.colour_order=')" -eq 1 ] &&
            [ "$(printf '%s\n' "$out" | grep -c '^set lcd-dashboard.main.icon_set=')" -eq 1 ]; then
             ok "$board: reset restores $label"

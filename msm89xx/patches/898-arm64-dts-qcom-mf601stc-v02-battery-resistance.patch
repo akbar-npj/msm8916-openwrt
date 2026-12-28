@@ -1,0 +1,10 @@
+--- a/arch/arm64/boot/dts/qcom/msm8916-generic-mf601stc-v02.dts
++++ b/arch/arm64/boot/dts/qcom/msm8916-generic-mf601stc-v02.dts
+@@ -41,6 +41,7 @@
+ 		charge-full-design-microamp-hours = <3000000>;
+ 		charge-term-current-microamp = <100000>;
+ 		constant-charge-voltage-max-microvolt = <4200000>;
++		factory-internal-resistance-micro-ohms = <176000>;
+ 		ocv-capacity-celsius = <(-20) 0 25 40 60>;
+ 		ocv-capacity-table-0 =
+ 			<4189000 100>, <4073000 95>, <4044000 90>, <4039000 85>,

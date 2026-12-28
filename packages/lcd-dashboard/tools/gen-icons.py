@@ -238,6 +238,15 @@ def build_masks():
     ellipse(im, 11.3, 15.2, 2.2, 1.7, fill=255)
     finish("icon_phone_modern", w, h, im)
 
+    # ---- thermometer for the hottest-temperature tile -------------------
+    w, h = 14, 19
+    im = new(w, h)
+    box(im, 4.6, 0.8, 9.4, 15.0, radius=2.4)
+    ellipse(im, 7.0, 14.6, 4.2, 4.2)
+    for y in (4.0, 7.0, 10.0):
+        box(im, 9.8, y, 12.5, y + 1.0, radius=0.4)
+    finish("icon_temp", w, h, im)
+
     # ---- small downward arrow used by modern SMS/call alerts -------------
     w, h = 8, 7
     im = new(w, h)

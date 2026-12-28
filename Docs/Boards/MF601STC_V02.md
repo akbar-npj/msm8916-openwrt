@@ -962,6 +962,15 @@ state, live call/ring state, and unread SMS count (green when active).
 `lcd-dashboard` r12 renders all text and icons through 4-bit anti-aliased
 masks (Noto Sans + supersampled icons), replacing the earlier blocky 5×7
 bitmap font; `icon_set=modern` is also selectable on the 132×132 fb.
+r13 refines the MF601 dashboard further: row 1 reports carrier / `No Network`
+/ `No SIM` (registration-aware), row 2 defaults to `DATA / WIFI / BATTERY /
+TEMP` (current throughput in B/s–K/s–M/s; thermometer icon and hottest thermal
+zone with green/yellow/red thresholds), and fbcon is detached once the
+dashboard starts so kernel log lines cannot flash text over the panel on wake.
+The MF601 battery node now supplies its measured internal resistance
+(176 mΩ, patch 898) and `pm8916_bms_vm` compensates charging IR drop and
+slew-limits capacity (patch 897), stopping the charge-limit oscillation that
+used to jump the gauge between ~74 % and ~96 %.
 
 ---
 
