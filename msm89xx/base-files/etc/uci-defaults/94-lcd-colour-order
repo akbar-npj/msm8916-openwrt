@@ -3,7 +3,7 @@
 # JZ08C V50 has okaya,rh128128t; MF800B-LCD also needs RGB passthrough. The
 # packaged bgr default swaps red and blue, so these boards set rgb. Others keep bgr.
 
-BOARD="$(cut -d, -f1 /tmp/sysinfo/board_name 2>/dev/null)"
+BOARD="$(cut -d, -f1 /tmp/sysinfo/board_name 2>/dev/null)"; [ "${PKG_UPGRADE:-}" = 1 ] && exit 0
 case "$BOARD" in
 	jz08c-v50|mf800b-lcd) ;;
 	*) exit 0 ;;
