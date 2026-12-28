@@ -91,6 +91,9 @@ jobs:
       - name: lcd-preferences
         run: bash tests/lcd-preferences/run.sh --self-check
 
+      - name: feed-packages
+        run: bash tests/feed-packages/run.sh --self-check
+
       - name: time-sync
         run: bash tests/time-sync/run.sh --self-check
 
