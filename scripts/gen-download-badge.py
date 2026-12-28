@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate Docs/assets/download-latest.gif (animated flashy download button).
+"""Generate Docs/assets/download-latest.webp (animated flashy download button).
 
 Requires Pillow and numpy; the generated GIF is committed so README rendering
 does not depend on Python or local fonts.
@@ -10,7 +10,7 @@ import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 HERE = pathlib.Path(__file__).resolve().parent
-OUT = HERE.parent / "Docs" / "assets" / "download-latest.gif"
+OUT = HERE.parent / "Docs" / "assets" / "download-latest.webp"
 FONT_DIR = pathlib.Path("/usr/share/fonts/google-noto")
 FONT_MAIN = FONT_DIR / "NotoSans-ExtraBold.ttf"
 FONT_SUB = FONT_DIR / "NotoSans-SemiBold.ttf"
@@ -140,33 +140,11 @@ def draw_frame(i):
 
 def main():
     frames = [draw_frame(i) for i in range(FRAMES)]
-
-    # Shared 255-colour palette with index 0 reserved for transparency.
-    sample = Image.new("RGB", (W, len(frames) * H), (255, 255, 255))
-    for n, fr in enumerate(frames):
-        sample.paste(fr.convert("RGB"), (0, n * H))
-    q = sample.quantize(colors=255, method=Image.Quantize.MEDIANCUT)
-    pal = q.getpalette()[:255 * 3]
-    palette = [255, 0, 255] + pal + [0] * (768 - 3 - len(pal))
-    pal_img = Image.new("P", (1, 1))
-    pal_img.putpalette(palette)
-
-    gif_frames = []
-    for fr in frames:
-        rgb = fr.convert("RGB")
-        p = rgb.quantize(palette=pal_img, dither=Image.Dither.NONE)
-        data = bytearray(p.tobytes())
-        alpha = fr.getchannel("A").tobytes()
-        for idx, a in enumerate(alpha):
-            if a < 128:
-                data[idx] = 0
-        out = Image.frombytes("P", (W, H), bytes(data))
-        out.putpalette(palette)
-        gif_frames.append(out)
-
-    gif_frames[0].save(OUT, save_all=True, append_images=gif_frames[1:],
-                       duration=DURATION, loop=0, transparency=0,
-                       disposal=2, optimize=False)
+    # Animated WebP keeps 8-bit alpha and smooth gradients, and GitHub does not
+    # replace it with the click-to-play GIF widget (data-animated-image).
+    frames[0].save(OUT, save_all=True, append_images=frames[1:],
+                   duration=DURATION, loop=0, lossless=False, quality=90,
+                   method=4)
     print("wrote", OUT, OUT.stat().st_size, "bytes")
 
 
