@@ -4,9 +4,10 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=lcd-dashboard
 PKG_VERSION:=1.0
-PKG_RELEASE:=11
+PKG_RELEASE:=12
 
-PKG_LICENSE:=GPL-2.0-only
+PKG_LICENSE:=GPL-2.0-only AND OFL-1.1
+PKG_LICENSE_FILES:=LICENSE.NotoSans
 PKG_MAINTAINER:=OpenWrt MSM8916 Team
 
 include $(INCLUDE_DIR)/package.mk

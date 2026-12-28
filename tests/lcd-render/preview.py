@@ -87,40 +87,6 @@ MIDDLE_LIST = ";".join(MIDDLE_PAGES)
 BOTTOM_LIST = ";".join(BOTTOM_PAGES)
 LONG_LEFT = "LEFT-LABEL-LONG-0123456789"
 
-GLYPH_ROWS = {
-    " ": (0, 0, 0, 0, 0, 0, 0),
-    "0": (14, 17, 19, 21, 25, 17, 14),
-    "1": (4, 12, 4, 4, 4, 4, 14),
-    "2": (14, 17, 1, 2, 4, 8, 31),
-    "3": (31, 2, 4, 2, 1, 17, 14),
-    "4": (2, 6, 10, 18, 31, 2, 2),
-    "5": (31, 16, 30, 1, 1, 17, 14),
-    "6": (6, 8, 16, 30, 17, 17, 14),
-    "7": (31, 1, 2, 4, 8, 8, 8),
-    "8": (14, 17, 17, 14, 17, 17, 14),
-    "9": (14, 17, 17, 15, 1, 2, 12),
-    "+": (0, 4, 4, 31, 4, 4, 0),
-    "-": (0, 0, 0, 31, 0, 0, 0),
-    ".": (0, 0, 0, 0, 0, 12, 12),
-    "A": (14, 17, 17, 31, 17, 17, 17),
-    "B": (30, 17, 17, 30, 17, 17, 30),
-    "C": (14, 17, 16, 16, 16, 17, 14),
-    "D": (30, 17, 17, 17, 17, 17, 30),
-    "E": (31, 16, 16, 30, 16, 16, 31),
-    "F": (31, 16, 16, 30, 16, 16, 16),
-    "I": (14, 4, 4, 4, 4, 4, 14),
-    "L": (16, 16, 16, 16, 16, 16, 31),
-    "M": (17, 27, 21, 21, 17, 17, 17),
-    "S": (15, 16, 16, 14, 1, 1, 30),
-    "T": (31, 4, 4, 4, 4, 4, 4),
-    "В": (30, 17, 17, 30, 17, 17, 30),
-    "З": (14, 17, 1, 6, 1, 17, 14),
-    "М": (17, 27, 21, 21, 17, 17, 17),
-    "О": (14, 17, 17, 17, 17, 17, 14),
-    "С": (14, 17, 16, 16, 16, 17, 14),
-    "Ы": (17, 17, 17, 29, 19, 19, 29),
-}
-
 CASES = [
     ("01-modern", view("modern"), state()),
     ("02-sim-absent", view("modern"),
@@ -286,6 +252,43 @@ def check_layout_and_states(rendered):
     standard = rendered["49-standard-bottom"]
     status_on = rendered["50-status-on"]
     status_off = rendered["51-status-off"]
+    MID_BG = 0x101010
+    TILE_ON = 0x3fb34f
+    TILE_OFF = 0xc62828
+
+    def has_colour(data, x0, x1, y0, y1, colour):
+        return any(pixel(data, x, y) == colour
+                   for x in range(x0, x1 + 1) for y in range(y0, y1 + 1))
+
+    def has_bright(data, x0, x1, y0, y1, minimum=200):
+        for y in range(y0, y1 + 1):
+            for x in range(x0, x1 + 1):
+                c = pixel(data, x, y)
+                if min((c >> 16) & 0xff, (c >> 8) & 0xff, c & 0xff) >= minimum:
+                    return True
+        return False
+
+    def has_neutral(data, x0, x1, y0, y1, minimum=180):
+        for y in range(y0, y1 + 1):
+            for x in range(x0, x1 + 1):
+                c = pixel(data, x, y)
+                r, g, b = (c >> 16) & 0xff, (c >> 8) & 0xff, c & 0xff
+                if r == g == b and r >= minimum:
+                    return True
+        return False
+
+    def non_bg_bbox(data, x0, x1, y0, y1, bg):
+        pts = [(x, y) for y in range(y0, y1 + 1)
+               for x in range(x0, x1 + 1) if pixel(data, x, y) != bg]
+        if not pts:
+            return None
+        xs = [p[0] for p in pts]
+        ys = [p[1] for p in pts]
+        return min(xs), max(xs), min(ys), max(ys)
+
+    def tile_has(data, tile, colour, y0=33, y1=78):
+        return has_colour(data, tile * 32, tile * 32 + 31, y0, y1, colour)
+
     for y in range(104, 128):
         for x in range(128):
             if pixel(compact, x, y) != 0:
@@ -293,94 +296,105 @@ def check_layout_and_states(rendered):
     if pixel(standard, 10, 104) != 0x1e6fe0:
         sys.exit("standard layout no longer uses the full 128x128 frame")
     for label, y0, y1 in (("line 1", 71, 84), ("line 2", 87, 100)):
-        if not any(pixel(compact, x, y) == 0xffffff
-                   for x in range(128) for y in range(y0, y1 + 1)):
+        bbox = non_bg_bbox(compact, 0, 127, y0, y1, 0x1e6fe0)
+        if bbox is None:
             sys.exit(f"compact bottom {label} is not visible above the bezel")
 
-    def has_colour(data, x0, x1, y0, y1, colour):
-        return any(pixel(data, x, y) == colour
-                   for x in range(x0, x1 + 1) for y in range(y0, y1 + 1))
-
-    if pixel(status_on, 0, 104) != 0x101010 or pixel(status_on, 127, 127) != 0x101010:
+    if pixel(status_on, 0, 104) != MID_BG or pixel(status_on, 127, 127) != MID_BG:
         sys.exit("status strip does not fill the bottom 24-row strip")
     for y in range(104, 128):
-        if pixel(status_on, 42, y) != 0x101010 or pixel(status_on, 85, y) != 0x101010:
+        if pixel(status_on, 42, y) != MID_BG or pixel(status_on, 85, y) != MID_BG:
             sys.exit("status strip cells spill across their separators")
     cells = ((0, 41), (43, 84), (86, 127))
     for x0, x1 in cells:
-        if not has_colour(status_on, x0, x1, 108, 114, 0xffffff):
+        if not has_neutral(status_on, x0, x1, 106, 115, 180):
             sys.exit("status strip label is missing")
-        if not has_colour(status_on, x0, x1, 117, 123, 0x3fb34f):
+        if not has_colour(status_on, x0, x1, 115, 125, TILE_ON):
             sys.exit("active status-strip value is not green")
-    if not has_colour(status_off, 0, 41, 117, 123, 0xc62828):
+    if not has_colour(status_off, 0, 41, 115, 125, TILE_OFF):
         sys.exit("VPN OFF status-strip value is not red")
     for x0, x1 in cells[1:]:
-        if not has_colour(status_off, x0, x1, 117, 123, 0xffffff):
+        if not has_neutral(status_off, x0, x1, 115, 125, 170):
             sys.exit("inactive call/SMS status-strip value is not neutral")
 
     modern = rendered["01-modern"]
     classic = rendered["04-classic"]
-    if pixel(modern, 10, 35) != 0x101010 or pixel(modern, 10, 38) != 0x3fb34f:
-        sys.exit("modern SIM icon is not at the expected row")
-    if pixel(classic, 10, 35) != 0x3fb34f:
-        sys.exit("classic SIM icon did not keep its original row")
+    for tile in range(4):
+        if not tile_has(modern, tile, TILE_ON):
+            sys.exit(f"modern tile {tile + 1} is missing its active icon colour")
+        if not tile_has(classic, tile, TILE_ON):
+            sys.exit(f"classic tile {tile + 1} is missing its active icon colour")
+    if modern[65536 // 2:] == classic[65536 // 2:]:
+        sys.exit("modern and classic icon sets are identical")
 
     classic_aux = rendered["08-classic-aux"]
     modern_aux = rendered["09-modern-aux"]
-    if pixel(classic_aux, 10, 30) != 0xc62828:
-        sys.exit("classic VPN icon did not keep its original row")
-    if pixel(modern_aux, 10, 30) != 0x3fb34f or pixel(modern_aux, 10, 37) != 0xc62828:
-        sys.exit("modern VPN icon is not at the expected row")
-    if pixel(modern_aux, 13, 45) != 0xc62828 or pixel(modern_aux, 15, 45) != 0x101010:
-        sys.exit("modern VPN lock is not inside the shield")
-    if topmost_non_bg(classic_aux, 32, 63) != 40:
+    if not tile_has(classic_aux, 0, TILE_OFF):
+        sys.exit("classic VPN icon/label is not red when off")
+    if not tile_has(modern_aux, 0, TILE_OFF):
+        sys.exit("modern VPN shield/label is not red when off")
+    keyhole = pixel(modern_aux, 16, 47)
+    if ((keyhole >> 16) & 0xff) > 100:
+        sys.exit("modern VPN shield lost its lock keyhole")
+    if topmost_non_bg(classic_aux, 32, 63, 33, 57, MID_BG) != 40:
         sys.exit("classic CPU temperature text did not keep its original row")
-    if topmost_non_bg(modern_aux, 32, 63) != 43:
+    if topmost_non_bg(modern_aux, 32, 63, 33, 57, MID_BG) != 43:
         sys.exit("modern CPU temperature text is not at the expected row")
 
     charging = rendered["03-charging-rx"]
-    if pixel(charging, 111, 42) != 0xffffff:
+    if not has_bright(charging, 96, 127, 33, 78, 250):
         sys.exit("charging bolt is not drawn inside the battery")
 
-    active = rendered["01-modern"]
-    idle = rendered["02-sim-absent"]
+    sim_absent = rendered["02-sim-absent"]
     error = rendered["10-wifi-error"]
-    if pixel(active, 37, 38) != 0x3fb34f or pixel(idle, 37, 38) != 0x1e6fe0:
-        sys.exit("connected or idle Wi-Fi icon has the wrong colour")
-    if pixel(error, 37, 38) != 0xc62828:
+    if not tile_has(modern, 1, TILE_ON):
+        sys.exit("connected Wi-Fi icon is not green")
+    if not tile_has(sim_absent, 1, 0x1e6fe0):
+        sys.exit("idle Wi-Fi icon is not blue")
+    if not tile_has(error, 1, TILE_OFF):
         sys.exit("Wi-Fi error icon is not red")
-    if pixel(active, 40, 43) != 0x3fb34f or pixel(idle, 40, 43) != 0x101010:
-        sys.exit("Wi-Fi connected and idle faces do not match")
-    if pixel(error, 41, 43) != 0xc62828 or pixel(error, 40, 44) != 0xc62828:
-        sys.exit("Wi-Fi error face is not a frown")
-    if pixel(error, 52, 42) != 0xc62828 or pixel(error, 53, 49) != 0xc62828:
-        sys.exit("Wi-Fi error phone slash is missing or damaged the outline")
-    if pixel(idle, 53, 42) != 0x101010 or pixel(idle, 53, 49) != 0x101010:
-        sys.exit("idle phone has an error mark")
+    wifi_shapes = {
+        name: mask(rendered[name], 32, 63, 34, 57, MID_BG)
+        for name in ("01-modern", "02-sim-absent", "10-wifi-error")
+    }
+    if len(set(frozenset(v) for v in wifi_shapes.values())) != 3:
+        sys.exit("Wi-Fi connected/idle/error icons do not use distinct shapes")
+    if not tile_has(sim_absent, 0, TILE_OFF):
+        sys.exit("absent SIM icon/label is not red")
+    if not tile_has(sim_absent, 3, TILE_OFF):
+        sys.exit("low battery icon/label is not red")
+    dim_traffic = (0x3fb34f >> 1) & 0x7f7f7f
+    if not tile_has(sim_absent, 2, dim_traffic):
+        sys.exit("idle traffic icon/label is not dimmed")
 
     plain = rendered["09-modern-aux"]
     sms_active = rendered["11-sms-arrived"]
     call_active = rendered["12-active-call"]
-    if pixel(plain, 72, 42) != 0x1e6fe0 or pixel(plain, 79, 36) != 0x101010:
-        sys.exit("inactive SMS mail is not a plain blue envelope")
-    if pixel(sms_active, 72, 42) != 0x3fb34f or pixel(sms_active, 79, 36) != 0x3fb34f:
-        sys.exit("arrived SMS icon is not a green envelope with arrow")
-    if pixel(sms_active, 105, 41) != 0x1e6fe0:
+    for tile in (2, 3):
+        if not tile_has(plain, tile, 0x1e6fe0):
+            sys.exit(f"inactive modern tile {tile + 1} is not blue")
+    if not tile_has(sms_active, 2, TILE_ON):
+        sys.exit("arrived SMS icon is not green")
+    if not tile_has(sms_active, 3, 0x1e6fe0) or tile_has(sms_active, 3, TILE_ON):
         sys.exit("SMS state changed the inactive call colour")
-    if pixel(plain, 105, 41) != 0x1e6fe0 or pixel(plain, 111, 35) != 0x101010:
-        sys.exit("inactive call icon is not a plain blue handset")
-    if pixel(call_active, 105, 41) != 0x3fb34f or pixel(call_active, 111, 35) != 0x3fb34f:
-        sys.exit("active call icon is not a green handset with arrow")
-    if pixel(call_active, 72, 42) != 0x1e6fe0 or pixel(call_active, 79, 36) != 0x101010:
+    if mask(plain, 64, 95, 33, 57, MID_BG) == mask(sms_active, 64, 95, 33, 57, MID_BG):
+        sys.exit("arrived SMS icon did not change shape")
+    if not tile_has(call_active, 3, TILE_ON):
+        sys.exit("active call icon is not green")
+    if not tile_has(call_active, 2, 0x1e6fe0) or tile_has(call_active, 2, TILE_ON):
         sys.exit("active call state changed the inactive SMS colour")
+    if mask(plain, 96, 127, 33, 57, MID_BG) == mask(call_active, 96, 127, 33, 57, MID_BG):
+        sys.exit("active call icon did not change shape")
 
     active = rendered["01-modern"]
     idle = rendered["07-traffic-idle"]
-    for label, x0, x1 in (("up", 80, 89), ("down", 70, 79)):
-        a = mask(active, x0, x1, 37, 50)
-        i = mask(idle, x0, x1, 37, 50)
-        if not i < a:
+    for label, x0, x1 in (("up", 81, 90), ("down", 71, 80)):
+        a = mask(active, x0, x1, 37, 51, MID_BG)
+        i = mask(idle, x0, x1, 37, 51, MID_BG)
+        if len(a) <= len(i) or not (a & i):
             sys.exit(f"modern {label} arrow does not gain weight when active")
+    if not tile_has(idle, 2, 0x808080):
+        sys.exit("idle traffic icon/label is not grey")
 
     middle_pages = ["13-middle-page-0", "14-middle-page-1", "15-middle-page-2"]
     middle_controls = ["16-middle-control-0", "17-middle-control-1",
@@ -419,7 +433,7 @@ def check_layout_and_states(rendered):
             sys.exit(f"{label}: pixel at {x},{y} is {pixel(data, x, y):06x}, wanted {colour:06x}")
 
     def band_colour(data):
-        return pixel(data, 30, 2)
+        return pixel(data, 0, 0)
 
     def check_clean_top(name):
         data = rendered[name]
@@ -428,158 +442,198 @@ def check_layout_and_states(rendered):
             for x in range(30, 128):
                 if pixel(data, x, y) != band:
                     sys.exit(f"{name}: unexpected alert plate at {x},{y}")
-        expect_pixel(data, 71, 12, 0xffffff, f"{name} operator text")
-        expect_pixel(data, 116, 12, 0xffffff, f"{name} operator text")
+        bbox = non_bg_bbox(data, 64, 123, 12, 31, band)
+        if bbox is None:
+            sys.exit(f"{name}: operator text is missing")
+        minx, maxx, miny, maxy = bbox
+        if not 12 <= miny <= 13:
+            sys.exit(f"{name}: operator text starts on row {miny}, expected 12")
+        if maxx - minx < 12 or maxy - miny < 5:
+            sys.exit(f"{name}: operator text is missing or clipped")
+        if abs((minx + maxx) / 2 - 93.5) > 4:
+            sys.exit(f"{name}: operator text is not centred in its 60px zone")
 
     def check_operator_below(name, signal_left=True):
         data = rendered[name]
-        expect_pixel(data, 71, 17, 0xffffff, f"{name} operator text")
-        expect_pixel(data, 116, 17, 0xffffff, f"{name} operator text")
-        if signal_left:
-            expect_pixel(data, 24, 5, 0xffffff, f"{name} signal bar")
+        band = band_colour(data)
+        visible = contrast(band, 0xffffff) >= 3.0
+        if visible:
+            bbox = non_bg_bbox(data, 64, 123, 16, 31, band)
+            if bbox is None:
+                sys.exit(f"{name}: operator text below the alert plate is missing")
+            minx, maxx, miny, maxy = bbox
+            if not 16 <= miny <= 19 or maxy - miny < 5 or maxx - minx < 12:
+                sys.exit(f"{name}: operator text below the alert plate is misplaced")
+            if abs((minx + maxx) / 2 - 93.5) > 4:
+                sys.exit(f"{name}: lower operator text is not centred")
+            if signal_left and not has_bright(data, 3, 29, 3, 24, 200):
+                sys.exit(f"{name}: signal bars are missing next to the alert plate")
 
-    def check_text_bitmap(name, data, x, y, text, fg, bg, scale=2):
-        width = 6 * scale * len(text) - scale
-        height = 7 * scale
-        for py in range(y, y + height):
-            row = (py - y) // scale
-            for px in range(x, x + width):
-                index = (px - x) // (6 * scale)
-                offset = (px - x) % (6 * scale)
-                if offset >= 5 * scale:
-                    want = bg
-                else:
-                    col = offset // scale
-                    glyph = GLYPH_ROWS[text[index]]
-                    want = fg if glyph[row] & (1 << (4 - col)) else bg
-                if pixel(data, px, py) != want:
-                    sys.exit(f"{name} glyph bitmap mismatch at {px},{py}: "
-                             f"got {pixel(data, px, py):06x}, want {want:06x}")
+    def badge_box(data, kind, name):
+        band = band_colour(data)
+        plate = pixel(data, 126, 8)
+        if kind == "sms":
+            x = 126
+            while x >= 0 and pixel(data, x, 0) == plate:
+                x -= 1
+            left = x + 1
+        else:
+            xs = [x for x in range(128) if pixel(data, x, 0) == plate]
+            if not xs:
+                sys.exit(f"{name} {kind} plate has no top-row pixels")
+            left = min(xs) - 3
+        if left < 0 or left > 118:
+            sys.exit(f"{name} {kind} plate left edge is out of range")
+        return left, 127 - left, plate, band
 
-    def alert_foreground(name, data, tx, text, plate):
-        glyph = GLYPH_ROWS[text[0]]
-        fg = None
-        for row in range(7):
-            for col in range(5):
-                if glyph[row] & (1 << (4 - col)):
-                    fg = pixel(data, tx + col * 2, 1 + row * 2)
-                    break
-            if fg is not None:
-                break
-        if fg is None:
-            sys.exit(f"{name} alert text is empty")
-        if contrast(fg, plate) < 7.0:
-            sys.exit(f"{name} alert text contrast is below 7:1")
-        check_text_bitmap(f"{name} alert", data, tx, 1, text, fg, plate)
-        return fg
+    def check_badge_text(name, data, kind, left, bw, plate):
+        bh = 16
+        right = left + bw - 1
+        band = band_colour(data)
+        if contrast(plate, band) < 3.0:
+            sys.exit(f"{name} {kind} plate contrast against the top band is below 3:1")
+        if kind == "sms":
+            for x, y in ((left, 0), (right, 0), (left, bh - 1), (right, bh - 1)):
+                expect_pixel(data, x, y, plate, f"{name} SMS plate corner")
+            for y in range(bh):
+                expect_pixel(data, left, y, plate, f"{name} SMS plate left padding")
+                expect_pixel(data, left + 1, y, plate, f"{name} SMS plate left padding")
+                expect_pixel(data, right, y, plate, f"{name} SMS plate right padding")
+            for x in range(left, right + 1):
+                expect_pixel(data, x, 0, plate, f"{name} SMS plate top edge")
+                expect_pixel(data, x, bh - 1, plate, f"{name} SMS plate bottom edge")
+        else:
+            for x, y in ((left, 0), (right, 0), (left, bh - 1), (right, bh - 1)):
+                expect_pixel(data, x, y, band, f"{name} call plate corner")
+            expect_pixel(data, left + 3, 0, plate, f"{name} call plate top edge")
+            expect_pixel(data, right - 3, 0, plate, f"{name} call plate top edge")
+            expect_pixel(data, left, 3, plate, f"{name} call plate side edge")
+            expect_pixel(data, right, 3, plate, f"{name} call plate side edge")
+            expect_pixel(data, left, 8, plate, f"{name} call plate left padding")
+            expect_pixel(data, right, 8, plate, f"{name} call plate right padding")
+
+        fg = []
+        for y in range(2, bh - 2):
+            for x in range(left + 2, right - 1):
+                c = pixel(data, x, y)
+                if c != plate:
+                    fg.append((x, y, c))
+        if not fg:
+            sys.exit(f"{name} {kind} badge text is empty")
+        max_contrast = max(contrast(c, plate) for _x, _y, c in fg)
+        if max_contrast < 7.0:
+            sys.exit(f"{name} {kind} badge text contrast is below 7:1")
+        ink = [(x, y) for x, y, c in fg if contrast(c, plate) >= 1.5]
+        if not ink:
+            sys.exit(f"{name} {kind} badge has no visible text")
+        minx = min(x for x, _y in ink)
+        maxx = max(x for x, _y in ink)
+        miny = min(y for _x, y in ink)
+        maxy = max(y for _x, y in ink)
+        if maxx - minx < 10 or maxy - miny < 5:
+            sys.exit(f"{name} {kind} badge text is missing or clipped")
 
     def check_sms_badge(name, text, signal_left=True):
         data = rendered[name]
-        band = band_colour(data)
-        plate = pixel(data, 126, 8)
-        if contrast(plate, band) < 3.0:
-            sys.exit(f"{name} SMS plate contrast against the top band is below 3:1")
-        tw = 12 * len(text) - 2
-        bw = tw + 4
-        x = 127 - bw
-        tx = x + 2
-        expect_pixel(data, x, 0, plate, f"{name} SMS plate corner")
-        expect_pixel(data, x + bw - 1, 0, plate, f"{name} SMS plate corner")
-        expect_pixel(data, x, 15, plate, f"{name} SMS plate corner")
-        expect_pixel(data, x + bw - 1, 15, plate, f"{name} SMS plate corner")
-        alert_foreground(name, data, tx, text, plate)
-        expect_pixel(data, tx + 16, 1, plate, f"{name} SMS text gap")
-        expect_pixel(data, x + bw - 1, 8, plate, f"{name} SMS plate padding")
+        left, bw, plate, _band = badge_box(data, "sms", name)
+        check_badge_text(name, data, "sms", left, bw, plate)
         check_operator_below(name, signal_left)
+        return left, bw
 
     def check_call_badge(name, text, signal_left=True):
         data = rendered[name]
-        band = band_colour(data)
-        plate = pixel(data, 126, 8)
-        if contrast(plate, band) < 3.0:
-            sys.exit(f"{name} call plate contrast against the top band is below 3:1")
-        tw = 12 * len(text) - 2
-        bw = tw + 4
-        x = 127 - bw
-        tx = x + 2
-        expect_pixel(data, x, 0, band, f"{name} call plate corner")
-        expect_pixel(data, x + bw - 1, 0, band, f"{name} call plate corner")
-        expect_pixel(data, x, 15, band, f"{name} call plate corner")
-        expect_pixel(data, x + bw - 1, 15, band, f"{name} call plate corner")
-        expect_pixel(data, x + 3, 0, plate, f"{name} call plate edge")
-        expect_pixel(data, x + bw - 4, 0, plate, f"{name} call plate edge")
-        expect_pixel(data, x, 3, plate, f"{name} call plate edge")
-        expect_pixel(data, x + bw - 1, 3, plate, f"{name} call plate edge")
-        alert_foreground(name, data, tx, text, plate)
-        expect_pixel(data, x + bw - 1, 8, plate, f"{name} call plate padding")
+        left, bw, plate, _band = badge_box(data, "call", name)
+        check_badge_text(name, data, "call", left, bw, plate)
         check_operator_below(name, signal_left)
+        return left, bw
 
-    def check_left_label(name, text):
+    def check_left_label(name, expect_y):
         data = rendered[name]
-        check_text_bitmap(f"{name} left label", data, 3, 12, text,
-                          0xffffff, band_colour(data))
+        band = band_colour(data)
+        bbox = non_bg_bbox(data, 3, 60, 0, 28, band)
+        if bbox is None:
+            sys.exit(f"{name} left label is missing")
+        minx, maxx, miny, maxy = bbox
+        if abs(miny - expect_y) > 1:
+            sys.exit(f"{name} left label starts on row {miny}, expected {expect_y}")
+        if maxy - miny < 4 or maxx - minx < 6:
+            sys.exit(f"{name} left label is too small")
 
     def check_clipped_left_label(name, full_text, alert_text):
         data = rendered[name]
         band = band_colour(data)
-        bx = 125 - 12 * len(alert_text)
-        max_width = bx - 7
-        prefix = full_text[:(max_width + 1) // 6]
-        check_text_bitmap(f"{name} left label", data, 3, 12, prefix,
-                          0xffffff, band, scale=1)
-        for y in range(12, 17):
-            for x in range(bx - 4, bx):
+        kind = "call" if alert_text == "CALL" else "sms"
+        left, _bw, _plate, _band = badge_box(data, kind, name)
+        bbox = non_bg_bbox(data, 3, left - 1, 0, 12, band)
+        if bbox is None:
+            sys.exit(f"{name} left label is missing")
+        minx, maxx, miny, maxy = bbox
+        if maxx > left - 5:
+            sys.exit(f"{name} left label runs into the alert plate")
+        if miny > 3 or maxy - miny < 4:
+            sys.exit(f"{name} left label is misplaced")
+        for y in range(0, 13):
+            for x in range(left - 4, left):
                 expect_pixel(data, x, y, band, f"{name} alert gap")
 
     check_clean_top("01-modern")
-    check_sms_badge("23-hidden-sms", "SMS 2")
-    check_sms_badge("25-hidden-sms-count", "SMS 12")
+    sms2 = check_sms_badge("23-hidden-sms", "SMS 2")
+    sms12 = check_sms_badge("25-hidden-sms-count", "SMS 12")
     check_call_badge("24-hidden-call", "CALL")
     check_call_badge("26-hidden-both", "CALL")
     if rendered["23-hidden-sms"] == rendered["24-hidden-call"]:
         sys.exit("SMS and call alert plates are not distinct")
+    if sms12[1] <= sms2[1]:
+        sys.exit("SMS plate did not grow for a two-digit count")
     expect_pixel(rendered["26-hidden-both"], 65, 0,
                  band_colour(rendered["26-hidden-both"]), "26-hidden-both")
     check_clean_top("27-sms-shown")
     check_clean_top("28-both-shown")
     check_call_badge("29-sms-shown-call-hidden", "CALL")
 
-    expect_pixel(rendered["30-top-left-long-clear"], 3, 12, 0xffffff,
-                 "long top_left label")
+    clear_bbox = non_bg_bbox(rendered["30-top-left-long-clear"], 3, 16, 10, 27,
+                             band_colour(rendered["30-top-left-long-clear"]))
+    if clear_bbox is None:
+        sys.exit("long top_left label is missing")
     check_sms_badge("31-top-left-long-sms", "SMS 2", signal_left=False)
     check_clipped_left_label("31-top-left-long-sms", LONG_LEFT, "SMS 2")
     check_call_badge("32-top-left-long-call", "CALL", signal_left=False)
     check_clipped_left_label("32-top-left-long-call", LONG_LEFT, "CALL")
     check_sms_badge("33-top-left-short-sms", "SMS 2", signal_left=False)
-    check_left_label("33-top-left-short-sms", "LEFT")
+    check_left_label("33-top-left-short-sms", 2)
 
-    expect_pixel(rendered["34-top-bg-101010-sms"], 30, 2, 0x101010,
+    expect_pixel(rendered["34-top-bg-101010-sms"], 0, 0, 0x101010,
                  "34 top band background")
     check_sms_badge("34-top-bg-101010-sms", "SMS 2")
-    expect_pixel(rendered["35-top-bg-000000-call"], 30, 2, 0x000000,
+    expect_pixel(rendered["35-top-bg-000000-call"], 0, 0, 0x000000,
                  "35 top band background")
     check_call_badge("35-top-bg-000000-call", "CALL")
-    check_sms_badge("36-hidden-sms-99", "SMS 99")
-    check_sms_badge("37-hidden-sms-100", "SMS 99+")
-    check_sms_badge("38-ru-hidden-sms", "СМС 2")
-    check_call_badge("39-ru-hidden-call", "ВЫЗОВ")
+    sms99 = check_sms_badge("36-hidden-sms-99", "SMS 99")
+    sms99p = check_sms_badge("37-hidden-sms-100", "SMS 99+")
+    if sms99p[1] <= sms99[1]:
+        sys.exit("SMS plate did not grow for the 99+ badge")
+    ru_sms = check_sms_badge("38-ru-hidden-sms", "СМС 2")
+    if ru_sms[1] < 20:
+        sys.exit("Russian SMS badge is too narrow for its text")
+    ru_call = check_call_badge("39-ru-hidden-call", "ВЫЗОВ")
+    if ru_call[1] < 30:
+        sys.exit("Russian call badge is too narrow for its text")
     if unrotate_frame(rendered["40-rot90-hidden-sms"], 90) != rendered["23-hidden-sms"]:
         sys.exit("rotated 90 hidden SMS alert does not match the unrotated frame")
     if unrotate_frame(rendered["41-rot180-hidden-call"], 180) != rendered["24-hidden-call"]:
         sys.exit("rotated 180 hidden call alert does not match the unrotated frame")
     if unrotate_frame(rendered["42-rot270-hidden-both"], 270) != rendered["26-hidden-both"]:
         sys.exit("rotated 270 both-alert frame does not match the unrotated frame")
-    check_left_label("43-top-left-short-clear", "LEFT")
+    check_left_label("43-top-left-short-clear", 12)
     check_call_badge("44-top-left-short-call", "CALL", signal_left=False)
-    check_left_label("44-top-left-short-call", "LEFT")
-    expect_pixel(rendered["45-top-bg-ffffff-sms"], 30, 2, 0xffffff,
+    check_left_label("44-top-left-short-call", 2)
+    expect_pixel(rendered["45-top-bg-ffffff-sms"], 0, 0, 0xffffff,
                  "45 top band background")
     check_sms_badge("45-top-bg-ffffff-sms", "SMS 2")
     check_sms_badge("46-top-left-ip-sms", "SMS 2", signal_left=False)
     check_clipped_left_label("46-top-left-ip-sms", "192.168.8.123", "SMS 2")
     check_call_badge("47-top-left-ssid-call", "CALL", signal_left=False)
     check_clipped_left_label("47-top-left-ssid-call", "SSID-TEST", "CALL")
-
 
 def main():
     rendered = {}

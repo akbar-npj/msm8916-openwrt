@@ -8,6 +8,7 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
 SRC="$ROOT/packages/lcd-dashboard/src/lcd-dashboard.c"
+SRC_DIR="$ROOT/packages/lcd-dashboard/src"
 BUILD="$HERE/.build"
 mkdir -p "$BUILD"
 
@@ -16,7 +17,7 @@ if ! command -v bwrap >/dev/null 2>&1; then
 	exit 1
 fi
 
-cc -O2 -Wall -Wextra -Werror \
+cc -O2 -Wall -Wextra -Werror -I"$SRC_DIR" \
 	"$SRC" "$HERE/fb-shim.c" "$HERE/time-shim.c" \
 	-Wl,--wrap=ioctl -Wl,--wrap=time \
 	-o "$BUILD/lcd-dashboard"
@@ -33,7 +34,7 @@ if cmp -s "$SRC" "$MUTANT"; then
 	echo "mutation check did not change the renderer source" >&2
 	exit 1
 fi
-cc -O2 -Wall -Wextra -Werror \
+cc -O2 -Wall -Wextra -Werror -I"$SRC_DIR" \
 	"$MUTANT" "$HERE/fb-shim.c" "$HERE/time-shim.c" \
 	-Wl,--wrap=ioctl -Wl,--wrap=time \
 	-o "$BUILD/lcd-dashboard-no-call-alert"
