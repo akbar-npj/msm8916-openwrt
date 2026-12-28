@@ -40,7 +40,7 @@ set_one() {
 		icon_set)
 			case "$val" in classic|modern) ;; *) echo "bad icon set for $key (want classic|modern)" >&2; return 1 ;; esac ;;
 		layout)
-			case "$val" in standard|compact) ;; *) echo "bad layout for $key (want standard|compact)" >&2; return 1 ;; esac ;;
+			case "$val" in standard|compact|status) ;; *) echo "bad layout for $key (want standard|compact|status)" >&2; return 1 ;; esac ;;
 		lang)
 			case "$val" in en|ru) ;; *) echo "bad language for $key (want en|ru)" >&2; return 1 ;; esac ;;
 		color_*)

@@ -4,7 +4,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=lcd-dashboard
 PKG_VERSION:=1.0
-PKG_RELEASE:=8
+PKG_RELEASE:=11
 
 PKG_LICENSE:=GPL-2.0-only
 PKG_MAINTAINER:=OpenWrt MSM8916 Team
@@ -23,10 +23,11 @@ define Package/lcd-dashboard/description
   Draws an Android-style three-band status dashboard directly on the 128x128
   ST7735R SPI framebuffer: signal/SIM, Wi-Fi mode and client count, battery,
   data traffic, VPN tunnel state, CPU temperature, SMS and live call status,
-  SSID/key, IP and custom text.  Which source each zone shows, all colours and
-  the custom lines are editable from LuCI (luci-app-lcd-dashboard) or
-  /etc/config/lcd-dashboard.  Coexists with lcd-control: it never touches the
-  backlight and skips drawing while blanked.
+  SSID/key, IP and custom text.  Optional compact (128x104) and status-strip
+  (fourth VPN/CALL/SMS row) layouts fit bezels or use the full panel.  Which
+  source each zone shows, all colours and the custom lines are editable from
+  LuCI (luci-app-lcd-dashboard) or /etc/config/lcd-dashboard.  Coexists with
+  lcd-control: it never touches the backlight and skips drawing while blanked.
 endef
 
 define Package/lcd-dashboard/conffiles

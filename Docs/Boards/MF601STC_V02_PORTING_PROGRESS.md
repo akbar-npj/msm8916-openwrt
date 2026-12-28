@@ -1971,3 +1971,23 @@ changed):
   `no-cells-in-location-area` network rejection; the #261 fix did re-enable
   the modem after the power cycle (`disabled -> enabling -> searching`).
   Modem signal was present (LTE RSSI -84 dBm, RSRQ -14 dB, SNR 7.4 dB).
+
+### T45 — 2026-12-28: optional fourth LCD status strip, hardware test on MF601
+
+- Added `lcd-dashboard` `layout=status`: keeps the compact top 128×104 bands
+  and uses the remaining bottom 24 px for a fourth strip with two-line cells
+  (`VPN`/`ON|OFF|ВКЛ|ВЫКЛ`, `CALL`/`IDLE|RING`, `SMS`/unread count). `layout=compact`
+  remains the MF601 default for stock clipped bezels; status is opt-in for
+  housings exposing the full 128×128 panel. Config/ctl/collector/LuCI updated
+  (same package release r11, LuCI r7).
+- Local package build (`./build.sh package lcd-dashboard mf601stc-v02` and
+  `luci-app-lcd-dashboard`) installed on the MF601 bench unit:
+  - `layout=compact`: framebuffer rows 104–127 all black.
+  - `layout=status`: rows 104–127 render `VPN` / `CALL` / `SMS` labels and
+    `OFF` / `IDLE` / `0` values; with mock `vpn=on call_active=1 sms_unread=3`
+    the feedback values render green (`ON`, `RING`, `3`). Tested via fb0
+    capture (132×132 RGB565) and ASCII decode; all three cells fit 42 px
+    without crossing separators.
+- Offline tests: `tests/lcd-render/run.sh` 51 previews + pipeline pass;
+  `tests/lcd-timeout/run.sh --self-check` 11/11; `tests/board-profile/run.sh`
+  105 passed.

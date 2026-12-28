@@ -226,6 +226,9 @@ def test_layout_setting(harness):
     harness.ctl_set("layout=compact", "colour_order=rgb")
     assert harness.uci_get("lcd-dashboard.main.layout") == "compact"
     assert harness.read_view()["layout"] == "compact"
+    harness.ctl_set("layout=status")
+    assert harness.uci_get("lcd-dashboard.main.layout") == "status"
+    assert harness.read_view()["layout"] == "status"
     result = subprocess.run(["sh", str(harness.ctl), "--set", "layout=wide"],
                             env=harness.env, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, timeout=30)
