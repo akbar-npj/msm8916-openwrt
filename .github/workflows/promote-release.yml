@@ -110,6 +110,11 @@ jobs:
           cp -a "$SRC/targets/msm89xx/msm8916/packages/." "$DST/targets/msm89xx/msm8916/packages/"
           cp -a "$SRC/packages/aarch64_generic/." "$DST/packages/aarch64_generic/"
           cp -f "$SRC/targets/msm89xx/msm8916/firmware.json" firmware.json
+          # Keep the per-release manifest next to the board feed too: older
+          # firmware-upgrade fallbacks and direct release-feed consumers fetch
+          # releases/<base>/targets/msm89xx/msm8916/firmware.json.
+          cp -f "$SRC/targets/msm89xx/msm8916/firmware.json" \
+                "$DST/targets/msm89xx/msm8916/firmware.json"
           [ -f "$SRC/public-key.pem" ] && cp -f "$SRC/public-key.pem" "$DST/public-key.pem" || true
 
           # Kernel and kmods are per-vermagic: keep exactly the set this release
