@@ -87,9 +87,9 @@
     physical 3000 mAh pack; design capacity/OCV stay at 3000 mAh): 4.20 V
     charge target with a 4.35 V design/health ceiling (patch 896 lets
     `pm8916_lbc` use the explicit constant-charge limit), documented the
-    confirmed PBL `FORCE_USB_BOOT`
-    EDL test pad, and enabled `kmod-nf-conntrack-netlink` built-in plus
-    `ip-full` for the MF601 kmod/tooling set. A new compact 128×104
+    confirmed PBL `FORCE_USB_BOOT` EDL test pad, and enabled
+    `kmod-nf-conntrack-netlink` built-in plus `ip-full` (replacing the default
+    `ip-tiny` variant) for the MF601 kmod/tooling set. A new compact 128×104
     `lcd-dashboard` layout (default on MF601) keeps both bottom lines above
     the stock M9S-LCD bezel.
   - **Generic-carrier IMS voice** — unknown carriers and generic ROW rows
