@@ -953,12 +953,12 @@ at `192.168.100.1` reports the generic vendor battery reference
 3000 mAh design capacity/OCV scaling) with `max-voltage-uv=4200000`, charger
 `vddmax-mv=4200` and `vddsafe-mv=4350`, so the MF601 DTS keeps the stock
 4.20 V charge target, uses 4.35 V only as the design/health ceiling, and
-patch 896 makes `pm8916_lbc` honour `constant-charge-voltage-max`. The M9S-LCD bezel physically covers the bottom
-~24 px of the 128×128 panel; `lcd-dashboard` now has a `layout=compact`
-128×104 mode and MF601's UCI defaults select it so both bottom lines remain
-visible. For units whose housing exposes the full 128×128 panel, the optional
-`layout=status` mode fills that last 24 px with a fourth strip showing VPN
-state, live call/ring state, and unread SMS count (green when active).
+patch 896 makes `pm8916_lbc` honour `constant-charge-voltage-max`. The
+M9S-LCD bezel physically covers the bottom ~24 px of the 128×128 panel on some
+housings; `lcd-dashboard` provides a `layout=compact` 128×104 mode for those,
+while MF601's UCI defaults now select the four-row `layout=status` mode
+matching the reference bench unit. Its fourth strip in the last 24 px shows
+VPN state, live call/ring state, and unread SMS count (green when active).
 `lcd-dashboard` r12 renders all text and icons through 4-bit anti-aliased
 masks (Noto Sans + supersampled icons), replacing the earlier blocky 5×7
 bitmap font; `icon_set=modern` is also selectable on the 132×132 fb.

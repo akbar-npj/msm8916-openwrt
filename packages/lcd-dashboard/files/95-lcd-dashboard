@@ -15,6 +15,18 @@ if [ "$(cat /tmp/sysinfo/board_name 2>/dev/null)" = "mf601stc-v02,generic" ]; th
 		uci commit lcd-dashboard
 	fi
 fi
+# The four-row status layout became MF601's default after the first units
+# shipped the compact default. Migrate only the old default once; an explicit
+# compact/standard choice made later is kept.
+if [ "$(cat /tmp/sysinfo/board_name 2>/dev/null)" = "mf601stc-v02,generic" ]; then
+	if [ "$(uci -q get lcd-dashboard.main.layout_defaults)" != "status" ]; then
+		if [ "$(uci -q get lcd-dashboard.main.layout)" = "compact" ]; then
+			uci set lcd-dashboard.main.layout='status'
+		fi
+		uci set lcd-dashboard.main.layout_defaults='status'
+		uci commit lcd-dashboard
+	fi
+fi
 # Existing configs predate the yellow temperature warning colour.
 if [ -z "$(uci -q get lcd-dashboard.main.color_tile_warn)" ]; then
 	uci set lcd-dashboard.main.color_tile_warn='#f9a825'

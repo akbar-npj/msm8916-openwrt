@@ -6,14 +6,14 @@
 [![License](https://img.shields.io/badge/License-GPL--2.0-lightgrey.svg)](LICENSE)
 [![Latest Release](https://img.shields.io/github/v/release/akbar-npj/msm8916-openwrt?label=Release&color=2ea44f)](https://github.com/akbar-npj/msm8916-openwrt/releases/latest)
 
-<p align="right">
+<p align="center">
   <a href="https://github.com/akbar-npj/msm8916-openwrt/releases/latest">
     <img src="Docs/assets/download-latest.webp" alt="Download latest OpenWrt release" height="64">
   </a><br>
   <sub>
-    <a href="https://github.com/akbar-npj/msm8916-openwrt/releases/latest">OpenWrt firmware</a> ·
-    <a href="#download-firmware">All boards</a> ·
-    <a href="#download-firmware">Direct links</a>
+    <a href="https://github.com/akbar-npj/msm8916-openwrt/releases">All releases</a> ·
+    <a href="RELEASE_NOTES.md">Release notes</a> ·
+    <a href="https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/sha256sums">SHA-256 checksums</a>
   </sub>
 </p>
 
@@ -24,8 +24,6 @@ Features a modern **Linux 6.12 mainline kernel**, **ModemManager 1.24**, **Qualc
 > 📚 **Docs:** [Wiki](https://github.com/akbar-npj/msm8916-openwrt/wiki) · [Build & Flashing Reference](https://github.com/akbar-npj/msm8916-openwrt/wiki/Build-and-Flashing-Reference) · [Architecture](Docs/ARCHITECTURE.md) · [Upstreaming Strategy](Docs/OPENWRT_UPSTREAMING_STRATEGY.md) · [BBR](Docs/BBR_TCP_CONGESTION_CONTROL.md) · [Stock Android Debug Toolkit](Docs/STOCK_ANDROID_SSH_AND_DEBUG_TOOLKIT_GUIDE.md) · [CI/CD Pipelines](Docs/Github%20Actions/README.md) · [LED Setup](Docs/LED_SETUP.md) · [LED hotfix for r8](Docs/LED_HOTFIX.md) · [Printing &amp; scanning](Docs/Printing.md) · [Releasing Firmware](Docs/RELEASING_FIRMWARE.md) · [Releases & Hotfixes](https://github.com/akbar-npj/msm8916-openwrt/wiki/How-Releases-and-Hotfixes-Work) · [Release notes](RELEASE_NOTES.md)
 
 ---
-
-<a id="download-firmware"></a>
 
 ## ⬇️ Download Firmware
 

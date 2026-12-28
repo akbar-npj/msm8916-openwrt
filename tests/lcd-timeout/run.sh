@@ -66,7 +66,7 @@ assert_status "right board exits 0" 0 "$RC"
 # The shell strips quotes before uci sees them, so the stub logs timeout=45.
 assert_eq "timeout is 45 s" "$(grep -c '^set lcd-control.general.timeout=45$' "$OUT" || true)" "1"
 assert_eq "uci commit runs" "$(grep -c '^commit lcd-control$' "$OUT" || true)" "1"
-assert_eq "MF601 dashboard defaults to compact layout" "$(grep -c '^set lcd-dashboard.main.layout=compact$' "$OUT" || true)" "1"
+assert_eq "MF601 dashboard defaults to four-row status layout" "$(grep -c '^set lcd-dashboard.main.layout=status$' "$OUT" || true)" "1"
 assert_eq "MF601 row 2 starts with DATA" "$(grep -c '^set lcd-dashboard.main.tile1=traffic$' "$OUT" || true)" "1"
 assert_eq "MF601 row 2 second is WIFI" "$(grep -c '^set lcd-dashboard.main.tile2=wifi$' "$OUT" || true)" "1"
 assert_eq "MF601 row 2 third is BATTERY" "$(grep -c '^set lcd-dashboard.main.tile3=battery$' "$OUT" || true)" "1"
