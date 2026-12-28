@@ -222,15 +222,15 @@ Installed-Size: 4078
 Description: OpenWrt getrandom system helper
 
 Package: ghostscript
-Version: 10.04.0-r1
+Version: 10.04.0-r2
 Depends: cups-libs, fontconfig, libc, libexpat, libfreetype, libjpeg, libpng, libtiff6, zlib
 Provides: ghostscript-any
 Source: feeds/base/msm8916/ghostscript
 License: AGPL-3.0-or-later
 URL: https://www.ghostscript.com/
 Architecture: aarch64_generic
-Installed-Size: 47665639
-Description: Ghostscript, an interpreter for PostScript and PDF, with the CUPS raster device enabled. This is the PDF interpreter the CUPS print path needs: the pagepro 1590MF filter consumes CUPS raster, and CUPS alone cannot turn a PDF into it. The bundled lcms2mt, jbig2dec and openjpeg sources are used, so no lcms2 or libjbigkit package is required. The package also installs the pdftoraster filter and the .convs rule that routes application/pdf to it.
+Installed-Size: 47665281
+Description: Ghostscript, an interpreter for PostScript and PDF, with the CUPS raster device enabled. This is the PDF interpreter the CUPS print path needs: the pagepro 1590MF filter consumes CUPS raster, and CUPS alone cannot turn a PDF into it. The bundled lcms2mt, jbig2dec and openjpeg sources are used, so no lcms2 or libjbigkit package is required. The package installs the pdftoraster filter; the km1590mf package supplies the .convs rule that routes application/pdf to it.
 
 Package: hostapd-common
 Version: 2025.08.26~ca266cc2-r11
@@ -303,7 +303,7 @@ Installed-Size: 24799
 Description: OpenWrt JSON filter utility
 
 Package: km1590mf
-Version: 1.0.0-r7
+Version: 1.0.0-r8
 Depends: cups-libs, ghostscript, libc, libpng, libstdcpp6, zlib
 Provides: km1590mf-any
 Source: feeds/base/msm8916/km1590mf
@@ -314,7 +314,7 @@ Installed-Size: 89067
 Description: CUPS filter (rastertokm1590mf) and PPDs for the Konica Minolta pagepro 1590MF / 1580MF and bizhub 15 / 16. The filter converts CUPS raster into the Brother 1030 run-length format wrapped in PJL; the printer is a host-based GDI engine with no onboard rasterizer. km1590mf-topdf converts plain text, JPEG and PNG jobs to PDF so they reach the same chain; CUPS itself has no such filter on this feed (texttopdf and imagetoraster live in cups-filters) and ghostscript cannot read bitmaps. ghostscript is a hard dependency: its pdftoraster filter is what turns a PDF into the CUPS raster this filter expects, and CUPS has shipped no PDF filter of its own since 1.6. Install cups-daemon as well. The package also installs a km1590mf:// backend. Point the queue at km1590mf://<printer>:9100 instead of socket:// to get the engine's state reported: it reads @PJL USTATUS blocks during the job and turns them into printer-state-reasons (media-jam-error, cover-open-error, media-empty-error, offline-report), so a jam is visible in lpstat and to IPP clients instead of silently stalling the queue. socket:// still works, it just cannot see the engine.
 
 Package: km1590mf-escl
-Version: 1.0.0-r7
+Version: 1.0.0-r8
 Depends: libc, libmbedtls21, zlib
 Provides: km1590mf-escl-any
 Source: feeds/base/msm8916/km1590mf
@@ -325,7 +325,7 @@ Installed-Size: 59605
 Description: Small eSCL (AirScan) daemon that exposes the pagepro 1590MF scanner to iOS, macOS and any other eSCL client. It reaches the scanner over TCP 54921 and answers mDNS itself, so no libusb, SANE or Avahi is needed. It speaks plain HTTP and TLS on the same port and advertises both _uscan._tcp and _uscans._tcp, because some clients (iOS OpenAirScan among them) browse only for the HTTPS variant. The certificate is self-signed and generated on first start; such clients accept an untrusted chain for a local device. Configure the printer address in /etc/config/escl_shim; the service is enabled by default and starts as soon as a host is set.
 
 Package: km1590mf-sane
-Version: 1.0.0-r7
+Version: 1.0.0-r8
 Depends: libc, libjpeg, libsane, libusb-1.0-0
 Provides: km1590mf-sane-any
 Source: feeds/base/msm8916/km1590mf
@@ -948,7 +948,7 @@ Installed-Size: 19171
 Description: Configure the late-brought-up station interface of the wcn36xx radio without touching the wireless config
 
 Package: luci-i18n-cpu-perf-zh-cn
-Version: 0.261226.78166
+Version: 0.261228.02757
 Depends: libc, luci-app-cpu-perf
 Provides: luci-i18n-cpu-perf-zh-cn-any
 Source: feeds/base/msm8916/luci-app-cpu-perf
@@ -1193,14 +1193,14 @@ Installed-Size: 16362
 Description: Px5g is a tiny standalone X.509 certificate generator. It suitable to create key files and certificates in DER and PEM format for use with stunnel, uhttpd and others.
 
 Package: qcom-carrier-autocfg
-Version: 1.0.0-r19
+Version: 1.0.0-r20
 Depends: coreutils-sha1sum, libc, libqmi, modemmanager, qmi-utils
 Provides: qcom-carrier-autocfg-any
 Source: feeds/base/msm8916/qcom-carrier-autocfg
 License: GPL-2.0-only
 Maintainer: OpenWrt Community
 Architecture: all
-Installed-Size: 1767688
+Installed-Size: 1771026
 Description: Automatic SIM detection, carrier profile matching, APN provisioning, and dynamic connection manager for Qualcomm MSM8916 Snapdragon modem devices.
 
 Package: qcom-time-daemon

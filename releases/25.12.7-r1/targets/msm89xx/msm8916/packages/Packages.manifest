@@ -6,7 +6,7 @@ Source: feeds/base/base-files
 License: GPL-2.0
 URL: http://openwrt.org/
 Architecture: aarch64_generic
-Installed-Size: 486383
+Installed-Size: 486699
 Description: This package contains a base filesystem and system scripts for OpenWrt.
 
 Package: block-mount
@@ -167,7 +167,7 @@ Provides: kmod-bam-dmux-any
 Source: feeds/base/kernel/linux
 License: GPL-2.0-only
 Architecture: aarch64_generic
-Installed-Size: 46017
+Installed-Size: 46833
 Description: Kernel modules for Qualcomm BAM-DMUX WWAN interface
 
 Package: kmod-batman-adv
