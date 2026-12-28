@@ -838,6 +838,34 @@ prepare_config() {
     run_openwrt_make "make defconfig V=sc"
 }
 
+# Configure a single OpenWrt build for every board with one shared rootfs.
+# This is the multi-device prototype: TARGET_MULTI_PROFILE selects every
+# board's device profile, while TARGET_PER_DEVICE_ROOTFS is disabled so the
+# rootfs carries the union of the device packages.
+prepare_all_config() {
+
+    local release
+
+    msg "Preparing multi-device shared-rootfs configuration for all boards..."
+
+    release="$(tr -d '[:space:]' < "$REPO_DIR/version" 2>/dev/null || true)"
+
+    if [ "${DRY_RUN:-0}" = "1" ]; then
+        warn "DRY_RUN=1 -- not writing openwrt/.config"
+    else
+        python3 "$REPO_DIR/scripts/board-profiles.py" --root "$REPO_DIR" \
+            diffconfig-all --out "$OPENWRT_DIR/.config"
+        docker_exec sh -c "
+            cd $CONTAINER_OPENWRT_DIR &&
+            if [ -n '$release' ]; then
+                sed -i 's|^CONFIG_VERSION_NUMBER=.*|CONFIG_VERSION_NUMBER=\"$release\"|' .config
+            fi
+        "
+    fi
+
+    run_openwrt_make "make defconfig V=sc"
+}
+
 # Ensure a usable .config before a selective build.
 #
 # With a board, rewrite .config from that board's diffconfig -- the same thing
@@ -952,6 +980,23 @@ build_target() {
     # -j$(nproc)+1 over-subscribes the kernel build: on the 7 GB builder box
     # gcc got OOM-killed mid-compile and the missing .o files surfaced as
     # "cannot find ... .o" link errors much later.  Keep one job per core.
+    run_openwrt_make "make -j\$(nproc) V=sc"
+}
+
+# Single-job build prototype: all boards in one make invocation, sharing one
+# rootfs and package union.  Per-board boot images still carry their own DTB;
+# recovery image generation remains in the normal per-board build path.
+build_all_target() {
+
+    local clean="${1:-0}"
+
+    ensure_prepared
+    prepare_all_config
+
+    if [ "$clean" -eq 1 ]; then
+        run_openwrt_make "make clean V=sc"
+    fi
+
     run_openwrt_make "make -j\$(nproc) V=sc"
 }
 
@@ -1358,6 +1403,13 @@ Commands
         Build firmware for one or more boards.
         Use "all" to build firmware for all supported boards.
 
+    build-all
+        Experimental: build all boards in one OpenWrt invocation with
+        TARGET_MULTI_PROFILE and one shared rootfs (package union).
+
+    rebuild-all
+        Clean and rebuild with the experimental shared-rootfs build-all path.
+
     saveconfig <board>
         Save the current OpenWrt .config back to the board diffconfig.
 
@@ -1514,6 +1566,16 @@ rebuild)
 
     shift
     run_builds 1 "$@"
+    ;;
+
+build-all)
+
+    timed build_all_target 0
+    ;;
+
+rebuild-all)
+
+    timed build_all_target 1
     ;;
 
 ###############################################################################

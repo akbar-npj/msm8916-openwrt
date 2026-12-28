@@ -169,6 +169,41 @@ t_device_block_render() {
         || bad "device-mk renders extra GPT artifacts" "$uz"
 }
 
+t_diffconfig_all() {
+    setup
+    local out single_count multi_count expected
+    out="$(python3 "$GEN" --root "$ROOT" diffconfig-all 2>/dev/null)"
+    printf '%s\n' "$out" | grep -qx 'CONFIG_TARGET_MULTI_PROFILE=y' &&
+    printf '%s\n' "$out" | grep -qx '# CONFIG_TARGET_PER_DEVICE_ROOTFS is not set' &&
+    printf '%s\n' "$out" | grep -qx 'CONFIG_TARGET_DEVICE_msm89xx_msm8916_DEVICE_generic-mf601stc-v02=y' &&
+    printf '%s\n' "$out" | grep -qx 'CONFIG_GOLANG_EXTERNAL_BOOTSTRAP_ROOT="/usr/lib/go-1.18"' &&
+    printf '%s\n' "$out" | grep -q '^CONFIG_PACKAGE_qmi-raw=y$' &&
+    printf '%s\n' "$out" | grep -q '^# CONFIG_PACKAGE_ip-tiny is not set$' \
+        && ok "diffconfig-all emits the multi-profile shared-rootfs config" \
+        || bad "diffconfig-all emits the multi-profile shared-rootfs config"
+
+    multi_count="$(printf '%s\n' "$out" | grep -c '^CONFIG_TARGET_DEVICE_msm89xx_msm8916_DEVICE_.*=y$')"
+    single_count="$(printf '%s\n' "$out" | grep -c '^CONFIG_TARGET_msm89xx_msm8916_DEVICE_.*=y$')"
+    expected="$(python3 "$GEN" --root "$ROOT" device-mk | grep -c '^TARGET_DEVICES +=')"
+    [ "$multi_count" -eq "$expected" ] && [ "$single_count" -eq 0 ] \
+        && ok "diffconfig-all selects all $expected devices in multi-profile mode" \
+        || bad "diffconfig-all selects all devices in multi-profile mode" "multi=$multi_count single=$single_count expected=$expected"
+
+    if printf '%s\n' "$out" | awk '
+        /^# CONFIG_/ && / is not set$/ { key = $2 }
+        /^CONFIG_/ && /=/ { i = index($0, "="); key = substr($0, 1, i - 1) }
+        /^CONFIG_/ || /^# CONFIG_/ {
+            if (key in seen) { dup = 1 }
+            seen[key] = 1
+        }
+        END { exit dup }
+    '; then
+        ok "diffconfig-all has no duplicate keys"
+    else
+        bad "diffconfig-all has no duplicate keys"
+    fi
+}
+
 t_compat_fallback() {
     setup
     rm -f "$BOARD_NAME_FILE"
@@ -244,6 +279,7 @@ run_suite() {
     t_validate
     t_cli_identity_and_features
     t_compat_fallback
+    t_diffconfig_all
     t_package_union
     t_device_block_render
     t_runtime_defaults

@@ -71,7 +71,11 @@ regenerate rather than editing the marked section by hand.
 removal tokens applied), the input for a future shared rootfs;
 `packages --board <alias>` prints one board's raw list. `device-mk` renders
 the OpenWrt `Device/...` blocks from the manifests so the build metadata can be
-switched over one step at a time.
+switched over one step at a time. `diffconfig-all` emits a merged multi-device
+diffconfig (`TARGET_MULTI_PROFILE`, per-device rootfs disabled) for prototyping
+a single-job build with the shared package union. `./build.sh build-all`
+implements that prototype end-to-end; it is experimental and still emits
+per-board boot images (each with its own DTB) from the shared rootfs.
 
 ## Runtime query
 
