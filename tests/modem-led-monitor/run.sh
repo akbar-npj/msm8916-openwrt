@@ -283,6 +283,7 @@ load_daemon() {
     KEEPALIVE_ENABLED=1
     KEEPALIVE_PROBE_OVERRIDE=""
     KEEPALIVE_TARGETS=""
+    KEEPALIVE_LAST_GOOD=""
 }
 
 uci_set() { printf '%s=%s\n' "$1" "$2" >> "$UCI_FILE"; }
@@ -404,6 +405,130 @@ t_auto_derivation() {
     else
         ok "IPv6 and bad-octet derived values are skipped"
     fi
+}
+
+# Silent derived DNS/gateway targets must not cost their timeout every round.
+t_target_memoization() {
+    load_daemon
+    cat > "$UBUS_JSON" <<'EOF'
+{"up":true,"pending":false,"uptime":100,"l3_device":"wwan0","dns-server":["100.100.1.1","100.100.0.1"],"route":[{"target":"0.0.0.0","mask":0,"nexthop":"10.56.50.45"}]}
+EOF
+    uci_set modem-led-monitor.keepalive.enabled 1
+    PING_FAIL_ALL=""
+    PING_FAIL_TARGETS="100.100.1.1 100.100.0.1 10.56.50.45"
+    run_watchdog_cycle
+    got="$(ping_targets | tr '\n' ' ' | sed 's/ $//')"
+    [ "$got" = "100.100.1.1 100.100.0.1 10.56.50.45 1.1.1.1" ] \
+        && ok "the first keepalive round probes derived targets then the public fallback" \
+        || bad "the first keepalive round probes derived targets then the public fallback" "ping: $got"
+    [ "$KEEPALIVE_LAST_GOOD" = "1.1.1.1" ] \
+        && ok "the successful target is remembered" \
+        || bad "the successful target is remembered" "got '$KEEPALIVE_LAST_GOOD'"
+
+    : > "$PING_LOG"
+    run_watchdog_cycle
+    got="$(ping_targets | tr '\n' ' ' | sed 's/ $//')"
+    [ "$got" = "1.1.1.1" ] \
+        && ok "the last successful keepalive target is tried first on the next round" \
+        || bad "the last successful keepalive target is tried first on the next round" "ping: $got"
+}
+
+t_target_memoization_drops_stale_target() {
+    load_daemon
+    seed_up_json
+    uci_set modem-led-monitor.keepalive.enabled 1
+    KEEPALIVE_LAST_GOOD="9.9.9.9"
+    PING_FAIL_ALL=1
+    PING_FAIL_TARGETS=""
+    run_watchdog_cycle
+    got="$(ping_targets | tr '\n' ' ' | sed 's/ $//')"
+    [ "$got" = "10.0.0.5 8.8.4.4 10.226.182.198 1.1.1.1 8.8.8.8" ] \
+        && ok "a remembered target missing from the derived list is dropped" \
+        || bad "a remembered target missing from the derived list is dropped" "ping: $got"
+}
+
+t_override_order_not_reordered() {
+    load_daemon
+    seed_up_json
+    uci_set modem-led-monitor.keepalive.enabled 1
+    uci_set modem-led-monitor.keepalive.probe_targets "9.9.9.9 1.0.0.1"
+    KEEPALIVE_LAST_GOOD="1.0.0.1"
+    PING_FAIL_ALL=""
+    PING_FAIL_TARGETS=""
+    run_watchdog_cycle
+    got="$(ping_targets | tr '\n' ' ' | sed 's/ $//')"
+    [ "$got" = "9.9.9.9" ] \
+        && ok "configured probe_targets keep their explicit order" \
+        || bad "configured probe_targets keep their explicit order" "ping: $got"
+}
+
+check_main_loop_refresh() {
+    local board="$1"
+    setup
+    seed_up_json wwan1
+    mkdir -p "$TMP/net/wwan0/statistics" "$TMP/net/wwan1/statistics" "$TMP/net/wwan2/statistics"
+    for iface in wwan0 wwan1 wwan2; do
+        echo 0 > "$TMP/net/$iface/statistics/rx_packets"
+        echo 0 > "$TMP/net/$iface/statistics/tx_packets"
+    done
+    echo 1 > "$TMP/net/wwan0/statistics/rx_bytes"
+    echo 1 > "$TMP/net/wwan0/statistics/tx_bytes"
+    echo 1000 > "$TMP/net/wwan1/statistics/rx_bytes"
+    echo 2000 > "$TMP/net/wwan1/statistics/tx_bytes"
+    echo 4000 > "$TMP/net/wwan2/statistics/rx_bytes"
+    echo 5000 > "$TMP/net/wwan2/statistics/tx_bytes"
+    export TEST_BOARD="$board" UM MAIN_OUT LOOP_COUNT
+    MAIN_OUT="$TMP/main-out"
+    LOOP_COUNT="$TMP/loop-count"
+    echo 0 > "$LOOP_COUNT"
+    export MAIN_OUT LOOP_COUNT
+    {
+        cat <<'LOOP_EOF'
+board_name() { echo "$TEST_BOARD"; }
+led_role_lamp() { echo "fake-lamp"; }
+led_role_spec() { echo "none"; }
+led_apply() { return 0; }
+MODEM_LED_MONITOR_LIB_ONLY=1 . "$UM"
+NET_SYS="$TMP/net"
+DATA_IF="wwan0"
+REG_STATE=""
+REG_POLL=0
+LAST_TRAFFIC=""
+ACTIVE_HOLD=0
+SIM_MISSING=0
+LAST=""
+modem_healthy() { return 0; }
+modem_sim_missing() { return 1; }
+modem_registered() { return 0; }
+run_watchdog_cycle() { return 0; }
+sleep() {
+    n=$(cat "$LOOP_COUNT")
+    n=$((n + 1))
+    echo "$n" > "$LOOP_COUNT"
+    if [ "$n" = "1" ]; then
+        printf 'CYCLE1 DATA_IF=%s TRAFFIC=%s\n' "$DATA_IF" "$LAST_TRAFFIC" >> "$MAIN_OUT"
+        cat > "$UBUS_JSON" <<'JSON'
+{"up":true,"pending":false,"uptime":100,"l3_device":"wwan2"}
+JSON
+        return 0
+    fi
+    printf 'CYCLE2 DATA_IF=%s TRAFFIC=%s\n' "$DATA_IF" "$LAST_TRAFFIC" >> "$MAIN_OUT"
+    exit 0
+}
+LOOP_EOF
+        sed -n '/^while true; do/,$p' "$UM"
+    } | bash >/dev/null 2>&1
+    if grep -qx 'CYCLE1 DATA_IF=wwan1 TRAFFIC=3000' "$MAIN_OUT" 2>/dev/null &&
+       grep -qx 'CYCLE2 DATA_IF=wwan2 TRAFFIC=9000' "$MAIN_OUT" 2>/dev/null; then
+        ok "main loop refreshes DATA_IF before traffic on $board (boot and renumber)"
+    else
+        bad "main loop refreshes DATA_IF before traffic on $board (boot and renumber)" "$(cat "$MAIN_OUT" 2>/dev/null)"
+    fi
+}
+
+t_main_loop_refreshes_data_if_before_traffic() {
+    check_main_loop_refresh mf800b-lcd
+    check_main_loop_refresh hmuf02v5
 }
 
 # bam-dmux can renumber the data iface across reconnects; wwan0 is not stable.
@@ -604,6 +729,10 @@ run_suite() {
     t_help_documents_options
     t_configured_targets_order
     t_auto_derivation
+    t_target_memoization
+    t_target_memoization_drops_stale_target
+    t_override_order_not_reordered
+    t_main_loop_refreshes_data_if_before_traffic
     t_data_interface_binding
     t_wwan_traffic_bytes_follow_data_if
     t_wwan1_packet_counters_reset
@@ -683,6 +812,24 @@ self_check() {
         failed=$((failed + 1))
     else
         echo "  ok   mutant 'counters-stay-wwan0' caught"
+    fi
+
+    cp "$UM" "$mutant"
+    sed -i 's/refresh_data_if || true/:/' "$mutant"
+    if MODEM_LED_MONITOR="$mutant" bash "$0" >/dev/null 2>&1; then
+        echo "  FAIL mutant 'main-loop interface refresh removed' was not caught"
+        failed=$((failed + 1))
+    else
+        echo "  ok   mutant 'main-loop interface refresh removed' caught"
+    fi
+
+    cp "$UM" "$mutant"
+    sed -i 's/KEEPALIVE_LAST_GOOD="\$probe_target"/:/' "$mutant"
+    if MODEM_LED_MONITOR="$mutant" bash "$0" >/dev/null 2>&1; then
+        echo "  FAIL mutant 'successful probe target not remembered' was not caught"
+        failed=$((failed + 1))
+    else
+        echo "  ok   mutant 'successful probe target not remembered' caught"
     fi
 
     rm -f "$mutant"

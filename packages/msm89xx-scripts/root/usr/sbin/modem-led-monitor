@@ -45,7 +45,8 @@ Keepalive (HMUF02-V5 only), /etc/config/modem-led-monitor, section keepalive:
       and the first success stops the round, with no auto lookup.  When empty,
       targets come from the current modem interface state: DNS servers in
       dns-server, then the IPv4 default-route gateway, then 1.1.1.1 and 8.8.8.8;
-      empty or invalid derived values are skipped.
+      empty or invalid derived values are skipped.  The last successful target
+      is tried first on later rounds.
 USAGE
 		exit 0
 		;;
@@ -172,6 +173,27 @@ modem_registered()
         fi
 
         [ "$st" = "home" ] || [ "$st" = "roaming" ]
+}
+
+# Resolve the modem data interface from an already-fetched ifstatus object.
+# l3_device can move between wwan0/wwan1 across boot or bearer renumbering.
+data_if_from_status()
+{
+        local status="$1" up dev
+
+        [ -n "$status" ] || return 1
+        up=$(printf '%s' "$status" | jsonfilter -e '@.up' 2>/dev/null)
+        dev=$(printf '%s' "$status" | jsonfilter -e '@["l3_device"]' 2>/dev/null)
+        [ "$up" = "true" ] && [ -n "$dev" ] || return 1
+        DATA_IF="$dev"
+}
+
+refresh_data_if()
+{
+        local status
+
+        status=$(ubus call network.interface.modem status 2>/dev/null)
+        data_if_from_status "$status"
 }
 
 wwan_traffic()
@@ -332,6 +354,7 @@ LOCKFILE="/var/run/modem-recovery.lock"
 KEEPALIVE_ENABLED=1
 KEEPALIVE_PROBE_OVERRIDE=""
 KEEPALIVE_TARGETS=""
+KEEPALIVE_LAST_GOOD=""
 
 safe_reconnect_modem() {
         local reason="$1"
@@ -402,7 +425,7 @@ load_keepalive_config() {
 }
 
 resolve_probe_targets() {
-        local status="$1" override="$2" entry dns gw
+        local status="$1" override="$2" entry dns gw ordered found
         KEEPALIVE_TARGETS=""
 
         if [ -n "$override" ]; then
@@ -428,6 +451,22 @@ resolve_probe_targets() {
         for entry in 1.1.1.1 8.8.8.8; do
                 KEEPALIVE_TARGETS="${KEEPALIVE_TARGETS:+$KEEPALIVE_TARGETS }$entry"
         done
+
+        # Avoid paying the silent-DNS/gateway timeout on every round: try the
+        # target that answered last time first when it is still offered.
+        if [ -n "$KEEPALIVE_LAST_GOOD" ]; then
+                ordered=""
+                found=0
+                for entry in $KEEPALIVE_TARGETS; do
+                        if [ "$entry" = "$KEEPALIVE_LAST_GOOD" ]; then
+                                found=1
+                        else
+                                ordered="${ordered:+$ordered }$entry"
+                        fi
+                done
+                [ "$found" = "1" ] &&
+                        KEEPALIVE_TARGETS="$KEEPALIVE_LAST_GOOD${ordered:+ $ordered}"
+        fi
 }
 
 
@@ -435,10 +474,9 @@ run_watchdog_cycle() {
         local iface_status="$(ubus call network.interface.modem status 2>/dev/null)"
         local iface_up="$(echo "$iface_status" | jsonfilter -e '@.up' 2>/dev/null)"
         local iface_uptime="$(echo "$iface_status" | jsonfilter -e '@.uptime' 2>/dev/null)"
-        local iface_dev="$(echo "$iface_status" | jsonfilter -e '@["l3_device"]' 2>/dev/null)"
 
         if [ "$iface_up" = "true" ]; then
-                [ -n "$iface_dev" ] && DATA_IF="$iface_dev"
+                data_if_from_status "$iface_status" || true
                 # Allow a 15-second settling grace period after link comes up before probing
                 if [ "${iface_uptime:-0}" -lt 15 ]; then
                         FAIL_COUNT=0
@@ -491,6 +529,7 @@ run_watchdog_cycle() {
                                 fi
                         done
                         if [ "$probe_ok" = "1" ]; then
+                                KEEPALIVE_LAST_GOOD="$probe_target"
                                 if [ "$FAIL_COUNT" -gt 0 ]; then
                                         logger -t modem-keepalive "Modem connectivity restored after $FAIL_COUNT failed probe(s)."
                                 fi
@@ -575,6 +614,9 @@ while true; do
                         # blinking "searching" forever.
                         STATE="nosim"
                 elif [ "$REG_STATE" = "yes" ]; then
+                        # Refresh before reading counters so the traffic LED
+                        # baseline uses the current bearer on every board.
+                        refresh_data_if || true
                         NOW=$(wwan_traffic) || NOW=""
 
                         if [ -n "$NOW" ] && [ -n "$LAST_TRAFFIC" ] && [ "$NOW" != "$LAST_TRAFFIC" ]; then
