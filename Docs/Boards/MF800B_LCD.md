@@ -41,15 +41,15 @@ Two different downloads exist, and they are not interchangeable:
   missing or is for a different board.
 
 Stock migration is unavailable on `v25.12.7-r1`, checked
-2026-12-28: the release supplies `firmware.zip`, `flash.sh` and the
-sysupgrade file only; it omits `recovery-mf800b-lcd.img` and the GPT,
-boot and system images. Do not substitute a sibling file
-(`recovery-mf800b.img` is a different board) and do not run the
-migration with the recovery step skipped. The OTA manifest for the
-release lists `mf800b-lcd,generic`; that only confirms the sysupgrade
-target, it does not supply a migration or recovery image. Verify
-downloads against the published SHA-256 checksums, and keep backups
-of the original device's stock and radio data private.
+2026-12-28: the release includes the GPT, boot and system images,
+`firmware.zip` and `flash.sh`, but omits only
+`recovery-mf800b-lcd.img` from the required set. Do not substitute a
+sibling file (`recovery-mf800b.img` is a different board) and do not
+run the migration with the recovery step skipped. The OTA manifest
+for the release lists `mf800b-lcd,generic`; that only confirms the
+sysupgrade target, it does not supply a migration or recovery image.
+Verify downloads against the published SHA-256 checksums, and keep
+backups of the original device's stock and radio data private.
 
 ### Choose the right upgrade or reset
 
@@ -71,9 +71,10 @@ Back up OpenWrt settings before upgrading, and never use
 `sysupgrade -F` to override a board mismatch: a mismatch means the
 wrong file.
 
-Package reinstall is separate from firmware upgrades: the LCD and
-battery packages are in the shared feed, but the promoted and exact
-`v25.12.7-r1` feeds still lacked the three apps.
+Package reinstall is separate from firmware upgrades. The package
+build change has merged, so the LCD and battery packages build into
+the shared feed, but the checked `v25.12.7-r1` feeds still lack the
+three packages.
 
 ### Use it day to day
 
@@ -121,12 +122,14 @@ There is no status LED, so tell them apart by the USB device name:
 failsafe presents as `OpenWrt Failsafe`, recovery as
 `OpenWrt Recovery`. The historical "held through power-on" SSH
 observation does not prove which environment booted, so check the
-USB name before assuming. Do not hold the reset button for five
-seconds once OpenWrt has booted: releasing the hold after the
-overlay mounts wipes settings. A recovery menu entry or partition
-is not evidence that a bootable image is installed. Do not flash a
-recovery image for another board. The current default boot-count
-failover for this board targets fastboot.
+USB name before assuming. A five-second hold is a different action
+again, not the bootloader recovery path: once OpenWrt has booted,
+releasing the hold after the overlay mounts wipes settings (factory
+reset). Holding the button at power-on enters bootloader recovery
+instead. A recovery menu entry or partition is not evidence that a
+bootable image is installed. Do not flash a recovery image for
+another board. The current default boot-count failover for this board
+targets fastboot.
 
 ### Troubleshoot LTE and prepare a report
 

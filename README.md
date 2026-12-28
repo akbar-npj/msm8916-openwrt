@@ -30,18 +30,15 @@ Features a modern **Linux 6.12 mainline kernel**, **ModemManager 1.24**, **Qualc
 **Latest production release:** [**OpenWrt 25.12.7-r1**](https://github.com/akbar-npj/msm8916-openwrt/releases/latest) · [All releases](https://github.com/akbar-npj/msm8916-openwrt/releases) · [Release notes](RELEASE_NOTES.md) · [SHA-256 checksums](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/sha256sums)
 
 Every download link below resolves to the **latest release**, so you do not
-need to scroll through the release page's asset list. Download the two
-**fresh install** files for a first-time flash (`firmware.zip` + `flash.sh`,
-keep them in the same directory), or the **OpenWrt upgrade** image for
-`sysupgrade` / LuCI. On the current release, *System → Firmware Upgrade* or
+need to scroll through the release page's asset list. Download the **fresh
+install** set for a first-time flash, or the **OpenWrt upgrade** image for
+`sysupgrade` / LuCI. The fresh install set is board specific: for
+`mf800b-lcd` the release is missing only `recovery-mf800b-lcd.img`, so
+stock migration is unavailable on v25.12.7-r1; see the
+[MF800B-LCD owner guide](Docs/Boards/MF800B_LCD.md#identify-your-board-and-download-the-right-file)
+for the complete set. On the current release, *System → Firmware Upgrade* or
 `firmware-upgrade upgrade` can also do the update on-device — see
 [Upgrading from the device](#upgrading-from-the-device).
-Stock migration for `mf800b-lcd` needs the full matching set (GPT,
-boot, system and recovery images, `firmware.zip` and `flash.sh`), and
-the current release omits the recovery and GPT/boot/system images, so
-migration is unavailable on v25.12.7-r1; see the
-[MF800B-LCD owner guide](Docs/Boards/MF800B_LCD.md#identify-your-board-and-download-the-right-file)
-for the complete procedure.
 
 | Board target | Device | Fresh install (stock / EDL) | OpenWrt upgrade |
 | :--- | :--- | :--- | :--- |
@@ -845,7 +842,7 @@ are still applied — only the exit status is affected. Do **not** reach for
 `apk upgrade --prune` to silence it: apk treats the unavailable `base-files` as
 prunable and deletes it.
 
-What a hotfix **cannot** carry is anything baked into the image — the kernel, a driver, a preinit hook, `base-files`. Those need a firmware release, which the device then installs itself (see [Upgrading from the device](#-upgrading-from-the-device-r3-and-later)). The full process is in [Releases & Hotfixes](https://github.com/akbar-npj/msm8916-openwrt/wiki/How-Releases-and-Hotfixes-Work).
+What a hotfix **cannot** carry is anything baked into the image: the kernel, a driver, a preinit hook, `base-files`. Those need a firmware release, which the device then installs itself (see [Upgrading from the device](#upgrading-from-the-device)). The full process is in [Releases & Hotfixes](https://github.com/akbar-npj/msm8916-openwrt/wiki/How-Releases-and-Hotfixes-Work).
 
 The packages authored and vendored in this repo (DIAG tools, carrier autoconfig,
 Bluetooth SPP, LuCI apps, …) are documented in
