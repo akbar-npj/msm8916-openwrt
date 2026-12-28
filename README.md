@@ -8,8 +8,13 @@
 
 <p align="right">
   <a href="https://github.com/akbar-npj/msm8916-openwrt/releases/latest">
-    <img src="Docs/assets/download-latest.gif" alt="Download latest OpenWrt release" height="64">
-  </a>
+    <img src="Docs/assets/download-latest.webp" alt="Download latest OpenWrt release" height="64">
+  </a><br>
+  <sub>
+    <a href="https://github.com/akbar-npj/msm8916-openwrt/releases/latest">OpenWrt firmware</a> ·
+    <a href="#download-firmware">All boards</a> ·
+    <a href="#download-firmware">Direct links</a>
+  </sub>
 </p>
 
 A production-ready, fully open-source OpenWrt port for Qualcomm Snapdragon 410 (MSM8916 / MSM8939) based 4G LTE USB modems, dongles, and pocket routers.
@@ -19,6 +24,8 @@ Features a modern **Linux 6.12 mainline kernel**, **ModemManager 1.24**, **Qualc
 > 📚 **Docs:** [Wiki](https://github.com/akbar-npj/msm8916-openwrt/wiki) · [Build & Flashing Reference](https://github.com/akbar-npj/msm8916-openwrt/wiki/Build-and-Flashing-Reference) · [Architecture](Docs/ARCHITECTURE.md) · [Upstreaming Strategy](Docs/OPENWRT_UPSTREAMING_STRATEGY.md) · [BBR](Docs/BBR_TCP_CONGESTION_CONTROL.md) · [Stock Android Debug Toolkit](Docs/STOCK_ANDROID_SSH_AND_DEBUG_TOOLKIT_GUIDE.md) · [CI/CD Pipelines](Docs/Github%20Actions/README.md) · [LED Setup](Docs/LED_SETUP.md) · [LED hotfix for r8](Docs/LED_HOTFIX.md) · [Printing &amp; scanning](Docs/Printing.md) · [Releasing Firmware](Docs/RELEASING_FIRMWARE.md) · [Releases & Hotfixes](https://github.com/akbar-npj/msm8916-openwrt/wiki/How-Releases-and-Hotfixes-Work) · [Release notes](RELEASE_NOTES.md)
 
 ---
+
+<a id="download-firmware"></a>
 
 ## ⬇️ Download Firmware
 
