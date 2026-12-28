@@ -274,21 +274,30 @@ jobs:
       # eSCL shim.  ghostscript is the PDF interpreter the CUPS raster path
       # needs; it is a large build, so it happens once here and the tarball is
       # kept in the dl/ cache.
-      - name: Compile Extra Packages (CUPS print stack)
+      #
+      # The LCD and battery apps are built here too, as feed packages only:
+      # most boards do not select them, but every board can install them from
+      # the shared feed.  They stay =m, so no image gains them.
+      - name: Compile Extra Packages (CUPS print stack and LCD/battery feed)
         if: matrix.board == needs.setup.outputs.first
         run: |
           set -euo pipefail
           docker compose -f devenv/docker-compose.yml exec -T builder bash -c "
+            set -euo pipefail
             umask 022
             cd /repo/openwrt
             for p in cups-daemon cups-client ghostscript \
-                     km1590mf km1590mf-sane km1590mf-escl; do
+                     km1590mf km1590mf-sane km1590mf-escl \
+                     lcd-dashboard luci-app-lcd-dashboard luci-app-battery; do
               grep -q \"^CONFIG_PACKAGE_\$p=\" .config || echo \"CONFIG_PACKAGE_\$p=m\" >> .config
             done
             make defconfig
             make package/msm8916/cups/compile \
                  package/msm8916/ghostscript/compile \
                  package/msm8916/km1590mf/compile \
+                 package/msm8916/lcd-dashboard/compile \
+                 package/msm8916/luci-app-lcd-dashboard/compile \
+                 package/msm8916/luci-app-battery/compile \
                  package/index V=s
           "
 
@@ -333,6 +342,12 @@ jobs:
           # Public half of APK_SIGNING_KEY, derived while signing the index.
           cp -a openwrt/public-key.pem "$D/" 2>/dev/null || true
           find "$D" -maxdepth 3 -mindepth 1 -type d | sort
+
+      - name: Validate staged feed
+        if: matrix.board == needs.setup.outputs.first
+        run: |
+          set -euo pipefail
+          FEED_STAGE=/tmp/feedstage bash tests/feed-packages/run.sh
 
       - name: Upload Package Feed
         if: matrix.board == needs.setup.outputs.first
