@@ -959,6 +959,9 @@ patch 896 makes `pm8916_lbc` honour `constant-charge-voltage-max`. The M9S-LCD b
 visible. For units whose housing exposes the full 128×128 panel, the optional
 `layout=status` mode fills that last 24 px with a fourth strip showing VPN
 state, live call/ring state, and unread SMS count (green when active).
+`lcd-dashboard` r12 renders all text and icons through 4-bit anti-aliased
+masks (Noto Sans + supersampled icons), replacing the earlier blocky 5×7
+bitmap font; `icon_set=modern` is also selectable on the 132×132 fb.
 
 ---
 

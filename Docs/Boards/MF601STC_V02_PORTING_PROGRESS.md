@@ -1991,3 +1991,32 @@ changed):
 - Offline tests: `tests/lcd-render/run.sh` 51 previews + pipeline pass;
   `tests/lcd-timeout/run.sh --self-check` 11/11; `tests/board-profile/run.sh`
   105 passed.
+
+### T46 — 2026-12-28: anti-aliased LCD font and icons, hardware test on MF601
+
+- Replaced the 5×7 monospaced bitmap text with two embedded 4-bit
+  anti-aliased Noto Sans atlases (SemiBold 9 px for labels/status strip,
+  Regular 15 px for main lines), covering ASCII and Cyrillic, blended into
+  RGB565/XRGB8888. Replaced all hand-drawn rect icons with 4-bit
+  anti-aliased masks generated at 8× supersampling (33 masks: signal bars,
+  SIM, Wi-Fi/router states, traffic arrows, battery fill levels, bolt,
+  VPN lock/shield, SMS/call and alert arrows).
+- Improved alert layout: with an alert plate the operator moves below it and
+  the top-left label is raised to the top row and fitted, so neither overlaps
+  the plate or operator. `icon_set=modern` now also works on the MF601's
+  132×132 framebuffer (the old `xres==128` guard silently forced classic).
+- Package `lcd-dashboard` r12 (`PKG_LICENSE:=GPL-2.0-only AND OFL-1.1`),
+  LuCI unchanged at r7. Generator tools (`tools/gen-font.py`,
+  `tools/gen-icons.py`) and `LICENSE.NotoSans` are tracked; generated headers
+  are committed so the OpenWrt build only needs a C compiler.
+- Local tests: `tests/lcd-render/run.sh` 51 previews + pipeline pass;
+  `tests/lcd-dashboard/run.sh --self-check` 3/3; `lcd-timeout` 11/11;
+  `lcd-preferences` 31/31; `recovery-dashboard` 42/42; `lcd-early-boot`
+  17/17; `lcd-panel-firmware` 9/9; `board-profile --base-ref origin/main`
+  98/0.
+- Local r12 installed on the MF601 bench (`192.168.8.1`): fb0 captures at
+  132×132 RGB565 show crisp anti-aliased `CellOne`, `SSID:OpenWrt`,
+  `KEY:NONE`, `VPN/OFF`, `CALL/IDLE`, `SMS/0`; classic and modern icon sets
+  both render, compact rows 104–127 stay black, status strip fits 42 px
+  cells. Snapshot kept in `scratch/mf601`/host `/tmp/opencode` captures only
+  (no repo binary assets).

@@ -31,6 +31,7 @@ make_harness() {
 	# Copy the source; rename its main() so the harness can define its own
 	sed 's/^int main(int argc, char \*\*argv)$/int dashboard_real_main(int argc, char **argv)/' \
 		"$SRC" > "$T/lcd-dashboard.c"
+	cp "$(dirname "$SRC")/lcd-dashboard-font.h" "$(dirname "$SRC")/lcd-dashboard-icons.h" "$T/"
 
 	cat > "$T/test.c" <<'EOF'
 #include <stdio.h>

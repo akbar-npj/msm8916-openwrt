@@ -5,8 +5,9 @@
  *   /var/run/lcd-dashboard/view   slot->source mapping, theme colours
  *   /var/run/lcd-dashboard/state  current values for every source
  * and paints /dev/fb0 (128x128 or larger, 32bpp XRGB8888 or 16bpp
- * RGB565) directly.  No libc font or graphics library is used: a compact 5x7
- * bitmap font and a few rect icons are embedded below.  After drawing,
+ * RGB565) directly.  No libc font or graphics library is used: two embedded
+ * anti-aliased bitmap font sizes (generated from Noto Sans) and a few rect
+ * icons are below.  After drawing,
  * FBIOPAN_DISPLAY flushes the deferred-IO pages to the panel.
  *
  * This program never touches the backlight - that is owned by lcd-control.
@@ -23,6 +24,9 @@
 #include <sys/mman.h>
 #include <time.h>
 #include <linux/fb.h>
+
+#include "lcd-dashboard-font.h"
+#include "lcd-dashboard-icons.h"
 
 #define RUN_DIR   "/var/run/lcd-dashboard"
 #define VIEW_FILE RUN_DIR "/view"
@@ -183,6 +187,70 @@ static inline void pixel(int x, int y, uint32_t c)
 	}
 }
 
+/* Blend one anti-aliased glyph sample (a = 0..15 coverage) over the pixel
+ * already in the framebuffer.  The existing value is in panel colour order, so
+ * read it back, blend channel-wise (5/6/5 for RGB565, 8-bit for XRGB8888),
+ * and write it in place. */
+static inline void pixel_alpha(int x, int y, uint32_t c, uint8_t a)
+{
+	int px, py;
+	uint32_t col;
+
+	if (x < 0 || y < 0 || x >= W || y >= H || a == 0)
+		return;
+	if (a >= 15) {
+		pixel(x, y, c);
+		return;
+	}
+
+	switch (rotation) {
+	case 90:
+		px = H - 1 - y;
+		py = x;
+		break;
+	case 180:
+		px = W - 1 - x;
+		py = H - 1 - y;
+		break;
+	case 270:
+		px = y;
+		py = W - 1 - x;
+		break;
+	default:
+		px = x;
+		py = y;
+		break;
+	}
+
+	col = rgb_to_panel(c);
+	if (vinfo.bits_per_pixel == 16) {
+		uint16_t *p = (uint16_t *)(fb + (size_t)py * finfo.line_length) + px;
+		uint16_t old = *p;
+		unsigned or_ = (old >> 11) & 31;
+		unsigned og = (old >> 5) & 63;
+		unsigned ob = old & 31;
+		unsigned nr = ((col >> 16) & 0xff) >> 3;
+		unsigned ng = ((col >> 8) & 0xff) >> 2;
+		unsigned nb = (col & 0xff) >> 3;
+		unsigned rr = (or_ * (15 - a) + nr * a + 7) / 15;
+		unsigned rg = (og * (15 - a) + ng * a + 7) / 15;
+		unsigned rb = (ob * (15 - a) + nb * a + 7) / 15;
+
+		*p = (uint16_t)((rr << 11) | (rg << 5) | rb);
+	} else {
+		uint32_t *p = (uint32_t *)(fb + (size_t)py * finfo.line_length) + px;
+		uint32_t old = *p;
+		unsigned rr = (((old >> 16) & 0xff) * (15 - a) +
+			       ((col >> 16) & 0xff) * a + 7) / 15;
+		unsigned rg = (((old >> 8) & 0xff) * (15 - a) +
+			       ((col >> 8) & 0xff) * a + 7) / 15;
+		unsigned rb = ((old & 0xff) * (15 - a) +
+			       (col & 0xff) * a + 7) / 15;
+
+		*p = (rr << 16) | (rg << 8) | rb;
+	}
+}
+
 static void rect(int x, int y, int w, int h, uint32_t c)
 {
 	int i, j;
@@ -196,180 +264,7 @@ static void hline(int x, int y, int w, uint32_t c)
 	rect(x, y, w, 1, c);
 }
 
-/* ---- 5x7 font (public domain, bits 4..0 = left..right) ------------------ */
-
-static const uint8_t FONT[][7] = {
-	[' '] = {0,0,0,0,0,0,0},
-	['!'] = {4,4,4,4,4,0,4},
-	['"'] = {10,10,0,0,0,0,0},
-	['#'] = {10,31,10,10,31,10,0},
-	['$'] = {4,15,20,14,5,30,4},
-	['%'] = {25,25,2,4,8,19,19},
-	['&'] = {12,18,20,8,21,18,13},
-	['\'']= {4,4,0,0,0,0,0},
-	['('] = {2,4,8,8,8,4,2},
-	[')'] = {8,4,2,2,2,4,8},
-	['*'] = {0,21,14,31,14,21,0},
-	['+'] = {0,4,4,31,4,4,0},
-	[','] = {0,0,0,0,12,12,8},
-	['-'] = {0,0,0,31,0,0,0},
-	['.'] = {0,0,0,0,0,12,12},
-	['/'] = {1,2,2,4,8,8,16},
-	['0'] = {14,17,19,21,25,17,14},
-	['1'] = {4,12,4,4,4,4,14},
-	['2'] = {14,17,1,2,4,8,31},
-	['3'] = {31,2,4,2,1,17,14},
-	['4'] = {2,6,10,18,31,2,2},
-	['5'] = {31,16,30,1,1,17,14},
-	['6'] = {6,8,16,30,17,17,14},
-	['7'] = {31,1,2,4,8,8,8},
-	['8'] = {14,17,17,14,17,17,14},
-	['9'] = {14,17,17,15,1,2,12},
-	[':'] = {0,4,4,0,4,4,0},
-	[';'] = {0,4,4,0,4,4,8},
-	['<'] = {2,4,8,16,8,4,2},
-	['='] = {0,31,0,31,0,0,0},
-	['>'] = {8,4,2,1,2,4,8},
-	['?'] = {14,17,1,2,4,0,4},
-	['@'] = {14,17,23,21,23,16,14},
-	['['] = {14,8,8,8,8,8,14},
-	['\\']= {16,8,8,4,2,2,1},
-	[']'] = {14,2,2,2,2,2,14},
-	['^'] = {4,10,17,0,0,0,0},
-	['`'] = {8,4,0,0,0,0,0},
-	['A'] = {14,17,17,31,17,17,17},
-	['B'] = {30,17,17,30,17,17,30},
-	['C'] = {14,17,16,16,16,17,14},
-	['D'] = {30,17,17,17,17,17,30},
-	['E'] = {31,16,16,30,16,16,31},
-	['F'] = {31,16,16,30,16,16,16},
-	['G'] = {14,17,16,23,17,17,15},
-	['H'] = {17,17,17,31,17,17,17},
-	['I'] = {14,4,4,4,4,4,14},
-	['J'] = {7,2,2,2,2,18,12},
-	['K'] = {17,18,20,24,20,18,17},
-	['L'] = {16,16,16,16,16,16,31},
-	['M'] = {17,27,21,21,17,17,17},
-	['N'] = {17,25,21,19,17,17,17},
-	['O'] = {14,17,17,17,17,17,14},
-	['P'] = {30,17,17,30,16,16,16},
-	['Q'] = {14,17,17,17,21,18,13},
-	['R'] = {30,17,17,30,20,18,17},
-	['S'] = {15,16,16,14,1,1,30},
-	['T'] = {31,4,4,4,4,4,4},
-	['U'] = {17,17,17,17,17,17,14},
-	['V'] = {17,17,17,17,17,10,4},
-	['W'] = {17,17,17,21,21,27,17},
-	['X'] = {17,17,10,4,10,17,17},
-	['Y'] = {17,17,10,4,4,4,4},
-	['Z'] = {31,1,2,4,8,16,31},
-	['_'] = {0,0,0,0,0,0,31},
-	/* lower-case: x-height on rows 2..6, ascenders reach row 0; the
-	 * descenders of g/j/p/q/y are compressed into row 6 (7-row cell). */
-	['a'] = {0,0,14,1,15,17,15},
-	['b'] = {16,16,22,25,17,17,30},
-	['c'] = {0,0,14,17,16,17,14},
-	['d'] = {1,1,13,19,17,17,15},
-	['e'] = {0,0,14,17,31,16,14},
-	['f'] = {6,9,8,28,8,8,8},
-	['g'] = {0,0,15,17,15,1,14},
-	['h'] = {16,16,22,25,17,17,17},
-	['i'] = {4,0,12,4,4,4,14},
-	['j'] = {2,0,6,2,2,18,12},
-	['k'] = {16,16,18,20,24,20,18},
-	['l'] = {12,4,4,4,4,4,14},
-	['m'] = {0,0,26,21,21,17,17},
-	['n'] = {0,0,22,25,17,17,17},
-	['o'] = {0,0,14,17,17,17,14},
-	['p'] = {0,0,30,17,30,16,16},
-	['q'] = {0,0,15,17,15,1,1},
-	['r'] = {0,0,22,25,16,16,16},
-	['s'] = {0,0,15,16,14,1,30},
-	['t'] = {8,8,28,8,8,9,6},
-	['u'] = {0,0,17,17,17,19,13},
-	['v'] = {0,0,17,17,17,10,4},
-	['w'] = {0,0,17,17,21,21,10},
-	['x'] = {0,0,17,10,4,10,17},
-	['y'] = {0,0,17,17,15,1,14},
-	['z'] = {0,0,31,2,4,8,31},
-	['{'] = {6,8,8,16,8,8,6},
-	['|'] = {4,4,4,4,4,4,4},
-	['}'] = {12,2,2,1,2,2,12},
-	['~'] = {0,0,9,22,0,0,0},
-};
-
-/* 5x7 Cyrillic glyphs (bits 4..0 = left..right): U+0410..U+044F (64) + Ё, ё */
-static const uint8_t FONT_CYR[66][7] = {
-	/* А..Я (U+0410..U+042F) */
-	{4,10,17,17,31,17,17},   /* А */
-	{31,16,16,30,17,17,30},  /* Б */
-	{30,17,17,30,17,17,30},  /* В */
-	{31,16,16,16,16,16,16},  /* Г */
-	{6,10,10,10,10,31,17},   /* Д */
-	{31,16,16,30,16,16,31},  /* Е */
-	{21,21,14,4,14,21,21},   /* Ж */
-	{14,17,1,6,1,17,14},     /* З */
-	{17,17,19,21,25,17,17},  /* И */
-	{14,4,17,19,21,25,17},   /* Й */
-	{17,18,20,24,20,18,17},  /* К */
-	{7,9,9,9,9,9,17},        /* Л */
-	{17,27,21,21,17,17,17},  /* М */
-	{17,17,17,31,17,17,17},  /* Н */
-	{14,17,17,17,17,17,14},  /* О */
-	{31,17,17,17,17,17,17},  /* П */
-	{30,17,17,30,16,16,16},  /* Р */
-	{14,17,16,16,16,17,14},  /* С */
-	{31,4,4,4,4,4,4},        /* Т */
-	{17,17,17,15,1,2,12},    /* У */
-	{14,21,21,21,14,4,4},    /* Ф */
-	{17,17,10,4,10,17,17},   /* Х */
-	{18,18,18,18,18,31,1},   /* Ц */
-	{17,17,17,15,1,1,1},     /* Ч */
-	{21,21,21,21,21,21,31},  /* Ш */
-	{21,21,21,21,21,31,1},   /* Щ */
-	{24,8,8,14,9,9,14},      /* Ъ */
-	{17,17,17,29,19,19,29},  /* Ы */
-	{16,16,16,30,17,17,30},  /* Ь */
-	{14,17,1,7,1,17,14},     /* Э */
-	{18,21,21,29,21,21,18},  /* Ю */
-	{15,17,17,15,5,9,17},    /* Я */
-	/* а..я (U+0430..U+044F) */
-	{0,0,14,1,15,17,15},     /* а */
-	{2,4,14,16,30,17,14},    /* б */
-	{0,0,30,17,30,17,30},    /* в */
-	{0,0,31,16,16,16,16},    /* г */
-	{0,0,6,10,10,31,17},     /* д */
-	{0,0,14,17,31,16,14},    /* е */
-	{0,0,21,14,4,14,21},     /* ж */
-	{0,0,14,17,6,17,14},     /* з */
-	{0,0,17,19,21,25,17},    /* и */
-	{4,0,17,19,21,25,17},    /* й */
-	{0,0,17,18,28,18,17},    /* к */
-	{0,0,7,9,9,9,17},        /* л */
-	{0,0,17,27,21,17,17},    /* м */
-	{0,0,17,17,31,17,17},    /* н */
-	{0,0,14,17,17,17,14},    /* о */
-	{0,0,31,17,17,17,17},    /* п */
-	{0,0,30,17,17,30,16},    /* р */
-	{0,0,14,17,16,17,14},    /* с */
-	{0,0,31,4,4,4,4},        /* т */
-	{0,0,17,17,15,1,14},     /* у */
-	{0,4,14,21,14,4,4},      /* ф */
-	{0,0,17,10,4,10,17},     /* х */
-	{0,0,18,18,18,31,1},     /* ц */
-	{0,0,17,17,15,1,1},      /* ч */
-	{0,0,21,21,21,21,31},    /* ш */
-	{0,0,21,21,21,31,1},     /* щ */
-	{0,0,24,8,14,9,14},      /* ъ */
-	{0,0,17,17,29,19,29},    /* ы */
-	{0,0,16,16,30,17,30},    /* ь */
-	{0,0,14,17,7,17,14},     /* э */
-	{0,0,18,21,29,21,18},    /* ю */
-	{0,0,15,17,15,5,17},     /* я */
-	/* Ё, ё */
-	{10,0,31,16,30,16,31},   /* Ё */
-	{10,0,14,17,31,16,14},   /* ё */
-};
+/* ---- anti-aliased font -------------------------------------------------- */
 
 static uint32_t next_utf8(const char **p)
 {
@@ -399,42 +294,53 @@ static uint32_t next_utf8(const char **p)
 	return ' ';
 }
 
-/* unknown -> space; lower-case and Cyrillic have their own glyphs */
-static const uint8_t *glyph_cp(uint32_t cp)
+static const struct lcd_glyph *font_glyph(const struct lcd_font *f, uint32_t cp)
 {
-	if (cp < sizeof(FONT) / sizeof(FONT[0]))
-		return FONT[cp];
-	if (cp >= 0x0410 && cp <= 0x044F)
-		return FONT_CYR[cp - 0x0410];
-	if (cp == 0x0401)
-		return FONT_CYR[64];
-	if (cp == 0x0451)
-		return FONT_CYR[65];
-	return FONT[' '];
+	if (cp >= 0x20 && cp <= 0x7e)
+		return &f->ascii[cp - 0x20];
+	if (cp >= 0x410 && cp <= 0x44f)
+		return &f->cyr[cp - 0x410];
+	if (cp == 0x401)
+		return &f->cyr[64];
+	if (cp == 0x451)
+		return &f->cyr[65];
+	return &f->ascii[0];
 }
 
 static int text_width(const char *s, int scale)
 {
-	int n = 0;
+	const struct lcd_font *f = scale >= 2 ? &lcd_font_large : &lcd_font_small;
+	int w = 0;
+
 	while (*s) {
-		next_utf8(&s);
-		n += 6 * scale;
+		uint32_t cp = next_utf8(&s);
+		w += font_glyph(f, cp)->advance;
 	}
-	return n ? n - scale : 0;
+	return w ? w - 1 : 0;
 }
 
 static int draw_text(int x, int y, const char *s, int scale, uint32_t c)
 {
+	const struct lcd_font *f = scale >= 2 ? &lcd_font_large : &lcd_font_small;
 	int cx = x;
+
 	while (*s) {
 		uint32_t cp = next_utf8(&s);
-		const uint8_t *g = glyph_cp(cp);
+		const struct lcd_glyph *g = font_glyph(f, cp);
+		const uint8_t *src = f->bitmap + g->offset;
 		int row, col;
-		for (row = 0; row < 7; row++)
-			for (col = 0; col < 5; col++)
-				if (g[row] & (1 << (4 - col)))
-					rect(cx + col * scale, y + row * scale, scale, scale, c);
-		cx += 6 * scale;
+
+		for (row = 0; row < g->height; row++) {
+			const uint8_t *line = src + row * g->rowbytes;
+			for (col = 0; col < g->width; col++) {
+				uint8_t a = (col & 1) ? (line[col / 2] & 0x0f)
+						      : (line[col / 2] >> 4);
+				if (a)
+					pixel_alpha(cx + g->left + col,
+						    y + g->top + row, c, a);
+			}
+		}
+		cx += g->advance;
 	}
 	return cx;
 }
@@ -451,21 +357,28 @@ static void draw_text_centred(int x, int y, int w, const char *s, int scale, uin
 static void draw_text_fitted(int x, int y, const char *s, int scale,
 			     uint32_t c, int max_width)
 {
+	const struct lcd_font *f = scale >= 2 ? &lcd_font_large : &lcd_font_small;
 	int cx = x;
 
 	while (*s) {
 		uint32_t cp = next_utf8(&s);
-		const uint8_t *g = glyph_cp(cp);
+		const struct lcd_glyph *g = font_glyph(f, cp);
+		const uint8_t *src = f->bitmap + g->offset;
 		int row, col;
 
-		if (cx + 5 * scale > x + max_width)
+		if (cx + g->left + g->width > x + max_width)
 			break;
-		for (row = 0; row < 7; row++)
-			for (col = 0; col < 5; col++)
-				if (g[row] & (1 << (4 - col)))
-					rect(cx + col * scale, y + row * scale,
-					     scale, scale, c);
-		cx += 6 * scale;
+		for (row = 0; row < g->height; row++) {
+			const uint8_t *line = src + row * g->rowbytes;
+			for (col = 0; col < g->width; col++) {
+				uint8_t a = (col & 1) ? (line[col / 2] & 0x0f)
+						      : (line[col / 2] >> 4);
+				if (a)
+					pixel_alpha(cx + g->left + col,
+						    y + g->top + row, c, a);
+			}
+		}
+		cx += g->advance;
 	}
 }
 
@@ -540,235 +453,137 @@ static uint32_t parse_colour(const char *s, uint32_t def)
 
 /* ---- icons -------------------------------------------------------------- */
 
+static void blit_icon(int x, int y, const struct lcd_icon *m, uint32_t c)
+{
+	const uint8_t *src = lcd_icon_bitmap + m->offset;
+	int row, col;
+
+	for (row = 0; row < m->height; row++) {
+		const uint8_t *line = src + row * m->rowbytes;
+		for (col = 0; col < m->width; col++) {
+			uint8_t a = (col & 1) ? (line[col / 2] & 0x0f)
+					      : (line[col / 2] >> 4);
+			if (a)
+				pixel_alpha(x + col, y + row, c, a);
+		}
+	}
+}
+
+static const struct lcd_icon *const signal_bars[4] = {
+	&ico_signal_5, &ico_signal_9, &ico_signal_13, &ico_signal_17,
+};
+static const struct lcd_icon *const battery_masks[11] = {
+	&ico_battery_0, &ico_battery_1, &ico_battery_2, &ico_battery_3,
+	&ico_battery_4, &ico_battery_5, &ico_battery_6, &ico_battery_7,
+	&ico_battery_8, &ico_battery_9, &ico_battery_10,
+};
+
 static void icon_signal(int x, int y, int level, uint32_t on, uint32_t off)
 {
 	static const int heights[] = {5, 9, 13, 17};
-	int b, yy;
+	int b;
+
 	for (b = 0; b < 4; b++) {
 		uint32_t c = (level >= b + 1) ? on : off;
-		for (yy = 0; yy < heights[b]; yy++)
-			rect(x + b * 7, y + 17 - heights[b] + yy, 5, 1, c);
+
+		blit_icon(x + b * 7, y + 17 - heights[b], signal_bars[b], c);
 	}
 }
 
 static void icon_sim(int x, int y, uint32_t c)
 {
-	rect(x + 1, y + 1, 13, 17, c);
-	rect(x + 2, y + 2, 11, 15, 0);
-	/* clipped top-right corner and three contact lines */
-	rect(x + 10, y + 2, 3, 3, 0);
-	hline(x + 3, y + 7, 3, c);
-	hline(x + 3, y + 10, 3, c);
-	hline(x + 3, y + 13, 3, c);
+	blit_icon(x, y, &ico_sim_classic, c);
 }
 
 static void icon_sim_card(int x, int y, uint32_t c, int present, uint32_t bg)
 {
-	int i;
-	/* When absent, dim the card itself so the red prohibition stroke and
-	 * label carry the error instead of red detail fighting red slash. */
 	uint32_t g = present ? c : 0x7a7a7au;
-	hline(x + 1, y + 1, 9, g);
-	rect(x + 1, y + 2, 1, 15, g);
-	for (i = 0; i < 4; i++)
-		pixel(x + 10 + i, y + 2 + i, g);
-	rect(x + 13, y + 6, 1, 11, g);
-	hline(x + 1, y + 17, 13, g);
-	for (i = 0; i < 3; i++) {
-		rect(x + 4, y + 7 + i * 3, 3, 2, g);
-		rect(x + 8, y + 7 + i * 3, 3, 2, g);
-	}
-	if (!present) {
-		for (i = 0; i < 13; i++) {
-			int ax = x + 12 - i, ay = y + 3 + i;
-			pixel(ax, ay - 1, bg); pixel(ax, ay + 1, bg); pixel(ax, ay, bg);
-			pixel(ax - 1, ay - 1, bg); pixel(ax - 1, ay + 1, bg); pixel(ax - 1, ay, bg);
-		}
-		for (i = 0; i < 13; i++) {
-			int ax = x + 12 - i, ay = y + 3 + i;
-			pixel(ax, ay, c); pixel(ax - 1, ay, c);
-		}
-	}
+
+	(void)bg;
+	blit_icon(x, y, &ico_sim_modern, g);
+	if (!present)
+		blit_icon(x, y, &ico_slash, c);
 }
 
 static void icon_wifi(int x, int y, uint32_t c)
 {
-	/* three nested arcs approximated by stepped rows */
-	hline(x + 4, y + 5, 6, c);
-	hline(x + 2, y + 7, 10, c);
-	hline(x + 0, y + 9, 14, c);
-	rect(x + 6, y + 12, 2, 3, c);
-	rect(x + 4, y + 14, 6, 2, c);
+	blit_icon(x - 1, y + 2, &ico_wifi, c);
 }
 
 static void icon_wifi_clients(int x, int y, uint32_t c, int connected, int error)
 {
-	int i;
-	hline(x, y + 1, 13, c);
-	rect(x, y + 2, 1, 8, c);
-	rect(x + 12, y + 2, 1, 8, c);
-	hline(x, y + 10, 13, c);
-	rect(x + 5, y + 11, 3, 2, c);
-	hline(x + 2, y + 13, 9, c);
-	rect(x + 3, y + 3, 2, 2, c);
-	rect(x + 8, y + 3, 2, 2, c);
-	if (error) {
-		hline(x + 4, y + 6, 5, c);
-		pixel(x + 3, y + 7, c);
-		pixel(x + 9, y + 7, c);
-	} else if (connected) {
-		pixel(x + 3, y + 6, c);
-		hline(x + 4, y + 7, 5, c);
-		pixel(x + 9, y + 6, c);
-	} else {
-		hline(x + 4, y + 7, 5, c);
-	}
-	hline(x + 15, y + 3, 7, c);
-	rect(x + 15, y + 4, 1, 9, c);
-	rect(x + 21, y + 4, 1, 9, c);
-	hline(x + 15, y + 13, 7, c);
-	if (error) {
-		for (i = 0; i < 9; i++)
-			pixel(x + 16 + (i * 4) / 8, y + 12 - i, c);
-	}
+	const struct lcd_icon *m;
+
+	if (error)
+		m = &ico_wifi_devices_error;
+	else if (connected)
+		m = &ico_wifi_devices_connected;
+	else
+		m = &ico_wifi_devices_idle;
+	blit_icon(x, y, m, c);
 }
 
 static void icon_battery(int x, int y, int pct, uint32_t c)
 {
-	int fill;
-	rect(x + 1, y + 4, 12, 12, c);
-	rect(x + 2, y + 5, 10, 10, 0);
-	rect(x + 13, y + 8, 2, 4, c);
-	fill = (pct * 10) / 100;
+	int fill = (pct * 10) / 100;
+
+	if (fill < 0)
+		fill = 0;
 	if (fill > 10)
 		fill = 10;
-	rect(x + 2, y + 5 + 10 - fill, 10, fill, c);
+	blit_icon(x, y, battery_masks[fill], c);
 }
 
 static void icon_bolt(int x, int y, uint32_t c)
 {
-	static const uint8_t rows[10] = {
-		0x1E, 0x3E, 0x7C, 0xF0, 0xFE,
-		0x7E, 0x1E, 0x38, 0x70, 0x40
-	};
-	int r, b;
-	for (r = 0; r < 10; r++)
-		for (b = 0; b < 8; b++)
-			if (rows[r] & (1 << (7 - b)))
-				pixel(x + b, y + r, c);
+	blit_icon(x, y, &ico_bolt, c);
 }
 
 static void icon_arrow(int x, int y, int up, int modern, int active, uint32_t c)
 {
-	int tip_w, step, shaft, sx, i;
-	if (modern) {
-		tip_w = 2; step = 2; shaft = active ? 4 : 2;
-	} else {
-		tip_w = 1; step = 2; shaft = 2;
-	}
-	sx = x + 3 - (shaft - 2) / 2;
-	if (up) {
-		for (i = 0; i < 5; i++)
-			hline(x + 3 - i, y + i, tip_w + i * step, c);
-		rect(sx, y + 5, shaft, 9, c);
-	} else {
-		rect(sx, y, shaft, 9, c);
-		for (i = 4; i >= 0; i--)
-			hline(x + 3 - i, y + 9 + (4 - i), tip_w + i * step, c);
-	}
+	const struct lcd_icon *m;
+
+	if (modern && active)
+		m = up ? &ico_arrow_up_thick : &ico_arrow_down_thick;
+	else
+		m = up ? &ico_arrow_up_thin : &ico_arrow_down_thin;
+	blit_icon(x, y, m, c);
 }
 
 static void icon_sms(int x, int y, uint32_t c)
 {
-	rect(x, y + 3, 15, 11, c);
-	rect(x + 1, y + 4, 13, 9, 0);
-	hline(x + 1, y + 4, 13, c);
-	hline(x + 3, y + 7, 3, c);
-	hline(x + 6, y + 8, 3, c);
-	hline(x + 9, y + 7, 3, c);
-}
-
-static void icon_down_arrow(int x, int y, uint32_t c)
-{
-	rect(x + 2, y, 2, 3, c);
-	hline(x, y + 3, 6, c);
-	hline(x + 1, y + 4, 4, c);
-	hline(x + 2, y + 5, 2, c);
+	blit_icon(x, y, &ico_sms, c);
 }
 
 static void icon_sms_modern(int x, int y, int alert, uint32_t c)
 {
-	int i;
 	if (alert)
-		icon_down_arrow(x + 5, y - 6, c);
-	hline(x, y, 16, c);
-	rect(x, y + 1, 1, 8, c);
-	rect(x + 15, y + 1, 1, 8, c);
-	hline(x, y + 9, 16, c);
-	for (i = 0; i < 7; i++) {
-		pixel(x + 1 + i, y + 1 + i, c);
-		pixel(x + 14 - i, y + 1 + i, c);
-	}
+		blit_icon(x + 4, y - 7, &ico_down_arrow, c);
+	blit_icon(x, y - 3, &ico_sms, c);
 }
 
 static void icon_phone(int x, int y, uint32_t c)
 {
-	rect(x + 2, y + 1, 10, 17, c);
-	rect(x + 3, y + 2, 8, 15, 0);
-	rect(x + 6, y + 3, 2, 3, c);
-	rect(x + 6, y + 14, 2, 2, c);
+	blit_icon(x + 1, y, &ico_phone_classic, c);
 }
 
 static void icon_phone_modern(int x, int y, int alert, uint32_t c)
 {
-	static const uint16_t rows[16] = {
-		0x7000, 0xF800, 0xFC00, 0xFC00,
-		0xFC00, 0x7C00, 0x7800, 0x3800,
-		0x3C00, 0x1E18, 0x0F3C, 0x07FE,
-		0x03FF, 0x01FF, 0x007E, 0x001C
-	};
-	int r, b;
 	if (alert)
-		icon_down_arrow(x + 5, y - 6, c);
-	for (r = 0; r < 16; r++)
-		for (b = 0; b < 16; b++)
-			if (rows[r] & (1 << (15 - b)))
-				pixel(x + b, y + r, c);
+		blit_icon(x + 4, y - 7, &ico_down_arrow, c);
+	blit_icon(x, y, &ico_phone_modern, c);
 }
 
 /* Padlock for the VPN tile: shackle above, body below, keyhole knocked out. */
 static void icon_vpn(int x, int y, uint32_t c)
 {
-	rect(x + 2, y, 10, 9, c);
-	rect(x + 5, y + 2, 4, 5, 0);
-	rect(x, y + 8, 14, 11, c);
-	rect(x + 6, y + 11, 2, 4, 0);
+	blit_icon(x, y, &ico_vpn_lock, c);
 }
 
 static void icon_vpn_shield(int x, int y, uint32_t c, uint32_t bg)
 {
-	hline(x + 2, y, 14, c);
-	rect(x + 1, y + 1, 1, 6, c);
-	rect(x + 16, y + 1, 1, 6, c);
-	rect(x + 2, y + 7, 1, 2, c);
-	rect(x + 15, y + 7, 1, 2, c);
-	rect(x + 3, y + 9, 1, 2, c);
-	rect(x + 14, y + 9, 1, 2, c);
-	rect(x + 4, y + 11, 1, 2, c);
-	rect(x + 13, y + 11, 1, 2, c);
-	pixel(x + 5, y + 13, c);
-	pixel(x + 12, y + 13, c);
-	pixel(x + 6, y + 14, c);
-	pixel(x + 11, y + 14, c);
-	pixel(x + 7, y + 15, c);
-	pixel(x + 10, y + 15, c);
-	pixel(x + 8, y + 16, c);
-	pixel(x + 9, y + 16, c);
-	hline(x + 7, y + 3, 4, c);
-	rect(x + 7, y + 4, 1, 3, c);
-	rect(x + 10, y + 4, 1, 3, c);
-	rect(x + 6, y + 6, 6, 7, c);
-	rect(x + 8, y + 8, 2, 3, bg);
+	(void)bg;
+	blit_icon(x, y, &ico_vpn_shield, c);
 }
 
 /* Pick the plate colour with the better contrast against the configured
@@ -788,14 +603,16 @@ static int alert_plate_dark(uint32_t band)
 /* Top-band alert plate: 2x text on a high-contrast plate, square for SMS and
  * chamfered for a call. The widths follow the text so the plate clears the
  * signal bars. */
-static void draw_alert_badge(int kind, const char *text, uint32_t band)
+static void draw_alert_badge(int kind, const char *text, uint32_t band,
+			     int compact)
 {
 	int dark = alert_plate_dark(band);
 	uint32_t bg = dark ? 0x000000u : 0xffffffu;
 	uint32_t fg = dark ? 0xffffffu : 0x000000u;
 	int tw = text_width(text, 2);
 	int bw = tw + 4;
-	int bh = 16;
+	int bh = compact ? 13 : 16;
+	int ty = compact ? 1 : 3;
 	int x = W - 1 - bw;
 	int i;
 
@@ -811,7 +628,7 @@ static void draw_alert_badge(int kind, const char *text, uint32_t band)
 	} else {
 		rect(x, 0, bw, bh, bg);
 	}
-	draw_text(x + 2, 1, text, 2, fg);
+	draw_text(x + 2, ty, text, 2, fg);
 }
 
 /* One-shot boot splash.  The dashboard daemon repaints the same framebuffer
@@ -919,7 +736,7 @@ int main(int argc, char **argv)
 	const char *slot[8];
 	char tile_rot[KV_VAL_MAX], bot_rot[KV_VAL_MAX];
 	char alert_text[16] = "";
-	int i, lang_ru = 0, icons_128x128, alert_kind = 0;
+	int i, lang_ru = 0, modern_icons, alert_kind = 0;
 	int left_scale = 2, left_max_width = 0;
 	int compact, layout_status, top_h, mid_y, mid_h, bot_y, bot_h;
 	int top_text_y, label_y, icon_shift, bot_line1, bot_line2;
@@ -1052,13 +869,12 @@ int main(int argc, char **argv)
 		}
 		if (alert_kind && strcmp(slot[0], "none") &&
 		    strcmp(slot[0], "signal")) {
-			int lw = text_width(S(slot[0], ""), 2);
 			int bx = W - 1 - (text_width(alert_text, 2) + 4);
 
-			if (lw > 0 && bx < 3 + lw) {
-				left_scale = 1;
-				left_max_width = bx - 7;
-			}
+			left_scale = 1;
+			left_max_width = bx - 7;
+			if (left_max_width < 0)
+				left_max_width = 0;
 		}
 	}
 
@@ -1079,10 +895,15 @@ int main(int argc, char **argv)
 		/* Bars only: the operator zone to the right owns the text area. */
 		icon_signal(3, compact ? 3 : 5, lvl, top_fg,
 			    (top_bg >> 1) & 0x7f7f7f);
-	} else if (left_scale == 1) {
-		draw_text_fitted(3, top_text_y, S(v, ""), 1, top_fg, left_max_width);
 	} else {
-		draw_text(3, top_text_y, S(v, ""), 2, top_fg);
+		/* With an alert plate the operator moves below it, so lift the
+		 * small left label to the top row to keep the two lines clear. */
+		int ty = alert_kind ? 2 : top_text_y;
+
+		if (left_scale == 1)
+			draw_text_fitted(3, ty, S(v, ""), 1, top_fg, left_max_width);
+		else
+			draw_text(3, ty, S(v, ""), 2, top_fg);
 	}
 	{
 		const char *r = slot[1];
@@ -1095,22 +916,21 @@ int main(int argc, char **argv)
 			snprintf(buf, sizeof(buf), "%s", op);
 			t = buf;
 		}
-		draw_text_centred(64, alert_kind ? (compact ? 13 : 17) : top_text_y,
+		draw_text_centred(64, alert_kind ? (compact ? 14 : 17) : top_text_y,
 				  60, t, 2, top_fg);
 	}
 
 	/* A hidden SMS or call source gets the readable top-band plate.  An
 	 * active call takes the single plate. */
 	if (alert_kind)
-		draw_alert_badge(alert_kind, alert_text, top_bg);
+		draw_alert_badge(alert_kind, alert_text, top_bg, compact);
 
 	/* middle band: up to four tiles, 32 px wide */
-	icons_128x128 = vinfo.xres == W && vinfo.yres == H &&
-	                !strcmp(V("icon_set", "classic"), "modern");
+	modern_icons = !strcmp(V("icon_set", "classic"), "modern");
 	for (i = 0; i < 4; i++) {
 		const char *src = slot[2 + i];
 		int tx = i * 32;
-		int icon_y = (icons_128x128 ? 37 : 34) + icon_shift;
+		int icon_y = (modern_icons ? 37 : 34) + icon_shift;
 		int on = 0, pct = 0;
 		char label[16] = "";
 		uint32_t ic;
@@ -1121,7 +941,7 @@ int main(int argc, char **argv)
 		if (!strcmp(src, "sim")) {
 			on = strcmp(S("sim", "absent"), "absent") != 0;
 			ic = on ? tile_on : tile_off;
-			if (icons_128x128)
+			if (modern_icons)
 				icon_sim_card(tx + 9, icon_y, ic, on, mid_bg);
 			else
 				icon_sim(tx + 9, icon_y, ic);
@@ -1130,7 +950,7 @@ int main(int argc, char **argv)
 			int clients = atoi_safe(S("clients", "0"), 0);
 			int connected = clients > 0;
 			ic = connected ? tile_on : tile_off;
-			if (icons_128x128) {
+			if (modern_icons) {
 				int wifi_error = atoi_safe(S("wifi_error", "-1"), -1);
 				if (wifi_error < 0)
 					wifi_error = strcmp(S("wifi_mode", "AP"), "AP") != 0;
@@ -1144,12 +964,12 @@ int main(int argc, char **argv)
 		} else if (!strcmp(src, "traffic")) {
 			int rx = atoi_safe(S("rx_active", "0"), 0);
 			int tx_ = atoi_safe(S("tx_active", "0"), 0);
-			int up_x = tx + (icons_128x128 ? 17 : 6);
-			int down_x = tx + (icons_128x128 ? 7 : 18);
+			int up_x = tx + (modern_icons ? 17 : 6);
+			int down_x = tx + (modern_icons ? 7 : 18);
 			uint32_t dim = (top_bg >> 1) & 0x7f7f7f;
 			uint32_t idle = 0x808080u;
 			ic = (rx || tx_) ? tile_on : dim;
-			if (icons_128x128) {
+			if (modern_icons) {
 				icon_arrow(up_x, icon_y, 1, 1, rx, rx ? tile_on : idle);
 				icon_arrow(down_x, icon_y, 0, 1, tx_, tx_ ? tile_on : idle);
 			} else {
@@ -1162,16 +982,16 @@ int main(int argc, char **argv)
 			pct = atoi_safe(S("battery", "0"), 0);
 			ic = (pct < 20) ? tile_off : tile_on;
 			icon_battery(tx + 9, icon_y, pct, ic);
-			if (icons_128x128 && charging)
+			if (modern_icons && charging)
 				icon_bolt(tx + 12, icon_y + 5, top_fg);
 			snprintf(label, sizeof(label), "%d%%", pct);
 		} else if (!strcmp(src, "vpn")) {
 			on = !strcmp(S("vpn", "off"), "on");
 			ic = on ? tile_on : tile_off;
-			if (icons_128x128)
+			if (modern_icons)
 				icon_vpn_shield(tx + 7, icon_y, ic, mid_bg);
 			else
-				icon_vpn(tx + 8, (icons_128x128 ? 37 : 30) + icon_shift, ic);
+				icon_vpn(tx + 8, (modern_icons ? 37 : 30) + icon_shift, ic);
 			snprintf(label, sizeof(label), "%s", on ? "VPN" : (lang_ru ? "ВЫКЛ" : "OFF"));
 		} else if (!strcmp(src, "cpu_temp")) {
 			int t = atoi_safe(S("cpu_temp", "-1"), -1);
@@ -1181,12 +1001,12 @@ int main(int argc, char **argv)
 				snprintf(val, sizeof(val), "%s", lang_ru ? "Н/Д" : "N/A");
 			else
 				snprintf(val, sizeof(val), "%dC", t);
-			draw_text_centred(tx + 1, (icons_128x128 ? 43 : 40) + icon_shift,
+			draw_text_centred(tx + 1, (modern_icons ? 43 : 40) + icon_shift,
 					  30, val, 1, ic);
 			snprintf(label, sizeof(label), "%s", lang_ru ? "ТЕМП" : "TEMP");
 		} else if (!strcmp(src, "sms")) {
 			int n = atoi_safe(S("sms_unread", "-1"), -1);
-			if (icons_128x128) {
+			if (modern_icons) {
 				ic = n > 0 ? tile_on : 0x1e6fe0u;
 				icon_sms_modern(tx + 8, icon_y + 5, n > 0, ic);
 			} else {
@@ -1196,7 +1016,7 @@ int main(int argc, char **argv)
 			snprintf(label, sizeof(label), n < 0 ? (lang_ru ? "СМС" : "SMS") : "S%d", n);
 		} else if (!strcmp(src, "missed")) {
 			int ring = atoi_safe(S("call_active", "0"), 0);
-			if (icons_128x128) {
+			if (modern_icons) {
 				ic = ring ? tile_on : 0x1e6fe0u;
 				icon_phone_modern(tx + 8, icon_y + 4, ring, ic);
 			} else {
