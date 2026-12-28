@@ -592,6 +592,51 @@ EOF
     has "$CALLS" 'MMCLI .* -e$' 'cycle_modem_radio invokes mmcli -e'
 }
 
+# Issue #249: the deliberate teardown/radio cycle must be marked while it is
+# in progress so the proto handler can suppress the expected DISCONNECT_FAILED,
+# and the marker must be removed once the cycle ends.
+t_cycle_cache_marks_deliberate_teardown() {
+    setup_cache
+    export QCOM_CARRIER_CYCLE_MARKER="$TMP/cycle-marker"
+    printf 'different-sim\n' > "$STORED_IMSI_FILE"
+    (
+        load_script
+        STORED_IMSI_FILE="$TMP/stored-imsi"
+        ifdown() {
+            printf 'ifdown marker=%s\n' "$(sed -n '1p' "$QCOM_CARRIER_CYCLE_MARKER" 2>/dev/null)" >> "$CALLS"
+        }
+        ls() { printf '/dev/wwan0qmi0\n'; }
+        mmcli() {
+            case "$*" in
+                *"--simple-disconnect"*) return 0 ;;
+                *-K*|*"--output-keyvalue"*) printf 'modem.generic.state : disabled\n' ;;
+                *) return 0 ;;
+            esac
+        }
+        qmicli() {
+            case "$*" in
+                *--wds-modify-profile=*) echo 'successfully modified' ;;
+                *--wds-get-lte-attach-parameters*)
+                    printf "APN: 'internet.tele2.ru'\nIP support type: 'ipv4'\n" ;;
+                *) return 0 ;;
+            esac
+        }
+        reset_baseband_cache() {
+            printf 'reset marker=%s\n' "$(sed -n '1p' "$QCOM_CARRIER_CYCLE_MARKER" 2>/dev/null)" >> "$CALLS"
+        }
+        check_and_flush_radio_cache modem internet.tele2.ru ipv4 different-sim 25020 Generic 0 4g
+    ) >/dev/null 2>&1
+    [ "$(sed -n 's/^ifdown marker=//p' "$CALLS" | head -n1)" = "$$" ] \
+        && ok 'the cache flush runs with the carrier-cycle marker set' \
+        || bad 'the cache flush runs with the carrier-cycle marker set' "$(cat "$CALLS")"
+    [ "$(sed -n 's/^reset marker=//p' "$CALLS" | head -n1)" = "$$" ] \
+        && ok 'the baseband reset runs with the carrier-cycle marker set' \
+        || bad 'the baseband reset runs with the carrier-cycle marker set' "$(cat "$CALLS")"
+    [ ! -e "$QCOM_CARRIER_CYCLE_MARKER" ] \
+        && ok 'the carrier-cycle marker is removed after the flush' \
+        || bad 'the carrier-cycle marker is removed after the flush'
+}
+
 t_uz801_migration_two_passes() {
     setup
     printf 'yiming,uz801-v3\n' > "$BOARD_NAME_FILE"
@@ -1477,6 +1522,7 @@ run_suite() {
     t_cache_roaming_operator_mismatch_no_flush
     t_cache_home_operator_mismatch_flushes
     t_cycle_modem_radio_enables_modem
+    t_cycle_cache_marks_deliberate_teardown
     t_uz801_migration_two_passes
     t_generated_multi_rat_is_canonical
     t_explicit_subset_not_accepted
@@ -1623,6 +1669,14 @@ self_check() {
     cp "$SCRIPT" "$mutant"
     sed -i 's#mmcli -m "\$m_path" -e >/dev/null 2>&1 || true#:#' "$mutant"
     verify_mutant 'radio cycle leaves the modem disabled'
+
+    cp "$SCRIPT" "$mutant"
+    sed -i '/^\t\tcarrier_cycle_begin$/d' "$mutant"
+    verify_mutant 'carrier-cache cycle leaves no deliberate-teardown marker'
+
+    cp "$SCRIPT" "$mutant"
+    sed -i '/^\t\tcarrier_cycle_end$/d' "$mutant"
+    verify_mutant 'carrier-cache cycle leaves the deliberate-teardown marker behind'
 
     cp "$SCRIPT" "$mutant"
     sed -i 's/if \[ "\$reg_state" = "roaming" \]; then/if false; then/' "$mutant"

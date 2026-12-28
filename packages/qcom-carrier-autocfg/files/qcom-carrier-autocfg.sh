@@ -1235,6 +1235,23 @@ flush_bearer_cache() {
 
 STORED_IMSI_FILE="/etc/qcom-carrier-autocfg/last_provisioned_imsi"
 
+# Marker read by the modemmanager netifd proto handler so the deliberate
+# teardown/reprobe during a carrier-cache/radio cycle is not reported as a
+# DISCONNECT_FAILED error.  The PID makes a marker left by a crashed daemon
+# harmless.
+CARRIER_CYCLE_MARKER="${QCOM_CARRIER_CYCLE_MARKER:-/var/run/qcom-carrier-autocfg.cycle}"
+
+carrier_cycle_begin() {
+	mkdir -p "${CARRIER_CYCLE_MARKER%/*}" 2>/dev/null || true
+	printf '%s\n' "$$" > "$CARRIER_CYCLE_MARKER" 2>/dev/null || true
+}
+
+carrier_cycle_end() {
+	[ -f "$CARRIER_CYCLE_MARKER" ] || return 0
+	[ "$(sed -n '1p' "$CARRIER_CYCLE_MARKER" 2>/dev/null)" = "$$" ] || return 0
+	rm -f "$CARRIER_CYCLE_MARKER" 2>/dev/null || true
+}
+
 check_and_flush_radio_cache() {
 	local m_path="$1"
 	local target_apn="$2"
@@ -1376,12 +1393,14 @@ check_and_flush_radio_cache() {
 
 	if [ "$need_flush" = "1" ]; then
 		log "Radio cache mismatch confirmed. Flushing bearer cache for '$carrier_name' (APN: $target_apn)..."
+		carrier_cycle_begin
 		flush_bearer_cache "$m_path" "$target_apn" "$target_iptype"
 		local m_state
 		m_state=$(carrier_kv_get "$(mmcli -m "$m_path" -K 2>/dev/null)" "modem.generic.state")
 		if [ "$m_state" != "connected" ]; then
 			reset_baseband_cache "$m_path"
 		fi
+		carrier_cycle_end
 		return 0
 	else
 		log "Radio cache fully matches SIM requirements for '$carrier_name'. No cache flush needed."
@@ -1414,8 +1433,11 @@ connect_bearer() {
 		# and sim-hotplug, which lock the same path.
 		flock -x 9
 		# The profile must be right before the bearer starts; it is what the
-		# modem starts the PDN from.
+		# modem starts the PDN from.  It can cycle the radio if the attach
+		# context is stale, so mark that teardown as deliberate too.
+		carrier_cycle_begin
 		provision_modem_profile "$apn" "$iptype"
+		carrier_cycle_end
 		log "Triggering netifd interface bring-up for modem (APN: '$apn', IP-Type: '$iptype')..."
 		ifup modem 2>/dev/null || true
 	) 9>/var/lock/modem-bearer.lock
