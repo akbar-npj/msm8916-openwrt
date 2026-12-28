@@ -88,6 +88,9 @@ jobs:
       - name: firstboot-guard
         run: bash tests/firstboot-guard/run.sh --self-check
 
+      - name: lcd-preferences
+        run: bash tests/lcd-preferences/run.sh --self-check
+
       - name: time-sync
         run: bash tests/time-sync/run.sh --self-check
 
