@@ -4,6 +4,144 @@ OpenWrt profile and hardware notes for the **MF800B-LCD** 4G LTE battery MiFi:
 an MF800B / H807 Pro variant on the HM-MIFIB-V18 PCB with a 128x128 SPI LCD
 and no discrete status LEDs.
 
+## Owner guide
+
+Start here. The rest of this page is hardware and bench detail; the
+sections below cover identifying the board, upgrading, day-to-day use,
+recovery and LTE troubleshooting.
+
+### Identify your board and download the right file
+
+Three names identify this board:
+
+- `mf800b-lcd` — the build alias and download prefix
+- `generic-mf800b-lcd` — the OpenWrt device profile
+- `mf800b-lcd,generic` — the board compatible reported at runtime
+
+Stock product names alone (H807 Pro, MF800B-E) do not identify a safe
+image: plain `mf800b` is a different target with a different device
+tree. If OpenWrt is already running, check the board name first:
+
+```sh
+cat /tmp/sysinfo/board_name
+```
+
+It must read `mf800b-lcd,generic`. On stock firmware, use the board
+and panel identifiers in the hardware notes below instead.
+
+Two different downloads exist, and they are not interchangeable:
+
+- **OpenWrt upgrade** — the `*-squashfs-sysupgrade.bin` file, for a
+  device already running OpenWrt.
+- **Stock migration** — `firmware.zip` plus `flash.sh`, for a device
+  still on stock Android. `firmware.zip` contains bootloader blobs and
+  is only one part of the migration set: the migration also needs the
+  matching `recovery-mf800b-lcd.img` in the same directory.
+
+**Stop condition (checked 2026-12-28):** the latest release,
+`v25.12.7-r1`, is marked production on GitHub and supplies an LCD
+sysupgrade file, but omits `recovery-mf800b-lcd.img`. Its flasher asks
+for the missing asset and stops. Do not substitute a sibling file
+(`recovery-mf800b.img` is a different board) and do not run the
+migration with the recovery step skipped. The OTA manifest for the
+audited release lists `mf800b-lcd,generic`; that only confirms the
+sysupgrade target, it does not supply a migration or recovery image.
+Verify downloads against the published SHA-256 checksums, and keep
+backups of the original device's stock and radio data private.
+
+### Choose the right upgrade or reset
+
+- **Keep settings** — LuCI **System → Firmware Upgrade** with
+  *Keep settings and retain the current configuration* checked, or
+  `sysupgrade <file>` by hand. Settings survive.
+- **Clean upgrade** — same file with the keep-settings choice
+  unchecked (`sysupgrade -n`). Configuration is wiped.
+- **Factory reset** — restores factory defaults; this is not a
+  firmware update.
+- **Stock migration** — the `firmware.zip` / `flash.sh` procedure
+  above. Destructive and only for stock devices.
+
+Keep settings, a clean upgrade, factory reset and stock migration
+have different effects; pick the one that matches the problem. Back
+up OpenWrt settings before upgrading, and never use `sysupgrade -F`
+to override a board mismatch — a mismatch means the wrong file.
+
+Package reinstall is separate from firmware upgrades: PR #277 merged
+the LCD and battery packages into the shared feed, but at the audit
+the promoted and exact `v25.12.7-r1` feeds still lacked the three
+apps. Do not promise package availability in a release until the
+objects are published.
+
+### Use it day to day
+
+Connect with a USB data cable: the board enumerates as CDC NCM and
+LuCI is at `https://192.168.8.1`. See [HTTPS guidance](../HTTPS.md)
+for the certificate, and set a root password first.
+
+A blank display is not necessarily a dead router. The power button:
+
+- short press (under 2 s) toggles the LCD
+- double press reboots
+- hold of 2 to under 4 s does nothing
+- hold of 4 s or more requests poweroff while still held
+
+With USB power still connected the board starts again after
+poweroff, so unplug USB first if it must stay off. Plain `mf800b`
+behaves differently: a long press on VBUS reboots cleanly.
+
+LuCI pages: **System → LCD Dashboard** and
+**Status → Battery & Charge Limit**. Fresh flashes default the
+dashboard to `rgb` and `modern` icons, the backlight is binary, and
+the idle timeout is 86,400 seconds. **Restore defaults** resets
+dashboard preferences only; it does not reset the backlight policy
+or router settings.
+
+Battery defaults are 85 % stop and 80 % resume. The board has no
+thermistor and no discrete status LEDs, so prefer LuCI charge
+status over any LED instructions. The default dashboard can show
+the Wi-Fi key, so hide it before posting screenshots.
+
+### Recover without choosing the wrong reset path
+
+Three environments use the reset button and the same
+`192.168.10.1` address, and they are not the same thing:
+
+- **Normal OpenWrt** — `https://192.168.8.1`.
+- **OpenWrt pre-init failsafe** — `192.168.10.1`, reached by
+  pressing the reset button during OpenWrt's pre-init window.
+  See [Failsafe](../Failsafe/README.md).
+- **p17 recovery image** — also `192.168.10.1`, entered by holding
+  the reset button at power-on; GPIO 23, active-low, is the
+  bootloader recovery key. See [Recovery](../RECOVERY/README.md).
+
+A press during the pre-init window is a different path from holding
+the button at power-on, and the historical "held through power-on"
+SSH observation does not prove which environment booted. Recognise
+the environment by USB or the console; there is no status LED.
+Once normal OpenWrt has booted, holding the reset button for at
+least five seconds takes effect on release and can wipe settings.
+A recovery menu entry or partition is not evidence that a bootable
+image is installed; do not publish or recommend a fork recovery
+download on a matching name alone. The current default boot-count
+failover for this board targets fastboot.
+
+### Troubleshoot LTE and prepare a report
+
+Insert the SIM before boot. Attach and retry are tested; hot-swap
+is not supported — this board has no `sim_hotplug` node for the
+shared live-swap service. Check USB access, the SIM, carrier/APN
+and modem status before recommending a reflash. APN guidance is
+in [Custom SIM Carrier Installation](../../README.md#custom-sim-carrier-installation);
+the board-specific retry sign-off is in [Sign-off status](#sign-off-status).
+
+The [Post-flash user settings](#post-flash-user-settings) list is
+one owner's optional choices, not required defaults: DoH, disabling
+IPv6 and Wi-Fi tuning are examples only.
+
+For a report, include the board ID, image or revision and the
+relevant state transitions, with identifiers, credentials, Wi-Fi
+keys, backups and calibration data removed.
+
 ## Build identity and storage
 
 - Build alias: `mf800b-lcd`
@@ -114,7 +252,10 @@ Rotating pages are off by default, so `tile1` to `tile4` and `bottom1` to
   `max_brightness`, otherwise a restore writes 8, gets `EINVAL` and leaves
   the panel dark.
 - Restart/failsafe button reuses the stock `key_reset` line (GPIO23, active
-  low). Holding it through power-on lands in failsafe at `192.168.10.1`.
+  low). The same line is the bootloader recovery key (see the owner guide);
+  a press during OpenWrt's pre-init window is the failsafe path at
+  `192.168.10.1`, which is a different path from holding the button at
+  power-on.
 - Single micro-SIM slot. GPIO12/112/114/119 are unclaimed; GPIO119 reads low
   on this unit and the modem still sees the SIM in slot 1, so the `sim*_en`
   hogs used on `mifid` are not needed here.
@@ -164,7 +305,9 @@ Open:
 
 ## Post-flash user settings
 
-These are not in the image; a fresh flash returns to the defaults:
+These are not in the image, and a fresh flash returns to the
+defaults. They are one owner's optional settings, not required
+defaults: DoH, disabling IPv6 and Wi-Fi tuning are examples only.
 
 - `https-dns-proxy` (Quad9 DoH on 127.0.0.1:5053/5054, `force_dns_port=53`
   only), dnsmasq `noresolv=1` and IPv4-only `filter_aaaa=1`

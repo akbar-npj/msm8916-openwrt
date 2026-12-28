@@ -115,6 +115,7 @@ re-initialise UIM when data fails.
 | `ufi003` | not in current patch | **untested — verify** |
 | `uf02` | not in current patch | **untested — verify** |
 | `mf800b` | not in current patch | **untested — verify** |
+| `mf800b-lcd` | not in current patch | **not supported — no `sim_hotplug` node; insert the SIM before boot** |
 
 Patches **805** (hmuf02v5) and **853** (mifib-v12) define
 `/sim-presence/sim_hotplug` (`gpios = <&tlmm 114 GPIO_ACTIVE_HIGH>`). The
