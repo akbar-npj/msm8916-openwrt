@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "alias": "jz08c-v50",
+  "device": "generic-jz08c-v50",
+  "model": "JZ08C V50 4G LTE MiFi",
+  "dts": "msm8916-generic-jz08c-v50",
+  "compatibles": [
+    "jz08c-v50,generic"
+  ],
+  "features": [
+    "battery",
+    "lcd",
+    "sim_hotplug"
+  ],
+  "gpt": {
+    "sectors": 7634944,
+    "recovery": true
+  },
+  "boot": {
+    "key_kind": "none",
+    "key_gpio": null,
+    "key_active_low": false,
+    "failover": "fastboot",
+    "keep_stock_sbl1_rpm": false
+  }
+}

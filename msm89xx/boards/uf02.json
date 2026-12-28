@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "alias": "uf02",
+  "device": "generic-uf02",
+  "model": "UF02 (250605 V0S)",
+  "dts": "msm8916-generic-uf02",
+  "compatibles": [
+    "uf02,250605v0s"
+  ],
+  "features": [],
+  "gpt": {
+    "sectors": 7569408,
+    "recovery": false
+  },
+  "boot": {
+    "key_kind": "none",
+    "key_gpio": null,
+    "key_active_low": false,
+    "failover": "fastboot",
+    "keep_stock_sbl1_rpm": false
+  }
+}

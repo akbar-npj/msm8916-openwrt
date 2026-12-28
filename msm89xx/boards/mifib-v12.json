@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "alias": "mifib-v12",
+  "device": "generic-mifib-v12",
+  "model": "HM-MIFIB-V12",
+  "dts": "msm8916-generic-mifib-v12",
+  "compatibles": [
+    "mifib-v12,generic"
+  ],
+  "features": [
+    "battery",
+    "sim_hotplug",
+    "voice"
+  ],
+  "gpt": {
+    "sectors": 7634944,
+    "recovery": true
+  },
+  "boot": {
+    "key_kind": "recovery",
+    "key_gpio": 102,
+    "key_active_low": true,
+    "failover": "fastboot",
+    "keep_stock_sbl1_rpm": false
+  }
+}

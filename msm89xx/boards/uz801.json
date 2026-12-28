@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "alias": "uz801",
+  "device": "yiming-uz801v3",
+  "model": "uz801v3",
+  "dts": "msm8916-yiming-uz801v3",
+  "compatibles": [
+    "yiming,uz801-v3"
+  ],
+  "features": [],
+  "gpt": {
+    "sectors": 7569408,
+    "recovery": false
+  },
+  "boot": {
+    "key_kind": "none",
+    "key_gpio": null,
+    "key_active_low": false,
+    "failover": "fastboot",
+    "keep_stock_sbl1_rpm": false
+  }
+}

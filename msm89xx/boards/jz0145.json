@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "alias": "jz0145",
+  "device": "generic-jz0145",
+  "model": "JZ0145",
+  "dts": "msm8916-generic-jz0145",
+  "compatibles": [
+    "jz0145,v33"
+  ],
+  "features": [
+    "qmi_raw",
+    "voice"
+  ],
+  "gpt": {
+    "sectors": 7569408,
+    "recovery": true
+  },
+  "boot": {
+    "key_kind": "none",
+    "key_gpio": null,
+    "key_active_low": false,
+    "failover": "fastboot",
+    "keep_stock_sbl1_rpm": false
+  }
+}

@@ -139,6 +139,9 @@ jobs:
       - name: private-guard
         run: bash tests/private-guard/run.sh --self-check
 
+      - name: board-profiles
+        run: bash tests/board-profiles/run.sh --self-check
+
       - name: km1590mf
         run: bash tests/km1590mf/run.sh --self-check
 

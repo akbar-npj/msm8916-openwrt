@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "alias": "hmuf02v5",
+  "device": "generic-hmuf02v5",
+  "model": "HMUF02-V5",
+  "dts": "msm8916-generic-hmuf02v5",
+  "compatibles": [
+    "hmuf02v5,250605v0s",
+    "hmu05,250605v0s"
+  ],
+  "features": [
+    "qcom_time",
+    "sim_hotplug"
+  ],
+  "gpt": {
+    "sectors": 7634944,
+    "recovery": true
+  },
+  "boot": {
+    "key_kind": "none",
+    "key_gpio": null,
+    "key_active_low": false,
+    "failover": "fastboot",
+    "keep_stock_sbl1_rpm": false
+  }
+}

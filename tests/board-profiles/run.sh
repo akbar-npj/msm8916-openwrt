@@ -1,0 +1,254 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Tests for the board manifest registry and the runtime board-profile query
+# helper.  Hardware-free: no board, no root.
+#
+#   bash tests/board-profiles/run.sh [--self-check]
+
+set -u
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$HERE/../.." && pwd)"
+BP="${BOARD_PROFILE:-$ROOT/msm89xx/base-files/usr/bin/board-profile}"
+GEN="$ROOT/scripts/board-profiles.py"
+
+PASS=0
+FAIL=0
+
+ok()  { PASS=$((PASS + 1)); printf '  ok   %s\n' "$*"; }
+bad() { FAIL=$((FAIL + 1)); printf '  FAIL %s\n' "$*"; [ $# -gt 1 ] && printf '       %s\n' "$2"; return 0; }
+
+setup() {
+    TMP="$(mktemp -d)"
+    trap 'rm -rf "$TMP"' EXIT
+    export BOARD_PROFILE_DB="$ROOT/msm89xx/base-files/usr/share/board-profiles.sh"
+    export BOARD_NAME_FILE="$TMP/board_name"
+    export BOARD_COMPAT_FILE="$TMP/compat"
+    : > "$BOARD_NAME_FILE"
+    : > "$BOARD_COMPAT_FILE"
+}
+
+t_validate() {
+    local out
+    if out="$(python3 "$GEN" --root "$ROOT" check 2>&1)"; then
+        ok "manifests and generated profile database validate"
+    else
+        bad "manifests and generated profile database validate" "$out"
+    fi
+}
+
+t_cli_identity_and_features() {
+    setup
+    local boards="$TMP/boards.txt" line alias device model dts compats features
+    local sectors recovery key_kind key_gpio key_low failover keep
+    python3 - "$ROOT" > "$boards" <<'PY'
+import glob, json, os, sys
+root = sys.argv[1]
+for path in sorted(glob.glob(os.path.join(root, 'msm89xx/boards/*.json'))):
+    d = json.load(open(path))
+    fields = [
+        d['alias'], d['device'], d['model'], d['dts'],
+        ' '.join(d['compatibles']), ' '.join(sorted(d['features'])),
+        str(d['gpt']['sectors']), '1' if d['gpt']['recovery'] else '0',
+        d['boot']['key_kind'],
+        '' if d['boot']['key_gpio'] is None else str(d['boot']['key_gpio']),
+        '1' if d['boot']['key_active_low'] else '0',
+        d['boot']['failover'],
+        '1' if d['boot']['keep_stock_sbl1_rpm'] else '0',
+    ]
+    print('|'.join(fields))
+PY
+    while IFS='|' read -r alias device model dts compats features sectors recovery key_kind key_gpio key_low failover keep; do
+        for compat in $compats; do
+            printf '%s\n' "$compat" > "$BOARD_NAME_FILE"
+            : > "$BOARD_COMPAT_FILE"
+            got="$(sh "$BP" get alias 2>/dev/null)"
+            [ "$got" = "$alias" ] \
+                && ok "$compat resolves to $alias" \
+                || bad "$compat resolves to $alias" "got '$got'"
+        done
+
+        printf '%s\n' "${compats%% *}" > "$BOARD_NAME_FILE"
+        local all_ok=1 field got
+        for field in alias device model dts compatibles features gpt_sectors gpt_recovery \
+                     boot_key_kind boot_key_gpio boot_key_active_low boot_failover keep_stock_sbl1_rpm; do
+            case "$field" in
+                alias) want="$alias" ;;
+                device) want="$device" ;;
+                model) want="$model" ;;
+                dts) want="$dts" ;;
+                compatibles) want="$compats" ;;
+                features) want="$features" ;;
+                gpt_sectors) want="$sectors" ;;
+                gpt_recovery) want="$recovery" ;;
+                boot_key_kind) want="$key_kind" ;;
+                boot_key_gpio) want="$key_gpio" ;;
+                boot_key_active_low) want="$key_low" ;;
+                boot_failover) want="$failover" ;;
+                keep_stock_sbl1_rpm) want="$keep" ;;
+            esac
+            got="$(sh "$BP" get "$field" 2>/dev/null)"
+            if [ "$got" != "$want" ]; then
+                all_ok=0
+                bad "$alias field $field" "got '$got' want '$want'"
+                break
+            fi
+        done
+        [ "$all_ok" -eq 1 ] && ok "$alias field queries match manifest"
+
+        all_ok=1
+        for feat in battery lcd voice qmi_raw qmi_utils qcom_time sim_hotplug sim_select; do
+            case " $features " in *" $feat "*) want_rc=0 ;; *) want_rc=1 ;; esac
+            sh "$BP" has "$feat" >/dev/null 2>&1
+            rc=$?
+            if [ "$rc" -ne "$want_rc" ]; then
+                all_ok=0
+                bad "$alias feature $feat" "exit $rc want $want_rc"
+                break
+            fi
+        done
+        [ "$all_ok" -eq 1 ] && ok "$alias feature queries match manifest"
+    done < "$boards"
+}
+
+t_compat_fallback() {
+    setup
+    rm -f "$BOARD_NAME_FILE"
+    printf 'unknown,board\0mf601stc-v02,generic\0' > "$BOARD_COMPAT_FILE"
+    got="$(sh "$BP" get alias 2>/dev/null)"
+    [ "$got" = "mf601stc-v02" ] \
+        && ok "falls back to /proc/device-tree/compatible when board_name is absent" \
+        || bad "falls back to /proc/device-tree/compatible when board_name is absent" "got '$got'"
+}
+
+t_unknown_board_and_usage() {
+    setup
+    printf 'no-such-board,rev\n' > "$BOARD_NAME_FILE"
+    if sh "$BP" get alias >/dev/null 2>&1; then
+        bad "unknown board is rejected"
+    else
+        ok "unknown board is rejected"
+    fi
+    sh "$BP" >/dev/null 2>&1
+    [ "$?" -eq 2 ] && ok "missing command exits 2" || bad "missing command exits 2"
+    printf 'mf800b-lcd,generic\n' > "$BOARD_NAME_FILE"
+    sh "$BP" get nope >/dev/null 2>&1
+    [ "$?" -eq 2 ] && ok "unknown field exits 2" || bad "unknown field exits 2"
+    sh "$BP" --help >/dev/null 2>&1
+    [ "$?" -eq 0 ] && ok "--help exits 0" || bad "--help exits 0"
+}
+
+t_show() {
+    setup
+    printf 'mf800b-lcd,generic\n' > "$BOARD_NAME_FILE"
+    out="$(sh "$BP" show 2>/dev/null)"
+    printf '%s\n' "$out" | grep -qx 'alias=mf800b-lcd' &&
+    printf '%s\n' "$out" | grep -qx 'features=battery lcd' &&
+    printf '%s\n' "$out" | grep -qx 'boot_key_gpio=23' &&
+    printf '%s\n' "$out" | grep -qx 'boot_failover=fastboot' \
+        && ok "show prints the full profile" \
+        || bad "show prints the full profile" "$out"
+}
+
+run_suite() {
+    setup
+    echo "== board-profiles =="
+    t_validate
+    t_cli_identity_and_features
+    t_compat_fallback
+    t_unknown_board_and_usage
+    t_show
+    echo
+    printf '%d passed, %d failed\n' "$PASS" "$FAIL"
+    [ "$FAIL" -eq 0 ]
+}
+
+self_check() {
+    local stage failed=0 out rc first
+    TMP="$(mktemp -d)"
+    trap 'rm -rf "$TMP"' EXIT
+
+    stage_tree() {
+        rm -rf "$TMP/stage"
+        mkdir -p "$TMP/stage/msm89xx/image" \
+                 "$TMP/stage/msm89xx/base-files/usr/share" \
+                 "$TMP/stage/msm89xx/base-files/etc/init.d"
+        cp -a "$ROOT/msm89xx/boards" "$TMP/stage/msm89xx/"
+        cp -a "$ROOT/msm89xx/patches" "$TMP/stage/msm89xx/"
+        cp "$ROOT/msm89xx/image/msm8916.mk" "$TMP/stage/msm89xx/image/"
+        cp -a "$ROOT/diffconfigs" "$TMP/stage/"
+        cp "$ROOT/msm89xx/base-files/usr/share/board-profiles.sh" \
+           "$TMP/stage/msm89xx/base-files/usr/share/"
+        cp "$ROOT/msm89xx/base-files/etc/init.d/sim-select" \
+           "$TMP/stage/msm89xx/base-files/etc/init.d/"
+    }
+
+    try_mutant() {
+        local label="$1" expected="$2"
+        out="$(python3 "$GEN" --root "$TMP/stage" check 2>&1)"
+        rc=$?
+        if [ "$rc" -eq 0 ]; then
+            echo "  FAIL mutant '$label' was not caught"
+            failed=$((failed + 1))
+        elif ! printf '%s\n' "$out" | grep -q -- "$expected"; then
+            echo "  FAIL mutant '$label' wrong error: ${out:-none}"
+            failed=$((failed + 1))
+        else
+            echo "  ok   mutant '$label' caught"
+        fi
+    }
+
+    stage_tree
+    out="$(python3 "$GEN" --root "$TMP/stage" check 2>&1)"
+    if [ $? -eq 0 ]; then
+        echo "  ok   unmodified staged tree passes"
+    else
+        echo "  FAIL unmodified staged tree failed: $out"
+        failed=$((failed + 1))
+    fi
+
+    stage_tree
+    python3 - "$TMP/stage/msm89xx/boards/mf800b-lcd.json" <<'PY'
+import json, sys
+p = sys.argv[1]
+d = json.load(open(p))
+d['features'].remove('battery')
+json.dump(d, open(p, 'w'), indent=2)
+PY
+    try_mutant 'feature does not match packages' 'feature battery must match'
+
+    stage_tree
+    sed -i 's/"model": "MF601STC_V02"/"model": "MF601STC_V03"/' \
+        "$TMP/stage/msm89xx/boards/mf601stc-v02.json"
+    try_mutant 'model differs from device profile' 'model'
+
+    stage_tree
+    rm "$TMP/stage/msm89xx/boards/ufi001b.json"
+    try_mutant 'diffconfig without manifest' 'has no msm89xx/boards/ufi001b.json'
+
+    stage_tree
+    sed -i "/BP_NAME='mf800b-lcd'/d" \
+        "$TMP/stage/msm89xx/base-files/usr/share/board-profiles.sh"
+    try_mutant 'generated profile database out of date' 'out of date'
+
+    rm -rf "$TMP/stage"
+    [ "$failed" -eq 0 ]
+}
+
+case "${1:-}" in
+    --self-check)
+        run_suite || exit 1
+        echo
+        echo "== self-check =="
+        self_check || exit 1
+        echo "self-check passed"
+        ;;
+    '')
+        run_suite
+        ;;
+    *)
+        echo "usage: $0 [--self-check]" >&2
+        exit 2
+        ;;
+esac

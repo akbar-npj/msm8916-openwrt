@@ -1,0 +1,427 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-only
+"""Board manifest validation and runtime profile generation.
+
+``msm89xx/boards/<alias>.json`` is the board manifest.  It is the single
+place for board identity, runtime capabilities and the boot/GPT facts that
+used to be repeated in several files.
+
+Commands:
+  check      validate every manifest against the build tree and verify that
+             the generated shell database is up to date
+  write      validate and regenerate msm89xx/base-files/usr/share/board-profiles.sh
+  generate   print the generated shell database to stdout
+"""
+
+import argparse
+import difflib
+import glob
+import json
+import os
+import re
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+MANIFEST_DIR = "msm89xx/boards"
+PROFILE_DB = "msm89xx/base-files/usr/share/board-profiles.sh"
+MK = "msm89xx/image/msm8916.mk"
+PATCH_DIR = "msm89xx/patches"
+DIFFCONFIG_DIR = "diffconfigs"
+SIM_SELECT = "msm89xx/base-files/etc/init.d/sim-select"
+FIRMWARE_GEN = "msm89xx/image/generate_firmware.sh"
+
+KNOWN_FEATURES = {
+    "battery",
+    "lcd",
+    "voice",
+    "qmi_raw",
+    "qmi_utils",
+    "qcom_time",
+    "sim_hotplug",
+    "sim_select",
+}
+
+PACKAGE_FEATURES = [
+    ("luci-app-battery", "battery"),
+    ("lcd-dashboard", "lcd"),
+    ("ufi-voice", "voice"),
+    ("qmi-raw", "qmi_raw"),
+    ("qmi-utils", "qmi_utils"),
+    ("qcom-time-daemon", "qcom_time"),
+]
+
+REQUIRED_KEYS = {
+    "schema",
+    "alias",
+    "device",
+    "model",
+    "dts",
+    "compatibles",
+    "features",
+    "gpt",
+    "boot",
+}
+
+
+def q(value):
+    return "'" + value.replace("'", "'\\''") + "'"
+
+
+def read(path):
+    with open(path, "r", encoding="utf-8") as fh:
+        return fh.read()
+
+
+def parse_mk_blocks(root):
+    """Return {device: {VAR: value}} from the device definitions in msm8916.mk."""
+    text = read(os.path.join(root, MK))
+    blocks = {}
+    for match in re.finditer(r"^define Device/(\S+)\n(.*?)^endef", text, re.S | re.M):
+        dev, body = match.group(1), match.group(2)
+        fields = {}
+        lines = body.splitlines()
+        i = 0
+        while i < len(lines):
+            hit = re.match(r"\s*([A-Z0-9_]+)\s*:?=\s*(.*)", lines[i])
+            if hit:
+                key, val = hit.group(1), hit.group(2).strip()
+                while val.endswith("\\"):
+                    i += 1
+                    val = val[:-1].strip() + " " + lines[i].strip()
+                fields[key] = val
+            i += 1
+        blocks[dev] = fields
+    return blocks
+
+
+def load_manifests(root):
+    manifests = {}
+    errors = []
+    files = sorted(glob.glob(os.path.join(root, MANIFEST_DIR, "*.json")))
+    for path in files:
+        alias = os.path.splitext(os.path.basename(path))[0]
+        try:
+            with open(path, "r", encoding="utf-8") as fh:
+                doc = json.load(fh)
+        except Exception as exc:
+            errors.append("%s: invalid JSON: %s" % (path, exc))
+            continue
+        if not isinstance(doc, dict):
+            errors.append("%s: manifest must be a JSON object" % path)
+            continue
+        if doc.get("alias") != alias:
+            errors.append("%s: alias %r does not match filename %r" % (path, doc.get("alias"), alias))
+        if alias in manifests:
+            errors.append("%s: duplicate alias %s" % (path, alias))
+            continue
+        manifests[alias] = doc
+    return manifests, errors, files
+
+
+def dts_creator(root, dts):
+    want = "arch/arm64/boot/dts/qcom/%s.dts" % dts
+    for path in sorted(glob.glob(os.path.join(root, PATCH_DIR, "*.patch"))):
+        text = read(path)
+        if re.search(r"^--- /dev/null\s*\n\+\+\+ b/" + re.escape(want) + r"$", text, re.M):
+            return path, text
+    return None, None
+
+
+def dts_touches(root, dts):
+    want = "%s.dts" % dts
+    hits = []
+    for path in sorted(glob.glob(os.path.join(root, PATCH_DIR, "*.patch"))):
+        text = read(path)
+        if re.search(r"^(?:---|\+\+\+) [ab]/arch/arm64/boot/dts/qcom/" + re.escape(want) + r"$", text, re.M):
+            hits.append((path, text))
+    return hits
+
+
+def validate_manifest(alias, doc, root, mk, errors):
+    def err(msg):
+        errors.append("boards/%s.json: %s" % (alias, msg))
+
+    keys = set(doc)
+    missing = REQUIRED_KEYS - keys
+    extra = keys - REQUIRED_KEYS
+    if missing:
+        err("missing keys: %s" % ", ".join(sorted(missing)))
+    if extra:
+        err("unknown keys: %s" % ", ".join(sorted(extra)))
+    if doc.get("schema") != 1:
+        err("schema must be 1")
+    for key in ("alias", "device", "model", "dts"):
+        if not isinstance(doc.get(key), str) or not doc.get(key):
+            err("%s must be a non-empty string" % key)
+
+    compats = doc.get("compatibles")
+    if not isinstance(compats, list) or not compats or any(not isinstance(c, str) or not c or " " in c for c in compats):
+        err("compatibles must be a non-empty list of strings without spaces")
+        compats = []
+    elif len(set(compats)) != len(compats):
+        err("compatibles contains duplicates")
+
+    features = doc.get("features")
+    if not isinstance(features, list) or any(not isinstance(f, str) for f in features):
+        err("features must be a list of strings")
+        features = []
+    else:
+        unknown = set(features) - KNOWN_FEATURES
+        if unknown:
+            err("unknown features: %s" % ", ".join(sorted(unknown)))
+        if len(set(features)) != len(features):
+            err("features contains duplicates")
+
+    gpt = doc.get("gpt")
+    if not isinstance(gpt, dict) or set(gpt) != {"sectors", "recovery"}:
+        err("gpt must contain exactly sectors and recovery")
+    else:
+        if not isinstance(gpt["sectors"], int) or gpt["sectors"] <= 0:
+            err("gpt.sectors must be a positive integer")
+        if not isinstance(gpt["recovery"], bool):
+            err("gpt.recovery must be a boolean")
+
+    boot = doc.get("boot")
+    boot_keys = {"key_kind", "key_gpio", "key_active_low", "failover", "keep_stock_sbl1_rpm"}
+    if not isinstance(boot, dict) or set(boot) != boot_keys:
+        err("boot must contain %s" % ", ".join(sorted(boot_keys)))
+    else:
+        if boot["key_kind"] not in ("none", "recovery", "edl"):
+            err("boot.key_kind must be none, recovery or edl")
+        if boot["key_kind"] == "none":
+            if boot["key_gpio"] is not None:
+                err("boot.key_gpio must be null when key_kind is none")
+        else:
+            if not isinstance(boot["key_gpio"], int) or not 0 <= boot["key_gpio"] <= 121:
+                err("boot.key_gpio must be a TLMM GPIO number")
+        if not isinstance(boot["key_active_low"], bool):
+            err("boot.key_active_low must be a boolean")
+        if boot["failover"] not in ("fastboot", "recovery"):
+            err("boot.failover must be fastboot or recovery")
+        if not isinstance(boot["keep_stock_sbl1_rpm"], bool):
+            err("boot.keep_stock_sbl1_rpm must be a boolean")
+
+    # Manifest <-> diffconfigs.
+    diffconfig = os.path.join(root, DIFFCONFIG_DIR, alias)
+    if not os.path.isfile(diffconfig):
+        err("missing diffconfigs/%s" % alias)
+    else:
+        selected = re.findall(r"^CONFIG_TARGET_msm89xx_msm8916_DEVICE_(\S+)=y$", read(diffconfig), re.M)
+        if selected != [doc.get("device")]:
+            err("diffconfig selects %r, manifest device is %r" % (selected, doc.get("device")))
+
+    device = doc.get("device")
+    fields = mk.get(device)
+    if not fields:
+        err("msm8916.mk has no Device/%s block" % device)
+        return
+
+    if doc.get("model") != fields.get("DEVICE_MODEL"):
+        err("model %r != DEVICE_MODEL %r" % (doc.get("model"), fields.get("DEVICE_MODEL")))
+    expected_dts = fields.get("DEVICE_DTS") or ("msm8916-" + device)
+    if doc.get("dts") != expected_dts:
+        err("dts %r != effective DEVICE_DTS %r" % (doc.get("dts"), expected_dts))
+    expected_compats = fields.get("SUPPORTED_DEVICES", "").split()
+    if compats != expected_compats:
+        err("compatibles %r != SUPPORTED_DEVICES %r" % (compats, expected_compats))
+
+    base = mk.get("msm8916", {})
+    if isinstance(gpt, dict):
+        expected_sectors = int(fields.get("GPT_TOT_SECTORS", base.get("GPT_TOT_SECTORS", "7569408")))
+        expected_recovery = fields.get("GPT_RECOVERY", base.get("GPT_RECOVERY", "0")) == "1"
+        if gpt.get("sectors") != expected_sectors:
+            err("gpt.sectors %r != effective %r" % (gpt.get("sectors"), expected_sectors))
+        if gpt.get("recovery") != expected_recovery:
+            err("gpt.recovery %r != effective %r" % (gpt.get("recovery"), expected_recovery))
+
+    packages = fields.get("DEVICE_PACKAGES", "").split()
+    if isinstance(features, list):
+        for pkg, feat in PACKAGE_FEATURES:
+            if (pkg in packages) != (feat in features):
+                err("feature %s must match DEVICE_PACKAGES entry %s" % (feat, pkg))
+
+    dts = doc.get("dts")
+    if not isinstance(dts, str) or not dts:
+        return
+    creator, creator_text = dts_creator(root, dts)
+    if creator:
+        compat = None
+        for line in creator_text.splitlines():
+            hit = re.match(r'^\+\s*compatible\s*=\s*"([^"]+)"', line)
+            if hit:
+                compat = hit.group(1)
+                break
+        if compat and compats and compat != compats[0]:
+            err("first DTS compatible %r != manifest compatible %r" % (compat, compats[0]))
+        want_dtb = dts + ".dtb"
+        registered = False
+        for path in glob.glob(os.path.join(root, PATCH_DIR, "*.patch")):
+            for line in read(path).splitlines():
+                if line.startswith("+dtb-") and re.search(r"(?:^|\s)" + re.escape(want_dtb) + r"\s*$", line):
+                    registered = True
+                    break
+            if registered:
+                break
+        if not registered:
+            err("%s.dts is added by %s but %s is not registered in a dtb- line" % (dts, os.path.basename(creator), want_dtb))
+
+    touches = dts_touches(root, dts)
+    dts_text = "\n".join(text for _, text in touches)
+    has_sim_hotplug = bool(re.search(r"sim_hotplug", dts_text))
+    if isinstance(features, list) and ("sim_hotplug" in features) != has_sim_hotplug:
+        err("feature sim_hotplug must match the %s DTS" % dts)
+
+    sim_select_gate = ""
+    if os.path.isfile(os.path.join(root, SIM_SELECT)):
+        hit = re.search(r'grep -q "([^"]+)" /proc/device-tree/compatible', read(os.path.join(root, SIM_SELECT)))
+        if hit:
+            sim_select_gate = hit.group(1)
+    has_sim_select = sim_select_gate in compats if sim_select_gate else False
+    if isinstance(features, list) and ("sim_select" in features) != has_sim_select:
+        err("feature sim_select must match the %s gate" % os.path.basename(SIM_SELECT))
+
+
+def validate_all(root):
+    manifests, errors, files = load_manifests(root)
+    if not files:
+        errors.append("no manifests found under %s" % MANIFEST_DIR)
+    mk = parse_mk_blocks(root)
+
+    diffconfigs = sorted(os.path.basename(p) for p in glob.glob(os.path.join(root, DIFFCONFIG_DIR, "*")))
+    for alias in diffconfigs:
+        if alias not in manifests:
+            errors.append("diffconfigs/%s has no %s/%s.json manifest" % (alias, MANIFEST_DIR, alias))
+    for alias in manifests:
+        if alias not in diffconfigs:
+            errors.append("%s/%s.json has no diffconfigs/%s" % (MANIFEST_DIR, alias, alias))
+        validate_manifest(alias, manifests[alias], root, mk, errors)
+
+    return manifests, errors
+
+
+def generate_shell(manifests):
+    lines = [
+        "#!/bin/sh",
+        "# Generated from msm89xx/boards/*.json by scripts/board-profiles.py.",
+        "# Do not edit by hand.",
+        "",
+        "# Resolve a board profile by its compatible string and board_name.",
+        "board_profile_load() {",
+        "    BP_NAME=''",
+        "    BP_DEVICE=''",
+        "    BP_MODEL=''",
+        "    BP_DTS=''",
+        "    BP_COMPATIBLES=''",
+        "    BP_FEATURES=''",
+        "    BP_GPT_SECTORS=''",
+        "    BP_GPT_RECOVERY=''",
+        "    BP_BOOT_KEY_KIND=''",
+        "    BP_BOOT_KEY_GPIO=''",
+        "    BP_BOOT_KEY_ACTIVE_LOW=''",
+        "    BP_BOOT_FAILOVER=''",
+        "    BP_KEEP_STOCK_SBL1_RPM=''",
+        "    case \"$1\" in",
+    ]
+    for alias in sorted(manifests):
+        doc = manifests[alias]
+        patterns = "|".join(q(c) for c in doc.get("compatibles", []))
+        if not patterns:
+            continue
+        lines.append("        %s)" % patterns)
+        lines.append("            BP_NAME=%s" % q(doc.get("alias", alias)))
+        lines.append("            BP_DEVICE=%s" % q(doc.get("device", "")))
+        lines.append("            BP_MODEL=%s" % q(doc.get("model", "")))
+        lines.append("            BP_DTS=%s" % q(doc.get("dts", "")))
+        lines.append("            BP_COMPATIBLES=%s" % q(" ".join(doc.get("compatibles", []))))
+        lines.append("            BP_FEATURES=%s" % q(" ".join(sorted(doc.get("features", [])))))
+        gpt = doc.get("gpt", {})
+        boot = doc.get("boot", {})
+        lines.append("            BP_GPT_SECTORS=%s" % q(str(gpt.get("sectors", ""))))
+        lines.append("            BP_GPT_RECOVERY=%s" % q("1" if gpt.get("recovery") else "0"))
+        lines.append("            BP_BOOT_KEY_KIND=%s" % q(boot.get("key_kind", "none")))
+        gpio = boot.get("key_gpio")
+        lines.append("            BP_BOOT_KEY_GPIO=%s" % q("" if gpio is None else str(gpio)))
+        lines.append("            BP_BOOT_KEY_ACTIVE_LOW=%s" % q("1" if boot.get("key_active_low") else "0"))
+        lines.append("            BP_BOOT_FAILOVER=%s" % q(boot.get("failover", "fastboot")))
+        lines.append("            BP_KEEP_STOCK_SBL1_RPM=%s" % q("1" if boot.get("keep_stock_sbl1_rpm") else "0"))
+        lines.append("            return 0")
+        lines.append("            ;;")
+    lines += [
+        "    esac",
+        "    return 1",
+        "}",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def check_generated(root, manifests):
+    path = os.path.join(root, PROFILE_DB)
+    expected = generate_shell(manifests)
+    if not os.path.isfile(path):
+        return ["%s is missing; run scripts/board-profiles.py write" % PROFILE_DB]
+    actual = read(path)
+    if actual != expected:
+        diff = "".join(difflib.unified_diff(
+            actual.splitlines(keepends=True),
+            expected.splitlines(keepends=True),
+            fromfile=PROFILE_DB,
+            tofile="generated",
+        ))
+        return ["%s is out of date; run scripts/board-profiles.py write\n%s" % (PROFILE_DB, diff)]
+    return []
+
+
+def cmd_check(root):
+    manifests, errors = validate_all(root)
+    if not errors:
+        errors.extend(check_generated(root, manifests))
+    if errors:
+        for line in errors:
+            print("board-profiles: %s" % line, file=sys.stderr)
+        return 1
+    print("board-profiles: %d boards valid" % len(manifests))
+    return 0
+
+
+def cmd_write(root):
+    manifests, errors = validate_all(root)
+    if errors:
+        cmd_check(root)
+        return 1
+    path = os.path.join(root, PROFILE_DB)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(generate_shell(manifests))
+    os.chmod(path, 0o644)
+    print("board-profiles: wrote %s (%d boards)" % (PROFILE_DB, len(manifests)))
+    return 0
+
+
+def cmd_generate(root):
+    manifests, errors = validate_all(root)
+    if errors:
+        cmd_check(root)
+        return 1
+    sys.stdout.write(generate_shell(manifests))
+    return 0
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", default=ROOT, help="repository root")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("check", help="validate manifests and generated profile database")
+    sub.add_parser("write", help="regenerate the runtime profile database")
+    sub.add_parser("generate", help="print the generated profile database")
+    args = parser.parse_args()
+    root = os.path.abspath(args.root)
+    if args.cmd == "check":
+        return cmd_check(root)
+    if args.cmd == "write":
+        return cmd_write(root)
+    return cmd_generate(root)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
