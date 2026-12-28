@@ -131,7 +131,7 @@ def draw_frame(i):
     draw.text((66 * S, 31 * S), "DOWNLOAD LATEST RELEASE",
               font=f_main, fill=(255, 255, 255, 255), anchor="ls",
               stroke_width=max(1, int(0.7 * S)), stroke_fill=(161, 18, 0, 255))
-    draw.text((67 * S, 50 * S), "OpenWrt firmware • all boards • direct links",
+    draw.text((67 * S, 50 * S), "BASED ON OPENWRT LATEST STABLE BRANCH",
               font=f_sub, fill=(255, 243, 163, 255), anchor="ls")
 
     small = frame.resize((W, H), Image.Resampling.LANCZOS)

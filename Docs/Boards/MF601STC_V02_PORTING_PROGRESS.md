@@ -2074,3 +2074,15 @@ changed):
   be ~96 %) while reported capacity stepped only 85→85→84→83 (at most 1 %
   per FIFO update), and after restoring the service it resumed normally at
   80 %.
+
+### T48 — 2026-12-28: MF601 four-row status layout default; README badge refresh
+
+- MF601 fresh-flash defaults and `lcd-dashboard-ctl --reset` now select
+  `layout=status` (the four-row layout: network status top, DATA/WIFI/BATTERY/
+  TEMP row, SSID/KEY bottom, VPN/CALL/SMS strip) matching the reference bench
+  unit at `192.168.8.1`. A one-shot `layout_defaults=status` migration moves
+  old units still on the shipped `compact` default; explicit later choices are
+  kept, and `compact` remains selectable for clipped bezels.
+- README top badge is centered and the animated WebP subtitle now reads
+  `BASED ON OPENWRT LATEST STABLE BRANCH`; links below it are `All releases ·
+  Release notes · SHA-256 checksums`.

@@ -132,7 +132,7 @@ case "$cmd" in
 		esac
 		case "$board" in
 			mf601stc-v02)
-				reset_layout=compact
+				reset_layout=status
 				reset_tile1=traffic
 				reset_tile2=wifi
 				reset_tile3=battery
