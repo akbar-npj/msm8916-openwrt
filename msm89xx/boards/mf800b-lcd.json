@@ -22,5 +22,11 @@
     "key_active_low": true,
     "failover": "fastboot",
     "keep_stock_sbl1_rpm": false
+  },
+  "runtime": {
+    "lcd_colour_order": "rgb",
+    "lcd_icon_set": "modern",
+    "lcd_timeout": "86400",
+    "lcd_level": "1"
   }
 }

@@ -18,6 +18,15 @@ board_profile_load() {
     BP_BOOT_KEY_ACTIVE_LOW=''
     BP_BOOT_FAILOVER=''
     BP_KEEP_STOCK_SBL1_RPM=''
+    BP_RUNTIME_LCD_COLOUR_ORDER=''
+    BP_RUNTIME_LCD_ICON_SET=''
+    BP_RUNTIME_LCD_TIMEOUT=''
+    BP_RUNTIME_LCD_LEVEL=''
+    BP_RUNTIME_LCD_LAYOUT=''
+    BP_RUNTIME_LCD_TILE1=''
+    BP_RUNTIME_LCD_TILE2=''
+    BP_RUNTIME_LCD_TILE3=''
+    BP_RUNTIME_LCD_TILE4=''
     case "$1" in
         'hmuf02v5,250605v0s'|'hmu05,250605v0s')
             BP_NAME='hmuf02v5'
@@ -34,6 +43,15 @@ board_profile_load() {
             BP_BOOT_KEY_ACTIVE_LOW='0'
             BP_BOOT_FAILOVER='fastboot'
             BP_KEEP_STOCK_SBL1_RPM='0'
+            BP_RUNTIME_LCD_COLOUR_ORDER=''
+            BP_RUNTIME_LCD_ICON_SET=''
+            BP_RUNTIME_LCD_TIMEOUT=''
+            BP_RUNTIME_LCD_LEVEL=''
+            BP_RUNTIME_LCD_LAYOUT=''
+            BP_RUNTIME_LCD_TILE1=''
+            BP_RUNTIME_LCD_TILE2=''
+            BP_RUNTIME_LCD_TILE3=''
+            BP_RUNTIME_LCD_TILE4=''
             return 0
             ;;
         'jz0145,v33')
@@ -51,6 +69,15 @@ board_profile_load() {
             BP_BOOT_KEY_ACTIVE_LOW='0'
             BP_BOOT_FAILOVER='fastboot'
             BP_KEEP_STOCK_SBL1_RPM='0'
+            BP_RUNTIME_LCD_COLOUR_ORDER=''
+            BP_RUNTIME_LCD_ICON_SET=''
+            BP_RUNTIME_LCD_TIMEOUT=''
+            BP_RUNTIME_LCD_LEVEL=''
+            BP_RUNTIME_LCD_LAYOUT=''
+            BP_RUNTIME_LCD_TILE1=''
+            BP_RUNTIME_LCD_TILE2=''
+            BP_RUNTIME_LCD_TILE3=''
+            BP_RUNTIME_LCD_TILE4=''
             return 0
             ;;
         'jz02,generic')
@@ -68,6 +95,15 @@ board_profile_load() {
             BP_BOOT_KEY_ACTIVE_LOW='0'
             BP_BOOT_FAILOVER='fastboot'
             BP_KEEP_STOCK_SBL1_RPM='0'
+            BP_RUNTIME_LCD_COLOUR_ORDER=''
+            BP_RUNTIME_LCD_ICON_SET=''
+            BP_RUNTIME_LCD_TIMEOUT=''
+            BP_RUNTIME_LCD_LEVEL=''
+            BP_RUNTIME_LCD_LAYOUT=''
+            BP_RUNTIME_LCD_TILE1=''
+            BP_RUNTIME_LCD_TILE2=''
+            BP_RUNTIME_LCD_TILE3=''
+            BP_RUNTIME_LCD_TILE4=''
             return 0
             ;;
         'jz08c-v50,generic')
@@ -85,6 +121,15 @@ board_profile_load() {
             BP_BOOT_KEY_ACTIVE_LOW='0'
             BP_BOOT_FAILOVER='fastboot'
             BP_KEEP_STOCK_SBL1_RPM='0'
+            BP_RUNTIME_LCD_COLOUR_ORDER='rgb'
+            BP_RUNTIME_LCD_ICON_SET=''
+            BP_RUNTIME_LCD_TIMEOUT=''
+            BP_RUNTIME_LCD_LEVEL=''
+            BP_RUNTIME_LCD_LAYOUT=''
+            BP_RUNTIME_LCD_TILE1=''
+            BP_RUNTIME_LCD_TILE2=''
+            BP_RUNTIME_LCD_TILE3=''
+            BP_RUNTIME_LCD_TILE4=''
             return 0
             ;;
         'mf601stc-v02,generic')
@@ -102,6 +147,15 @@ board_profile_load() {
             BP_BOOT_KEY_ACTIVE_LOW='1'
             BP_BOOT_FAILOVER='recovery'
             BP_KEEP_STOCK_SBL1_RPM='1'
+            BP_RUNTIME_LCD_COLOUR_ORDER=''
+            BP_RUNTIME_LCD_ICON_SET=''
+            BP_RUNTIME_LCD_TIMEOUT='45'
+            BP_RUNTIME_LCD_LEVEL=''
+            BP_RUNTIME_LCD_LAYOUT='status'
+            BP_RUNTIME_LCD_TILE1='traffic'
+            BP_RUNTIME_LCD_TILE2='wifi'
+            BP_RUNTIME_LCD_TILE3='battery'
+            BP_RUNTIME_LCD_TILE4='cpu_temp'
             return 0
             ;;
         'mf800b,generic')
@@ -119,6 +173,15 @@ board_profile_load() {
             BP_BOOT_KEY_ACTIVE_LOW='1'
             BP_BOOT_FAILOVER='fastboot'
             BP_KEEP_STOCK_SBL1_RPM='0'
+            BP_RUNTIME_LCD_COLOUR_ORDER=''
+            BP_RUNTIME_LCD_ICON_SET=''
+            BP_RUNTIME_LCD_TIMEOUT=''
+            BP_RUNTIME_LCD_LEVEL=''
+            BP_RUNTIME_LCD_LAYOUT=''
+            BP_RUNTIME_LCD_TILE1=''
+            BP_RUNTIME_LCD_TILE2=''
+            BP_RUNTIME_LCD_TILE3=''
+            BP_RUNTIME_LCD_TILE4=''
             return 0
             ;;
         'mf800b-lcd,generic')
@@ -136,6 +199,15 @@ board_profile_load() {
             BP_BOOT_KEY_ACTIVE_LOW='1'
             BP_BOOT_FAILOVER='fastboot'
             BP_KEEP_STOCK_SBL1_RPM='0'
+            BP_RUNTIME_LCD_COLOUR_ORDER='rgb'
+            BP_RUNTIME_LCD_ICON_SET='modern'
+            BP_RUNTIME_LCD_TIMEOUT='86400'
+            BP_RUNTIME_LCD_LEVEL='1'
+            BP_RUNTIME_LCD_LAYOUT=''
+            BP_RUNTIME_LCD_TILE1=''
+            BP_RUNTIME_LCD_TILE2=''
+            BP_RUNTIME_LCD_TILE3=''
+            BP_RUNTIME_LCD_TILE4=''
             return 0
             ;;
         'mifib-v12,generic')
@@ -153,6 +225,15 @@ board_profile_load() {
             BP_BOOT_KEY_ACTIVE_LOW='1'
             BP_BOOT_FAILOVER='fastboot'
             BP_KEEP_STOCK_SBL1_RPM='0'
+            BP_RUNTIME_LCD_COLOUR_ORDER=''
+            BP_RUNTIME_LCD_ICON_SET=''
+            BP_RUNTIME_LCD_TIMEOUT=''
+            BP_RUNTIME_LCD_LEVEL=''
+            BP_RUNTIME_LCD_LAYOUT=''
+            BP_RUNTIME_LCD_TILE1=''
+            BP_RUNTIME_LCD_TILE2=''
+            BP_RUNTIME_LCD_TILE3=''
+            BP_RUNTIME_LCD_TILE4=''
             return 0
             ;;
         'mifid,generic')
@@ -170,6 +251,15 @@ board_profile_load() {
             BP_BOOT_KEY_ACTIVE_LOW='0'
             BP_BOOT_FAILOVER='fastboot'
             BP_KEEP_STOCK_SBL1_RPM='0'
+            BP_RUNTIME_LCD_COLOUR_ORDER=''
+            BP_RUNTIME_LCD_ICON_SET=''
+            BP_RUNTIME_LCD_TIMEOUT=''
+            BP_RUNTIME_LCD_LEVEL=''
+            BP_RUNTIME_LCD_LAYOUT=''
+            BP_RUNTIME_LCD_TILE1=''
+            BP_RUNTIME_LCD_TILE2=''
+            BP_RUNTIME_LCD_TILE3=''
+            BP_RUNTIME_LCD_TILE4=''
             return 0
             ;;
         'uf02,250605v0s')
@@ -187,6 +277,15 @@ board_profile_load() {
             BP_BOOT_KEY_ACTIVE_LOW='0'
             BP_BOOT_FAILOVER='fastboot'
             BP_KEEP_STOCK_SBL1_RPM='0'
+            BP_RUNTIME_LCD_COLOUR_ORDER=''
+            BP_RUNTIME_LCD_ICON_SET=''
+            BP_RUNTIME_LCD_TIMEOUT=''
+            BP_RUNTIME_LCD_LEVEL=''
+            BP_RUNTIME_LCD_LAYOUT=''
+            BP_RUNTIME_LCD_TILE1=''
+            BP_RUNTIME_LCD_TILE2=''
+            BP_RUNTIME_LCD_TILE3=''
+            BP_RUNTIME_LCD_TILE4=''
             return 0
             ;;
         'uf896,v1.1')
@@ -204,6 +303,15 @@ board_profile_load() {
             BP_BOOT_KEY_ACTIVE_LOW='0'
             BP_BOOT_FAILOVER='fastboot'
             BP_KEEP_STOCK_SBL1_RPM='0'
+            BP_RUNTIME_LCD_COLOUR_ORDER=''
+            BP_RUNTIME_LCD_ICON_SET=''
+            BP_RUNTIME_LCD_TIMEOUT=''
+            BP_RUNTIME_LCD_LEVEL=''
+            BP_RUNTIME_LCD_LAYOUT=''
+            BP_RUNTIME_LCD_TILE1=''
+            BP_RUNTIME_LCD_TILE2=''
+            BP_RUNTIME_LCD_TILE3=''
+            BP_RUNTIME_LCD_TILE4=''
             return 0
             ;;
         'ufi001b,250605v0s')
@@ -221,6 +329,15 @@ board_profile_load() {
             BP_BOOT_KEY_ACTIVE_LOW='0'
             BP_BOOT_FAILOVER='fastboot'
             BP_KEEP_STOCK_SBL1_RPM='0'
+            BP_RUNTIME_LCD_COLOUR_ORDER=''
+            BP_RUNTIME_LCD_ICON_SET=''
+            BP_RUNTIME_LCD_TIMEOUT=''
+            BP_RUNTIME_LCD_LEVEL=''
+            BP_RUNTIME_LCD_LAYOUT=''
+            BP_RUNTIME_LCD_TILE1=''
+            BP_RUNTIME_LCD_TILE2=''
+            BP_RUNTIME_LCD_TILE3=''
+            BP_RUNTIME_LCD_TILE4=''
             return 0
             ;;
         'ufi003,mb-v02')
@@ -238,6 +355,15 @@ board_profile_load() {
             BP_BOOT_KEY_ACTIVE_LOW='0'
             BP_BOOT_FAILOVER='fastboot'
             BP_KEEP_STOCK_SBL1_RPM='0'
+            BP_RUNTIME_LCD_COLOUR_ORDER=''
+            BP_RUNTIME_LCD_ICON_SET=''
+            BP_RUNTIME_LCD_TIMEOUT=''
+            BP_RUNTIME_LCD_LEVEL=''
+            BP_RUNTIME_LCD_LAYOUT=''
+            BP_RUNTIME_LCD_TILE1=''
+            BP_RUNTIME_LCD_TILE2=''
+            BP_RUNTIME_LCD_TILE3=''
+            BP_RUNTIME_LCD_TILE4=''
             return 0
             ;;
         'yiming,uz801-v3')
@@ -255,6 +381,15 @@ board_profile_load() {
             BP_BOOT_KEY_ACTIVE_LOW='0'
             BP_BOOT_FAILOVER='fastboot'
             BP_KEEP_STOCK_SBL1_RPM='0'
+            BP_RUNTIME_LCD_COLOUR_ORDER=''
+            BP_RUNTIME_LCD_ICON_SET=''
+            BP_RUNTIME_LCD_TIMEOUT=''
+            BP_RUNTIME_LCD_LEVEL=''
+            BP_RUNTIME_LCD_LAYOUT=''
+            BP_RUNTIME_LCD_TILE1=''
+            BP_RUNTIME_LCD_TILE2=''
+            BP_RUNTIME_LCD_TILE3=''
+            BP_RUNTIME_LCD_TILE4=''
             return 0
             ;;
     esac

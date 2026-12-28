@@ -299,11 +299,29 @@ EOF
 fi
 
 section "LCD dashboard colour order defaults"
-lcd_defaults=$(sed 's|/tmp/sysinfo/board_name|"$1"|' \
-    "$ROOT/msm89xx/base-files/etc/uci-defaults/94-lcd-colour-order") || exit 1
-board_file=$(mktemp) || exit 1
+lcd_src="$ROOT/msm89xx/base-files/etc/uci-defaults/94-lcd-colour-order"
+lcd_tmp=$(mktemp -d) || exit 1
+mkdir -p "$lcd_tmp/bin"
+board_file="$lcd_tmp/board_name"
+uci_log="$lcd_tmp/uci.log"
+cat > "$lcd_tmp/bin/uci" <<'LCDC_UCI'
+#!/bin/sh
+printf '%s\n' "$*" >> "$UCI_LOG"
+LCDC_UCI
+cat > "$lcd_tmp/bin/board-profile" <<LCDC_BP
+#!/bin/sh
+BOARD_PROFILE_DB="$ROOT/msm89xx/base-files/usr/share/board-profiles.sh" \
+BOARD_NAME_FILE="$board_file" \
+BOARD_COMPAT_FILE="$lcd_tmp/compat" \
+exec sh "$ROOT/msm89xx/base-files/usr/bin/board-profile" "\$@"
+LCDC_BP
+chmod +x "$lcd_tmp/bin/uci" "$lcd_tmp/bin/board-profile"
 for board in $boards unknown; do
     printf '%s,generic\n' "$board" > "$board_file"
+    : > "$uci_log"
+    UCI_LOG="$uci_log" PATH="$lcd_tmp/bin:$PATH" sh "$lcd_src"
+    rc=$?
+    got="$(cat "$uci_log")"
     case "$board" in
         mf800b-lcd)
             want=$'set lcd-dashboard.main.colour_order=rgb\ncommit lcd-dashboard\nset lcd-dashboard.main.icon_set=modern\ncommit lcd-dashboard'
@@ -315,14 +333,13 @@ for board in $boards unknown; do
             ;;
         *) want=""; label="no override" ;;
     esac
-    if got=$(sh -c 'uci() { printf "%s\n" "$*"; }
-'"$lcd_defaults" lcd-colour-defaults "$board_file") && [ "$got" = "$want" ]; then
+    if [ "$rc" -eq 0 ] && [ "$got" = "$want" ]; then
         ok "$board: $label"
     else
         bad "$board: expected $label, got ${got:-no UCI writes}"
     fi
 done
-rm -f "$board_file"
+rm -rf "$lcd_tmp"
 
 section "LCD dashboard reset defaults"
 lcd_ctl_src=$ROOT/packages/lcd-dashboard/files/lcd-dashboard-ctl

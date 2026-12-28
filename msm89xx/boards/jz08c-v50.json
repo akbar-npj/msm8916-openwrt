@@ -22,5 +22,8 @@
     "key_active_low": false,
     "failover": "fastboot",
     "keep_stock_sbl1_rpm": false
+  },
+  "runtime": {
+    "lcd_colour_order": "rgb"
   }
 }

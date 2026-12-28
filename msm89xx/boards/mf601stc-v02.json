@@ -22,5 +22,13 @@
     "key_active_low": true,
     "failover": "recovery",
     "keep_stock_sbl1_rpm": true
+  },
+  "runtime": {
+    "lcd_timeout": "45",
+    "lcd_layout": "status",
+    "lcd_tile1": "traffic",
+    "lcd_tile2": "wifi",
+    "lcd_tile3": "battery",
+    "lcd_tile4": "cpu_temp"
   }
 }

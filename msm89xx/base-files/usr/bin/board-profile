@@ -24,7 +24,9 @@ Usage: board-profile <command> [arg]
 
 Fields for 'get': alias, hostname, device, model, dts, compatibles, features,
 gpt_sectors, gpt_recovery, boot_key_kind, boot_key_gpio,
-boot_key_active_low, boot_failover, keep_stock_sbl1_rpm
+boot_key_active_low, boot_failover, keep_stock_sbl1_rpm,
+lcd_colour_order, lcd_icon_set, lcd_timeout, lcd_level, lcd_layout,
+lcd_tile1, lcd_tile2, lcd_tile3, lcd_tile4
 EOF
 }
 
@@ -66,6 +68,15 @@ get_field() {
 		boot_key_active_low) printf '%s\n' "$BP_BOOT_KEY_ACTIVE_LOW" ;;
 		boot_failover) printf '%s\n' "$BP_BOOT_FAILOVER" ;;
 		keep_stock_sbl1_rpm) printf '%s\n' "$BP_KEEP_STOCK_SBL1_RPM" ;;
+		lcd_colour_order) printf '%s\n' "$BP_RUNTIME_LCD_COLOUR_ORDER" ;;
+		lcd_icon_set) printf '%s\n' "$BP_RUNTIME_LCD_ICON_SET" ;;
+		lcd_timeout) printf '%s\n' "$BP_RUNTIME_LCD_TIMEOUT" ;;
+		lcd_level) printf '%s\n' "$BP_RUNTIME_LCD_LEVEL" ;;
+		lcd_layout) printf '%s\n' "$BP_RUNTIME_LCD_LAYOUT" ;;
+		lcd_tile1) printf '%s\n' "$BP_RUNTIME_LCD_TILE1" ;;
+		lcd_tile2) printf '%s\n' "$BP_RUNTIME_LCD_TILE2" ;;
+		lcd_tile3) printf '%s\n' "$BP_RUNTIME_LCD_TILE3" ;;
+		lcd_tile4) printf '%s\n' "$BP_RUNTIME_LCD_TILE4" ;;
 		*) return 1 ;;
 	esac
 }
@@ -126,7 +137,9 @@ case "$cmd" in
 	show)
 		for field in alias hostname device model dts compatibles features \
 			gpt_sectors gpt_recovery boot_key_kind boot_key_gpio \
-			boot_key_active_low boot_failover keep_stock_sbl1_rpm; do
+			boot_key_active_low boot_failover keep_stock_sbl1_rpm \
+			lcd_colour_order lcd_icon_set lcd_timeout lcd_level lcd_layout \
+			lcd_tile1 lcd_tile2 lcd_tile3 lcd_tile4; do
 			printf '%s=%s\n' "$field" "$(get_field "$field")"
 		done
 		;;

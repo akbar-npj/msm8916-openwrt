@@ -63,6 +63,19 @@ REQUIRED_KEYS = {
     "gpt",
     "boot",
 }
+ALLOWED_KEYS = REQUIRED_KEYS | {"runtime"}
+
+RUNTIME_FIELDS = (
+    "lcd_colour_order",
+    "lcd_icon_set",
+    "lcd_timeout",
+    "lcd_level",
+    "lcd_layout",
+    "lcd_tile1",
+    "lcd_tile2",
+    "lcd_tile3",
+    "lcd_tile4",
+)
 
 
 def q(value):
@@ -145,7 +158,7 @@ def validate_manifest(alias, doc, root, mk, errors):
 
     keys = set(doc)
     missing = REQUIRED_KEYS - keys
-    extra = keys - REQUIRED_KEYS
+    extra = keys - ALLOWED_KEYS
     if missing:
         err("missing keys: %s" % ", ".join(sorted(missing)))
     if extra:
@@ -202,6 +215,18 @@ def validate_manifest(alias, doc, root, mk, errors):
             err("boot.failover must be fastboot or recovery")
         if not isinstance(boot["keep_stock_sbl1_rpm"], bool):
             err("boot.keep_stock_sbl1_rpm must be a boolean")
+
+    runtime_doc = doc.get("runtime", {})
+    if not isinstance(runtime_doc, dict):
+        err("runtime must be an object")
+    else:
+        for key, val in runtime_doc.items():
+            if key not in RUNTIME_FIELDS:
+                err("unknown runtime field %r" % key)
+            elif isinstance(val, bool) or not isinstance(val, (str, int)):
+                err("runtime.%s must be a string or integer" % key)
+            elif key in ("lcd_timeout", "lcd_level") and not str(val).isdigit():
+                err("runtime.%s must be a positive integer" % key)
 
     # Manifest <-> diffconfigs.
     diffconfig = os.path.join(root, DIFFCONFIG_DIR, alias)
@@ -318,6 +343,9 @@ def generate_shell(manifests):
         "    BP_BOOT_KEY_ACTIVE_LOW=''",
         "    BP_BOOT_FAILOVER=''",
         "    BP_KEEP_STOCK_SBL1_RPM=''",
+    ]
+    lines += ["    BP_RUNTIME_%s=''" % field.upper() for field in RUNTIME_FIELDS]
+    lines += [
         "    case \"$1\" in",
     ]
     for alias in sorted(manifests):
@@ -344,6 +372,10 @@ def generate_shell(manifests):
         lines.append("            BP_BOOT_KEY_ACTIVE_LOW=%s" % q("1" if boot.get("key_active_low") else "0"))
         lines.append("            BP_BOOT_FAILOVER=%s" % q(boot.get("failover", "fastboot")))
         lines.append("            BP_KEEP_STOCK_SBL1_RPM=%s" % q("1" if boot.get("keep_stock_sbl1_rpm") else "0"))
+        runtime_doc = doc.get("runtime", {}) if isinstance(doc.get("runtime"), dict) else {}
+        for field in RUNTIME_FIELDS:
+            lines.append("            BP_RUNTIME_%s=%s" % (
+                field.upper(), q(str(runtime_doc.get(field, "")))))
         lines.append("            return 0")
         lines.append("            ;;")
     lines += [

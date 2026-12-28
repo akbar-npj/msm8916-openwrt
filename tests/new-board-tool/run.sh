@@ -55,6 +55,8 @@ scratch() {
 		"$T/msm89xx/base-files/etc/uci-defaults/94-lcd-colour-order"
 	install -D "$ROOT/msm89xx/base-files/usr/share/board-profiles.sh" \
 		"$T/msm89xx/base-files/usr/share/board-profiles.sh"
+	install -D "$ROOT/msm89xx/base-files/usr/bin/board-profile" \
+		"$T/msm89xx/base-files/usr/bin/board-profile"
 	cp -a "$ROOT/.github/workflows" "$T/.github/"
 	cp -a "$ROOT/tests/board-profile" "$T/tests/"
 	cp "$TOOL" "$T/scripts/new-board.py"
