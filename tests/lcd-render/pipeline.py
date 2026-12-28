@@ -441,6 +441,240 @@ def test_daemon_cadence(base_tmp):
                    [], bottom_two, 26, list(range(0, 26, 5)))
 
 
+LIVE_SLEEP = '''#!/usr/bin/env python3
+import os
+import pathlib
+import signal
+import subprocess
+import sys
+
+clock = pathlib.Path(os.environ["LCD_TEST_CLOCK"])
+old = int(clock.read_text().strip())
+now = old + int(sys.argv[1])
+action = None
+if old == 0:
+    action = ["--set", "refresh=2"]
+elif old == 9:
+    action = ["--reset"]
+if action is not None:
+    with open(os.environ["LCD_TEST_ACTION_LOG"], "a") as log:
+        result = subprocess.run(
+            ["sh", os.environ["LCD_TEST_CTL"], *action],
+            stdout=log, stderr=subprocess.STDOUT, timeout=30)
+    if result.returncode != 0:
+        sys.exit(87)
+clock.write_text(str(now) + "\\n")
+if now >= int(os.environ["LCD_TEST_LIMIT"]):
+    os.kill(os.getppid(), signal.SIGTERM)
+'''
+
+
+def test_daemon_live_refresh(base_tmp):
+    tmp = base_tmp / "live-refresh"
+    tmp.mkdir()
+    harness = Harness(tmp)
+    clock = tmp / "clock"
+    clock.write_text("0\n")
+    daemon_bin = tmp / "daemon-bin"
+    daemon_bin.mkdir()
+    executable(daemon_bin / "uci", FAKE_UCI)
+    executable(daemon_bin / "date", DAEMON_DATE)
+    executable(daemon_bin / "sleep", LIVE_SLEEP)
+    board = tmp / "board_name"
+    board.write_text("mf800b-lcd,generic\n")
+    times = tmp / "times"
+    times.write_text("")
+    ctl_times = tmp / "ctl-times"
+    ctl_times.write_text("")
+    counted = tmp / "collector-counted"
+    executable(counted, f"#!/bin/sh\ncat '{clock}' >> '{ctl_times}'\n"
+                        f"exec '{harness.collector}'\n")
+    recording = tmp / "collector-recording"
+    executable(recording, f"#!/bin/sh\ncat '{clock}' >> '{times}'\n"
+                          f"exec '{harness.collector}'\n")
+
+    source = (FILES / "lcd-dashboard-ctl").read_text()
+    source = replace_once(source, "/usr/sbin/lcd-dashboard-collect",
+                          str(counted), 3)
+    source = replace_once(source, "/usr/sbin/lcd-dashboard\n",
+                          str(harness.renderer_stub) + "\n", 3)
+    source = replace_once(source,
+                          "/sys/class/backlight/backlight-lcd/brightness",
+                          str(harness.brightness), 3)
+    source = replace_once(source, "/tmp/sysinfo/board_name", str(board))
+    ctl = tmp / "lcd-dashboard-ctl-live"
+    executable(ctl, source)
+
+    source = (FILES / "lcd-dashboardd").read_text()
+    source = replace_once(source, "RUN=/var/run/lcd-dashboard",
+                          "RUN=" + str(harness.run))
+    source = replace_once(source,
+                          "BL=/sys/class/backlight/backlight-lcd/brightness",
+                          "BL=" + str(harness.brightness))
+    source = replace_once(source, "/usr/sbin/lcd-dashboard-collect",
+                          str(recording))
+    source = replace_once(source, "/usr/sbin/lcd-dashboard",
+                          str(harness.renderer_stub))
+    source = replace_once(source, "/var/run/lcd-dashboardd.pid",
+                          str(tmp / "pid"))
+    source = replace_once(source, "/dev/kmsg", "/dev/null")
+    daemon = tmp / "lcd-dashboardd-live"
+    executable(daemon, source)
+    harness.uci_file.write_text(json.dumps(
+        {"lcd-dashboard.main.refresh": "5"}))
+    action_log = tmp / "action.log"
+    action_log.write_text("")
+
+    command = ["bwrap", "--die-with-parent", "--ro-bind", "/", "/",
+               "--tmpfs", "/sys", "--tmpfs", "/tmp", "--tmpfs", "/run",
+               "--bind", str(tmp), str(tmp),
+               "--dev", "/dev",
+               "--setenv", "PATH",
+               str(daemon_bin) + ":" + str(harness.bin) + ":"
+               + os.environ["PATH"],
+               "--setenv", "UCI_FAKE", str(harness.uci_file),
+               "--setenv", "LCD_TEST_CLOCK", str(clock),
+               "--setenv", "LCD_TEST_LIMIT", "22",
+               "--setenv", "LCD_TEST_CTL", str(ctl),
+               "--setenv", "LCD_TEST_ACTION_LOG", str(action_log),
+               "sh", str(daemon)]
+    result = subprocess.run(command, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, timeout=60)
+    (tmp / "daemon.log").write_bytes(result.stdout)
+    assert result.returncode in (-signal.SIGTERM, 128 + signal.SIGTERM), (
+        "live-refresh", result.returncode,
+        result.stdout.decode(errors="replace"))
+    scheduled = [int(line) for line in times.read_text().splitlines()
+                 if line.strip()]
+    immediate = [int(line) for line in ctl_times.read_text().splitlines()
+                 if line.strip()]
+    assert scheduled == [0, 5, 7, 9, 11, 16, 21], scheduled
+    assert immediate == [0, 9], immediate
+    assert harness.uci_get("lcd-dashboard.main.refresh") == "5"
+    assert harness.uci_get("lcd-dashboard.main.colour_order") == "rgb"
+    assert harness.uci_get("lcd-dashboard.main.icon_set") == "modern"
+    actions = action_log.read_text()
+    assert "saved" in actions, actions
+    assert "reset" in actions, actions
+    print("ok daemon-live-refresh")
+
+
+SAVED_SLEEP = '''#!/usr/bin/env python3
+import os
+import pathlib
+import signal
+import subprocess
+import sys
+
+clock = pathlib.Path(os.environ["LCD_TEST_CLOCK"])
+old = int(clock.read_text().strip())
+now = old + int(sys.argv[1])
+if old == 0:
+    with open(os.environ["LCD_TEST_ACTION_LOG"], "a") as log:
+        result = subprocess.run(
+            ["sh", os.environ["LCD_TEST_CTL"], "--set",
+             "refresh=" + os.environ["LCD_TEST_SAVED"]],
+            stdout=log, stderr=subprocess.STDOUT, timeout=30)
+    if result.returncode != 0:
+        sys.exit(87)
+clock.write_text(str(now) + "\\n")
+if now >= int(os.environ["LCD_TEST_LIMIT"]):
+    os.kill(os.getppid(), signal.SIGTERM)
+'''
+
+
+def test_daemon_live_refresh_saved_values(base_tmp):
+    cases = [
+        ("08", 14, [0, 5, 13]),
+        ("010", 16, [0, 5, 15]),
+        ("0", 11, [0, 5, 10]),
+    ]
+    for saved, limit, expected in cases:
+        tmp = base_tmp / ("live-refresh-" + saved)
+        tmp.mkdir()
+        harness = Harness(tmp)
+        clock = tmp / "clock"
+        clock.write_text("0\n")
+        daemon_bin = tmp / "daemon-bin"
+        daemon_bin.mkdir()
+        executable(daemon_bin / "uci", FAKE_UCI)
+        executable(daemon_bin / "date", DAEMON_DATE)
+        executable(daemon_bin / "sleep", SAVED_SLEEP)
+        board = tmp / "board_name"
+        board.write_text("mf800b-lcd,generic\n")
+        times = tmp / "times"
+        times.write_text("")
+        ctl_times = tmp / "ctl-times"
+        ctl_times.write_text("")
+        counted = tmp / "collector-counted"
+        executable(counted, f"#!/bin/sh\ncat '{clock}' >> '{ctl_times}'\n"
+                            f"exec '{harness.collector}'\n")
+        recording = tmp / "collector-recording"
+        executable(recording, f"#!/bin/sh\ncat '{clock}' >> '{times}'\n"
+                              f"exec '{harness.collector}'\n")
+        source = (FILES / "lcd-dashboard-ctl").read_text()
+        source = replace_once(source, "/usr/sbin/lcd-dashboard-collect",
+                              str(counted), 3)
+        source = replace_once(source, "/usr/sbin/lcd-dashboard\n",
+                              str(harness.renderer_stub) + "\n", 3)
+        source = replace_once(source,
+                              "/sys/class/backlight/backlight-lcd/brightness",
+                              str(harness.brightness), 3)
+        source = replace_once(source, "/tmp/sysinfo/board_name", str(board))
+        ctl = tmp / "lcd-dashboard-ctl-live"
+        executable(ctl, source)
+        source = (FILES / "lcd-dashboardd").read_text()
+        source = replace_once(source, "RUN=/var/run/lcd-dashboard",
+                              "RUN=" + str(harness.run))
+        source = replace_once(source,
+                              "BL=/sys/class/backlight/backlight-lcd/brightness",
+                              "BL=" + str(harness.brightness))
+        source = replace_once(source, "/usr/sbin/lcd-dashboard-collect",
+                              str(recording))
+        source = replace_once(source, "/usr/sbin/lcd-dashboard",
+                              str(harness.renderer_stub))
+        source = replace_once(source, "/var/run/lcd-dashboardd.pid",
+                              str(tmp / "pid"))
+        source = replace_once(source, "/dev/kmsg", "/dev/null")
+        daemon = tmp / "lcd-dashboardd-live"
+        executable(daemon, source)
+        harness.uci_file.write_text(json.dumps(
+            {"lcd-dashboard.main.refresh": "5"}))
+        action_log = tmp / "action.log"
+        action_log.write_text("")
+        command = ["bwrap", "--die-with-parent", "--ro-bind", "/", "/",
+                   "--tmpfs", "/sys", "--tmpfs", "/tmp", "--tmpfs", "/run",
+                   "--bind", str(tmp), str(tmp),
+                   "--dev", "/dev",
+                   "--setenv", "PATH",
+                   str(daemon_bin) + ":" + str(harness.bin) + ":"
+                   + os.environ["PATH"],
+                   "--setenv", "UCI_FAKE", str(harness.uci_file),
+                   "--setenv", "LCD_TEST_CLOCK", str(clock),
+                   "--setenv", "LCD_TEST_LIMIT", str(limit),
+                   "--setenv", "LCD_TEST_SAVED", saved,
+                   "--setenv", "LCD_TEST_CTL", str(ctl),
+                   "--setenv", "LCD_TEST_ACTION_LOG", str(action_log),
+                   "sh", str(daemon)]
+        result = subprocess.run(command, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, timeout=60)
+        (tmp / "daemon.log").write_bytes(result.stdout)
+        assert result.returncode in (-signal.SIGTERM,
+                                     128 + signal.SIGTERM), (
+            "live-refresh-" + saved, result.returncode,
+            result.stdout.decode(errors="replace"))
+        scheduled = [int(line) for line in times.read_text().splitlines()
+                     if line.strip()]
+        immediate = [int(line) for line in ctl_times.read_text().splitlines()
+                     if line.strip()]
+        assert scheduled == expected, (saved, scheduled)
+        assert immediate == [0], (saved, immediate)
+        assert harness.uci_get("lcd-dashboard.main.refresh") == saved
+        actions = action_log.read_text()
+        assert "saved" in actions, actions
+        print(f"ok daemon-live-refresh-{saved}")
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix="lcd-pipeline-") as tmp:
         tmp = pathlib.Path(tmp)
@@ -451,6 +685,8 @@ def main():
         test_rotation_booleans(harness)
         test_collector_sources(harness)
         test_daemon_cadence(tmp)
+        test_daemon_live_refresh(tmp)
+        test_daemon_live_refresh_saved_values(tmp)
     print("pipeline checks passed")
 
 
