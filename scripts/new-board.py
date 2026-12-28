@@ -823,12 +823,7 @@ def main():
     byml = os.path.join(root, ".github/workflows/build.yml")
     byml_new = add_to_build_yml(open(byml).read(), slug)
 
-    mk_new = MK_TEXT
-    block, packages = device_block(slug, info, args.vendor, ref_dev)
-    idx = mk_new.rstrip().rfind("\nendif")
-    if idx < 0:
-        die("msm8916.mk has no trailing endif")
-    mk_new = mk_new[:idx].rstrip("\n") + "\n\n" + block.rstrip("\n") + "\n\n" + mk_new[idx + 1:]
+    _, packages = device_block(slug, info, args.vendor, ref_dev)
 
     manifest = manifest_doc(slug, info, args.vendor, root, ref, packages)
     os.makedirs(os.path.join(root, "msm89xx/patches"), exist_ok=True)
@@ -838,13 +833,13 @@ def main():
         json.dumps(manifest, indent=2) + "\n")
     open(os.path.join(root, "msm89xx/patches", patch_name), "w").write(patch)
     open(p801, "w").write(p801_new)
-    open(mk_path, "w").write(mk_new)
     open(byml, "w").write(byml_new)
 
     profile_gen = os.path.join(root, "scripts/board-profiles.py")
-    if os.path.exists(profile_gen):
-        if subprocess.run([sys.executable, profile_gen, "--root", root, "write"]).returncode != 0:
-            die("could not regenerate the board profile database")
+    if not os.path.exists(profile_gen):
+        die("missing scripts/board-profiles.py; cannot generate the device block")
+    if subprocess.run([sys.executable, profile_gen, "--root", root, "write"]).returncode != 0:
+        die("could not regenerate the board profile database and device blocks")
 
     extra = registration_rows(root, slug, info, args.maintainer,
                               patch_no, patch_name) if args.maintainer else []

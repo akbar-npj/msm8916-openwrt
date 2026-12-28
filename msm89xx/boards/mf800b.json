@@ -31,6 +31,10 @@
   "features": [
     "battery"
   ],
+  "notes": [
+    "Slightly larger eMMC than the sticks (cat /sys/block/mmcblk0/size).",
+    "No EDL push-button: needs the recovery + misc partitions."
+  ],
   "gpt": {
     "sectors": 7634944,
     "recovery": true

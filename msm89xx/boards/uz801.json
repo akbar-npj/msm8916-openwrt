@@ -28,6 +28,11 @@
     "luci-app-led-setup"
   ],
   "features": [],
+  "notes": [
+    "Some uz801v3 sticks report 7,400,000 sectors from `edl printgpt` (#173);",
+    "the other tables do not fit those and flash.sh refuses rather than",
+    "writing a backup header past the last sector."
+  ],
   "gpt": {
     "sectors": 7569408,
     "recovery": false,

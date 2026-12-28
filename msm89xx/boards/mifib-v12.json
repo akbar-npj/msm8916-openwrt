@@ -38,6 +38,10 @@
     "sim_hotplug",
     "voice"
   ],
+  "notes": [
+    "Same eMMC size as the mf800b (0x748000 sectors).",
+    "No EDL push-button: needs the recovery + misc partitions."
+  ],
   "gpt": {
     "sectors": 7634944,
     "recovery": true

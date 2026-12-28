@@ -8,8 +8,9 @@ used to be repeated in several files.
 
 Commands:
   check      validate every manifest against the build tree and verify that
-             the generated shell database is up to date
-  write      validate and regenerate msm89xx/base-files/usr/share/board-profiles.sh
+             the generated shell database and msm8916.mk device blocks are
+             up to date
+  write      validate and regenerate both generated outputs
   generate   print the generated shell database to stdout
 """
 
@@ -67,7 +68,10 @@ REQUIRED_KEYS = {
     "gpt",
     "boot",
 }
-ALLOWED_KEYS = REQUIRED_KEYS | {"runtime", "cmdline"}
+ALLOWED_KEYS = REQUIRED_KEYS | {"runtime", "cmdline", "notes"}
+
+MK_BEGIN = "# BEGIN generated device blocks (scripts/board-profiles.py)"
+MK_END = "# END generated device blocks"
 
 RUNTIME_FIELDS = (
     "lcd_colour_order",
@@ -157,7 +161,7 @@ def dts_touches(root, dts):
     return hits
 
 
-def validate_manifest(alias, doc, root, mk, errors):
+def validate_manifest(alias, doc, root, mk, errors, check_mk=True):
     def err(msg):
         errors.append("boards/%s.json: %s" % (alias, msg))
 
@@ -173,6 +177,10 @@ def validate_manifest(alias, doc, root, mk, errors):
     for key in ("alias", "device", "vendor", "model", "dts"):
         if not isinstance(doc.get(key), str) or not doc.get(key):
             err("%s must be a non-empty string" % key)
+    if "notes" in doc:
+        if not isinstance(doc["notes"], list) or any(
+                not isinstance(n, str) for n in doc["notes"]):
+            err("notes must be a list of strings")
 
     compats = doc.get("compatibles")
     if not isinstance(compats, list) or not compats or any(not isinstance(c, str) or not c or " " in c for c in compats):
@@ -254,54 +262,57 @@ def validate_manifest(alias, doc, root, mk, errors):
         if selected != [doc.get("device")]:
             err("diffconfig selects %r, manifest device is %r" % (selected, doc.get("device")))
 
-    device = doc.get("device")
-    fields = mk.get(device)
-    if not fields:
-        err("msm8916.mk has no Device/%s block" % device)
-        return
-
-    if doc.get("vendor") != fields.get("DEVICE_VENDOR"):
-        err("vendor %r != DEVICE_VENDOR %r" % (doc.get("vendor"), fields.get("DEVICE_VENDOR")))
-    if doc.get("model") != fields.get("DEVICE_MODEL"):
-        err("model %r != DEVICE_MODEL %r" % (doc.get("model"), fields.get("DEVICE_MODEL")))
-    if "cmdline" in doc:
-        if not isinstance(doc["cmdline"], str) or not doc["cmdline"]:
-            err("cmdline must be a non-empty string")
-        elif fields.get("CMDLINE") != '"%s"' % doc["cmdline"]:
-            err("cmdline %r != msm8916.mk CMDLINE %r" % (doc["cmdline"], fields.get("CMDLINE")))
-    elif fields.get("CMDLINE"):
-        err("msm8916.mk sets CMDLINE but manifest has no cmdline field")
-    expected_dts = fields.get("DEVICE_DTS") or ("msm8916-" + device)
-    if doc.get("dts") != expected_dts:
-        err("dts %r != effective DEVICE_DTS %r" % (doc.get("dts"), expected_dts))
-    expected_compats = fields.get("SUPPORTED_DEVICES", "").split()
-    if compats != expected_compats:
-        err("compatibles %r != SUPPORTED_DEVICES %r" % (compats, expected_compats))
-
-    base = mk.get("msm8916", {})
-    if isinstance(gpt, dict):
-        expected_sectors = int(fields.get("GPT_TOT_SECTORS", base.get("GPT_TOT_SECTORS", "7569408")))
-        expected_recovery = fields.get("GPT_RECOVERY", base.get("GPT_RECOVERY", "0")) == "1"
-        if gpt.get("sectors") != expected_sectors:
-            err("gpt.sectors %r != effective %r" % (gpt.get("sectors"), expected_sectors))
-        if gpt.get("recovery") != expected_recovery:
-            err("gpt.recovery %r != effective %r" % (gpt.get("recovery"), expected_recovery))
-        raw_extra = sorted({
-            int(m.group(1)) for m in re.finditer(
-                r"ARTIFACT/squashfs-gpt-(\d+)\.bin\s*:=\s*generate-squashfs-gpt-size\s+(\d+)",
-                fields.get("_raw", ""))
-            if m.group(1) == m.group(2) and int(m.group(1)) != expected_sectors
-        })
-        if gpt.get("extra_sizes", []) != raw_extra:
-            err("gpt.extra_sizes %r != msm8916.mk artifacts %r" % (gpt.get("extra_sizes", []), raw_extra))
-
-    mk_packages = fields.get("DEVICE_PACKAGES", "").split()
-    if packages != mk_packages:
-        err("packages %r != DEVICE_PACKAGES %r" % (packages, mk_packages))
-    if isinstance(features, list):
+    if isinstance(packages, list) and isinstance(features, list):
         for pkg, feat in PACKAGE_FEATURES:
-            if (pkg in mk_packages) != (feat in features):
+            if (pkg in packages) != (feat in features):
                 err("feature %s must match DEVICE_PACKAGES entry %s" % (feat, pkg))
+
+    if "cmdline" in doc and (not isinstance(doc["cmdline"], str) or not doc["cmdline"]):
+        err("cmdline must be a non-empty string")
+
+    device = doc.get("device")
+    fields = mk.get(device) if check_mk else None
+    if check_mk:
+        if not fields:
+            err("msm8916.mk has no Device/%s block" % device)
+        else:
+            if doc.get("vendor") != fields.get("DEVICE_VENDOR"):
+                err("vendor %r != DEVICE_VENDOR %r" % (doc.get("vendor"), fields.get("DEVICE_VENDOR")))
+            if doc.get("model") != fields.get("DEVICE_MODEL"):
+                err("model %r != DEVICE_MODEL %r" % (doc.get("model"), fields.get("DEVICE_MODEL")))
+            if "cmdline" in doc:
+                if isinstance(doc["cmdline"], str) and doc["cmdline"] and \
+                        fields.get("CMDLINE") != '"%s"' % doc["cmdline"]:
+                    err("cmdline %r != msm8916.mk CMDLINE %r" % (doc["cmdline"], fields.get("CMDLINE")))
+            elif fields.get("CMDLINE"):
+                err("msm8916.mk sets CMDLINE but manifest has no cmdline field")
+            expected_dts = fields.get("DEVICE_DTS") or ("msm8916-" + device)
+            if doc.get("dts") != expected_dts:
+                err("dts %r != effective DEVICE_DTS %r" % (doc.get("dts"), expected_dts))
+            expected_compats = fields.get("SUPPORTED_DEVICES", "").split()
+            if compats != expected_compats:
+                err("compatibles %r != SUPPORTED_DEVICES %r" % (compats, expected_compats))
+
+            base = mk.get("msm8916", {})
+            if isinstance(gpt, dict):
+                expected_sectors = int(fields.get("GPT_TOT_SECTORS", base.get("GPT_TOT_SECTORS", "7569408")))
+                expected_recovery = fields.get("GPT_RECOVERY", base.get("GPT_RECOVERY", "0")) == "1"
+                if gpt.get("sectors") != expected_sectors:
+                    err("gpt.sectors %r != effective %r" % (gpt.get("sectors"), expected_sectors))
+                if gpt.get("recovery") != expected_recovery:
+                    err("gpt.recovery %r != effective %r" % (gpt.get("recovery"), expected_recovery))
+                raw_extra = sorted({
+                    int(m.group(1)) for m in re.finditer(
+                        r"ARTIFACT/squashfs-gpt-(\d+)\.bin\s*:=\s*generate-squashfs-gpt-size\s+(\d+)",
+                        fields.get("_raw", ""))
+                    if m.group(1) == m.group(2) and int(m.group(1)) != expected_sectors
+                })
+                if gpt.get("extra_sizes", []) != raw_extra:
+                    err("gpt.extra_sizes %r != msm8916.mk artifacts %r" % (gpt.get("extra_sizes", []), raw_extra))
+
+            mk_packages = fields.get("DEVICE_PACKAGES", "").split()
+            if packages != mk_packages:
+                err("packages %r != DEVICE_PACKAGES %r" % (packages, mk_packages))
 
     dts = doc.get("dts")
     if not isinstance(dts, str) or not dts:
@@ -339,11 +350,11 @@ def validate_manifest(alias, doc, root, mk, errors):
         err("feature sim_select must match the %s SIM switch GPIOs" % dts)
 
 
-def validate_all(root):
+def validate_all(root, check_mk=True):
     manifests, errors, files = load_manifests(root)
     if not files:
         errors.append("no manifests found under %s" % MANIFEST_DIR)
-    mk = parse_mk_blocks(root)
+    mk = parse_mk_blocks(root) if check_mk else {}
 
     diffconfigs = sorted(os.path.basename(p) for p in glob.glob(os.path.join(root, DIFFCONFIG_DIR, "*")))
     for alias in diffconfigs:
@@ -352,7 +363,7 @@ def validate_all(root):
     for alias in manifests:
         if alias not in diffconfigs:
             errors.append("%s/%s.json has no diffconfigs/%s" % (MANIFEST_DIR, alias, alias))
-        validate_manifest(alias, manifests[alias], root, mk, errors)
+        validate_manifest(alias, manifests[alias], root, mk, errors, check_mk)
 
     return manifests, errors
 
@@ -428,20 +439,47 @@ def generate_shell(manifests):
 
 
 def check_generated(root, manifests):
+    errors = []
     path = os.path.join(root, PROFILE_DB)
     expected = generate_shell(manifests)
     if not os.path.isfile(path):
-        return ["%s is missing; run scripts/board-profiles.py write" % PROFILE_DB]
-    actual = read(path)
+        errors.append("%s is missing; run scripts/board-profiles.py write" % PROFILE_DB)
+    else:
+        actual = read(path)
+        if actual != expected:
+            diff = "".join(difflib.unified_diff(
+                actual.splitlines(keepends=True),
+                expected.splitlines(keepends=True),
+                fromfile=PROFILE_DB,
+                tofile="generated",
+            ))
+            errors.append("%s is out of date; run scripts/board-profiles.py write\n%s" % (PROFILE_DB, diff))
+    mk_path = os.path.join(root, MK)
+    if not os.path.isfile(mk_path):
+        errors.append("%s is missing" % MK)
+        return errors
+    text = read(mk_path)
+    start = text.find(MK_BEGIN)
+    end = text.find(MK_END)
+    if start < 0 or end < 0 or end < start:
+        errors.append("%s is missing generated device-block markers" % MK)
+        return errors
+    actual = text[start + len(MK_BEGIN):end].strip("\n")
+    expected = render_device_blocks(manifests).rstrip("\n")
     if actual != expected:
         diff = "".join(difflib.unified_diff(
             actual.splitlines(keepends=True),
             expected.splitlines(keepends=True),
-            fromfile=PROFILE_DB,
+            fromfile=MK + " (generated section)",
             tofile="generated",
         ))
-        return ["%s is out of date; run scripts/board-profiles.py write\n%s" % (PROFILE_DB, diff)]
-    return []
+        errors.append("%s generated device blocks are out of date; run scripts/board-profiles.py write\n%s" % (MK, diff))
+    return errors
+
+
+def print_errors(errors):
+    for line in errors:
+        print("board-profiles: %s" % line, file=sys.stderr)
 
 
 def cmd_check(root):
@@ -449,24 +487,48 @@ def cmd_check(root):
     if not errors:
         errors.extend(check_generated(root, manifests))
     if errors:
-        for line in errors:
-            print("board-profiles: %s" % line, file=sys.stderr)
+        print_errors(errors)
         return 1
     print("board-profiles: %d boards valid" % len(manifests))
     return 0
 
 
+def write_mk_blocks(root, manifests):
+    path = os.path.join(root, MK)
+    text = read(path)
+    start = text.find(MK_BEGIN)
+    end = text.find(MK_END)
+    if start < 0 or end < 0 or end < start:
+        raise ValueError("%s is missing generated device-block markers" % MK)
+    body = "\n" + render_device_blocks(manifests).rstrip("\n") + "\n"
+    new = text[:start + len(MK_BEGIN)] + body + text[end:]
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(new)
+
+
 def cmd_write(root):
-    manifests, errors = validate_all(root)
+    manifests, errors = validate_all(root, check_mk=False)
     if errors:
-        cmd_check(root)
+        print_errors(errors)
         return 1
     path = os.path.join(root, PROFILE_DB)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as fh:
         fh.write(generate_shell(manifests))
     os.chmod(path, 0o644)
-    print("board-profiles: wrote %s (%d boards)" % (PROFILE_DB, len(manifests)))
+    try:
+        write_mk_blocks(root, manifests)
+    except ValueError as exc:
+        print("board-profiles: %s" % exc, file=sys.stderr)
+        return 1
+    manifests, errors = validate_all(root, check_mk=True)
+    if not errors:
+        errors.extend(check_generated(root, manifests))
+    if errors:
+        print_errors(errors)
+        return 1
+    print("board-profiles: wrote %s and %s device blocks (%d boards)" % (
+        PROFILE_DB, MK, len(manifests)))
     return 0
 
 
@@ -487,6 +549,10 @@ def render_device_blocks(manifests):
         lines = [
             "define Device/%s" % doc["device"],
             "\t$(Device/msm8916)",
+        ]
+        for note in doc.get("notes", []):
+            lines.append("\t# %s" % note)
+        lines += [
             "\tDEVICE_VENDOR := %s" % doc["vendor"],
             "\tDEVICE_MODEL := %s" % doc["model"],
             "\tDEVICE_DTS := %s" % doc["dts"],

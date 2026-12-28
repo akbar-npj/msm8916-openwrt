@@ -34,6 +34,16 @@
     "qcom_time",
     "sim_hotplug"
   ],
+  "notes": [
+    "Real eMMC confirmed from the stock Android GPT: 0x748000 sectors",
+    "(userdata fills to 0xE8FFBE00 of 0xE9000000). The 7569408 default",
+    "leaves 32 MiB unused and puts the backup GPT header off the disk end.",
+    "Recovery partition enabled for testing on the safe board (EDL push",
+    "button + batteryless, so a bad failover is always recoverable).  The",
+    "button paths are unchanged: power-on -> EDL, 7 s window -> failsafe,",
+    "5 s hold -> factory reset.  Remove this line to go back to 15",
+    "partitions and reclaim ~17 MB of rootfs_data."
+  ],
   "gpt": {
     "sectors": 7634944,
     "recovery": true

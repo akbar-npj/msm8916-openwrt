@@ -322,6 +322,11 @@ PY
         "$TMP/stage/msm89xx/base-files/usr/share/board-profiles.sh"
     try_mutant 'generated profile database out of date' 'out of date'
 
+    stage_tree
+    sed -i '/^define Device\/generic-hmuf02v5/i # drift comment' \
+        "$TMP/stage/msm89xx/image/msm8916.mk"
+    try_mutant 'generated device blocks out of date' 'generated device blocks are out of date'
+
     rm -rf "$TMP/stage"
     [ "$failed" -eq 0 ]
 }

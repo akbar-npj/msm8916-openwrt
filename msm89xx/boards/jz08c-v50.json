@@ -35,6 +35,10 @@
     "lcd",
     "sim_hotplug"
   ],
+  "notes": [
+    "4 GB eMMC (0x748000 sectors, verified via /sys/block/mmcblk0/size).",
+    "Battery MiFi with misc + recovery partitions."
+  ],
   "gpt": {
     "sectors": 7634944,
     "recovery": true

@@ -32,6 +32,10 @@
     "battery",
     "sim_select"
   ],
+  "notes": [
+    "3-SIM battery MiFi; same 4 GB eMMC as the other boards.",
+    "misc + recovery, like the other battery boards (no rescue image yet)."
+  ],
   "gpt": {
     "sectors": 7634944,
     "recovery": true

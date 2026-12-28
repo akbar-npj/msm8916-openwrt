@@ -36,6 +36,10 @@
     "modem_autoconnect",
     "pwrkey_hold_actions"
   ],
+  "notes": [
+    "No EDL push-button: needs the recovery + misc partitions.",
+    "Slightly larger eMMC than the sticks (cat /sys/block/mmcblk0/size)."
+  ],
   "gpt": {
     "sectors": 7634944,
     "recovery": true

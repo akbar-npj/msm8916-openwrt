@@ -62,9 +62,11 @@ Fields:
 - `boot` — lk2nd boot key/failover and whether stock `sbl1`/`rpm` are kept.
 
 `python3 scripts/board-profiles.py write` regenerates the shell database at
-`msm89xx/base-files/usr/share/board-profiles.sh`. `check` validates the
-manifests against `diffconfigs/`, `msm8916.mk`, the DTS patches and the
-generated database; run it through `tests/board-profiles/run.sh --self-check`.
+`msm89xx/base-files/usr/share/board-profiles.sh` and the marked device-block
+section of `msm89xx/image/msm8916.mk` from the manifests. `check` validates the
+manifests against `diffconfigs/`, the DTS patches and the generated files; run
+it through `tests/board-profiles/run.sh --self-check`. Edit the manifest and
+regenerate rather than editing the marked section by hand.
 `packages` prints the normalized package union for all boards (with `-pkg`
 removal tokens applied), the input for a future shared rootfs;
 `packages --board <alias>` prints one board's raw list. `device-mk` renders

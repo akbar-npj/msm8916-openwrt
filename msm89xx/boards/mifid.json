@@ -43,6 +43,10 @@
     "sim_hotplug",
     "voice"
   ],
+  "notes": [
+    "misc + recovery, like the other battery boards (no rescue image yet).",
+    "3-SIM battery MiFi; same 4 GB eMMC as the other boards."
+  ],
   "gpt": {
     "sectors": 7634944,
     "recovery": true
