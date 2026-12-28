@@ -6,6 +6,7 @@
 board_profile_load() {
     BP_NAME=''
     BP_DEVICE=''
+    BP_VENDOR=''
     BP_MODEL=''
     BP_DTS=''
     BP_COMPATIBLES=''
@@ -32,6 +33,7 @@ board_profile_load() {
         'hmuf02v5,250605v0s'|'hmu05,250605v0s')
             BP_NAME='hmuf02v5'
             BP_DEVICE='generic-hmuf02v5'
+            BP_VENDOR='Generic'
             BP_MODEL='HMUF02-V5'
             BP_DTS='msm8916-generic-hmuf02v5'
             BP_COMPATIBLES='hmuf02v5,250605v0s hmu05,250605v0s'
@@ -59,6 +61,7 @@ board_profile_load() {
         'jz0145,v33')
             BP_NAME='jz0145'
             BP_DEVICE='generic-jz0145'
+            BP_VENDOR='Generic'
             BP_MODEL='JZ0145'
             BP_DTS='msm8916-generic-jz0145'
             BP_COMPATIBLES='jz0145,v33'
@@ -86,6 +89,7 @@ board_profile_load() {
         'jz02,generic')
             BP_NAME='jz02'
             BP_DEVICE='generic-jz02'
+            BP_VENDOR='Generic'
             BP_MODEL='JZ02 4G LTE MiFi'
             BP_DTS='msm8916-generic-jz02'
             BP_COMPATIBLES='jz02,generic'
@@ -113,6 +117,7 @@ board_profile_load() {
         'jz08c-v50,generic')
             BP_NAME='jz08c-v50'
             BP_DEVICE='generic-jz08c-v50'
+            BP_VENDOR='Generic'
             BP_MODEL='JZ08C V50 4G LTE MiFi'
             BP_DTS='msm8916-generic-jz08c-v50'
             BP_COMPATIBLES='jz08c-v50,generic'
@@ -140,6 +145,7 @@ board_profile_load() {
         'mf601stc-v02,generic')
             BP_NAME='mf601stc-v02'
             BP_DEVICE='generic-mf601stc-v02'
+            BP_VENDOR='Generic'
             BP_MODEL='MF601STC_V02'
             BP_DTS='msm8916-generic-mf601stc-v02'
             BP_COMPATIBLES='mf601stc-v02,generic'
@@ -167,6 +173,7 @@ board_profile_load() {
         'mf800b,generic')
             BP_NAME='mf800b'
             BP_DEVICE='generic-mf800b'
+            BP_VENDOR='Generic'
             BP_MODEL='MF800B'
             BP_DTS='msm8916-generic-mf800b'
             BP_COMPATIBLES='mf800b,generic'
@@ -194,6 +201,7 @@ board_profile_load() {
         'mf800b-lcd,generic')
             BP_NAME='mf800b-lcd'
             BP_DEVICE='generic-mf800b-lcd'
+            BP_VENDOR='Generic'
             BP_MODEL='MF800B-LCD 4G MiFi'
             BP_DTS='msm8916-generic-mf800b-lcd'
             BP_COMPATIBLES='mf800b-lcd,generic'
@@ -221,6 +229,7 @@ board_profile_load() {
         'mifib-v12,generic')
             BP_NAME='mifib-v12'
             BP_DEVICE='generic-mifib-v12'
+            BP_VENDOR='Generic'
             BP_MODEL='HM-MIFIB-V12'
             BP_DTS='msm8916-generic-mifib-v12'
             BP_COMPATIBLES='mifib-v12,generic'
@@ -248,6 +257,7 @@ board_profile_load() {
         'mifid,generic')
             BP_NAME='mifid'
             BP_DEVICE='generic-mifid'
+            BP_VENDOR='Generic'
             BP_MODEL='HM-MIFIB-V18'
             BP_DTS='msm8916-generic-mifid'
             BP_COMPATIBLES='mifid,generic'
@@ -275,6 +285,7 @@ board_profile_load() {
         'uf02,250605v0s')
             BP_NAME='uf02'
             BP_DEVICE='generic-uf02'
+            BP_VENDOR='Generic'
             BP_MODEL='UF02 (250605 V0S)'
             BP_DTS='msm8916-generic-uf02'
             BP_COMPATIBLES='uf02,250605v0s'
@@ -302,6 +313,7 @@ board_profile_load() {
         'uf896,v1.1')
             BP_NAME='uf896'
             BP_DEVICE='generic-uf896'
+            BP_VENDOR='Generic'
             BP_MODEL='UF896 (v1.1)'
             BP_DTS='msm8916-generic-uf896'
             BP_COMPATIBLES='uf896,v1.1'
@@ -329,6 +341,7 @@ board_profile_load() {
         'ufi001b,250605v0s')
             BP_NAME='ufi001b'
             BP_DEVICE='generic-ufi001b'
+            BP_VENDOR='Generic'
             BP_MODEL='UFI001B'
             BP_DTS='msm8916-generic-ufi001b'
             BP_COMPATIBLES='ufi001b,250605v0s'
@@ -356,6 +369,7 @@ board_profile_load() {
         'ufi003,mb-v02')
             BP_NAME='ufi003'
             BP_DEVICE='generic-ufi003-mb-v02'
+            BP_VENDOR='UFI'
             BP_MODEL='UFI003 MB V02'
             BP_DTS='msm8916-generic-ufi003_mb_v02'
             BP_COMPATIBLES='ufi003,mb-v02'
@@ -383,6 +397,7 @@ board_profile_load() {
         'yiming,uz801-v3')
             BP_NAME='uz801'
             BP_DEVICE='yiming-uz801v3'
+            BP_VENDOR='YiMing'
             BP_MODEL='uz801v3'
             BP_DTS='msm8916-yiming-uz801v3'
             BP_COMPATIBLES='yiming,uz801-v3'

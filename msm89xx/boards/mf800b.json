@@ -2,6 +2,7 @@
   "schema": 1,
   "alias": "mf800b",
   "device": "generic-mf800b",
+  "vendor": "Generic",
   "model": "MF800B",
   "dts": "msm8916-generic-mf800b",
   "compatibles": [

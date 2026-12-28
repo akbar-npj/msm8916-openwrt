@@ -2,6 +2,7 @@
   "schema": 1,
   "alias": "mifib-v12",
   "device": "generic-mifib-v12",
+  "vendor": "Generic",
   "model": "HM-MIFIB-V12",
   "dts": "msm8916-generic-mifib-v12",
   "compatibles": [

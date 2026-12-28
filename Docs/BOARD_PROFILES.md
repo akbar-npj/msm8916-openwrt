@@ -26,6 +26,7 @@ One JSON file per supported board lives in `msm89xx/boards/<alias>.json`:
   "schema": 1,
   "alias": "mf800b-lcd",
   "device": "generic-mf800b-lcd",
+  "vendor": "Generic",
   "model": "MF800B-LCD 4G MiFi",
   "dts": "msm8916-generic-mf800b-lcd",
   "compatibles": ["mf800b-lcd,generic"],
@@ -46,8 +47,10 @@ Fields:
 
 - `alias` — diffconfig name and manifest filename.
 - `device` — OpenWrt device profile (`define Device/<device>`).
-- `model`, `dts`, `compatibles` — identity; first compatible must match the
-  DTS and `SUPPORTED_DEVICES`.
+- `vendor`, `model`, `dts`, `compatibles` — identity; first compatible must
+  match the DTS and `SUPPORTED_DEVICES`.
+- `cmdline` (optional) — per-board boot command line override (currently only
+  `mf601stc-v02`).
 - `packages` — the OpenWrt `DEVICE_PACKAGES` list, including any `-pkg`
   removal tokens; this is the input for the future shared rootfs build.
 - `features` — runtime capabilities consumed by the profile helper:
@@ -64,7 +67,9 @@ manifests against `diffconfigs/`, `msm8916.mk`, the DTS patches and the
 generated database; run it through `tests/board-profiles/run.sh --self-check`.
 `packages` prints the normalized package union for all boards (with `-pkg`
 removal tokens applied), the input for a future shared rootfs;
-`packages --board <alias>` prints one board's raw list.
+`packages --board <alias>` prints one board's raw list. `device-mk` renders
+the OpenWrt `Device/...` blocks from the manifests so the build metadata can be
+switched over one step at a time.
 
 ## Runtime query
 

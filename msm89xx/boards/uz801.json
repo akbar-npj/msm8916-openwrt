@@ -2,6 +2,7 @@
   "schema": 1,
   "alias": "uz801",
   "device": "yiming-uz801v3",
+  "vendor": "YiMing",
   "model": "uz801v3",
   "dts": "msm8916-yiming-uz801v3",
   "compatibles": [
@@ -29,7 +30,10 @@
   "features": [],
   "gpt": {
     "sectors": 7569408,
-    "recovery": false
+    "recovery": false,
+    "extra_sizes": [
+      7400000
+    ]
   },
   "boot": {
     "key_kind": "none",

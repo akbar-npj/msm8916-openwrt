@@ -58,6 +58,7 @@ REQUIRED_KEYS = {
     "schema",
     "alias",
     "device",
+    "vendor",
     "model",
     "dts",
     "compatibles",
@@ -66,7 +67,7 @@ REQUIRED_KEYS = {
     "gpt",
     "boot",
 }
-ALLOWED_KEYS = REQUIRED_KEYS | {"runtime"}
+ALLOWED_KEYS = REQUIRED_KEYS | {"runtime", "cmdline"}
 
 RUNTIME_FIELDS = (
     "lcd_colour_order",
@@ -108,6 +109,7 @@ def parse_mk_blocks(root):
                     val = val[:-1].strip() + " " + lines[i].strip()
                 fields[key] = val
             i += 1
+        fields["_raw"] = body
         blocks[dev] = fields
     return blocks
 
@@ -168,7 +170,7 @@ def validate_manifest(alias, doc, root, mk, errors):
         err("unknown keys: %s" % ", ".join(sorted(extra)))
     if doc.get("schema") != 1:
         err("schema must be 1")
-    for key in ("alias", "device", "model", "dts"):
+    for key in ("alias", "device", "vendor", "model", "dts"):
         if not isinstance(doc.get(key), str) or not doc.get(key):
             err("%s must be a non-empty string" % key)
 
@@ -198,13 +200,18 @@ def validate_manifest(alias, doc, root, mk, errors):
             err("features contains duplicates")
 
     gpt = doc.get("gpt")
-    if not isinstance(gpt, dict) or set(gpt) != {"sectors", "recovery"}:
-        err("gpt must contain exactly sectors and recovery")
+    if not isinstance(gpt, dict) or not {"sectors", "recovery"} <= set(gpt) or \
+            not set(gpt) <= {"sectors", "recovery", "extra_sizes"}:
+        err("gpt must contain sectors and recovery (optional extra_sizes)")
     else:
         if not isinstance(gpt["sectors"], int) or gpt["sectors"] <= 0:
             err("gpt.sectors must be a positive integer")
         if not isinstance(gpt["recovery"], bool):
             err("gpt.recovery must be a boolean")
+        extra = gpt.get("extra_sizes", [])
+        if not isinstance(extra, list) or any(
+                not isinstance(n, int) or n <= 0 for n in extra):
+            err("gpt.extra_sizes must be a list of positive integers")
 
     boot = doc.get("boot")
     boot_keys = {"key_kind", "key_gpio", "key_active_low", "failover", "keep_stock_sbl1_rpm"}
@@ -253,8 +260,17 @@ def validate_manifest(alias, doc, root, mk, errors):
         err("msm8916.mk has no Device/%s block" % device)
         return
 
+    if doc.get("vendor") != fields.get("DEVICE_VENDOR"):
+        err("vendor %r != DEVICE_VENDOR %r" % (doc.get("vendor"), fields.get("DEVICE_VENDOR")))
     if doc.get("model") != fields.get("DEVICE_MODEL"):
         err("model %r != DEVICE_MODEL %r" % (doc.get("model"), fields.get("DEVICE_MODEL")))
+    if "cmdline" in doc:
+        if not isinstance(doc["cmdline"], str) or not doc["cmdline"]:
+            err("cmdline must be a non-empty string")
+        elif fields.get("CMDLINE") != '"%s"' % doc["cmdline"]:
+            err("cmdline %r != msm8916.mk CMDLINE %r" % (doc["cmdline"], fields.get("CMDLINE")))
+    elif fields.get("CMDLINE"):
+        err("msm8916.mk sets CMDLINE but manifest has no cmdline field")
     expected_dts = fields.get("DEVICE_DTS") or ("msm8916-" + device)
     if doc.get("dts") != expected_dts:
         err("dts %r != effective DEVICE_DTS %r" % (doc.get("dts"), expected_dts))
@@ -270,6 +286,14 @@ def validate_manifest(alias, doc, root, mk, errors):
             err("gpt.sectors %r != effective %r" % (gpt.get("sectors"), expected_sectors))
         if gpt.get("recovery") != expected_recovery:
             err("gpt.recovery %r != effective %r" % (gpt.get("recovery"), expected_recovery))
+        raw_extra = sorted({
+            int(m.group(1)) for m in re.finditer(
+                r"ARTIFACT/squashfs-gpt-(\d+)\.bin\s*:=\s*generate-squashfs-gpt-size\s+(\d+)",
+                fields.get("_raw", ""))
+            if m.group(1) == m.group(2) and int(m.group(1)) != expected_sectors
+        })
+        if gpt.get("extra_sizes", []) != raw_extra:
+            err("gpt.extra_sizes %r != msm8916.mk artifacts %r" % (gpt.get("extra_sizes", []), raw_extra))
 
     mk_packages = fields.get("DEVICE_PACKAGES", "").split()
     if packages != mk_packages:
@@ -343,6 +367,7 @@ def generate_shell(manifests):
         "board_profile_load() {",
         "    BP_NAME=''",
         "    BP_DEVICE=''",
+        "    BP_VENDOR=''",
         "    BP_MODEL=''",
         "    BP_DTS=''",
         "    BP_COMPATIBLES=''",
@@ -369,6 +394,7 @@ def generate_shell(manifests):
         lines.append("        %s)" % patterns)
         lines.append("            BP_NAME=%s" % q(doc.get("alias", alias)))
         lines.append("            BP_DEVICE=%s" % q(doc.get("device", "")))
+        lines.append("            BP_VENDOR=%s" % q(doc.get("vendor", "")))
         lines.append("            BP_MODEL=%s" % q(doc.get("model", "")))
         lines.append("            BP_DTS=%s" % q(doc.get("dts", "")))
         lines.append("            BP_COMPATIBLES=%s" % q(" ".join(doc.get("compatibles", []))))
@@ -453,6 +479,57 @@ def cmd_generate(root):
     return 0
 
 
+def render_device_blocks(manifests):
+    out = []
+    for alias in sorted(manifests):
+        doc = manifests[alias]
+        gpt = doc["gpt"]
+        lines = [
+            "define Device/%s" % doc["device"],
+            "\t$(Device/msm8916)",
+            "\tDEVICE_VENDOR := %s" % doc["vendor"],
+            "\tDEVICE_MODEL := %s" % doc["model"],
+            "\tDEVICE_DTS := %s" % doc["dts"],
+            "\tSUPPORTED_DEVICES := %s" % " ".join(doc["compatibles"]),
+            "\tFILESYSTEMS := squashfs",
+            "\tGPT_TOT_SECTORS := %d" % gpt["sectors"],
+        ]
+        if gpt.get("recovery"):
+            lines.append("\tGPT_RECOVERY := 1")
+        if "cmdline" in doc:
+            lines.append("\tCMDLINE := \"%s\"" % doc["cmdline"])
+        pkgs = doc["packages"]
+        first = "\tDEVICE_PACKAGES := "
+        cont = "\t\t"
+        cur = first
+        pkg_lines = []
+        for pkg in pkgs:
+            if len(cur) + len(pkg) + 1 > 78 and cur.strip() != "DEVICE_PACKAGES :=":
+                pkg_lines.append(cur + "\\")
+                cur = cont + pkg + " "
+            else:
+                cur += pkg + " "
+        pkg_lines.append(cur.rstrip())
+        lines.extend(pkg_lines)
+        for size in gpt.get("extra_sizes", []):
+            lines.extend([
+                "\tARTIFACTS += squashfs-gpt-%d.bin" % size,
+                "\tARTIFACT/squashfs-gpt-%d.bin := generate-squashfs-gpt-size %d" % (size, size),
+            ])
+        lines += ["endef", "TARGET_DEVICES += %s" % doc["device"], ""]
+        out.append("\n".join(lines))
+    return "\n".join(out)
+
+
+def cmd_device_mk(root):
+    manifests, errors = validate_all(root)
+    if errors:
+        cmd_check(root)
+        return 1
+    sys.stdout.write(render_device_blocks(manifests))
+    return 0
+
+
 def cmd_packages(root, board):
     manifests, errors = validate_all(root)
     if errors:
@@ -486,12 +563,15 @@ def main():
     sub.add_parser("generate", help="print the generated profile database")
     pkg = sub.add_parser("packages", help="print a board package list or the shared union")
     pkg.add_argument("--board", help="print this board's packages instead of the union")
+    sub.add_parser("device-mk", help="render OpenWrt Device blocks from the manifests")
     args = parser.parse_args()
     root = os.path.abspath(args.root)
     if args.cmd == "check":
         return cmd_check(root)
     if args.cmd == "write":
         return cmd_write(root)
+    if args.cmd == "device-mk":
+        return cmd_device_mk(root)
     if args.cmd == "packages":
         return cmd_packages(root, args.board)
     return cmd_generate(root)

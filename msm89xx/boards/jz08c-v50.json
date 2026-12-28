@@ -2,6 +2,7 @@
   "schema": 1,
   "alias": "jz08c-v50",
   "device": "generic-jz08c-v50",
+  "vendor": "Generic",
   "model": "JZ08C V50 4G LTE MiFi",
   "dts": "msm8916-generic-jz08c-v50",
   "compatibles": [

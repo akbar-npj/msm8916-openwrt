@@ -22,7 +22,7 @@ Usage: board-profile <command> [arg]
   get <field>          Print one field
   -h, --help           Show this help
 
-Fields for 'get': alias, hostname, device, model, dts, compatibles, packages, features,
+Fields for 'get': alias, hostname, device, vendor, model, dts, compatibles, packages, features,
 gpt_sectors, gpt_recovery, boot_key_kind, boot_key_gpio,
 boot_key_active_low, boot_failover, keep_stock_sbl1_rpm,
 lcd_colour_order, lcd_icon_set, lcd_timeout, lcd_level, lcd_layout,
@@ -57,6 +57,7 @@ get_field() {
 		alias) printf '%s\n' "$BP_NAME" ;;
 		hostname) printf '%s\n' "$BP_HOSTNAME" ;;
 		device) printf '%s\n' "$BP_DEVICE" ;;
+		vendor) printf '%s\n' "$BP_VENDOR" ;;
 		model) printf '%s\n' "$BP_MODEL" ;;
 		dts) printf '%s\n' "$BP_DTS" ;;
 		compatibles) printf '%s\n' "$BP_COMPATIBLES" ;;
@@ -136,7 +137,7 @@ case "$cmd" in
 		}
 		;;
 	show)
-		for field in alias hostname device model dts compatibles packages features \
+		for field in alias hostname device vendor model dts compatibles packages features \
 			gpt_sectors gpt_recovery boot_key_kind boot_key_gpio \
 			boot_key_active_low boot_failover keep_stock_sbl1_rpm \
 			lcd_colour_order lcd_icon_set lcd_timeout lcd_level lcd_layout \

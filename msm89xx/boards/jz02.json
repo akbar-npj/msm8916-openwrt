@@ -2,6 +2,7 @@
   "schema": 1,
   "alias": "jz02",
   "device": "generic-jz02",
+  "vendor": "Generic",
   "model": "JZ02 4G LTE MiFi",
   "dts": "msm8916-generic-jz02",
   "compatibles": [

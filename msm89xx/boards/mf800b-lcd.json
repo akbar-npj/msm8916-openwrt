@@ -2,6 +2,7 @@
   "schema": 1,
   "alias": "mf800b-lcd",
   "device": "generic-mf800b-lcd",
+  "vendor": "Generic",
   "model": "MF800B-LCD 4G MiFi",
   "dts": "msm8916-generic-mf800b-lcd",
   "compatibles": [

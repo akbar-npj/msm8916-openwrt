@@ -2,6 +2,7 @@
   "schema": 1,
   "alias": "mf601stc-v02",
   "device": "generic-mf601stc-v02",
+  "vendor": "Generic",
   "model": "MF601STC_V02",
   "dts": "msm8916-generic-mf601stc-v02",
   "compatibles": [
@@ -41,6 +42,7 @@
     "lcd",
     "qmi_raw"
   ],
+  "cmdline": "earlycon ignore_loglevel panic=5 oops=panic console=tty0 console=ttyMSM0,115200 root=/dev/mmcblk0p14 rootfstype=squashfs rootwait init_on_alloc=1 init_on_free=1",
   "gpt": {
     "sectors": 7634944,
     "recovery": true

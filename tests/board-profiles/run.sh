@@ -49,7 +49,7 @@ for path in sorted(glob.glob(os.path.join(root, 'msm89xx/boards/*.json'))):
     d = json.load(open(path))
     fields = [
         d['alias'], d['compatibles'][0].split(',', 1)[0],
-        d['device'], d['model'], d['dts'],
+        d['device'], d['vendor'], d['model'], d['dts'],
         ' '.join(d['compatibles']), ' '.join(d['packages']),
         ' '.join(sorted(d['features'])),
         str(d['gpt']['sectors']), '1' if d['gpt']['recovery'] else '0',
@@ -61,7 +61,7 @@ for path in sorted(glob.glob(os.path.join(root, 'msm89xx/boards/*.json'))):
     ]
     print('|'.join(fields))
 PY
-    while IFS='|' read -r alias hostname device model dts compats packages features sectors recovery key_kind key_gpio key_low failover keep; do
+    while IFS='|' read -r alias hostname device vendor model dts compats packages features sectors recovery key_kind key_gpio key_low failover keep; do
         for compat in $compats; do
             printf '%s\n' "$compat" > "$BOARD_NAME_FILE"
             : > "$BOARD_COMPAT_FILE"
@@ -73,12 +73,13 @@ PY
 
         printf '%s\n' "${compats%% *}" > "$BOARD_NAME_FILE"
         local all_ok=1 field got
-        for field in alias hostname device model dts compatibles packages features gpt_sectors gpt_recovery \
+        for field in alias hostname device vendor model dts compatibles packages features gpt_sectors gpt_recovery \
                      boot_key_kind boot_key_gpio boot_key_active_low boot_failover keep_stock_sbl1_rpm; do
             case "$field" in
                 alias) want="$alias" ;;
                 hostname) want="$hostname" ;;
                 device) want="$device" ;;
+                vendor) want="$vendor" ;;
                 model) want="$model" ;;
                 dts) want="$dts" ;;
                 compatibles) want="$compats" ;;
@@ -140,6 +141,34 @@ t_package_union() {
         || bad "unknown board package query exits 1"
 }
 
+t_device_block_render() {
+    setup
+    local out
+    out="$(python3 "$GEN" --root "$ROOT" device-mk 2>/dev/null)"
+    printf '%s\n' "$out" | grep -q '^define Device/generic-mf800b-lcd$' &&
+    printf '%s\n' "$out" | grep -q 'DEVICE_VENDOR := Generic' &&
+    printf '%s\n' "$out" | grep -q 'DEVICE_MODEL := MF800B-LCD 4G MiFi' &&
+    printf '%s\n' "$out" | grep -q '^TARGET_DEVICES += generic-mf800b-lcd$' \
+        && ok "device-mk renders board blocks from manifests" \
+        || bad "device-mk renders board blocks from manifests"
+
+    local mf601
+    mf601="$(python3 "$GEN" --root "$ROOT" device-mk 2>/dev/null | \
+        sed -n '/^define Device\/generic-mf601stc-v02$/,/^endef/p')"
+    printf '%s\n' "$mf601" | grep -q 'CMDLINE := "earlycon ignore_loglevel' &&
+    printf '%s\n' "$mf601" | grep -q -- '-ip-tiny' &&
+    printf '%s\n' "$mf601" | grep -q -- 'ip-full' \
+        && ok "device-mk renders cmdline and package swaps" \
+        || bad "device-mk renders cmdline and package swaps" "$mf601"
+
+    local uz
+    uz="$(python3 "$GEN" --root "$ROOT" device-mk 2>/dev/null | \
+        sed -n '/^define Device\/yiming-uz801v3$/,/^endef/p')"
+    printf '%s\n' "$uz" | grep -q 'ARTIFACTS += squashfs-gpt-7400000.bin' \
+        && ok "device-mk renders extra GPT artifacts" \
+        || bad "device-mk renders extra GPT artifacts" "$uz"
+}
+
 t_compat_fallback() {
     setup
     rm -f "$BOARD_NAME_FILE"
@@ -199,6 +228,7 @@ t_show() {
     printf 'mf800b-lcd,generic\n' > "$BOARD_NAME_FILE"
     out="$(sh "$BP" show 2>/dev/null)"
     printf '%s\n' "$out" | grep -qx 'alias=mf800b-lcd' &&
+    printf '%s\n' "$out" | grep -qx 'vendor=Generic' &&
     printf '%s\n' "$out" | grep -qx 'hostname=mf800b-lcd' &&
     printf '%s\n' "$out" | grep -qx 'features=battery lcd modem_autoconnect pwrkey_hold_actions' &&
     printf '%s\n' "$out" | grep -q '^packages=.*msm89xx-scripts' &&
@@ -215,6 +245,7 @@ run_suite() {
     t_cli_identity_and_features
     t_compat_fallback
     t_package_union
+    t_device_block_render
     t_runtime_defaults
     t_unknown_board_and_usage
     t_show

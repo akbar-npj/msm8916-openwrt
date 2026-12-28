@@ -608,7 +608,7 @@ def device_block(slug, info, vendor, reference_mk):
             packages, slug), packages)
 
 
-def manifest_doc(slug, info, root, ref, packages):
+def manifest_doc(slug, info, vendor, root, ref, packages):
     """Safe defaults for a new board; hardware-specific fields stay off."""
     compat = board_compatibles(slug, info)
     pkg_list = [p for p in packages.replace("\\", " ").split() if p]
@@ -638,6 +638,7 @@ def manifest_doc(slug, info, root, ref, packages):
         "schema": 1,
         "alias": slug,
         "device": "generic-" + slug,
+        "vendor": vendor,
         "model": info["model"] or slug,
         "dts": "msm8916-generic-" + slug,
         "compatibles": compat,
@@ -829,7 +830,7 @@ def main():
         die("msm8916.mk has no trailing endif")
     mk_new = mk_new[:idx].rstrip("\n") + "\n\n" + block.rstrip("\n") + "\n\n" + mk_new[idx + 1:]
 
-    manifest = manifest_doc(slug, info, root, ref, packages)
+    manifest = manifest_doc(slug, info, args.vendor, root, ref, packages)
     os.makedirs(os.path.join(root, "msm89xx/patches"), exist_ok=True)
     os.makedirs(os.path.join(root, "msm89xx/boards"), exist_ok=True)
     open(diffconfig, "w").write(conf)

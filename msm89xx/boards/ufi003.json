@@ -2,6 +2,7 @@
   "schema": 1,
   "alias": "ufi003",
   "device": "generic-ufi003-mb-v02",
+  "vendor": "UFI",
   "model": "UFI003 MB V02",
   "dts": "msm8916-generic-ufi003_mb_v02",
   "compatibles": [

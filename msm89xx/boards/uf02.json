@@ -2,6 +2,7 @@
   "schema": 1,
   "alias": "uf02",
   "device": "generic-uf02",
+  "vendor": "Generic",
   "model": "UF02 (250605 V0S)",
   "dts": "msm8916-generic-uf02",
   "compatibles": [

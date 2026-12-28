@@ -2,6 +2,7 @@
   "schema": 1,
   "alias": "uf896",
   "device": "generic-uf896",
+  "vendor": "Generic",
   "model": "UF896 (v1.1)",
   "dts": "msm8916-generic-uf896",
   "compatibles": [
