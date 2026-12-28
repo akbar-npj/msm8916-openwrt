@@ -1,5 +1,6 @@
 #!/bin/sh
 # BOARDS: mf800b-lcd
+[ "${PKG_UPGRADE:-}" = 1 ] && exit 0
 [ "$(cat /tmp/sysinfo/board_name 2>/dev/null)" = "mf800b-lcd,generic" ] || exit 0
 uci set lcd-control.general.level='1'
 uci set lcd-control.general.timeout='86400'
