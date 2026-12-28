@@ -1,0 +1,441 @@
+Package: liblucihttp-lua
+Version: 2023.03.15~9b5b683f-r1
+Depends: libc, liblua5.1.5, liblucihttp0
+Provides: liblucihttp-lua-any
+Source: feeds/luci/contrib/package/lucihttp
+License: ISC
+Maintainer: Jo-Philipp Wich <jo@mein.io>
+Architecture: aarch64_generic
+Installed-Size: 12315
+Description: Lua binding for the LuCI HTTP utility library
+
+Package: liblucihttp-ucode
+Version: 2023.03.15~9b5b683f-r1
+Depends: libc, liblucihttp0, libucode20230711
+Provides: liblucihttp-ucode-any
+Source: feeds/luci/contrib/package/lucihttp
+License: ISC
+Maintainer: Jo-Philipp Wich <jo@mein.io>
+Architecture: aarch64_generic
+Installed-Size: 12317
+Description: ucode binding for the LuCI HTTP utility library
+
+Package: liblucihttp0
+Version: 2023.03.15~9b5b683f-r1
+Depends: libc
+Provides: liblucihttp, liblucihttp-any
+Source: feeds/luci/contrib/package/lucihttp
+License: ISC
+ABIVersion: 0
+Maintainer: Jo-Philipp Wich <jo@mein.io>
+Architecture: aarch64_generic
+Installed-Size: 16440
+Description: LuCI HTTP utility library
+
+Package: luci
+Version: 26.351.65177~4574ce5
+Depends: libc, luci-app-package-manager, luci-light
+Provides: luci-any
+Source: feeds/luci/collections/luci
+License: Apache-2.0
+URL: https://github.com/openwrt/luci
+Maintainer: OpenWrt LuCI community
+Architecture: all
+Installed-Size: 1
+Description: Standard OpenWrt set including package management and attended sysupgrades support
+
+Package: luci-app-filemanager
+Version: 26.351.65177~4574ce5
+Depends: libc, luci-base
+Provides: luci-app-filemanager-any
+Source: feeds/luci/applications/luci-app-filemanager
+License: Apache-2.0
+URL: https://github.com/openwrt/luci
+Maintainer: OpenWrt LuCI community
+Architecture: all
+Installed-Size: 90755
+Description: LuCI File Manager module
+
+Package: luci-app-firewall
+Version: 26.351.65177~4574ce5
+Depends: libc, luci-base, uci-firewall
+Provides: luci-app-firewall-any
+Source: feeds/luci/applications/luci-app-firewall
+License: Apache-2.0
+URL: https://github.com/openwrt/luci
+Maintainer: OpenWrt LuCI community
+Architecture: all
+Installed-Size: 78035
+Description: Firewall and port forwarding application
+
+Package: luci-app-package-manager
+Version: 26.351.65177~4574ce5
+Depends: libc, luci-base
+Provides: luci-app-opkg=26.351.65177~4574ce5, luci-app-package-manager-any
+Source: feeds/luci/applications/luci-app-package-manager
+License: Apache-2.0
+URL: https://github.com/openwrt/luci
+Maintainer: OpenWrt LuCI community
+Architecture: all
+Installed-Size: 34618
+Description: Package management application
+
+Package: luci-app-tailscale-community
+Version: 26.351.65177~4574ce5
+Depends: ip, libc, luci-base, tailscale
+Provides: luci-app-tailscale-community-any
+Source: feeds/luci/applications/luci-app-tailscale-community
+URL: https://github.com/tokisaki-galaxy/luci-app-tailscale-community
+Maintainer: OpenWrt LuCI community
+Architecture: all
+Installed-Size: 32195
+Description: LuCI support for Tailscale
+
+Package: luci-app-wol
+Version: 26.351.65177~4574ce5
+Depends: etherwake, libc, luci-base
+Provides: luci-app-wol-any
+Source: feeds/luci/applications/luci-app-wol
+License: Apache-2.0
+URL: https://github.com/openwrt/luci
+Maintainer: OpenWrt LuCI community
+Architecture: all
+Installed-Size: 8351
+Description: LuCI Support for Wake-on-LAN
+
+Package: luci-base
+Version: 26.351.65177~4574ce5
+Depends: cgi-io, libc, liblucihttp-ucode, rpcd, rpcd-mod-file, rpcd-mod-luci, rpcd-mod-ucode, ucode, ucode-mod-fs, ucode-mod-html, ucode-mod-log, ucode-mod-math, ucode-mod-ubus, ucode-mod-uci
+Provides: luci-base-any
+Source: feeds/luci/modules/luci-base
+License: Apache-2.0
+URL: https://github.com/openwrt/luci
+Maintainer: OpenWrt LuCI community
+Architecture: aarch64_generic
+Installed-Size: 742487
+Description: LuCI core runtime
+
+Package: luci-i18n-base-zh-cn
+Version: 26.351.65177~4574ce5
+Depends: libc, luci-base
+Provides: luci-i18n-base-zh-cn-any
+Source: feeds/luci/modules/luci-base
+License: Apache-2.0
+Architecture: all
+Installed-Size: 146867
+Description: Translation for luci-base - 简体中文 (Simplified Chinese)
+
+Package: luci-i18n-filemanager-zh-cn
+Version: 26.351.65177~4574ce5
+Depends: libc, luci-app-filemanager
+Provides: luci-i18n-filemanager-zh-cn-any
+Source: feeds/luci/applications/luci-app-filemanager
+License: Apache-2.0
+Maintainer: Dmitry R <rdmitry0911@gmail.com>
+Architecture: all
+Installed-Size: 4749
+Description: Translation for luci-app-filemanager - 简体中文 (Simplified Chinese)
+
+Package: luci-i18n-firewall-zh-cn
+Version: 26.351.65177~4574ce5
+Depends: libc, luci-app-firewall
+Provides: luci-i18n-firewall-zh-cn-any
+Source: feeds/luci/applications/luci-app-firewall
+License: Apache-2.0
+Maintainer: Jo-Philipp Wich <jo@mein.io>
+Architecture: all
+Installed-Size: 19195
+Description: Translation for luci-app-firewall - 简体中文 (Simplified Chinese)
+
+Package: luci-i18n-package-manager-zh-cn
+Version: 26.351.65177~4574ce5
+Depends: libc, luci-app-package-manager
+Provides: luci-i18n-package-manager-zh-cn-any
+Source: feeds/luci/applications/luci-app-package-manager
+License: Apache-2.0
+Maintainer: Jo-Philipp Wich <jo@mein.io>
+Architecture: all
+Installed-Size: 4045
+Description: Translation for luci-app-package-manager - 简体中文 (Simplified Chinese)
+
+Package: luci-i18n-tailscale-community-zh-cn
+Version: 26.351.65177~4574ce5
+Depends: libc, luci-app-tailscale-community
+Provides: luci-i18n-tailscale-community-zh-cn-any
+Source: feeds/luci/applications/luci-app-tailscale-community
+Maintainer: Tokisaki-Galaxy <moebest@outlook.jp>
+Architecture: all
+Installed-Size: 5779
+Description: Translation for luci-app-tailscale-community - 简体中文 (Simplified Chinese)
+
+Package: luci-i18n-wol-zh-cn
+Version: 26.351.65177~4574ce5
+Depends: libc, luci-app-wol
+Provides: luci-i18n-wol-zh-cn-any
+Source: feeds/luci/applications/luci-app-wol
+License: Apache-2.0
+Maintainer: Jo-Philipp Wich <jo@mein.io>
+Architecture: all
+Installed-Size: 1593
+Description: Translation for luci-app-wol - 简体中文 (Simplified Chinese)
+
+Package: luci-lib-base
+Version: 26.351.65177~4574ce5
+Depends: libc, liblucihttp-lua, lua, luci-lib-ip, luci-lib-jsonc, luci-lib-nixio
+Provides: luci-lib-base-any
+Source: feeds/luci/libs/luci-lib-base
+License: Apache-2.0
+URL: https://github.com/openwrt/luci
+Maintainer: OpenWrt LuCI community
+Architecture: all
+Installed-Size: 30147
+Description: basic libraries for luci
+
+Package: luci-lib-ip
+Version: 26.351.65177~4574ce5
+Depends: libc, liblua5.1.5, libnl-tiny1
+Provides: luci-lib-ip-any
+Source: feeds/luci/libs/luci-lib-ip
+License: Apache-2.0
+URL: https://github.com/openwrt/luci
+Maintainer: OpenWrt LuCI community
+Architecture: aarch64_generic
+Installed-Size: 28698
+Description: Lua library for IP calculation and routing information
+
+Package: luci-lib-json
+Version: 26.351.65177~4574ce5
+Depends: libc, luci-lua-runtime
+Provides: luci-lib-json-any
+Source: feeds/luci/libs/luci-lib-json
+License: Apache-2.0
+URL: https://github.com/openwrt/luci
+Maintainer: OpenWrt LuCI community
+Architecture: all
+Installed-Size: 11186
+Description: LuCI JSON library
+
+Package: luci-lib-jsonc
+Version: 26.351.65177~4574ce5
+Depends: libc, libjson-c5, liblua5.1.5
+Provides: luci-lib-jsonc-any
+Source: feeds/luci/libs/luci-lib-jsonc
+License: Apache-2.0
+URL: https://github.com/openwrt/luci
+Maintainer: OpenWrt LuCI community
+Architecture: aarch64_generic
+Installed-Size: 12317
+Description: Lua binding for JSON-C
+
+Package: luci-lib-nixio
+Version: 26.351.65177~4574ce5
+Depends: libc, liblua5.1.5
+Provides: luci-lib-nixio-any
+Source: feeds/luci/libs/luci-lib-nixio
+License: Apache-2.0
+URL: https://github.com/openwrt/luci
+Maintainer: OpenWrt LuCI community
+Architecture: aarch64_generic
+Installed-Size: 92135
+Description: NIXIO POSIX library
+
+Package: luci-lib-uqr
+Version: 26.351.65177~4574ce5
+Depends: libc
+Provides: luci-lib-uqr-any
+Source: feeds/luci/libs/luci-lib-uqr
+License: MIT
+URL: https://github.com/openwrt/luci
+Maintainer: OpenWrt LuCI community
+Architecture: all
+Installed-Size: 12736
+Description: µQR - micro QR: SVG QRcode generator JS library
+
+Package: luci-light
+Version: 26.351.65177~4574ce5
+Depends: libc, luci-app-firewall, luci-mod-admin-full, luci-proto-ipv6, luci-proto-ppp, luci-theme-bootstrap, rpcd-mod-rrdns, uhttpd, uhttpd-mod-ubus
+Provides: luci-light-any
+Source: feeds/luci/collections/luci-light
+License: Apache-2.0
+URL: https://github.com/openwrt/luci
+Maintainer: OpenWrt LuCI community
+Architecture: all
+Installed-Size: 1
+Description: Light OpenWrt set including admin support and the default Bootstrap theme
+
+Package: luci-lua-runtime
+Version: 26.351.65177~4574ce5
+Depends: libc, liblucihttp-lua, libubus-lua, lua, luci-base, luci-lib-base, luci-lib-ip, luci-lib-jsonc, luci-lib-nixio, ucode-mod-lua
+Provides: luci-lua-runtime-any
+Source: feeds/luci/modules/luci-lua-runtime
+License: Apache-2.0
+URL: https://github.com/openwrt/luci
+Maintainer: OpenWrt LuCI community
+Architecture: aarch64_generic
+Installed-Size: 90884
+Description: LuCI Lua runtime libraries
+
+Package: luci-mod-admin-full
+Version: 26.351.65177~4574ce5
+Depends: libc, luci-base, luci-mod-network, luci-mod-status, luci-mod-system
+Provides: luci-mod-admin-full-any
+Source: feeds/luci/modules/luci-mod-admin-full
+License: Apache-2.0
+URL: https://github.com/openwrt/luci
+Maintainer: OpenWrt LuCI community
+Architecture: all
+Installed-Size: 1
+Description: LuCI Administration - full-featured for full control
+
+Package: luci-mod-network
+Version: 26.351.65177~4574ce5
+Depends: libc, luci-base, luci-lib-uqr, rpcd-mod-iwinfo
+Provides: luci-mod-network-any
+Source: feeds/luci/modules/luci-mod-network
+License: Apache-2.0
+URL: https://github.com/openwrt/luci
+Maintainer: OpenWrt LuCI community
+Architecture: all
+Installed-Size: 282410
+Description: LuCI Network Administration
+
+Package: luci-mod-rpc
+Version: 26.351.65177~4574ce5
+Depends: libc, luci-lib-json, luci-lua-runtime
+Provides: luci-mod-rpc-any
+Source: feeds/luci/modules/luci-mod-rpc
+License: Apache-2.0
+URL: https://github.com/openwrt/luci
+Maintainer: OpenWrt LuCI community
+Architecture: all
+Installed-Size: 10285
+Description: LuCI RPC - JSON-RPC API
+
+Package: luci-mod-status
+Version: 26.351.65177~4574ce5
+Depends: libc, libiwinfo20230701, luci-base, rpcd-mod-iwinfo
+Provides: luci-mod-status-any
+Source: feeds/luci/modules/luci-mod-status
+License: Apache-2.0
+URL: https://github.com/openwrt/luci
+Maintainer: OpenWrt LuCI community
+Architecture: aarch64_generic
+Installed-Size: 177718
+Description: LuCI Status Pages
+
+Package: luci-mod-system
+Version: 26.351.65177~4574ce5
+Depends: libc, luci-base
+Provides: luci-mod-system-any
+Source: feeds/luci/modules/luci-mod-system
+License: Apache-2.0
+URL: https://github.com/openwrt/luci
+Maintainer: OpenWrt LuCI community
+Architecture: all
+Installed-Size: 71751
+Description: LuCI Administration - Global System Settings
+
+Package: luci-proto-ipv6
+Version: 26.351.65177~4574ce5
+Depends: libc
+Provides: luci-proto-ipv6-any
+Source: feeds/luci/protocols/luci-proto-ipv6
+License: Apache-2.0
+URL: https://github.com/openwrt/luci
+Maintainer: OpenWrt LuCI community
+Architecture: all
+Installed-Size: 15288
+Description: Support for DHCPv6/6in4/6to4/6rd/DS-Lite/IPIP6
+
+Package: luci-proto-modemmanager
+Version: 26.351.65177~4574ce5
+Depends: libc, modemmanager
+Provides: luci-proto-modemmanager-any
+Source: feeds/luci/protocols/luci-proto-modemmanager
+License: Apache-2.0
+URL: https://github.com/openwrt/luci
+Maintainer: OpenWrt LuCI community
+Architecture: all
+Installed-Size: 14054
+Description: Support for ModemManager
+
+Package: luci-proto-ppp
+Version: 26.351.65177~4574ce5
+Depends: libc
+Provides: luci-proto-ppp-any
+Source: feeds/luci/protocols/luci-proto-ppp
+License: Apache-2.0
+URL: https://github.com/openwrt/luci
+Maintainer: OpenWrt LuCI community
+Architecture: all
+Installed-Size: 15991
+Description: Support for PPP/PPPoE/PPPoA/PPtP
+
+Package: luci-proto-wireguard
+Version: 26.351.65177~4574ce5
+Depends: libc, luci-lib-uqr, resolveip, ucode, wireguard-tools
+Provides: luci-proto-wireguard-any
+Source: feeds/luci/protocols/luci-proto-wireguard
+License: Apache-2.0
+URL: https://github.com/openwrt/luci
+Maintainer: OpenWrt LuCI community
+Architecture: all
+Installed-Size: 35915
+Description: Support for WireGuard VPN
+
+Package: luci-theme-bootstrap
+Version: 26.351.65177~4574ce5
+Depends: libc, luci-base
+Provides: luci-theme-bootstrap-any
+Source: feeds/luci/themes/luci-theme-bootstrap
+License: Apache-2.0
+URL: https://github.com/openwrt/luci
+Maintainer: OpenWrt LuCI community
+Architecture: all
+Installed-Size: 63917
+Description: Bootstrap Theme (default)
+
+Package: rpcd-mod-luci
+Version: 20240305-r1
+Depends: libc, libnl-tiny1, libubox20260213, libubus20251202, rpcd
+Provides: rpcd-mod-luci-any
+Source: feeds/luci/libs/rpcd-mod-luci
+License: Apache-2.0
+Maintainer: Jo-Philipp Wich <jo@mein.io>
+Architecture: aarch64_generic
+Installed-Size: 33048
+Description: Provides LuCI backend ubus RPC operations.
+
+Package: rpcd-mod-rrdns
+Version: 20170710
+Depends: libc, libubox20260213, libubus20251202, rpcd
+Provides: rpcd-mod-rrdns-any
+Source: feeds/luci/libs/rpcd-mod-rrdns
+License: Apache-2.0
+Maintainer: Jo-Philipp Wich <jo@mein.io>
+Architecture: aarch64_generic
+Installed-Size: 12489
+Description: Provides rapid mass reverse DNS lookup functionality.
+
+Package: ucode-mod-html
+Version: 1
+Depends: libc, libucode20230711
+Provides: ucode-mod-html-any
+Source: feeds/luci/contrib/package/ucode-mod-html
+License: ISC
+Maintainer: Jo-Philipp Wich <jo@mein.io>
+Architecture: aarch64_generic
+Installed-Size: 61465
+Description: ucode HTML utility library
+
+Package: ucode-mod-lua
+Version: 1
+Depends: libc, liblua5.1.5, libucode20230711
+Provides: ucode-mod-lua-any
+Source: feeds/luci/contrib/package/ucode-mod-lua
+License: ISC
+Maintainer: Jo-Philipp Wich <jo@mein.io>
+Architecture: aarch64_generic
+Installed-Size: 24600
+Description: ucode to Lua bridge library
+
