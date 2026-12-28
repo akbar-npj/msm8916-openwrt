@@ -167,6 +167,42 @@ t_device_block_render() {
     printf '%s\n' "$uz" | grep -q 'ARTIFACTS += squashfs-gpt-7400000.bin' \
         && ok "device-mk renders extra GPT artifacts" \
         || bad "device-mk renders extra GPT artifacts" "$uz"
+
+    out="$(python3 "$GEN" --root "$ROOT" device-mk 2>/dev/null)"
+    local stick_count
+    stick_count="$(printf '%s\n' "$out" | grep '^STICK_BOOT_DTS :=' | wc -w)"
+    [ "$stick_count" -eq 16 ] &&
+    printf '%s\n' "$out" | grep -qF '$(foreach dts,$(STICK_BOOT_DTS),$(eval $(call Device/Build/dtb' \
+        && ok "device-mk compiles every board DTB into each device" \
+        || bad "device-mk compiles every board DTB into each device" "words=$stick_count"
+}
+
+t_lk2nd_dts() {
+    setup
+    local out count
+    out="$(python3 "$GEN" --root "$ROOT" lk2nd-dts 2>/dev/null)"
+    count="$(printf '%s\n' "$out" | awk '/^\t[a-z0-9][a-z0-9-]* \{$/ { n++ } END { print n+0 }')"
+    [ "$count" -eq 14 ] \
+        && ok "lk2nd-dts emits one control node per board" \
+        || bad "lk2nd-dts emits one control node per board" "nodes=$count"
+
+    printf '%s\n' "$out" | grep -q 'lk2nd,dtb-files = "msm8916-generic-mf601stc-v02";' &&
+    printf '%s\n' "$out" | grep -q 'lk2nd,boot-key = "edl";' &&
+    printf '%s\n' "$out" | grep -q 'lk2nd,boot-key-gpios = <&tlmm 34 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;' &&
+    printf '%s\n' "$out" | grep -q 'lk2nd,failover = "recovery";' &&
+    printf '%s\n' "$out" | grep -q 'lk2nd,cmdline = "earlycon ignore_loglevel panic=5' \
+        && ok "lk2nd-dts maps MF601 EDL key, failover and cmdline" \
+        || bad "lk2nd-dts maps MF601 EDL key, failover and cmdline"
+
+    printf '%s\n' "$out" | grep -q 'lk2nd,boot-key-gpios = <&tlmm 23 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;' &&
+    printf '%s\n' "$out" | grep -q 'lk2nd,boot-key-gpios = <&tlmm 102 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;' \
+        && ok "lk2nd-dts maps per-board recovery key GPIOs" \
+        || bad "lk2nd-dts maps per-board recovery key GPIOs"
+
+    printf '%s\n' "$out" | grep -q 'lk2nd,match-cmdline = "\* mdss_mdp.panel=1:dsi:0:qcom,mdss_dsi_jdi_1080p_video";' &&
+    printf '%s\n' "$out" | grep -q 'lk2nd,match-cmdline = "\* mdss_mdp.panel=1:dsi:0:qcom,mdss_dsi_st7796s_320p_video";' \
+        && ok "lk2nd-dts keeps best-effort cmdline autodetection" \
+        || bad "lk2nd-dts keeps best-effort cmdline autodetection"
 }
 
 t_diffconfig_all() {
@@ -282,6 +318,7 @@ run_suite() {
     t_diffconfig_all
     t_package_union
     t_device_block_render
+    t_lk2nd_dts
     t_runtime_defaults
     t_unknown_board_and_usage
     t_show

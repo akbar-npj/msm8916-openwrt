@@ -68,7 +68,7 @@ REQUIRED_KEYS = {
     "gpt",
     "boot",
 }
-ALLOWED_KEYS = REQUIRED_KEYS | {"runtime", "cmdline", "notes"}
+ALLOWED_KEYS = REQUIRED_KEYS | {"runtime", "cmdline", "notes", "autodetect"}
 
 MK_BEGIN = "# BEGIN generated device blocks (scripts/board-profiles.py)"
 MK_END = "# END generated device blocks"
@@ -269,6 +269,13 @@ def validate_manifest(alias, doc, root, mk, errors, check_mk=True):
 
     if "cmdline" in doc and (not isinstance(doc["cmdline"], str) or not doc["cmdline"]):
         err("cmdline must be a non-empty string")
+
+    if "autodetect" in doc:
+        auto = doc["autodetect"]
+        if not isinstance(auto, dict) or not auto or not set(auto) <= {"cmdline", "bootloader", "device"}:
+            err("autodetect must be a non-empty object with cmdline/bootloader/device")
+        elif any(not isinstance(v, str) or not v for v in auto.values()):
+            err("autodetect values must be non-empty strings")
 
     device = doc.get("device")
     fields = mk.get(device) if check_mk else None
@@ -543,6 +550,10 @@ def cmd_generate(root):
 
 def render_device_blocks(manifests):
     out = []
+    all_dts = " ".join(manifests[alias]["dts"] for alias in sorted(manifests))
+    out.append("STICK_BOOT_DTS := %s\n" % all_dts)
+    out.append("$(foreach dts,$(STICK_BOOT_DTS),"
+               "$(eval $(call Device/Build/dtb,$(dts),$(DTS_DIR)/qcom,$(dts))))\n")
     for alias in sorted(manifests):
         doc = manifests[alias]
         gpt = doc["gpt"]
@@ -585,6 +596,67 @@ def render_device_blocks(manifests):
         lines += ["endef", "TARGET_DEVICES += %s" % doc["device"], ""]
         out.append("\n".join(lines))
     return "\n".join(out)
+
+
+def dts_quote(value):
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def render_lk2nd_dts(root, manifests):
+    mk = parse_mk_blocks(root)
+    base_cmdline = mk.get("msm8916", {}).get("CMDLINE", "").strip()
+    if base_cmdline.startswith('"') and base_cmdline.endswith('"'):
+        base_cmdline = base_cmdline[1:-1]
+    lines = [
+        "// SPDX-License-Identifier: BSD-3-Clause",
+        "// Generated from msm89xx/boards/*.json by scripts/board-profiles.py.",
+        "// Do not edit by hand.",
+        "#include <skeleton64.dtsi>",
+        "#include <lk2nd.dtsi>",
+        "",
+        "/ {",
+        "\tqcom,msm-id = <QCOM_ID_MSM8916 0>;",
+        "\tqcom,board-id = <QCOM_BOARD_ID_MTP 0x100>;",
+        "};",
+        "",
+        "&lk2nd {",
+    ]
+    for alias in sorted(manifests):
+        doc = manifests[alias]
+        cmdline = doc.get("cmdline", base_cmdline)
+        lines += [
+            "\t%s {" % alias,
+            "\t\tmodel = %s;" % dts_quote(doc["model"]),
+            "\t\tcompatible = %s;" % ", ".join(dts_quote(c) for c in doc["compatibles"]),
+            "\t\tlk2nd,dtb-files = %s;" % dts_quote(doc["dts"]),
+            "\t\tlk2nd,cmdline = %s;" % dts_quote(cmdline),
+        ]
+        auto = doc.get("autodetect", {})
+        for key in ("bootloader", "cmdline", "device"):
+            if key in auto:
+                lines.append("\t\tlk2nd,match-%s = %s;" % (key, dts_quote(auto[key])))
+        boot = doc.get("boot", {})
+        if boot.get("key_kind") in ("recovery", "edl"):
+            flags = "GPIO_ACTIVE_LOW | GPIO_PULL_UP" if boot.get("key_active_low") \
+                else "GPIO_ACTIVE_HIGH | GPIO_PULL_DOWN"
+            lines += [
+                "\t\tlk2nd,boot-key = %s;" % dts_quote(boot["key_kind"]),
+                "\t\tlk2nd,boot-key-gpios = <&tlmm %d (%s)>;" % (boot["key_gpio"], flags),
+            ]
+        if boot.get("failover") == "recovery":
+            lines.append("\t\tlk2nd,failover = \"recovery\";")
+        lines += ["\t};"]
+    lines += ["};", ""]
+    return "\n".join(lines)
+
+
+def cmd_lk2nd_dts(root):
+    manifests, errors = validate_all(root)
+    if errors:
+        cmd_check(root)
+        return 1
+    sys.stdout.write(render_lk2nd_dts(root, manifests))
+    return 0
 
 
 def cmd_device_mk(root):
@@ -709,6 +781,7 @@ def main():
     pkg = sub.add_parser("packages", help="print a board package list or the shared union")
     pkg.add_argument("--board", help="print this board's packages instead of the union")
     sub.add_parser("device-mk", help="render OpenWrt Device blocks from the manifests")
+    sub.add_parser("lk2nd-dts", help="render the lk2nd control DTS from the manifests")
     allcfg = sub.add_parser("diffconfig-all", help="emit a merged multi-device diffconfig")
     allcfg.add_argument("--out", help="write to this file instead of stdout")
     args = parser.parse_args()
@@ -719,6 +792,8 @@ def main():
         return cmd_write(root)
     if args.cmd == "device-mk":
         return cmd_device_mk(root)
+    if args.cmd == "lk2nd-dts":
+        return cmd_lk2nd_dts(root)
     if args.cmd == "diffconfig-all":
         return cmd_diffconfig_all(root, args.out)
     if args.cmd == "packages":

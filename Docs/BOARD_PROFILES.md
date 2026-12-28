@@ -1,9 +1,10 @@
 # Board profiles
 
-> **Status (test branch):** this is the first slice of the shared-firmware
-> plan. The manifests and runtime query helper are in place and validated
-> against the current tree. Package/build integration and boot-time DTB
-> selection are still to come; per-board images remain the supported default.
+> **Status (test branch):** this is the shared-firmware prototype. Board
+> manifests drive runtime profiles, OpenWrt device blocks, the lk2nd control
+> DTB and an ext2/extlinux boot partition. The production `main` branch and
+> per-board release artifacts remain unchanged until this is validated on
+> hardware.
 
 ## Why
 
@@ -73,9 +74,39 @@ removal tokens applied), the input for a future shared rootfs;
 the OpenWrt `Device/...` blocks from the manifests so the build metadata can be
 switched over one step at a time. `diffconfig-all` emits a merged multi-device
 diffconfig (`TARGET_MULTI_PROFILE`, per-device rootfs disabled) for prototyping
-a single-job build with the shared package union. `./build.sh build-all`
-implements that prototype end-to-end; it is experimental and still emits
-per-board boot images (each with its own DTB) from the shared rootfs.
+a single-job build with the shared package union. `lk2nd-dts` renders the
+lk2nd control device tree (board identity, per-board boot GPIO/failover,
+kernel cmdline and optional autodetect match) from the manifests.
+`./build.sh build-all` implements that prototype end-to-end.
+
+## Boot partition (extlinux)
+
+Each board's `boot.img` is now a 16 MiB ext2 filesystem instead of an Android
+`ANDROID!` image:
+
+- `/boot/vmlinuz` — gzip kernel (the same kernel for every board)
+- `/dtbs/qcom/<dts>.dtb` — all board DTBs
+- `/extlinux/extlinux.conf` — `fdtdir /dtbs` selection and board cmdline
+- `/extlinux/board-id` — this board's first compatible string
+
+For migration via sysupgrade from the previous per-board lk2nd, the per-board
+bootfs also carries the board's own DTB under the old hardcoded
+`msm8916-yiming-uz801v3.dtb` name and puts the board cmdline in
+`extlinux.conf`; the old lk2nd can therefore still boot after a sysupgrade.
+New lk2nd ignores that alias and selects the DTB from `board-id` and
+`lk2nd,cmdline`.
+
+The unified lk2nd/lk1st reads `/extlinux/board-id` before matching its control
+DTB, then gets the board's kernel cmdline, recovery/EDL key GPIO and failover
+target from that node. If the board-id file is missing or invalid, lk2nd falls
+back to automatic matching (`lk2nd,match-cmdline` etc.); installs made through
+`flash.sh` or sysupgrade always carry the correct board-id. Recovery images
+are still packed as `ANDROID!` images with the board DTB appended, so existing
+recovery/failover paths are unchanged.
+
+The free-form `autodetect` manifest object may carry `cmdline`, `bootloader`
+or `device` match patterns for boards that can be identified from the previous
+bootloader. Boards sharing a stock cmdline rely on the persistent board-id.
 
 ## Runtime query
 
@@ -96,9 +127,10 @@ boards fail closed with a non-zero exit status.
 
 ## Next stages
 
-1. Move existing board-name checks and UCI defaults onto `board-profile`.
-2. Expand the manifest to generate the OpenWrt device block and boot/GPT
-   metadata, then build all boards in one job.
-3. Add boot-time multi-DTB selection in lk2nd and move to one shared boot
-   payload + rootfs, keeping per-board boot images as the fallback until the
-   selector is validated on hardware.
+1. Hardware-validate the ext2/extlinux boot partition, persistent board-id
+   and per-board boot key/failover selection on at least one board with a
+   recovery partition and one batteryless stick.
+2. Add hardware probes to lk2nd for boards that share the same stock cmdline
+   so the automatic fallback can identify them without a board-id file.
+3. Move `build-all` to a single universal bootfs artifact and shared rootfs,
+   keeping the per-board bootfs/board-id as the migration fallback.

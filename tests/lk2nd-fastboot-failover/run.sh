@@ -1,25 +1,25 @@
 #!/bin/sh
-# Test: lk2nd failover + MF601 reset-button EDL
+# Test: unified lk2nd boot-key/failover configuration
 #
 # Verifies that:
-# 1. Patch has the EDL_KEY_GPIO block (MF601 reset button at power-on posts
-#    KEY_VOLUMEUP + KEY_VOLUMEDOWN so aboot enters Qualcomm 9008 EDL)
-# 2. Failover target is per-board: default fastboot, recovery when
-#    BOOT_FAILOVER_TARGET_RECOVERY is defined (MF601)
-# 3. Patch still has RECOVERY_KEY_GPIO for the other boards
-# 4. Build system sets BOOT_FAILOVER_COUNT=3 (not 2)
-# 5. Build system maps mf601stc-v02 to EDL GPIO34 active-low + recovery failover
-# 6. Build system keeps other boards on fastboot failover
-# 7. Build system supports explicit EDL_KEY_GPIO override
-# 8. Patch failover comment mentions recovery and fastboot
+# 1. The lk2nd patch stack implements runtime boot-key and failover selection
+#    from the selected control DTB node (no per-board compile-time GPIO)
+# 2. The patch stack reads /extlinux/board-id before device matching
+# 3. Board manifests generate the per-board boot-key/failover properties:
+#    MF601 -> EDL GPIO34 + recovery failover; mf800b/mifib-v12 -> recovery
+#    GPIO102; mf800b-lcd -> recovery GPIO23; the rest -> no key, fastboot
+# 4. Build system sets BOOT_FAILOVER_COUNT=3
+# 5. generate_firmware.sh builds one universal lk2nd and injects the
+#    generated control DTS instead of per-board compile-time key macros
 #
-# Usage: ./run.sh [patch-file] [generate-script]
+# Usage: ./run.sh [patch-dir] [generate-script]
 
-PATCH_FILE="${1:-msm89xx/image/lk2nd-patches/001-lk2nd-recovery-key-and-boot-failover.patch}"
+PATCH_DIR="${1:-msm89xx/image/lk2nd-patches}"
 GEN_SCRIPT="${2:-msm89xx/image/generate_firmware.sh}"
+GEN_SCRIPT_OF_BOARDS="scripts/board-profiles.py"
 
-if [ ! -f "$PATCH_FILE" ]; then
-    echo "FAIL: patch file not found: $PATCH_FILE"
+if [ ! -d "$PATCH_DIR" ]; then
+    echo "FAIL: patch directory not found: $PATCH_DIR"
     exit 1
 fi
 
@@ -43,89 +43,113 @@ check() {
     fi
 }
 
-# Test 1: Patch has the EDL_KEY_GPIO block and posts both keys
-if grep -q "EDL_KEY_GPIO" "$PATCH_FILE" &&
-   grep -q "EDL key pressed" "$PATCH_FILE" &&
-   grep -q "keys_post_event(KEY_VOLUMEUP, 1)" "$PATCH_FILE" &&
-   grep -q "keys_post_event(KEY_VOLUMEDOWN, 1)" "$PATCH_FILE"; then
-    check "Patch enters EDL from the MF601 reset button" 0
+ALL_PATCHES="$(cat "$PATCH_DIR"/*.patch 2>/dev/null)"
+DTS_OUT="$(python3 "$GEN_SCRIPT_OF_BOARDS" lk2nd-dts 2>/dev/null || true)"
+DTS_MF601="$(printf '%s\n' "$DTS_OUT" | sed -n '/^\tmf601stc-v02 {$/,/^\t};$/p')"
+DTS_MF800B_LCD="$(printf '%s\n' "$DTS_OUT" | sed -n '/^\tmf800b-lcd {$/,/^\t};$/p')"
+DTS_MF800B="$(printf '%s\n' "$DTS_OUT" | sed -n '/^\tmf800b {$/,/^\t};$/p')"
+DTS_MIFIB="$(printf '%s\n' "$DTS_OUT" | sed -n '/^\tmifib-v12 {$/,/^\t};$/p')"
+DTS_UFI001B="$(printf '%s\n' "$DTS_OUT" | sed -n '/^\tufi001b {$/,/^\t};$/p')"
+
+# 1. Runtime patch implementation
+if printf '%s' "$ALL_PATCHES" | grep -q 'lk2nd,boot-key' &&
+   printf '%s' "$ALL_PATCHES" | grep -q 'lk2nd,failover' &&
+   printf '%s' "$ALL_PATCHES" | grep -q 'lk2nd_device_failover_to_recovery' &&
+   printf '%s' "$ALL_PATCHES" | grep -q 'gpiol_get(lk2nd_dev.dtb, lk2nd_dev.node'; then
+    check "Patch selects boot key GPIO and failover at runtime per board" 0
 else
-    check "Patch enters EDL from the MF601 reset button" 1
+    check "Patch selects boot key GPIO and failover at runtime per board" 1
 fi
 
-# Test 2: Patch supports per-board failover target (recovery or fastboot)
-if grep -q "BOOT_FAILOVER_TARGET_RECOVERY" "$PATCH_FILE" &&
-   grep -q "boot_into_recovery = 1" "$PATCH_FILE" &&
-   grep -q "boot_into_fastboot = 1" "$PATCH_FILE"; then
-    check "Failover target is selectable: recovery when defined, fastboot default" 0
+if printf '%s' "$ALL_PATCHES" | grep -q 'extlinux/board-id' &&
+   printf '%s' "$ALL_PATCHES" | grep -q 'lk2nd_boot_read_board_id' &&
+   printf '%s' "$ALL_PATCHES" | grep -q 'trying runtime detection'; then
+    check "Patch reads persistent board-id and falls back to runtime detection" 0
 else
-    check "Failover target is selectable: recovery when defined, fastboot default" 1
+    check "Patch reads persistent board-id and falls back to runtime detection" 1
 fi
 
-# Test 3: Patch still has RECOVERY_KEY_GPIO for other boards (mf800b, mifib-v12)
-if grep -q "RECOVERY_KEY_GPIO" "$PATCH_FILE"; then
-    check "Patch has RECOVERY_KEY_GPIO for other boards" 0
+if printf '%s' "$ALL_PATCHES" | grep -q 'partition_get_offset(index) + ptn_size - 512' &&
+   printf '%s' "$ALL_PATCHES" | grep -q 'BOOT_FAILOVER_COUNT'; then
+    check "Patch keeps the misc-tail failover counter" 0
 else
-    check "Patch has RECOVERY_KEY_GPIO for other boards" 1
+    check "Patch keeps the misc-tail failover counter" 1
 fi
 
-# Test 4: Build system sets BOOT_FAILOVER_COUNT=3 (not 2)
-if grep -q "BOOT_FAILOVER_COUNT=3" "$GEN_SCRIPT"; then
+# 2. Generated control DTS from manifests
+if printf '%s' "$DTS_MF601" | grep -q 'lk2nd,boot-key = "edl";' &&
+   printf '%s' "$DTS_MF601" | grep -q 'lk2nd,boot-key-gpios = <&tlmm 34 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;' &&
+   printf '%s' "$DTS_MF601" | grep -q 'lk2nd,failover = "recovery";'; then
+    check "mf601stc-v02 maps reset button GPIO34 to EDL and failover to recovery" 0
+else
+    check "mf601stc-v02 maps reset button GPIO34 to EDL and failover to recovery" 1
+fi
+
+if printf '%s' "$DTS_MF800B_LCD" | grep -q 'lk2nd,boot-key = "recovery";' &&
+   printf '%s' "$DTS_MF800B_LCD" | grep -q 'lk2nd,boot-key-gpios = <&tlmm 23 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;'; then
+    check "mf800b-lcd maps reset button GPIO23 to recovery" 0
+else
+    check "mf800b-lcd maps reset button GPIO23 to recovery" 1
+fi
+
+if printf '%s' "$DTS_MF800B" | grep -q 'lk2nd,boot-key = "recovery";' &&
+   printf '%s' "$DTS_MF800B" | grep -q 'lk2nd,boot-key-gpios = <&tlmm 102 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;' &&
+   printf '%s' "$DTS_MIFIB" | grep -q 'lk2nd,boot-key-gpios = <&tlmm 102 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;'; then
+    check "mf800b and mifib-v12 map reset button GPIO102 to recovery" 0
+else
+    check "mf800b and mifib-v12 map reset button GPIO102 to recovery" 1
+fi
+
+if printf '%s' "$DTS_UFI001B" | grep -q 'lk2nd,boot-key' ||
+   printf '%s' "$DTS_UFI001B" | grep -q 'lk2nd,failover'; then
+    check "ufi001b keeps no boot key and default fastboot failover" 1
+else
+    check "ufi001b keeps no boot key and default fastboot failover" 0
+fi
+
+if printf '%s' "$DTS_OUT" | grep -q "lk2nd,cmdline = \"earlycon ignore_loglevel panic=5"; then
+    check "Generated control DTS carries the MF601 kernel cmdline" 0
+else
+    check "Generated control DTS carries the MF601 kernel cmdline" 1
+fi
+
+# 3. Build script uses one universal lk2nd
+if grep -q 'BOOT_FAILOVER_COUNT=3' "$GEN_SCRIPT"; then
     check "Build sets BOOT_FAILOVER_COUNT=3" 0
 else
     check "Build sets BOOT_FAILOVER_COUNT=3" 1
 fi
-if grep -q "BOOT_FAILOVER_COUNT=2" "$GEN_SCRIPT"; then
+if grep -q 'BOOT_FAILOVER_COUNT=2' "$GEN_SCRIPT"; then
     check "Build does NOT set BOOT_FAILOVER_COUNT=2" 1
 else
     check "Build does NOT set BOOT_FAILOVER_COUNT=2" 0
 fi
 
-# Test 5: Build system maps mf601stc-v02 reset button GPIO34 to EDL
-if grep -q '\*mf601stc-v02\*) _auto_kind=edl; _auto_gpio=34; _auto_low=1' "$GEN_SCRIPT"; then
-    check "mf601stc-v02 maps reset button GPIO34 to EDL" 0
+if grep -q 'board-profiles.py" --root "$REPO_DIR" lk2nd-dts' "$GEN_SCRIPT" &&
+   grep -q 'lk2nd/device/dts/msm8916/msm8916-512mb-mtp.dts' "$GEN_SCRIPT"; then
+    check "Build injects the manifest-generated lk2nd control DTS" 0
 else
-    check "mf601stc-v02 maps reset button GPIO34 to EDL" 1
+    check "Build injects the manifest-generated lk2nd control DTS" 1
 fi
 
-# Test 6: Build system keeps other boards on recovery-key paths
-if grep -q '\*mf800b-lcd\*) _auto_kind=recovery; _auto_gpio=23' "$GEN_SCRIPT" &&
-   grep -q '\*mifib-v12\*|\*mf800b\*) _auto_kind=recovery; _auto_gpio=102' "$GEN_SCRIPT"; then
-    check "Other boards keep their recovery-key GPIOs" 0
+if grep -q 'LK2ND_COMPATIBLE=' "$GEN_SCRIPT"; then
+    check "Build no longer hardcodes one LK2ND_COMPATIBLE per firmware" 1
 else
-    check "Other boards keep their recovery-key GPIOs" 1
+    check "Build no longer hardcodes one LK2ND_COMPATIBLE per firmware" 0
 fi
 
-# Test 7: Explicit EDL_KEY_GPIO override is supported
-if grep -q 'EDL_KEY_GPIO:-' "$GEN_SCRIPT" &&
-   grep -q 'DEFINES += EDL_KEY_GPIO=' "$GEN_SCRIPT"; then
-    check "Build system supports EDL_KEY_GPIO override" 0
+if grep -q '_auto_kind=\|EDL_KEY_GPIO:-' "$GEN_SCRIPT"; then
+    check "Build no longer embeds per-board GPIO compile-time macros" 1
 else
-    check "Build system supports EDL_KEY_GPIO override" 1
+    check "Build no longer embeds per-board GPIO compile-time macros" 0
 fi
 
-# Test 8: The failover comment documents both targets
-if grep -A8 "Boot-failover:" "$PATCH_FILE" | grep -qi "recovery" &&
-   grep -A8 "Boot-failover:" "$PATCH_FILE" | grep -qi "fastboot"; then
-    check "Failover comment mentions both recovery and fastboot" 0
+# 4. Bootfs et al. smoke checks live in the separate lk2nd-extlinux test
+if grep -q 'generate-bootfs' msm89xx/image/msm8916.mk &&
+   grep -q 'STICK_BOOT_DTS' msm89xx/image/msm8916.mk; then
+    check "Build pipeline generates extlinux bootfs with every board DTB" 0
 else
-    check "Failover comment mentions recovery and fastboot" 1
-fi
-
-# Test 9: mf601stc-v02 selects recovery as the failover target
-if grep -q '\*mf601stc-v02\*) _auto_kind=edl; _auto_gpio=34; _auto_low=1; _auto_failover=recovery' "$GEN_SCRIPT" &&
-   grep -q 'DEFINES += BOOT_FAILOVER_TARGET_RECOVERY=1' "$GEN_SCRIPT"; then
-    check "mf601stc-v02 sets recovery as the failover target" 0
-else
-    check "mf601stc-v02 sets recovery as the failover target" 1
-fi
-
-# Test 10: Other boards stay on the default fastboot failover target
-if grep -q '_auto_failover=fastboot' "$GEN_SCRIPT" &&
-   grep -q 'if \[ "\$FAILOVER_TARGET" = "recovery" \]; then' "$GEN_SCRIPT"; then
-    check "Other boards default to fastboot failover" 0
-else
-    check "Other boards default to fastboot failover" 1
+    check "Build pipeline generates extlinux bootfs with every board DTB" 1
 fi
 
 echo

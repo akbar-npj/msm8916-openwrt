@@ -46,5 +46,8 @@
     "key_active_low": false,
     "failover": "fastboot",
     "keep_stock_sbl1_rpm": false
+  },
+  "autodetect": {
+    "cmdline": "* mdss_mdp.panel=1:dsi:0:qcom,mdss_dsi_st7796s_320p_video"
   }
 }

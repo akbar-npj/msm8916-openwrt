@@ -142,6 +142,15 @@ jobs:
       - name: board-profiles
         run: bash tests/board-profiles/run.sh --self-check
 
+      - name: lk2nd-fastboot-failover
+        run: bash tests/lk2nd-fastboot-failover/run.sh
+
+      - name: lk2nd-extlinux
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq e2fsprogs
+          bash tests/lk2nd-extlinux/run.sh
+
       - name: km1590mf
         run: bash tests/km1590mf/run.sh --self-check
 

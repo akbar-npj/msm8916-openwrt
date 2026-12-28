@@ -38,6 +38,21 @@ define Build/generate-firmware
 	$(TOPDIR)/target/linux/$(BOARD)/image/generate_firmware.sh $@
 endef
 
+# Extlinux boot partition: one gzip kernel, every board DTB under /dtbs/qcom,
+# an extlinux.conf using fdtdir, and /extlinux/board-id identifying this
+# build's board.  lk2nd selects the DTB at boot from the board-id (or
+# auto-detection) and applies the board-specific cmdline from its control DTB.
+define Build/generate-bootfs
+	chmod +x $(TOPDIR)/target/linux/$(BOARD)/image/generate_bootfs.sh
+	$(TOPDIR)/target/linux/$(BOARD)/image/generate_bootfs.sh \
+		--root "$(TOPDIR)/.." \
+		--out "$@" \
+		--board "$(DEVICE_NAME)" \
+		--kernel "$(IMAGE_KERNEL)" \
+		--dtb-dir "$(KDIR)" \
+		$(foreach dts,$(STICK_BOOT_DTS),--dts $(dts))
+endef
+
 define Device/msm8916
 	SOC := msm8916
 	# 4 GB eMMC fitted to the modem sticks; override per device when it differs.
@@ -48,8 +63,11 @@ define Device/msm8916
 	# hmuf02v5 silently got misc+recovery even though it never asks for them).
 	GPT_RECOVERY := 0
 	CMDLINE := "earlycon console=tty0 console=ttyMSM0,115200 root=/dev/mmcblk0p14 rootfstype=squashfs rootwait"
+	KERNEL := kernel-bin | gzip
+	IMAGE/boot.img := generate-bootfs | append-metadata
 	FEATURES := squashfs
 	IMAGE/system.img := append-rootfs | append-metadata
+	IMAGE/sysupgrade.bin := generate-bootfs | sysupgrade-tar kernel=$$$$@ | append-metadata
 	ARTIFACTS := squashfs-gpt_both0.bin squashfs-gpt-7405568.bin flash.sh firmware.zip
 	ARTIFACT/squashfs-gpt_both0.bin := generate-squashfs-gpt
 	ARTIFACT/squashfs-gpt-7405568.bin := generate-squashfs-gpt-size 7405568
@@ -58,6 +76,10 @@ define Device/msm8916
 endef
 
 # BEGIN generated device blocks (scripts/board-profiles.py)
+STICK_BOOT_DTS := msm8916-generic-hmuf02v5 msm8916-generic-jz0145 msm8916-generic-jz02 msm8916-generic-jz08c-v50 msm8916-generic-mf601stc-v02 msm8916-generic-mf800b msm8916-generic-mf800b-lcd msm8916-generic-mifib-v12 msm8916-generic-mifid msm8916-generic-uf02 msm8916-generic-uf896 msm8916-generic-ufi001b msm8916-generic-ufi003_mb_v02 msm8916-yiming-uz801v3
+
+$(foreach dts,$(STICK_BOOT_DTS),$(eval $(call Device/Build/dtb,$(dts),$(DTS_DIR)/qcom,$(dts))))
+
 define Device/generic-hmuf02v5
 	$(Device/msm8916)
 	# Real eMMC confirmed from the stock Android GPT: 0x748000 sectors
