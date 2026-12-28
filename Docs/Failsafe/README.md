@@ -262,9 +262,12 @@ firmware is crash-looping) it can take several seconds, so the unit looks like i
 `OpenWrt` on channel 1, and the box was reachable only after re-creating the
 Wi-Fi config by hand.
 
-**Rule of thumb:** on these dongles the Restart button has *two* destructive
-meanings that differ only by timing.  Tap it once (< 1 s) inside the first 7 s
-for failsafe.  Never hold it during boot unless you intend a factory reset.
+**Rule of thumb:** the Restart button's meaning depends only on timing.
+A short press during the 7-second OpenWrt pre-init window enters
+failsafe. Holding Reset at power-on requests bootloader recovery on
+the MF800B-LCD if a bootable recovery image is installed. While
+OpenWrt is running, releasing Reset after a hold of at least five
+seconds can wipe settings if the overlay is mounted.
 
 
 > **Serial console node:** preinit's `/dev` is a 512k tmpfs with no devtmpfs

@@ -479,7 +479,7 @@ mount_root: switching to ext4 overlay
 
 An existing EXT filesystem is **not reformatted merely because it requires repair**. A new EXT4 filesystem is created only when no existing EXT filesystem is detected.
 
-### ⬆️ Upgrading from the device
+### Upgrading from the device
 
 The device finds, verifies and installs new releases by itself. No `scp`, no manual download:
 
