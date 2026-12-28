@@ -9,13 +9,13 @@ var BIN = '/usr/sbin/lcd-dashboard-ctl';
 var SOURCES = [
 	{ id: 'none',    title: _('blank') },
 	{ id: 'signal',  title: _('signal bars') },
-	{ id: 'operator',title: _('operator / NO SIM') },
+	{ id: 'operator',title: _('network / operator (No SIM / No Network)') },
 	{ id: 'sim',     title: _('SIM status') },
 	{ id: 'wifi',    title: _('Wi-Fi mode') },
-	{ id: 'traffic', title: _('data activity arrows') },
+	{ id: 'traffic', title: _('data speed / activity arrows') },
 	{ id: 'battery', title: _('battery level / charging') },
 	{ id: 'vpn',     title: _('VPN tunnel up / down') },
-	{ id: 'cpu_temp',title: _('CPU temperature') },
+	{ id: 'cpu_temp',title: _('hottest temperature') },
 	{ id: 'sms',     title: _('unread SMS count') },
 	{ id: 'missed',  title: _('call status / incoming call') },
 	{ id: 'ssid',    title: _('Wi-Fi SSID') },
@@ -33,6 +33,7 @@ var COLOURS = [
 	{ id: 'color_bottom_fg', title: _('Bottom band text') },
 	{ id: 'color_tile_on',   title: _('Active tile') },
 	{ id: 'color_tile_off',  title: _('Inactive tile') },
+	{ id: 'color_tile_warn', title: _('Warm tile (temperature)') },
 	{ id: 'color_popup_bg',  title: _('Notification background') },
 	{ id: 'color_popup_fg',  title: _('Notification text') }
 ];

@@ -182,6 +182,13 @@ two that matter most in practice:
 * **858** fixes the temperature read — `iio_read_channel_processed()` returns
   `IIO_VAL_INT` (1) on success, and the original non-zero test discarded every
   good sample, leaving the gauge stuck at 25 °C.
+* **897/898** stabilise capacity: the driver subtracts the charging IR drop
+  (`constant_charge_current * factory-internal-resistance`) before the OCV
+  lookup and limits the reported value to 1 % per FIFO update (~50 s), with
+  no upward correction while not charging.  On MF601 the battery node sets
+  `factory-internal-resistance-micro-ohms = <176000>` (measured 79 mV at
+  450 mA); this stops the charge-limit monitor oscillating between ~74 % and
+  ~96 % when charging toggles.
 
 ---
 
@@ -197,7 +204,7 @@ cat /sys/class/power_supply/pm8916-lbc-chgr/charge_enabled
 | Symptom | Cause |
 | :------ | :---- |
 | no Battery page in LuCI | the package is not installed — only the battery boards ship it |
-| capacity jumps around | expected: it is derived from voltage, not a coulomb counter |
+| capacity jumps around | check patches 897/898 and the board battery node's `factory-internal-resistance-micro-ohms`; voltage-only gauges still need IR compensation |
 | temperature always 25 °C | patch 858 missing, or the board has no `batt-therm` channel |
 | status says `Charging` at 85 % | patch 859 missing |
 | red fast blink | the gauge is present but unreadable — check `dmesg` for BMS/VADC probe errors |

@@ -122,6 +122,8 @@ the system rail — these six patches add all three.
 | [`857-power-supply-pm8916-lbc-add-charge-enabled.patch`](../../msm89xx/patches/857-power-supply-pm8916-lbc-add-charge-enabled.patch) | Adds the writable `CHARGE_ENABLED` property: writing 0 clears `CHG_EN` while `PSTG_EN` stays on, so the stick runs from VBUS with the battery held instead of charged. |
 | [`858-power-supply-pm8916-bms-vm-sample-temperature-on-demand.patch`](../../msm89xx/patches/858-power-supply-pm8916-bms-vm-sample-temperature-on-demand.patch) | Fixes the temperature read: `iio_read_channel_processed()` returns `IIO_VAL_INT` (1) on success, so the old non-zero test threw away every good sample and left 25 °C. |
 | [`859-power-supply-pm8916-bms-vm-report-honest-charge-status.patch`](../../msm89xx/patches/859-power-supply-pm8916-bms-vm-report-honest-charge-status.patch) | Reports `NOT_CHARGING` when the charger's `CHARGE_ENABLED` is off, instead of claiming `Charging` for any online VBUS. |
+| [`897-power-supply-pm8916-bms-vm-stabilize-capacity.patch`](../../msm89xx/patches/897-power-supply-pm8916-bms-vm-stabilize-capacity.patch) | Subtracts charging IR drop (`I * R_internal`) before the OCV->capacity lookup, limits capacity changes to 1 % per FIFO update, and blocks upward drift while not charging; stops 20 % jumps and charge-limit oscillation. |
+| [`898-arm64-dts-qcom-mf601stc-v02-battery-resistance.patch`](../../msm89xx/patches/898-arm64-dts-qcom-mf601stc-v02-battery-resistance.patch) | Adds the measured MF601 pack internal resistance (`176000` µΩ) to its `simple-battery` node for patch 897. |
 
 ### 1.9 Other SoC (816)
 

@@ -2020,3 +2020,57 @@ changed):
   both render, compact rows 104–127 stay black, status strip fits 42 px
   cells. Snapshot kept in `scratch/mf601`/host `/tmp/opencode` captures only
   (no repo binary assets).
+
+### T47 — 2026-12-28: MF601 network/speed/temp tiles, wake text flash, battery gauge
+
+- Dashboard refinements (packages `lcd-dashboard` r13, `luci-app-lcd-dashboard`
+  r8):
+  - First row now reports network status: carrier name only when the SIM is
+    present and ModemManager reports `registration: home|roaming`; otherwise
+    `No SIM` or `No Network` (localised to Russian in the renderer). With
+    signal bars on the left the text uses the full remaining 96 px so
+    `No Network` stays on the large font.
+  - MF601's second row is now `DATA / WIFI / BATTERY / TEMP` (fresh
+    uci-defaults + one-shot migration of the old `sim/wifi/traffic/battery`
+    order in `95-lcd-dashboard`; `lcd-dashboard-ctl --reset` uses the same
+    board defaults).
+  - `traffic` (DATA) shows the current combined `wwan0` throughput formatted
+    as `B/s`, `K/s` or `M/s` (timestamped byte deltas between collector runs);
+    the up/down arrows still show RX/TX activity.
+  - `cpu_temp` (TEMP) now shows an anti-aliased thermometer symbol on top and
+    the hottest thermal-zone temperature below, coloured green `<60 °C`,
+    yellow `60–74 °C` (new theme option `color_tile_warn`, default `#f9a825`)
+    and red `>=75 °C`. The collector takes the maximum across all valid
+    thermal zones (CPU clusters, modem, GPU, camera, PMIC) instead of stopping
+    at the first CPU zone.
+  - `lcd-dashboard.init` detaches fbcon from fb0 once the dashboard service
+    starts (`vtcon1/bind=0`).  The MF601 keeps `console=tty0` for early boot
+    diagnostics, but kernel log lines (`bam-dmux` watchdog every ~60 s) can
+    no longer overwrite the dashboard for 1–4 s after a wake/press; ttyMSM0
+    remains the serial fallback. Verified by injecting `/dev/kmsg`: fb0 MD5
+    stayed identical before/after.
+- Battery capacity stabilisation (patches 897/898, MF601 DTS battery node):
+  - The PM8916 VM-BMS is voltage-only; charging at 450 mA raises the terminal
+    by ~79 mV, and the steep 4.0 V OCV table turned that into 74 % ↔ 96 %
+    jumps that also made `battery-charge-limit` oscillate every ~50 s.
+  - Added `factory-internal-resistance-micro-ohms = <176000>` on the MF601
+    battery node (measured 79.1 mV / 0.45 A) and taught `pm8916_bms_vm` to
+    subtract `I * R` when charging, keep the reported capacity to at most
+    1 % per FIFO update (~50 s), and never let capacity rise while not
+    charging (avoids post-charge surface-charge bounce).
+- Local checks: `tests/lcd-render/run.sh` 57 previews + pipeline pass;
+  `lcd-dashboard` 3/3; `lcd-timeout` 16/16; `lcd-preferences` 31/31;
+  `recovery-dashboard` 42/42; `lcd-early-boot` 17/17; `lcd-panel-firmware`
+  9/9; `board-profile --base-ref origin/main` 98/0.
+- Flashed local test image (25.12.7-r1 + patches/package changes, sha
+  `d5641edb…`) on MF601 via sysupgrade, new boot id
+  `83aed3a8-5fc0-474d-93e4-137979cf58f8`, config preserved (`layout=status`,
+  `classic`, tiles `traffic/wifi/battery/cpu_temp`), DTB carries the 176 mΩ
+  property, vtcon bind 0, LCD shows `No Network`, `0B/s`, temperature icon +
+  value and the status strip. After boot, capacity stayed at 85 across
+  several FIFO updates while the terminal relaxed from 4.123 V to 4.094 V
+  instead of jumping; with `battery-charge-limit` temporarily stopped and
+  450 mA charging forced, the terminal rose to 4.10 V (uncompensated would
+  be ~96 %) while reported capacity stepped only 85→85→84→83 (at most 1 %
+  per FIFO update), and after restoring the service it resumed normally at
+  80 %.

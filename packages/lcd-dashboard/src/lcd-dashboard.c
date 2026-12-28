@@ -539,6 +539,11 @@ static void icon_bolt(int x, int y, uint32_t c)
 	blit_icon(x, y, &ico_bolt, c);
 }
 
+static void icon_thermometer(int x, int y, uint32_t c)
+{
+	blit_icon(x, y, &ico_temp, c);
+}
+
 static void icon_arrow(int x, int y, int up, int modern, int active, uint32_t c)
 {
 	const struct lcd_icon *m;
@@ -677,6 +682,32 @@ static int atoi_safe(const char *s, int def)
 	return (int)v;
 }
 
+static void format_speed(int bps, char *out, size_t outlen)
+{
+	if (bps < 0)
+		bps = 0;
+	if (bps < 1000) {
+		snprintf(out, outlen, "%dB/s", bps);
+	} else if (bps < 99950) {
+		if (bps < 10000) {
+			int k10 = (bps + 50) / 100;
+			snprintf(out, outlen, "%d.%dK/s", k10 / 10, k10 % 10);
+		} else {
+			snprintf(out, outlen, "%dK/s", (bps + 500) / 1000);
+		}
+	} else if (bps < 999500) {
+		snprintf(out, outlen, "%dK/s", (bps + 500) / 1000);
+	} else if (bps < 9950000) {
+		int m10 = (bps + 50000) / 100000;
+		snprintf(out, outlen, "%d.%dM/s", m10 / 10, m10 % 10);
+	} else {
+		int mb = (bps + 500000) / 1000000;
+		if (mb > 999)
+			mb = 999;
+		snprintf(out, outlen, "%dM/s", mb);
+	}
+}
+
 static int select_page(const char *list, int enable, int interval,
 		       int zone_count, const char **slot, char *buf, size_t buflen)
 {
@@ -732,7 +763,7 @@ int main(int argc, char **argv)
 	int nv, ns;
 	const char *v;
 	uint32_t top_bg, top_fg, mid_bg, bot_bg, bot_fg;
-	uint32_t tile_on, tile_off, pop_bg, pop_fg;
+	uint32_t tile_on, tile_off, tile_warn, pop_bg, pop_fg;
 	const char *slot[8];
 	char tile_rot[KV_VAL_MAX], bot_rot[KV_VAL_MAX];
 	char alert_text[16] = "";
@@ -817,6 +848,7 @@ int main(int argc, char **argv)
 	bot_fg   = parse_colour(V("color_bottom_fg","#ffffff"), 0xffffff);
 	tile_on  = parse_colour(V("color_tile_on",  "#3fb34f"), 0x3fb34f);
 	tile_off = parse_colour(V("color_tile_off", "#c62828"), 0xc62828);
+	tile_warn = parse_colour(V("color_tile_warn", "#f9a825"), 0xf9a825);
 	pop_bg   = parse_colour(V("color_popup_bg", "#b71c1c"), 0xb71c1c);
 	pop_fg   = parse_colour(V("color_popup_fg", "#ffffff"), 0xffffff);
 
@@ -909,15 +941,31 @@ int main(int argc, char **argv)
 		const char *r = slot[1];
 		char buf[96];
 		const char *t = S(r, "");
+		int op_x = 64, op_w = 60;
+
 		if (!strcmp(r, "operator")) {
-			const char *op = S("operator", "NO SIM");
-			if (lang_ru && !strcmp(op, "NO SIM"))
-				op = "НЕТ СИМ";
+			const char *op = S("operator", "No Network");
+			if (lang_ru) {
+				if (!strcmp(op, "No SIM") || !strcmp(op, "NO SIM"))
+					op = "НЕТ СИМ";
+				else if (!strcmp(op, "No Network") ||
+					 !strcmp(op, "NO NETWORK"))
+					op = "НЕТ СЕТИ";
+			}
+			if (!*op)
+				op = lang_ru ? "НЕТ СЕТИ" : "No Network";
 			snprintf(buf, sizeof(buf), "%s", op);
 			t = buf;
 		}
-		draw_text_centred(64, alert_kind ? (compact ? 14 : 17) : top_text_y,
-				  60, t, 2, top_fg);
+		/* With signal bars on the left, the operator/network text owns the
+		 * rest of the top band; this lets "No Network" stay on the large
+		 * font instead of collapsing to the tiny fallback. */
+		if (!strcmp(slot[0], "signal")) {
+			op_x = 32;
+			op_w = 96;
+		}
+		draw_text_centred(op_x, alert_kind ? (compact ? 14 : 17) : top_text_y,
+				  op_w, t, 2, top_fg);
 	}
 
 	/* A hidden SMS or call source gets the readable top-band plate.  An
@@ -964,6 +1012,7 @@ int main(int argc, char **argv)
 		} else if (!strcmp(src, "traffic")) {
 			int rx = atoi_safe(S("rx_active", "0"), 0);
 			int tx_ = atoi_safe(S("tx_active", "0"), 0);
+			int speed = atoi_safe(S("speed", "-1"), -1);
 			int up_x = tx + (modern_icons ? 17 : 6);
 			int down_x = tx + (modern_icons ? 7 : 18);
 			uint32_t dim = (top_bg >> 1) & 0x7f7f7f;
@@ -976,7 +1025,10 @@ int main(int argc, char **argv)
 				icon_arrow(up_x, icon_y, 1, 0, 0, rx ? tile_on : ic);
 				icon_arrow(down_x, icon_y, 0, 0, 0, tx_ ? tile_on : ic);
 			}
-			snprintf(label, sizeof(label), "%s", lang_ru ? "СЕТЬ" : "DATA");
+			if (speed >= 0)
+				format_speed(speed, label, sizeof(label));
+			else
+				snprintf(label, sizeof(label), "%s", lang_ru ? "СЕТЬ" : "DATA");
 		} else if (!strcmp(src, "battery")) {
 			int charging = atoi_safe(S("charging", "0"), 0);
 			pct = atoi_safe(S("battery", "0"), 0);
@@ -995,15 +1047,20 @@ int main(int argc, char **argv)
 			snprintf(label, sizeof(label), "%s", on ? "VPN" : (lang_ru ? "ВЫКЛ" : "OFF"));
 		} else if (!strcmp(src, "cpu_temp")) {
 			int t = atoi_safe(S("cpu_temp", "-1"), -1);
-			char val[16];
-			ic = (t >= 80) ? tile_off : tile_on;
-			if (t < 0)
-				snprintf(val, sizeof(val), "%s", lang_ru ? "Н/Д" : "N/A");
-			else
-				snprintf(val, sizeof(val), "%dC", t);
-			draw_text_centred(tx + 1, (modern_icons ? 43 : 40) + icon_shift,
-					  30, val, 1, ic);
-			snprintf(label, sizeof(label), "%s", lang_ru ? "ТЕМП" : "TEMP");
+			if (t < 0) {
+				ic = 0x808080u;
+				snprintf(label, sizeof(label), "%s", lang_ru ? "Н/Д" : "N/A");
+			} else if (t >= 75) {
+				ic = tile_off;
+				snprintf(label, sizeof(label), "%dC", t);
+			} else if (t >= 60) {
+				ic = tile_warn;
+				snprintf(label, sizeof(label), "%dC", t);
+			} else {
+				ic = tile_on;
+				snprintf(label, sizeof(label), "%dC", t);
+			}
+			icon_thermometer(tx + 9, icon_y, ic);
 		} else if (!strcmp(src, "sms")) {
 			int n = atoi_safe(S("sms_unread", "-1"), -1);
 			if (modern_icons) {

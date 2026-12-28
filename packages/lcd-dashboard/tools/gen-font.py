@@ -67,6 +67,8 @@ def build(size, prefix, font_path):
     for cp in codepoints():
         ch = chr(cp)
         adv = int(round(font.getlength(ch)))
+        if ch == " ":
+            adv += 2 if size >= 14 else 1
         advances[cp] = max(1, adv)
 
     data = bytearray()

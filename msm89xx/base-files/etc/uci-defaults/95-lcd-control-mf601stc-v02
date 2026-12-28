@@ -13,6 +13,12 @@ if [ -x /etc/init.d/lcd-dashboard ]; then
 	# The stock M9S-LCD bezel covers the bottom ~24 px of the panel; keep the
 	# whole dashboard visible in the compact 128x104 layout.
 	uci set lcd-dashboard.main.layout='compact'
+	# BOARDS: mf601stc-v02 - second row shows DATA, WIFI, BATTERY, hottest TEMP.
+	# Network/SIM state lives in the first row instead of a SIM tile.
+	uci set lcd-dashboard.main.tile1='traffic'
+	uci set lcd-dashboard.main.tile2='wifi'
+	uci set lcd-dashboard.main.tile3='battery'
+	uci set lcd-dashboard.main.tile4='cpu_temp'
 	uci commit lcd-dashboard
 fi
 exit 0

@@ -69,12 +69,24 @@ if [ -n "$rssi" ]; then
 	fi
 fi
 
-# Operator.
-operator='NO SIM'
+# Network status: carrier name only when the SIM is present and the modem
+# reports a home/roaming registration.  Keep the first row explicit when the
+# network or SIM is unavailable.
+operator='No Network'
 if [ "$modem_ok" -eq 1 ]; then
-	op=$(safe $M | sed -n 's/.*operator name: *//p' | head -1)
-	if [ -n "$op" ]; then
-		operator=$(echo "$op" | sed 's/^[A-Z][A-Z] //')
+	if [ "$sim" != "present" ]; then
+		operator='No SIM'
+	else
+		info=$(safe $M)
+		op=$(printf '%s\n' "$info" | sed -n 's/.*operator name: *//p' | head -1 | sed 's/[[:space:]]*$//')
+		reg=$(printf '%s\n' "$info" | sed -n 's/.*registration: *//p' | head -1)
+		case "$reg" in
+			home|roaming)
+				if [ -n "$op" ] && [ "$op" != "--" ]; then
+					operator=$(echo "$op" | sed 's/^[A-Z][A-Z] //')
+				fi
+				;;
+		esac
 	fi
 fi
 
@@ -135,27 +147,45 @@ for iface in $(ip -brief link 2>/dev/null | awk '{print $1}'); do
 	esac
 done
 
-# CPU temperature in degrees C (-1 when no usable thermal zone exists).
-# Prefer a cpu/soc-labelled zone; the first sane zone is a fallback for the
-# msm8916 thermal sysfs, where zone names differ between kernels.
+# Hottest usable thermal zone in degrees C (-1 when none exists).  The
+# MF601 and other msm8916 boards expose several CPU, modem, GPU, camera and
+# PMIC sensors; report the maximum so the TEMP tile shows the hottest point.
 cpu_temp=-1
 for z in /sys/class/thermal/thermal_zone*; do
 	[ -r "$z/temp" ] || continue
 	t=$(cat "$z/temp" 2>/dev/null)
 	case "$t" in ''|*[!0-9]*) continue ;; esac
 	[ "$t" -ge 1000 ] && [ "$t" -le 150000 ] || continue
-	cpu_temp=$((t / 1000))
-	case "$(cat "$z/type" 2>/dev/null)" in *cpu*|*CPU*|*soc*|*SOC*) break ;; esac
+	t=$((t / 1000))
+	if [ "$cpu_temp" -lt 0 ] || [ "$t" -gt "$cpu_temp" ]; then
+		cpu_temp=$t
+	fi
 done
 
-# Data traffic: compare byte counters to the previous sample.
+# Data traffic: compare byte counters to the previous sample.  The tile's
+# value is the current combined throughput in bytes/s over the elapsed time
+# between collector runs; arrows still show RX/TX activity.
 rx_now=$(cat /sys/class/net/wwan0/statistics/rx_bytes 2>/dev/null || echo 0)
 tx_now=$(cat /sys/class/net/wwan0/statistics/tx_bytes 2>/dev/null || echo 0)
-rx_prev=$(cat "$RUN/rx_prev" 2>/dev/null || echo "$rx_now")
-tx_prev=$(cat "$RUN/tx_prev" 2>/dev/null || echo "$tx_now")
+case "$rx_now" in ''|*[!0-9]*) rx_now=0 ;; esac
+case "$tx_now" in ''|*[!0-9]*) tx_now=0 ;; esac
+now_ms=$(awk '{ printf "%.0f", $1 * 1000 }' /proc/uptime 2>/dev/null)
+case "$now_ms" in ''|*[!0-9]*) now_ms=0 ;; esac
+prev_ms=0; rx_prev=$rx_now; tx_prev=$tx_now
+if [ -r "$RUN/net_prev" ]; then
+	read -r prev_ms rx_prev tx_prev < "$RUN/net_prev" 2>/dev/null || true
+fi
+case "$prev_ms" in ''|*[!0-9]*) prev_ms=$now_ms ;; esac
+case "$rx_prev" in ''|*[!0-9]*) rx_prev=$rx_now ;; esac
+case "$tx_prev" in ''|*[!0-9]*) tx_prev=$tx_now ;; esac
+rx_delta=$((rx_now - rx_prev)); [ "$rx_delta" -ge 0 ] || rx_delta=0
+tx_delta=$((tx_now - tx_prev)); [ "$tx_delta" -ge 0 ] || tx_delta=0
+elapsed_ms=$((now_ms - prev_ms)); [ "$elapsed_ms" -ge 100 ] || elapsed_ms=100
+speed=$(((rx_delta + tx_delta) * 1000 / elapsed_ms))
 rx_active=0; tx_active=0
-[ $((rx_now - rx_prev)) -gt 0 ] 2>/dev/null && rx_active=1
-[ $((tx_now - tx_prev)) -gt 0 ] 2>/dev/null && tx_active=1
+[ "$rx_delta" -gt 0 ] && rx_active=1
+[ "$tx_delta" -gt 0 ] && tx_active=1
+printf '%s %s %s\n' "$now_ms" "$rx_now" "$tx_now" > "$RUN/net_prev"
 echo "$rx_now" > "$RUN/rx_prev"
 echo "$tx_now" > "$RUN/tx_prev"
 
@@ -183,6 +213,7 @@ custom1=$(cfg custom1); custom2=$(cfg custom2)
 	echo "ip=$ipaddr"
 	echo "rx_active=$rx_active"
 	echo "tx_active=$tx_active"
+	echo "speed=$speed"
 	echo "rx=$rx_now"
 	echo "tx=$tx_now"
 	echo "custom1=$custom1"
@@ -222,9 +253,13 @@ mv "$TMP" "$RUN/state"
 	[ "$rint" -ge 1 ] 2>/dev/null || rint=10
 	echo "rotate_interval=$rint"
 	for k in color_top_bg color_top_fg color_mid_bg color_bottom_bg \
-	         color_bottom_fg color_tile_on color_tile_off color_popup_bg \
-	         color_popup_fg; do
-		echo "$k=$(cfg $k)"
+	         color_bottom_fg color_tile_on color_tile_off color_tile_warn \
+	         color_popup_bg color_popup_fg; do
+		v=$(cfg "$k")
+		[ -n "$v" ] || case "$k" in
+			color_tile_warn) v='#f9a825' ;;
+		esac
+		echo "$k=$v"
 	done
 	for k in top_left top_right tile1 tile2 tile3 tile4 bottom1 bottom2; do
 		echo "$k=$(cfg $k)"

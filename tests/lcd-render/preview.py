@@ -37,14 +37,15 @@ def view(iset, extra="", tiles=None, bottom=None, top_left="signal",
 
 
 def state(sim="present", clients="3", rx="1", tx="1", bat="85", chg="0",
-          sms="0", call="0", wifi_mode="AP", wifi_error="0",
-          extra=""):
+          sms="0", call="0", wifi_mode="AP", wifi_error="0", operator="TEST",
+          speed="0", cpu_temp="49", extra=""):
     return (
-        "operator=TEST\nsignal=4\n"
+        f"operator={operator}\nsignal=4\n"
         f"sim={sim}\nwifi_mode={wifi_mode}\nwifi_error={wifi_error}\nclients={clients}\n"
-        f"rx_active={rx}\ntx_active={tx}\n"
+        f"rx_active={rx}\ntx_active={tx}\nspeed={speed}\n"
         f"battery={bat}\ncharging={chg}\n"
-        f"sms_unread={sms}\ncall_active={call}\n" + extra
+        f"sms_unread={sms}\ncall_active={call}\n"
+        f"cpu_temp={cpu_temp}\n" + extra
     )
 
 
@@ -59,7 +60,7 @@ MIDDLE_PAGES = [
 BOTTOM_PAGES = ["ssid,key", "ip,custom1"]
 PAGE_STATE = dict(
     sms="2", call="0",
-    extra=("vpn=on\ncpu_temp=47\nssid=SSID-TEST\nkey=KEY-TEST\n"
+    extra=("vpn=on\nssid=SSID-TEST\nkey=KEY-TEST\n"
            "ip=192.0.2.7\ncustom1=ALPHA\ncustom2=BETA\n"),
 )
 
@@ -183,6 +184,24 @@ CASES = [
           bottom="bottom1=ssid\nbottom2=key\n"),
      state(sms="0", call="0",
            extra="vpn=off\nssid=SSID-TEST\nkey=KEY-TEST\n")),
+    ("52-no-network",
+     view("modern", bottom="bottom1=ssid\nbottom2=key\n"),
+     state(operator="No Network", extra="ssid=SSID-TEST\nkey=KEY-TEST\n")),
+    ("53-no-sim",
+     view("modern", bottom="bottom1=ssid\nbottom2=key\n"),
+     state(operator="No SIM", extra="ssid=SSID-TEST\nkey=KEY-TEST\n")),
+    ("54-ru-no-network",
+     view("modern", lang="ru", bottom="bottom1=ssid\nbottom2=key\n"),
+     state(operator="No Network", extra="ssid=SSID-TEST\nkey=KEY-TEST\n")),
+    ("55-temp-warn",
+     view("modern", tiles=AUX_TILES, bottom="bottom1=ssid\nbottom2=key\n"),
+     state(cpu_temp="65", extra="ssid=SSID-TEST\nkey=KEY-TEST\n")),
+    ("56-temp-hot",
+     view("modern", tiles=AUX_TILES, bottom="bottom1=ssid\nbottom2=key\n"),
+     state(cpu_temp="82", extra="ssid=SSID-TEST\nkey=KEY-TEST\n")),
+    ("57-data-speed",
+     view("modern", bottom="bottom1=ssid\nbottom2=key\n"),
+     state(speed="1536000", extra="ssid=SSID-TEST\nkey=KEY-TEST\n")),
 ]
 
 
@@ -336,10 +355,21 @@ def check_layout_and_states(rendered):
     keyhole = pixel(modern_aux, 16, 47)
     if ((keyhole >> 16) & 0xff) > 100:
         sys.exit("modern VPN shield lost its lock keyhole")
-    if topmost_non_bg(classic_aux, 32, 63, 33, 57, MID_BG) != 40:
-        sys.exit("classic CPU temperature text did not keep its original row")
-    if topmost_non_bg(modern_aux, 32, 63, 33, 57, MID_BG) != 43:
-        sys.exit("modern CPU temperature text is not at the expected row")
+    if topmost_non_bg(classic_aux, 32, 63, 33, 57, MID_BG) != 34:
+        sys.exit("classic CPU temperature icon is not at the expected row")
+    if topmost_non_bg(modern_aux, 32, 63, 33, 57, MID_BG) != 37:
+        sys.exit("modern CPU temperature icon is not at the expected row")
+    if not tile_has(classic_aux, 1, TILE_ON) or not tile_has(modern_aux, 1, TILE_ON):
+        sys.exit("healthy temperature icon/value is not green")
+    if not tile_has(rendered["55-temp-warn"], 1, 0xf9a825):
+        sys.exit("warm temperature icon/value is not yellow")
+    if not tile_has(rendered["56-temp-hot"], 1, TILE_OFF):
+        sys.exit("hot temperature icon/value is not red")
+    speed_bbox = non_bg_bbox(rendered["57-data-speed"], 64, 95, 62, 74, MID_BG)
+    if speed_bbox is None:
+        sys.exit("network speed value is missing")
+    if speed_bbox[0] < 64 or speed_bbox[1] > 95:
+        sys.exit(f"network speed value spills across its tile: {speed_bbox}")
 
     charging = rendered["03-charging-rx"]
     if not has_bright(charging, 96, 127, 33, 78, 250):
@@ -438,33 +468,34 @@ def check_layout_and_states(rendered):
     def check_clean_top(name):
         data = rendered[name]
         band = band_colour(data)
-        for y in range(0, 12):
+        for y in range(0, 11):
             for x in range(30, 128):
                 if pixel(data, x, y) != band:
                     sys.exit(f"{name}: unexpected alert plate at {x},{y}")
-        bbox = non_bg_bbox(data, 64, 123, 12, 31, band)
+        bbox = non_bg_bbox(data, 32, 127, 11, 31, band)
         if bbox is None:
             sys.exit(f"{name}: operator text is missing")
         minx, maxx, miny, maxy = bbox
-        if not 12 <= miny <= 13:
+        if not 11 <= miny <= 13:
             sys.exit(f"{name}: operator text starts on row {miny}, expected 12")
         if maxx - minx < 12 or maxy - miny < 5:
             sys.exit(f"{name}: operator text is missing or clipped")
-        if abs((minx + maxx) / 2 - 93.5) > 4:
-            sys.exit(f"{name}: operator text is not centred in its 60px zone")
+        if abs((minx + maxx) / 2 - 79.5) > 4:
+            sys.exit(f"{name}: operator text is not centred in its 96px zone")
 
     def check_operator_below(name, signal_left=True):
         data = rendered[name]
         band = band_colour(data)
         visible = contrast(band, 0xffffff) >= 3.0
+        x0, x1, centre = (32, 127, 79.5) if signal_left else (64, 123, 93.5)
         if visible:
-            bbox = non_bg_bbox(data, 64, 123, 16, 31, band)
+            bbox = non_bg_bbox(data, x0, x1, 16, 31, band)
             if bbox is None:
                 sys.exit(f"{name}: operator text below the alert plate is missing")
             minx, maxx, miny, maxy = bbox
             if not 16 <= miny <= 19 or maxy - miny < 5 or maxx - minx < 12:
                 sys.exit(f"{name}: operator text below the alert plate is misplaced")
-            if abs((minx + maxx) / 2 - 93.5) > 4:
+            if abs((minx + maxx) / 2 - centre) > 4:
                 sys.exit(f"{name}: lower operator text is not centred")
             if signal_left and not has_bright(data, 3, 29, 3, 24, 200):
                 sys.exit(f"{name}: signal bars are missing next to the alert plate")
@@ -634,6 +665,9 @@ def check_layout_and_states(rendered):
     check_clipped_left_label("46-top-left-ip-sms", "192.168.8.123", "SMS 2")
     check_call_badge("47-top-left-ssid-call", "CALL", signal_left=False)
     check_clipped_left_label("47-top-left-ssid-call", "SSID-TEST", "CALL")
+    check_clean_top("52-no-network")
+    check_clean_top("53-no-sim")
+    check_clean_top("54-ru-no-network")
 
 def main():
     rendered = {}
