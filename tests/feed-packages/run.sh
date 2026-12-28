@@ -122,25 +122,47 @@ index_version() { # index_version <index.json> <name>
 manifest_version() { # manifest_version <Packages.manifest> <name>
 	awk -v n="$2" '/^Package: / { name = substr($0, 10) } /^Version: / { if (name == n) { print substr($0, 10); exit } }' "$1"
 }
+# Check one package in every per-feed index/manifest pair; the shared feed
+# has several category directories (base, luci, packages, ...), and find
+# order is not guaranteed to put base first.
+feed_has_package() { # feed_has_package <stage> <name> <want-version>
+	local stage="$1" name="$2" want="$3" index dir manifest got
+	while IFS= read -r index; do
+		got=$(index_version "$index" "$name")
+		[ "$got" = "$want" ] || continue
+		dir=${index%/index.json}
+		manifest="$dir/Packages.manifest"
+		[ -f "$manifest" ] || continue
+		got=$(manifest_version "$manifest" "$name")
+		[ "$got" = "$want" ] || continue
+		if [ -n "$(find "$dir" -maxdepth 1 -type f -name "$name-$want.apk" -size +0c -print -quit)" ]; then
+			return 0
+		fi
+	done < <(find "$stage" -type f -name index.json -path '*/bin/packages/*' 2>/dev/null)
+	return 1
+}
 verify_feed() {
-	local stage="$1" index manifest name want got
-	index=$(find "$stage" -type f -name index.json -path '*bin/packages/*' | head -1)
-	[ -n "$index" ] || { printf 'no index.json under %s\n' "$stage"; return 1; }
-	manifest=$(find "$stage" -type f -name Packages.manifest -path '*bin/packages/*' | head -1)
-	[ -n "$manifest" ] || { printf 'no Packages.manifest under %s\n' "$stage"; return 1; }
+	local stage="$1" name want index dir
+	[ -n "$(find "$stage" -type f -name index.json -path '*/bin/packages/*' | head -1)" ] \
+		|| { printf 'no index.json under %s\n' "$stage"; return 1; }
 	for name in lcd-dashboard luci-app-lcd-dashboard luci-app-battery; do
 		want=$(pkg_version "$name")
-		got=$(index_version "$index" "$name")
-		[ "$got" = "$want" ] || { printf '%s: index.json %s, want %s\n' "$name" "${got:-missing}" "$want"; return 1; }
-		got=$(manifest_version "$manifest" "$name")
-		[ "$got" = "$want" ] || { printf '%s: manifest %s, want %s\n' "$name" "${got:-missing}" "$want"; return 1; }
-		[ -n "$(find "$stage" -type f -name "$name-$want.apk" -size +0c | head -1)" ] \
-			|| { printf '%s: no non-empty .apk for %s\n' "$name" "$want"; return 1; }
+		feed_has_package "$stage" "$name" "$want" \
+			|| { printf '%s: missing or mismatched index/manifest/.apk (want %s)\n' "$name" "$want"; return 1; }
 	done
-	[ -n "$(index_version "$index" uci-usb-gadget)" ] \
-		|| { printf 'uci-usb-gadget missing from index.json\n'; return 1; }
-	[ -n "$(find "$stage" -type f -name 'uci-usb-gadget-*.apk' -size +0c | head -1)" ] \
+	[ -n "$(find "$stage" -type f -path '*/bin/packages/*' -name 'uci-usb-gadget-*.apk' -size +0c | head -1)" ] \
 		|| { printf 'uci-usb-gadget: no non-empty .apk\n'; return 1; }
+	local found=0
+	while IFS= read -r index; do
+		if [ -n "$(index_version "$index" uci-usb-gadget)" ]; then
+			dir=${index%/index.json}
+			if find "$dir" -maxdepth 1 -type f -name 'uci-usb-gadget-*.apk' -size +0c | grep -q .; then
+				found=1
+				break
+			fi
+		fi
+	done < <(find "$stage" -type f -name index.json -path '*/bin/packages/*' 2>/dev/null)
+	[ "$found" -eq 1 ] || { printf 'uci-usb-gadget missing from index.json\n'; return 1; }
 	return 0
 }
 
@@ -167,13 +189,11 @@ if [ "$SELF_CHECK" -eq 1 ]; then
 	# Static mutant: drop luci-app-battery from the workflow.
 	mutant_wf=$(mktemp /tmp/feed-packages-wf.XXXXXX)
 	sed 's/ lcd-dashboard luci-app-lcd-dashboard luci-app-battery; do/ lcd-dashboard luci-app-lcd-dashboard; do/; /package\/msm8916\/luci-app-battery\/compile/d' "$WF" > "$mutant_wf"
-	mutant_fail=$fail
-	if static_suite "$mutant_wf" > /dev/null 2>&1; then
+	if ( static_suite "$mutant_wf" ) > /dev/null 2>&1; then
 		bad "workflow without luci-app-battery accepted"
 	else
 		ok "workflow without luci-app-battery rejected"
 	fi
-	fail=$mutant_fail
 	rm -f "$mutant_wf"
 
 	# Synthetic staged feed: index.json, Packages.manifest and .apk files.
