@@ -583,7 +583,7 @@ These devices run hot in a small enclosure, and the modem's behaviour is sensiti
 * **CPU OPP cap** — the top 998.4 MHz operating point is removed, so the CPUs run at up to **800 MHz** (matching Android's cap on these parts).
 * **Wi-Fi + PMIC thermal mitigation (HMUF02-V5)** — the `wcn36xx` driver exposes a cooling device that throttles the Wi-Fi transmit path, and the PMIC's thermal zone is bound to the CPU cooling device. Trips are triggered from the CPU cluster sensor, mirroring Android's `thermal-engine` "wlan" action.
 * **Battery and charge limit (mifib-v12, mf800b, jz02, mifid, jz08c-v50, mf800b-lcd)** — the PM8916 fuel gauge and charger are enabled (capacity, honest charge status; temperature where the PCB wires a thermistor, `mf800b-lcd` reports `-ENODATA`) and charging is capped at **85 %** (resume at 80 %) to spare the cell.  A LuCI page, a battery LED monitor and `battery-ctl` ship in `luci-app-battery`.  See **[`Docs/BATTERY.md`](Docs/BATTERY.md)**.
-* **Power button (mifib-v12, mf800b, jz02, mf800b-lcd)** — a long press powers off (or reboots cleanly while plugged in); `mf800b-lcd` restarts after a USB-powered poweroff, so unplug USB first if it must stay off. A double press reboots. See **[`Docs/POWER_BUTTON.md`](Docs/POWER_BUTTON.md)**.
+* **Power button (mifib-v12, mf800b, jz02, mf800b-lcd)**: a long press powers off (or reboots cleanly while plugged in); `mf800b-lcd` restarts after a USB-powered poweroff, so unplug USB first if it must stay off. A double press reboots. See **[`Docs/POWER_BUTTON.md`](Docs/POWER_BUTTON.md)**.
 
 ```bash
 # Inspect the thermal zones and their cooling devices

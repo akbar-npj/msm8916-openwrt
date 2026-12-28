@@ -6,17 +6,17 @@ and no discrete status LEDs.
 
 ## Owner guide
 
-Start here. The rest of this page is hardware and bench detail; the
-sections below cover identifying the board, upgrading, day-to-day use,
-recovery and LTE troubleshooting.
+The sections below cover identifying the board, upgrading,
+day-to-day use, recovery and LTE troubleshooting. The rest of this
+page is hardware and bench detail.
 
 ### Identify your board and download the right file
 
 Three names identify this board:
 
-- `mf800b-lcd` — the build alias and download prefix
-- `generic-mf800b-lcd` — the OpenWrt device profile
-- `mf800b-lcd,generic` — the board compatible reported at runtime
+- `mf800b-lcd`: the build alias and download prefix
+- `generic-mf800b-lcd`: the OpenWrt device profile
+- `mf800b-lcd,generic`: the board compatible reported at runtime
 
 Stock product names alone (H807 Pro, MF800B-E) do not identify a safe
 image: plain `mf800b` is a different target with a different device
@@ -31,14 +31,14 @@ and panel identifiers in the hardware notes below instead.
 
 Two different downloads exist, and they are not interchangeable:
 
-- **OpenWrt upgrade** — the `*-squashfs-sysupgrade.bin` file, for a
+- OpenWrt upgrade: the `*-squashfs-sysupgrade.bin` file, for a
   device already running OpenWrt.
-- **Stock migration** — `firmware.zip` plus `flash.sh`, for a device
+- Stock migration: `firmware.zip` plus `flash.sh`, for a device
   still on stock Android. `firmware.zip` contains bootloader blobs and
   is only one part of the migration set: the migration also needs the
   matching `recovery-mf800b-lcd.img` in the same directory.
 
-**Stop condition (checked 2026-12-28):** the latest release,
+Stop condition, checked 2026-12-28: the latest release,
 `v25.12.7-r1`, is marked production on GitHub and supplies an LCD
 sysupgrade file, but omits `recovery-mf800b-lcd.img`. Its flasher asks
 for the missing asset and stops. Do not substitute a sibling file
@@ -51,26 +51,25 @@ backups of the original device's stock and radio data private.
 
 ### Choose the right upgrade or reset
 
-- **Keep settings** — LuCI **System → Firmware Upgrade** with
+- Keep settings: LuCI **System → Firmware Upgrade** with
   *Keep settings and retain the current configuration* checked, or
   `sysupgrade <file>` by hand. Settings survive.
-- **Clean upgrade** — same file with the keep-settings choice
+- Clean upgrade: same file with the keep-settings choice
   unchecked (`sysupgrade -n`). Configuration is wiped.
-- **Factory reset** — restores factory defaults; this is not a
+- Factory reset: restores factory defaults; this is not a
   firmware update.
-- **Stock migration** — the `firmware.zip` / `flash.sh` procedure
+- Stock migration: the `firmware.zip` / `flash.sh` procedure
   above. Destructive and only for stock devices.
 
 Keep settings, a clean upgrade, factory reset and stock migration
 have different effects; pick the one that matches the problem. Back
 up OpenWrt settings before upgrading, and never use `sysupgrade -F`
-to override a board mismatch — a mismatch means the wrong file.
+to override a board mismatch: a mismatch means the wrong file.
 
 Package reinstall is separate from firmware upgrades: PR #277 merged
-the LCD and battery packages into the shared feed, but at the audit
-the promoted and exact `v25.12.7-r1` feeds still lacked the three
-apps. Do not promise package availability in a release until the
-objects are published.
+the LCD and battery packages into the shared feed, but the promoted
+and exact `v25.12.7-r1` feeds still lacked the three apps. Do not
+promise package availability until the packages are published.
 
 ### Use it day to day
 
@@ -106,11 +105,11 @@ the Wi-Fi key, so hide it before posting screenshots.
 Three environments use the reset button and the same
 `192.168.10.1` address, and they are not the same thing:
 
-- **Normal OpenWrt** — `https://192.168.8.1`.
-- **OpenWrt pre-init failsafe** — `192.168.10.1`, reached by
+- Normal OpenWrt: `https://192.168.8.1`.
+- OpenWrt pre-init failsafe: `192.168.10.1`, reached by
   pressing the reset button during OpenWrt's pre-init window.
   See [Failsafe](../Failsafe/README.md).
-- **p17 recovery image** — also `192.168.10.1`, entered by holding
+- p17 recovery image: also `192.168.10.1`, entered by holding
   the reset button at power-on; GPIO 23, active-low, is the
   bootloader recovery key. See [Recovery](../RECOVERY/README.md).
 
@@ -128,15 +127,15 @@ failover for this board targets fastboot.
 ### Troubleshoot LTE and prepare a report
 
 Insert the SIM before boot. Attach and retry are tested; hot-swap
-is not supported — this board has no `sim_hotplug` node for the
+is not supported: this board has no `sim_hotplug` node for the
 shared live-swap service. Check USB access, the SIM, carrier/APN
 and modem status before recommending a reflash. APN guidance is
 in [Custom SIM Carrier Installation](../../README.md#custom-sim-carrier-installation);
 the board-specific retry sign-off is in [Sign-off status](#sign-off-status).
 
 The [Post-flash user settings](#post-flash-user-settings) list is
-one owner's optional choices, not required defaults: DoH, disabling
-IPv6 and Wi-Fi tuning are examples only.
+one owner's optional choices. DoH, disabling IPv6 and Wi-Fi tuning
+are examples only.
 
 For a report, include the board ID, image or revision and the
 relevant state transitions, with identifiers, credentials, Wi-Fi
