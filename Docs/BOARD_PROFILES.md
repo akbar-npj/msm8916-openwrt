@@ -62,6 +62,9 @@ Fields:
 `msm89xx/base-files/usr/share/board-profiles.sh`. `check` validates the
 manifests against `diffconfigs/`, `msm8916.mk`, the DTS patches and the
 generated database; run it through `tests/board-profiles/run.sh --self-check`.
+`packages` prints the normalized package union for all boards (with `-pkg`
+removal tokens applied), the input for a future shared rootfs;
+`packages --board <alias>` prints one board's raw list.
 
 ## Runtime query
 

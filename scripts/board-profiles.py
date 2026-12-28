@@ -452,6 +452,30 @@ def cmd_generate(root):
     return 0
 
 
+def cmd_packages(root, board):
+    manifests, errors = validate_all(root)
+    if errors:
+        cmd_check(root)
+        return 1
+    if board:
+        if board not in manifests:
+            print("board-profiles: unknown board %r" % board, file=sys.stderr)
+            return 1
+        for pkg in manifests[board].get("packages", []):
+            print(pkg)
+        return 0
+    selected = set()
+    for alias in manifests:
+        for pkg in manifests[alias].get("packages", []):
+            if pkg.startswith("-"):
+                selected.discard(pkg[1:])
+            else:
+                selected.add(pkg)
+    for pkg in sorted(selected):
+        print(pkg)
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", default=ROOT, help="repository root")
@@ -459,12 +483,16 @@ def main():
     sub.add_parser("check", help="validate manifests and generated profile database")
     sub.add_parser("write", help="regenerate the runtime profile database")
     sub.add_parser("generate", help="print the generated profile database")
+    pkg = sub.add_parser("packages", help="print a board package list or the shared union")
+    pkg.add_argument("--board", help="print this board's packages instead of the union")
     args = parser.parse_args()
     root = os.path.abspath(args.root)
     if args.cmd == "check":
         return cmd_check(root)
     if args.cmd == "write":
         return cmd_write(root)
+    if args.cmd == "packages":
+        return cmd_packages(root, args.board)
     return cmd_generate(root)
 
 

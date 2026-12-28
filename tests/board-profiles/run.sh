@@ -116,6 +116,30 @@ PY
     done < "$boards"
 }
 
+t_package_union() {
+    setup
+    local out
+    out="$(python3 "$GEN" --root "$ROOT" packages 2>/dev/null)"
+    for pkg in ufi-voice lcd-dashboard luci-app-battery qcom-time-daemon ip-full; do
+        printf '%s\n' "$out" | grep -qx "$pkg" \
+            && ok "shared package union includes $pkg" \
+            || bad "shared package union includes $pkg"
+    done
+    if printf '%s\n' "$out" | grep -q '^-'; then
+        bad "shared package union has no removal tokens"
+    else
+        ok "shared package union has no removal tokens"
+    fi
+    out="$(python3 "$GEN" --root "$ROOT" packages --board mf601stc-v02 2>/dev/null)"
+    printf '%s\n' "$out" | grep -qx -- '-ip-tiny' &&
+    printf '%s\n' "$out" | grep -qx 'ip-full' \
+        && ok "per-board packages preserve removal tokens" \
+        || bad "per-board packages preserve removal tokens" "$out"
+    python3 "$GEN" --root "$ROOT" packages --board no-such-board >/dev/null 2>&1
+    [ "$?" -eq 1 ] && ok "unknown board package query exits 1" \
+        || bad "unknown board package query exits 1"
+}
+
 t_compat_fallback() {
     setup
     rm -f "$BOARD_NAME_FILE"
@@ -190,6 +214,7 @@ run_suite() {
     t_validate
     t_cli_identity_and_features
     t_compat_fallback
+    t_package_union
     t_runtime_defaults
     t_unknown_board_and_usage
     t_show
