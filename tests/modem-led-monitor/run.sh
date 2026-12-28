@@ -260,6 +260,16 @@ load_daemon() {
     export PING_FAIL_ALL="" PING_FAIL_TARGETS="" PING_FAIL_DEV="" PING_REQUIRE_DEV="" PS_STATE=""
     export UBUS_JSON="$TMP/ubus.json" JSONFILTER_LOG="$TMP/jsonfilter.log"
     export CALLS="$TMP/calls" PING_LOG="$TMP/ping.log" LOG="$TMP/log" UCI_FILE="$TMP/uci"
+    export BOARD_PROFILE_DB="$ROOT/msm89xx/base-files/usr/share/board-profiles.sh"
+    export BOARD_NAME_FILE="$TMP/board_name"
+    export BOARD_COMPAT_FILE="$TMP/compat"
+    printf 'hmuf02v5,250605v0s\n' > "$BOARD_NAME_FILE"
+    : > "$BOARD_COMPAT_FILE"
+    cat > "$TMP/bin/board-profile" <<EOF
+#!/bin/sh
+exec sh "$ROOT/msm89xx/base-files/usr/bin/board-profile" "\$@"
+EOF
+    chmod +x "$TMP/bin/board-profile"
     MODEM_LED_MONITOR_LIB_ONLY=1 . "$UM"
     NET_SYS="$TMP/net"
     DATA_IF="wwan0"

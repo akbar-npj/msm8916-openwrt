@@ -29,6 +29,7 @@
     "luci-app-led-setup"
   ],
   "features": [
+    "modem_keepalive",
     "qcom_time",
     "sim_hotplug"
   ],

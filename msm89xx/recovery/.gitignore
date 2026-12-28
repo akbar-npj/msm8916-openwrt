@@ -27,3 +27,5 @@ irfs/usr/sbin/lcd-dashboard
 irfs/etc/rc.button/power
 irfs/sbin/pwrkey-monitor
 irfs/usr/sbin/lcd-control
+irfs/usr/bin/board-profile
+irfs/usr/share/board-profiles.sh

@@ -273,15 +273,19 @@ install_dashboard() {
 # timeout and rc.button/power only needs board_name + missing uci for --msg
 # lang (ignored).
 install_power() {
-    local f rel
-    for rel in etc/rc.button/power sbin/pwrkey-monitor usr/sbin/lcd-control; do
+    local f rel mode
+    for rel in etc/rc.button/power sbin/pwrkey-monitor usr/sbin/lcd-control \
+               usr/bin/board-profile usr/share/board-profiles.sh; do
         f="$REPO_DIR/msm89xx/base-files/$rel"
         [ -f "$f" ] || die "missing recovery power script: $f"
         mkdir -p "$(dirname "$IRFS/$rel")"
         cp "$f" "$IRFS/$rel"
-        chmod 755 "$IRFS/$rel"
+        case "$rel" in
+            usr/share/*) chmod 644 "$IRFS/$rel" ;;
+            *) chmod 755 "$IRFS/$rel" ;;
+        esac
     done
-    msg "Installed recovery LCD power scripts (pwrkey-monitor, rc.button/power, lcd-control)"
+    msg "Installed recovery LCD power scripts and board profile database"
 }
 
 # Pack: initramfs -> gzip -> ANDROID! header of the production boot image.

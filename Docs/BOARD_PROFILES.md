@@ -53,7 +53,7 @@ Fields:
 - `features` — runtime capabilities consumed by the profile helper:
   `battery`, `lcd`, `voice`, `qmi_raw`, `qmi_utils`, `qcom_time`,
   `sim_hotplug`, `sim_select`, `modem_autoconnect`,
-  `modem_factory_mode_fix`.
+  `modem_factory_mode_fix`, `modem_keepalive`.
 - `gpt` — eMMC sector count and whether the 17-partition recovery layout is
   used.
 - `boot` — lk2nd boot key/failover and whether stock `sbl1`/`rpm` are kept.

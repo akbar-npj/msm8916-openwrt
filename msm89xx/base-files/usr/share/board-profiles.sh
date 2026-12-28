@@ -36,7 +36,7 @@ board_profile_load() {
             BP_DTS='msm8916-generic-hmuf02v5'
             BP_COMPATIBLES='hmuf02v5,250605v0s hmu05,250605v0s'
             BP_PACKAGES='msm89xx-scripts wpad-basic-wolfssl rmtfs uci-usb-gadget block-mount f2fs-tools tar msm-firmware-dumper reboot-edl qcom-carrier-autocfg qcom-time-daemon 464xlat kmod-nat46 diag-efs diag-logtool msm89xx-firmware-upgrade luci-app-update-notify luci-app-led-setup'
-            BP_FEATURES='qcom_time sim_hotplug'
+            BP_FEATURES='modem_keepalive qcom_time sim_hotplug'
             BP_GPT_SECTORS='7634944'
             BP_GPT_RECOVERY='1'
             BP_HOSTNAME='hmuf02v5'

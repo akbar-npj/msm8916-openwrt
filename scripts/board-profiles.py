@@ -41,6 +41,7 @@ KNOWN_FEATURES = {
     "sim_select",
     "modem_autoconnect",
     "modem_factory_mode_fix",
+    "modem_keepalive",
 }
 
 PACKAGE_FEATURES = [
