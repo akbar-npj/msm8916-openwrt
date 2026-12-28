@@ -1937,3 +1937,37 @@ changed):
   `volte-setup` IMS EFS items when `ufi-voice` VoLTE is enabled. Remaining
   feedback items not changed here are recorded in the PR audit: MPSS auth
   retry script, watchdog SSR retry/board default, and diag_efs 0x7d escaping.
+
+### T44 — 2026-12-28: rebuilt 25.12.7-r1 build, release assets and MF601 smoke test
+
+- Release build `52197210476` on `main` (`39f1cb36`, PR #265 build fixes)
+  succeeded for all 14 boards and published `v25.12.7-r1` (106 assets). The
+  first two attempts failed on the stale patch 889 DTS hunk header (515 vs
+  520 lines) and the `ip-full`/`ip-tiny` conflict; PR #265 fixed both (also
+  verified locally with kernel `cpp`+`dtc` and OpenWrt `make defconfig`).
+- Downloaded release assets verified: 14 sysupgrade images, MF601 `flash.sh`
+  with required recovery preflight, MF601 firmware zip containing only
+  `aboot.mbn`/`hyp.mbn`/`tz.mbn`, and frozen `recovery-mf601stc-v02.img`
+  `4318bb32…`; all hashes match `sha256sums`.
+- Installed the rebuilt `25.12.7-r1` on the MF601 bench unit with
+  `sysupgrade -n` of the release sysupgrade image
+  (`b66545c6…`). Stock bootloaders and radio were not touched: live
+  `sbl1` `25c52297…` and `rpm` `490cf353…` match
+  `/home/shaanair/mf601-ci-flash/saved/{sbl1,rpm}.bin`; `tz`/`hyp`/`aboot`
+  stayed at their existing hashes.
+- First boot (`48a81834-59f7-4fe5-8b99-cb54920ecac5`) verified: version
+  `25.12.7-r1`; battery `voltage_max_design=4350000`,
+  `constant_charge_voltage_max=4200000`, health `Good`; `lcd-dashboard` r8
+  with `layout=compact` in UCI and `/var/run/lcd-dashboard/view`; `ip-full`
+  installed and `/sbin/ip -> /usr/libexec/ip-full` (no `ip-tiny`),
+  `kmod-nf-conntrack-netlink` installed, `qcom-carrier-autocfg` r20; Wi-Fi AP
+  `OpenWrt`, USB `usb0`/`br-lan` up; no panic/Oops/real WARN in `dmesg`.
+- Plain `sync; reboot` returned cleanly as boot id
+  `0240ab4c-3768-4933-8f9a-6dc4fa26ae49` (about 44 s uptime at first SSH);
+  `sbl1`/`rpm` hashes unchanged, battery/compact settings persisted, pstore
+  previous-boot console had no panic/Oops.
+- Cellular data could not be verified with the bench BSNL/CellOne test SIM:
+  ModemManager reports `state: searching` with LTE
+  `no-cells-in-location-area` network rejection; the #261 fix did re-enable
+  the modem after the power cycle (`disabled -> enabling -> searching`).
+  Modem signal was present (LTE RSSI -84 dBm, RSRQ -14 dB, SNR 7.4 dB).

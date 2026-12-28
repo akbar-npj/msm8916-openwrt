@@ -2,11 +2,12 @@
 
 ## v25.12.7-r1 (2026-12-28, rebuilt) — built from `main`
 
-> 🔄 **This `r1` test release was rebuilt on 2026-12-28** with every fix merged
-> since the first `r1` build (#256, #258, #259, #260). Devices that installed
-> the earlier `r1` test build report the same version, so they will not be
-> offered an automatic upgrade — reflash them manually. Devices on
-> `25.12.6-r10` receive this rebuild normally.
+> 🔄 **This `r1` release was rebuilt on 2026-12-28** with every fix merged
+> since the first `r1` build (#256, #258, #259, #260) and promoted as the
+> production release. Devices that installed the earlier `r1` build report
+> the same version, so they will not be offered an automatic upgrade —
+> reflash them manually. Devices on `25.12.6-r10` receive this rebuild
+> normally.
 >
 > **MF601STC_V02 (`mf601stc-v02`) bootloader requirement:** keep the unit's own
 > stock `sbl1` and `rpm`. MF601 `flash.sh --mode migrate` saves them before

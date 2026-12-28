@@ -9,12 +9,15 @@ partitions. Latest bench check (2026-12-28): the unit ran 17 h 34 m with
 `bootstatus=0`, zero panic/Oops/WARNING signatures in the current boot, and
 live `sbl1`/`rpm` hashes matching the saved stock copies; the
 hardware-verified `recovery-mf601stc-v02.img` (`4318bb32…`) is included in the
-release assets. The historical incident record and earlier stability testing
-are kept below unchanged (§19.4 records the 2026-12-28 update). The
-first-boot-reset root cause was the QCOM interconnect provider left enabled on
-the main-port branch, see §17 and `MF601STC_V02_PORTING_PROGRESS.md`. This
-document records every test run so the next session can resume without
-repeating work.
+release assets. The rebuilt `25.12.7-r1` release was then installed on the
+same bench unit with `sysupgrade -n` (stock `sbl1`/`rpm` untouched) and passed
+boot + clean-reboot smoke checks with the 4.20 V charge target / 4.35 V design
+ceiling (`HEALTH=Good`), compact 128×104 LCD layout, and `ip-full` installed
+(T44). The historical incident record and earlier stability testing are kept
+below unchanged (§19.4 records the 2026-12-28 updates). The first-boot-reset
+root cause was the QCOM interconnect provider left enabled on the main-port
+branch, see §17 and `MF601STC_V02_PORTING_PROGRESS.md`. This document records
+every test run so the next session can resume without repeating work.
 
 Build codename: `mf601stc-v02` · patch 889 (board DTS) + 890 (peripheral
 carve-out). Branch: `test/mf601stc-v02`.
