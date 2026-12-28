@@ -1930,7 +1930,8 @@ changed):
   makes `pm8916_lbc` use `constant-charge-voltage-max-microvolt`, so MF601
   keeps the 4.20 V charge target with a 4.35 V design/health ceiling. PBL
   `FORCE_USB_BOOT`/`FB` test-pad EDL entry documented, `kmod-nf-conntrack-netlink=y`
-  and `ip-full` enabled, a compact 128×104 `lcd-dashboard` layout added and
+  enabled and `ip-full` selected in place of the default `ip-tiny` variant,
+  a compact 128×104 `lcd-dashboard` layout added and
   selected by default on MF601 for the M9S-LCD bezel, and generic/unknown
   carrier MCFG handling now activates the official `Gen_3GPP` profile plus
   `volte-setup` IMS EFS items when `ufi-voice` VoLTE is enabled. Remaining
