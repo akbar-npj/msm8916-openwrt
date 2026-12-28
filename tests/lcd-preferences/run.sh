@@ -144,11 +144,11 @@ if [ "$SELF_CHECK" -eq 1 ]; then
 	printf '\n== self-check (mutants must be caught) ==\n'
 	# Each mutant drops the PKG_UPGRADE guard from one script, so the
 	# upgrade overwrites that script's values again.
-	mutant() { # mutant <name> <which:94|95>
-		local name="$1" which="$2" src file
+	mutant() { # mutant <name> <which:94|95> <sed expression>
+		local name="$1" which="$2" expr="$3" src file
 		if [ "$which" = "94" ]; then src="$SRC94"; else src="$SRC95"; fi
 		file=$(mktemp /tmp/lcd-preferences-mutant.XXXXXX)
-		sed '/^\[ "\${PKG_UPGRADE:-}" = 1 \] && exit 0$/d' "$src" > "$file"
+		sed "$expr" "$src" > "$file"
 		if grep -q 'PKG_UPGRADE' "$file"; then
 			bad "$name (guard still present)"
 			rm -f "$file"
@@ -166,8 +166,10 @@ if [ "$SELF_CHECK" -eq 1 ]; then
 		fi
 		rm -f "$file"
 	}
-	mutant "94-lcd-colour-order guard removed" 94
-	mutant "95-lcd-control-mf800b-lcd guard removed" 95
+	mutant "94-lcd-colour-order guard removed" 94 \
+		's/; \[ "\${PKG_UPGRADE:-}" = 1 \] && exit 0//'
+	mutant "95-lcd-control-mf800b-lcd guard removed" 95 \
+		's/ && \[ "\${PKG_UPGRADE:-}" != 1 \]//'
 fi
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
