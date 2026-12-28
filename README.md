@@ -1,15 +1,57 @@
 # OpenWrt for Qualcomm Snapdragon 410 (MSM8916) 4G LTE USB Sticks & Modems
 
-[![OpenWrt Version](https://img.shields.io/badge/OpenWrt-25.12.6-blue.svg)](https://openwrt.org/)
-[![Kernel](https://img.shields.io/badge/Linux_Kernel-6.12-green.svg)](https://kernel.org/)
+[![OpenWrt Version](https://img.shields.io/badge/OpenWrt-25.12.7-blue.svg)](https://openwrt.org/)
+[![Kernel](https://img.shields.io/badge/Linux_Kernel-6.12.122-green.svg)](https://kernel.org/)
 [![Architecture](https://img.shields.io/badge/Arch-aarch64-orange.svg)](https://en.wikipedia.org/wiki/AArch64)
 [![License](https://img.shields.io/badge/License-GPL--2.0-lightgrey.svg)](LICENSE)
+[![Latest Release](https://img.shields.io/github/v/release/akbar-npj/msm8916-openwrt?label=Release&color=2ea44f)](https://github.com/akbar-npj/msm8916-openwrt/releases/latest)
+
+<p align="right">
+  <a href="https://github.com/akbar-npj/msm8916-openwrt/releases/latest">
+    <img src="https://img.shields.io/github/v/release/akbar-npj/msm8916-openwrt?display_name=tag&label=Download%20latest&style=for-the-badge&color=2ea44f" alt="Download latest release">
+  </a>
+</p>
 
 A production-ready, fully open-source OpenWrt port for Qualcomm Snapdragon 410 (MSM8916 / MSM8939) based 4G LTE USB modems, dongles, and pocket routers.
 
 Features a modern **Linux 6.12 mainline kernel**, **ModemManager 1.24**, **Qualcomm WCN36xx Wi-Fi with WPA3-SAE**, **Bluetooth (BlueZ 5.83 + SPP)**, **USB ConfigFS CDC NCM/ACM**, **mainline CPR CPU-rail scaling**, **true persistent eMMC EXT4 overlay storage**, and working **reboot-to-EDL and reboot-to-Fastboot recovery paths**.
 
 > 📚 **Docs:** [Wiki](https://github.com/akbar-npj/msm8916-openwrt/wiki) · [Build & Flashing Reference](https://github.com/akbar-npj/msm8916-openwrt/wiki/Build-and-Flashing-Reference) · [Architecture](Docs/ARCHITECTURE.md) · [Upstreaming Strategy](Docs/OPENWRT_UPSTREAMING_STRATEGY.md) · [BBR](Docs/BBR_TCP_CONGESTION_CONTROL.md) · [Stock Android Debug Toolkit](Docs/STOCK_ANDROID_SSH_AND_DEBUG_TOOLKIT_GUIDE.md) · [CI/CD Pipelines](Docs/Github%20Actions/README.md) · [LED Setup](Docs/LED_SETUP.md) · [LED hotfix for r8](Docs/LED_HOTFIX.md) · [Printing &amp; scanning](Docs/Printing.md) · [Releasing Firmware](Docs/RELEASING_FIRMWARE.md) · [Releases & Hotfixes](https://github.com/akbar-npj/msm8916-openwrt/wiki/How-Releases-and-Hotfixes-Work) · [Release notes](RELEASE_NOTES.md)
+
+---
+
+## ⬇️ Download Firmware
+
+**Latest production release:** [**OpenWrt 25.12.7-r1**](https://github.com/akbar-npj/msm8916-openwrt/releases/latest) · [All releases](https://github.com/akbar-npj/msm8916-openwrt/releases) · [Release notes](RELEASE_NOTES.md) · [SHA-256 checksums](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/sha256sums)
+
+Every download link below resolves to the **latest release**, so you do not
+need to scroll through the release page's asset list. Download the two
+**fresh install** files for a first-time flash (`firmware.zip` + `flash.sh`,
+keep them in the same directory), or the **OpenWrt upgrade** image for
+`sysupgrade` / LuCI. On r3 and later, *System → Firmware Upgrade* or
+`firmware-upgrade upgrade` can also do the update on-device — see
+[Upgrading from the device](#-upgrading-from-the-device-r3-and-later).
+
+| Board target | Device | Fresh install (stock / EDL) | OpenWrt upgrade |
+| :--- | :--- | :--- | :--- |
+| `hmuf02v5` | HMUF02-V5 | [firmware.zip](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-hmuf02v5-firmware.zip) · [flash.sh](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-hmuf02v5-flash.sh) | [sysupgrade.bin](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-hmuf02v5-squashfs-sysupgrade.bin) |
+| `jz0145` | JZ0145 V33 | [firmware.zip](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-jz0145-firmware.zip) · [flash.sh](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-jz0145-flash.sh) | [sysupgrade.bin](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-jz0145-squashfs-sysupgrade.bin) |
+| `jz02` | JZ02 Battery MiFi | [firmware.zip](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-jz02-firmware.zip) · [flash.sh](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-jz02-flash.sh) | [sysupgrade.bin](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-jz02-squashfs-sysupgrade.bin) |
+| `jz08c-v50` | JZ08C V50 | [firmware.zip](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-jz08c-v50-firmware.zip) · [flash.sh](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-jz08c-v50-flash.sh) | [sysupgrade.bin](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-jz08c-v50-squashfs-sysupgrade.bin) |
+| `mf601stc-v02` | MF601STC_V02 (keep stock `sbl1`/`rpm`) | [firmware.zip](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mf601stc-v02-firmware.zip) · [flash.sh](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mf601stc-v02-flash.sh) | [sysupgrade.bin](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mf601stc-v02-squashfs-sysupgrade.bin) |
+| `mf800b` | Generic MF800B | [firmware.zip](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mf800b-firmware.zip) · [flash.sh](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mf800b-flash.sh) | [sysupgrade.bin](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mf800b-squashfs-sysupgrade.bin) |
+| `mf800b-lcd` | MF800B-LCD | [firmware.zip](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mf800b-lcd-firmware.zip) · [flash.sh](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mf800b-lcd-flash.sh) | [sysupgrade.bin](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mf800b-lcd-squashfs-sysupgrade.bin) |
+| `mifib-v12` | HM-MIFIB-V12 | [firmware.zip](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mifib-v12-firmware.zip) · [flash.sh](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mifib-v12-flash.sh) | [sysupgrade.bin](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mifib-v12-squashfs-sysupgrade.bin) |
+| `mifid` | HM-MIFIB-V18 | [firmware.zip](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mifid-firmware.zip) · [flash.sh](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mifid-flash.sh) | [sysupgrade.bin](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mifid-squashfs-sysupgrade.bin) |
+| `uf02` | UF02 / UF2 | [firmware.zip](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-uf02-firmware.zip) · [flash.sh](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-uf02-flash.sh) | [sysupgrade.bin](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-uf02-squashfs-sysupgrade.bin) |
+| `uf896` | UF896 v1.1 | [firmware.zip](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-uf896-firmware.zip) · [flash.sh](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-uf896-flash.sh) | [sysupgrade.bin](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-uf896-squashfs-sysupgrade.bin) |
+| `ufi001b` | Generic UFI001B | [firmware.zip](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-ufi001b-firmware.zip) · [flash.sh](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-ufi001b-flash.sh) | [sysupgrade.bin](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-ufi001b-squashfs-sysupgrade.bin) |
+| `ufi003` | UFI003 MB V02 | [firmware.zip](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-ufi003-mb-v02-firmware.zip) · [flash.sh](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-ufi003-mb-v02-flash.sh) | [sysupgrade.bin](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-ufi003-mb-v02-squashfs-sysupgrade.bin) |
+| `uz801` | YiMing UZ801 v3 | [firmware.zip](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-yiming-uz801v3-firmware.zip) · [flash.sh](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-yiming-uz801v3-flash.sh) | [sysupgrade.bin](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-yiming-uz801v3-squashfs-sysupgrade.bin) |
+
+> **MF601STC_V02:** `flash.sh --mode migrate` preserves the unit's own stock
+> `sbl1`/`rpm` and restores the radio partitions; see the bootloader requirement
+> below and [`Docs/Boards/MF601STC_V02.md`](Docs/Boards/MF601STC_V02.md).
 
 ---
 
