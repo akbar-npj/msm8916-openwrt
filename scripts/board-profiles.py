@@ -39,6 +39,8 @@ KNOWN_FEATURES = {
     "qcom_time",
     "sim_hotplug",
     "sim_select",
+    "modem_autoconnect",
+    "modem_factory_mode_fix",
 }
 
 PACKAGE_FEATURES = [
@@ -271,14 +273,9 @@ def validate_manifest(alias, doc, root, mk, errors):
     if isinstance(features, list) and ("sim_hotplug" in features) != has_sim_hotplug:
         err("feature sim_hotplug must match the %s DTS" % dts)
 
-    sim_select_gate = ""
-    if os.path.isfile(os.path.join(root, SIM_SELECT)):
-        hit = re.search(r'grep -q "([^"]+)" /proc/device-tree/compatible', read(os.path.join(root, SIM_SELECT)))
-        if hit:
-            sim_select_gate = hit.group(1)
-    has_sim_select = sim_select_gate in compats if sim_select_gate else False
+    has_sim_select = bool(re.search(r'label\s*=\s*"sim_hotdet_gpio"', dts_text))
     if isinstance(features, list) and ("sim_select" in features) != has_sim_select:
-        err("feature sim_select must match the %s gate" % os.path.basename(SIM_SELECT))
+        err("feature sim_select must match the %s SIM switch GPIOs" % dts)
 
 
 def validate_all(root):
@@ -315,6 +312,7 @@ def generate_shell(manifests):
         "    BP_FEATURES=''",
         "    BP_GPT_SECTORS=''",
         "    BP_GPT_RECOVERY=''",
+        "    BP_HOSTNAME=''",
         "    BP_BOOT_KEY_KIND=''",
         "    BP_BOOT_KEY_GPIO=''",
         "    BP_BOOT_KEY_ACTIVE_LOW=''",
@@ -338,6 +336,8 @@ def generate_shell(manifests):
         boot = doc.get("boot", {})
         lines.append("            BP_GPT_SECTORS=%s" % q(str(gpt.get("sectors", ""))))
         lines.append("            BP_GPT_RECOVERY=%s" % q("1" if gpt.get("recovery") else "0"))
+        compat0 = (doc.get("compatibles") or [""])[0]
+        lines.append("            BP_HOSTNAME=%s" % q(compat0.split(",", 1)[0]))
         lines.append("            BP_BOOT_KEY_KIND=%s" % q(boot.get("key_kind", "none")))
         gpio = boot.get("key_gpio")
         lines.append("            BP_BOOT_KEY_GPIO=%s" % q("" if gpio is None else str(gpio)))

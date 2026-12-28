@@ -9,7 +9,8 @@
   ],
   "features": [
     "battery",
-    "lcd"
+    "lcd",
+    "modem_autoconnect"
   ],
   "gpt": {
     "sectors": 7634944,

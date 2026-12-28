@@ -140,7 +140,8 @@ fi
 
 HOSTNAME="$(uci -q get system.@system[0].hostname 2>/dev/null)"
 if [ -z "$HOSTNAME" ] || [ "$HOSTNAME" = "OpenWrt" ]; then
-	BOARD="$(cut -d, -f1 /tmp/sysinfo/board_name 2>/dev/null)"
+	# board_name prefix; hostname is derived from the manifest compatible.
+	BOARD="$(board-profile get hostname 2>/dev/null)"
 	[ -n "$BOARD" ] && uci set system.@system[0].hostname="$BOARD"
 fi
 

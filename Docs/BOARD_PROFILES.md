@@ -49,7 +49,8 @@ Fields:
   DTS and `SUPPORTED_DEVICES`.
 - `features` — runtime capabilities consumed by the profile helper:
   `battery`, `lcd`, `voice`, `qmi_raw`, `qmi_utils`, `qcom_time`,
-  `sim_hotplug`, `sim_select`.
+  `sim_hotplug`, `sim_select`, `modem_autoconnect`,
+  `modem_factory_mode_fix`.
 - `gpt` — eMMC sector count and whether the 17-partition recovery layout is
   used.
 - `boot` — lk2nd boot key/failover and whether stock `sbl1`/`rpm` are kept.
@@ -66,6 +67,7 @@ generated database; run it through `tests/board-profiles/run.sh --self-check`.
 
 ```sh
 board-profile get alias
+board-profile get hostname
 board-profile get device
 board-profile has battery && echo "battery board"
 board-profile features

@@ -48,7 +48,8 @@ root = sys.argv[1]
 for path in sorted(glob.glob(os.path.join(root, 'msm89xx/boards/*.json'))):
     d = json.load(open(path))
     fields = [
-        d['alias'], d['device'], d['model'], d['dts'],
+        d['alias'], d['compatibles'][0].split(',', 1)[0],
+        d['device'], d['model'], d['dts'],
         ' '.join(d['compatibles']), ' '.join(sorted(d['features'])),
         str(d['gpt']['sectors']), '1' if d['gpt']['recovery'] else '0',
         d['boot']['key_kind'],
@@ -59,7 +60,7 @@ for path in sorted(glob.glob(os.path.join(root, 'msm89xx/boards/*.json'))):
     ]
     print('|'.join(fields))
 PY
-    while IFS='|' read -r alias device model dts compats features sectors recovery key_kind key_gpio key_low failover keep; do
+    while IFS='|' read -r alias hostname device model dts compats features sectors recovery key_kind key_gpio key_low failover keep; do
         for compat in $compats; do
             printf '%s\n' "$compat" > "$BOARD_NAME_FILE"
             : > "$BOARD_COMPAT_FILE"
@@ -71,10 +72,11 @@ PY
 
         printf '%s\n' "${compats%% *}" > "$BOARD_NAME_FILE"
         local all_ok=1 field got
-        for field in alias device model dts compatibles features gpt_sectors gpt_recovery \
+        for field in alias hostname device model dts compatibles features gpt_sectors gpt_recovery \
                      boot_key_kind boot_key_gpio boot_key_active_low boot_failover keep_stock_sbl1_rpm; do
             case "$field" in
                 alias) want="$alias" ;;
+                hostname) want="$hostname" ;;
                 device) want="$device" ;;
                 model) want="$model" ;;
                 dts) want="$dts" ;;
@@ -98,7 +100,7 @@ PY
         [ "$all_ok" -eq 1 ] && ok "$alias field queries match manifest"
 
         all_ok=1
-        for feat in battery lcd voice qmi_raw qmi_utils qcom_time sim_hotplug sim_select; do
+        for feat in battery lcd voice qmi_raw qmi_utils qcom_time sim_hotplug sim_select modem_autoconnect modem_factory_mode_fix; do
             case " $features " in *" $feat "*) want_rc=0 ;; *) want_rc=1 ;; esac
             sh "$BP" has "$feat" >/dev/null 2>&1
             rc=$?
@@ -144,7 +146,8 @@ t_show() {
     printf 'mf800b-lcd,generic\n' > "$BOARD_NAME_FILE"
     out="$(sh "$BP" show 2>/dev/null)"
     printf '%s\n' "$out" | grep -qx 'alias=mf800b-lcd' &&
-    printf '%s\n' "$out" | grep -qx 'features=battery lcd' &&
+    printf '%s\n' "$out" | grep -qx 'hostname=mf800b-lcd' &&
+    printf '%s\n' "$out" | grep -qx 'features=battery lcd modem_autoconnect' &&
     printf '%s\n' "$out" | grep -qx 'boot_key_gpio=23' &&
     printf '%s\n' "$out" | grep -qx 'boot_failover=fastboot' \
         && ok "show prints the full profile" \
