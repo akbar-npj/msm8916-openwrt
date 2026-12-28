@@ -16,8 +16,6 @@ set -euo pipefail
 # Variables
 ###############################################################################
 
-TMP_DIFFCONFIG=""
-
 ###############################################################################
 # Directories
 ###############################################################################
@@ -618,26 +616,38 @@ deep_prepare_stamp() {
     " 2>/dev/null || true
 }
 
-# The diffconfigs are seven hand-maintained copies of what is left after the
-# dedup: everything identical across all boards now lives in DEFAULT_PACKAGES
-# (msm89xx/Makefile).  What remains per board is the =m kernel-module block,
-# the busybox/kernel/package option symbols, the failsafe tuning, the device
-# selector, and genuinely per-board packages.  Two invariants keep that
-# arrangement honest:
+# Board configs are a shared base plus a small per-board delta:
+# msm89xx/diffconfig-common holds the symbols identical on every board,
+# diffconfigs/<board> holds only what differs for that board.  Everything
+# identical across all boards already lives there, so a board's delta is
+# expected to be a handful of lines (the device selector and board-specific
+# extras).  Three invariants keep that arrangement honest:
 #
-#   1. the =m block is byte-identical in every diffconfig.  Those modules must
-#      stay EXTERNAL (=m), never built in, so they cannot move to
-#      DEFAULT_PACKAGES -- that would force the tristates to =y;
-#   2. no package selected in a diffconfig is also a DEFAULT_PACKAGES entry,
-#      otherwise the dedup has silently regressed.
+#   1. no delta repeats a common symbol with the same value, and no delta
+#      carries the =m kernel-module block or a CONFIG_VERSION_* line --
+#      those belong in the common file (and VERSION_* is managed by
+#      sync-version.sh).  A delta that restates a common line is drift
+#      waiting to happen: the next common edit silently diverges.
+#   2. no package selected in the common file or a delta is also a
+#      DEFAULT_PACKAGES entry (msm89xx/Makefile), otherwise the dedup has
+#      silently regressed.
+#   3. the =m block lives only in the common file: those modules must stay
+#      EXTERNAL (=m), never built in, so they cannot move to
+#      DEFAULT_PACKAGES -- that would force the tristates to =y.
 diffconfig_guard() {
 
-    local f base ref="" bad=0
-    local mfile dfile blk
+    local f base bad=0
+    local mfile dfile cfile
+    local COMMON_FILE="$REPO_DIR/msm89xx/diffconfig-common"
+
+    [ -f "$COMMON_FILE" ] || {
+        warn "Missing: msm89xx/diffconfig-common"
+        return 1
+    }
 
     mfile="$(mktemp)"
     dfile="$(mktemp)"
-    blk="$(mktemp)"
+    cfile="$(mktemp)"
 
     # DEFAULT_PACKAGES names, one per line (handles the backslash
     # continuations and ignores the surrounding comments).
@@ -652,37 +662,68 @@ diffconfig_guard() {
     ' "$REPO_DIR/msm89xx/Makefile" \
         | tr -d '\\' | tr -s '[:space:]' '\n' | sed '/^$/d' | sort -u > "$mfile"
 
+    # Invariant 2, common file: no CONFIG_PACKAGE_ overlap with
+    # DEFAULT_PACKAGES.
+    grep '^CONFIG_PACKAGE_' "$COMMON_FILE" \
+        | sed -e 's/^CONFIG_PACKAGE_//' -e 's/=.*//' | sort -u > "$dfile"
+    if [ -s "$dfile" ] && comm -12 "$dfile" "$mfile" | grep -q .; then
+        warn "DRIFT: msm89xx/diffconfig-common selects package(s) that are DEFAULT_PACKAGES:"
+        comm -12 "$dfile" "$mfile" | sed 's/^/    /'
+        warn "Remove them from the common file -- DEFAULT_PACKAGES covers them."
+        bad=1
+    fi
+
+    # The common file's config lines, sorted, for restatement checks.  A
+    # config line is CONFIG_<sym>=... or "# CONFIG_<sym> is not set".
+    grep -E '^(CONFIG_[A-Za-z0-9_-]+=|# CONFIG_[A-Za-z0-9_-]+ is not set$)' "$COMMON_FILE" \
+        | sort > "$cfile"
+
     for f in "$DIFFCONFIG_DIR"/*; do
 
+        [ -f "$f" ] || continue
         base="$(basename "$f")"
 
-        # Invariant 1: identical =m block on every board.
-        grep '=m$' "$f" | sort > "$blk"
-        if [ -z "$ref" ]; then
-            ref="$base"
-            cp "$blk" "$dfile.ref"
-        elif ! cmp -s "$dfile.ref" "$blk"; then
-            warn "DRIFT: the =m kernel-module block differs between $ref and $base."
-            warn "Those modules must stay external (=m); fix the outlier, or update"
-            warn "every diffconfig together."
+        # Invariant 1a: no =m lines in a delta -- the block is in the common file.
+        if grep -q '=m$' "$f"; then
+            warn "DRIFT: diffconfigs/$base carries =m lines; the =m block belongs in"
+            warn "msm89xx/diffconfig-common, not in a per-board delta."
             bad=1
         fi
 
-        # Invariant 2: no overlap with DEFAULT_PACKAGES.
+        # Invariant 1b: no CONFIG_VERSION_* lines in a delta.
+        if grep -qE '^CONFIG_VERSION(_|=)' "$f"; then
+            warn "DRIFT: diffconfigs/$base carries CONFIG_VERSION_* lines; they are"
+            warn "managed by sync-version.sh in msm89xx/diffconfig-common."
+            bad=1
+        fi
+
+        # Invariant 1c: a delta must not restate a common line verbatim.
+        # (Overriding a common symbol with a *different* value is allowed:
+        # compose lets the delta win.  Restating the same value is not.)
+        grep -E '^(CONFIG_[A-Za-z0-9_-]+=|# CONFIG_[A-Za-z0-9_-]+ is not set$)' "$f" \
+            | sort > "$dfile"
+        if [ -s "$dfile" ] && comm -12 "$cfile" "$dfile" | grep -q .; then
+            warn "DRIFT: diffconfigs/$base restates common line(s):"
+            comm -12 "$cfile" "$dfile" | sed 's/^/    /'
+            warn "Delete them from the delta -- msm89xx/diffconfig-common already sets them."
+            bad=1
+        fi
+
+        # Invariant 2, delta: no CONFIG_PACKAGE_ overlap with DEFAULT_PACKAGES.
         grep '^CONFIG_PACKAGE_' "$f" \
             | sed -e 's/^CONFIG_PACKAGE_//' -e 's/=.*//' | sort -u > "$dfile"
         if [ -s "$dfile" ] && comm -12 "$dfile" "$mfile" | grep -q .; then
             warn "DRIFT: $base still selects package(s) that are DEFAULT_PACKAGES:"
             comm -12 "$dfile" "$mfile" | sed 's/^/    /'
-            warn "Remove them from the diffconfig -- DEFAULT_PACKAGES covers them."
+            warn "Remove them from the delta -- DEFAULT_PACKAGES covers them."
             bad=1
         fi
     done
 
-    rm -f "$mfile" "$dfile" "$dfile.ref" "$blk"
+    rm -f "$mfile" "$dfile" "$cfile"
 
     if [ "$bad" -eq 0 ]; then
-        ok "diffconfigs: =m block identical on every board, no DEFAULT_PACKAGES overlap."
+        ok "diffconfigs: deltas only differ from msm89xx/diffconfig-common, no DEFAULT_PACKAGES overlap."
     fi
 
     return "$bad"
@@ -830,10 +871,10 @@ prepare_config() {
 
     msg "Preparing configuration for $board..."
 
-    # The diffconfigs carry CONFIG_VERSION_NUMBER, which is what ends up in
-    # /etc/openwrt_release as DISTRIB_RELEASE.  It is a hand-maintained copy of
-    # the `version` file, so it silently goes stale on every release -- r3's
-    # images shipped reporting r2, which makes a device believe it is always one
+    # The composed config carries CONFIG_VERSION_NUMBER from
+    # msm89xx/diffconfig-common, but that copy is only as fresh as the last
+    # sync-version.sh run.  It is what ends up in /etc/openwrt_release as
+    # DISTRIB_RELEASE, so a stale copy makes a device believe it is always one
     # release behind and re-offer the same update forever.  Stamp it from the
     # single source of truth here.
     release="$(tr -d '[:space:]' < "$REPO_DIR/version" 2>/dev/null || true)"
@@ -842,13 +883,17 @@ prepare_config() {
     # still replace .config with the bare diffconfig and, because the following
     # `make defconfig` is skipped, leave the tree with an unexpanded config.
     if [ "${DRY_RUN:-0}" = "1" ]; then
-        warn "DRY_RUN=1 -- not copying diffconfigs/$board to openwrt/.config"
+        warn "DRY_RUN=1 -- not composing diffconfigs/$board into openwrt/.config"
     else
         docker_exec sh -c "
             cd $CONTAINER_OPENWRT_DIR &&
-            cp $CONTAINER_REPO_DIR/diffconfigs/$board .config &&
+            $CONTAINER_REPO_DIR/scripts/compose-diffconfig.sh compose $board > .config &&
             if [ -n '$release' ]; then
-                sed -i 's|^CONFIG_VERSION_NUMBER=.*|CONFIG_VERSION_NUMBER=\"$release\"|' .config
+                if grep -q '^CONFIG_VERSION_NUMBER=' .config; then
+                    sed -i 's|^CONFIG_VERSION_NUMBER=.*|CONFIG_VERSION_NUMBER=\"$release\"|' .config
+                else
+                    printf 'CONFIG_VERSION_NUMBER=\"%s\"\n' '$release' >> .config
+                fi
             fi
         "
         enable_ccache_config
@@ -916,29 +961,39 @@ Usage: ./build.sh <command> [board]   -- run './build.sh list' for boards."
 
 save_diffconfig() {
 
+    local tmp_full tmp_delta
+
     ensure_prepared
 
-    [ -n "$TMP_DIFFCONFIG" ] || {
-        TMP_DIFFCONFIG="$(mktemp)"
-    }
+    tmp_full="$(mktemp)"
+    tmp_delta="$(mktemp)"
 
     if ! docker_exec bash -lc "
         cd $CONTAINER_OPENWRT_DIR &&
         ./scripts/diffconfig.sh
-    " > "$TMP_DIFFCONFIG"; then
+    " > "$tmp_full"; then
 
-        rm -f "$TMP_DIFFCONFIG"
-        TMP_DIFFCONFIG=""
+        rm -f "$tmp_full" "$tmp_delta"
 
         die "Failed to generate diffconfig."
     fi
 
-    if cmp -s "$TMP_DIFFCONFIG" "$DIFFCONFIG_DIR/$BOARD"; then
+    # The generated diffconfig is the full, expanded config.  What is stored
+    # per board is only the delta against msm89xx/diffconfig-common, so
+    # split it before comparing or writing anything.
+    {
+        printf '# %s -- per-board delta over msm89xx/diffconfig-common.\n' "$BOARD"
+        printf '# Only the symbols that differ from the shared config live here;\n'
+        printf '# compose with scripts/compose-diffconfig.sh (build.sh does this).\n'
+        "$SCRIPTS_DIR/compose-diffconfig.sh" split "$BOARD" "$tmp_full"
+    } > "$tmp_delta"
+    rm -f "$tmp_full"
+
+    if cmp -s "$tmp_delta" "$DIFFCONFIG_DIR/$BOARD"; then
 
         ok "$BOARD is already up to date."
 
-        rm -f "$TMP_DIFFCONFIG"
-        TMP_DIFFCONFIG=""
+        rm -f "$tmp_delta"
 
         return
     fi
@@ -953,10 +1008,8 @@ save_diffconfig() {
 
         y|yes)
 
-            mv "$TMP_DIFFCONFIG" \
+            mv "$tmp_delta" \
                "$DIFFCONFIG_DIR/$BOARD"
-
-            TMP_DIFFCONFIG=""
 
             ok "Updated diffconfigs/$BOARD."
             ;;
@@ -968,9 +1021,7 @@ save_diffconfig() {
 
     esac
 
-    [ -n "$TMP_DIFFCONFIG" ] && rm -f "$TMP_DIFFCONFIG"
-
-    TMP_DIFFCONFIG=""
+    rm -f "$tmp_delta"
 }
 
 
@@ -1453,7 +1504,9 @@ Commands
         Clean and rebuild with the shared-rootfs build-all path.
 
     saveconfig <board>
-        Save the current OpenWrt .config back to the board diffconfig.
+        Save the current OpenWrt .config back to the board's delta in
+        diffconfigs/<board> (only what differs from
+        msm89xx/diffconfig-common is written).
 
     rebuild <board> [board ...]
         Clean and rebuild firmware for one or more boards.

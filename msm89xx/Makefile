@@ -96,10 +96,10 @@ DEFAULT_PACKAGES += luci-app-tailscale-community
 # if the Feelgood templates ever fail to compile.
 DEFAULT_PACKAGES += luci-theme-feelgood
 # Upstream userspace packages that every board used to select by hand: 112
-# CONFIG_PACKAGE lines byte-identical in all seven diffconfigs.  They live
+# CONFIG_PACKAGE lines byte-identical in all thirteen diffconfigs.  They live
 # here now so the diffconfigs hold only genuinely per-board choices; an
 # eighth board gets them automatically.  (Busybox/kernel/package option
-# symbols and the =m kernel-module block stay in the diffconfigs -
+# symbols and the =m kernel-module block moved to msm89xx/diffconfig-common -
 # DEFAULT_PACKAGES cannot express those.)
 DEFAULT_PACKAGES += \
 	avahi-dbus-daemon bash blkid cgi-io coreutils-od dbus \

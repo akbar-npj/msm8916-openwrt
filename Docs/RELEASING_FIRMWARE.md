@@ -94,7 +94,8 @@ still reading `25.12.6-r2` — so every r3 image *reported* r2. `firmware-upgrad
 compares the device's `DISTRIB_RELEASE` against the manifest, so such a device
 believes it is one release behind forever and re-offers the same update on every
 check. `build.sh` now stamps the value from `version` on every build; the
-diffconfigs still carry a copy for readability, but it is overwritten.
+`CONFIG_VERSION_*` block lives in the shared `msm89xx/diffconfig-common`
+(sync-version.sh maintains it there) and per-board deltas never carry it.
 
 ```sh
 # after any build, this must equal the version file:

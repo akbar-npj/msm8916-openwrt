@@ -2,13 +2,16 @@
 # sync-version.sh - single source of truth for the project release version.
 #
 # Usage:
-#   ./sync-version.sh 25.12.7-r1        # set version + propagate to all diffconfigs
+#   ./sync-version.sh 25.12.7-r1        # set version + propagate to the common diffconfig
 #   ./sync-version.sh                   # re-propagate current version (no change)
 #
 # The repo `version` file is the ONLY place you bump the number. This script
-# rewrites the CONFIG_VERSION_* block in every diffconfigs/* so a live system
-# can report it via `ubus call system board | jsonfilter -e @.release.version`
-# (also present in /etc/os-release).
+# rewrites the CONFIG_VERSION_* block in msm89xx/diffconfig-common (the
+# shared base every board composes from) so a live system can report it via
+# `ubus call system board | jsonfilter -e @.release.version` (also present
+# in /etc/os-release).  Per-board diffconfigs/<board> deltas never carry
+# CONFIG_VERSION_* lines; build.sh re-stamps CONFIG_VERSION_NUMBER from
+# the `version` file when it composes a board config.
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -29,7 +32,7 @@ REL="${VER##*-}"
 
 BLOCK=$(printf 'CONFIG_VERSIONOPT=y\nCONFIG_VERSION_FILENAMES=n\nCONFIG_VERSION_DIST="msm8916-openwrt"\nCONFIG_VERSION_NUMBER="%s"\nCONFIG_VERSION_CODE=""\nCONFIG_VERSION_REPO="https://akbar-npj.github.io/msm8916-openwrt/releases/%s"\nCONFIG_VERSION_HOME_URL="https://github.com/akbar-npj/msm8916-openwrt"\nCONFIG_VERSION_BUG_URL="https://github.com/akbar-npj/msm8916-openwrt/issues"' "$VER" "$BASE")
 
-for f in "$REPO_DIR"/diffconfigs/*; do
+for f in "$REPO_DIR"/msm89xx/diffconfig-common; do
   [ -f "$f" ] || continue
   grep -vE '^CONFIG_VERSION(_|OPT)' "$f" > "$f.tmp"
   # Drop trailing blank lines first: every run appends its own separator, so
@@ -41,4 +44,4 @@ for f in "$REPO_DIR"/diffconfigs/*; do
   printf '\n%s\n' "$BLOCK" >> "$f"
 done
 
-echo "version set to $VER (base=$BASE rel=$REL) across all diffconfigs"
+echo "version set to $VER (base=$BASE rel=$REL) in msm89xx/diffconfig-common"

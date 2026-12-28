@@ -348,7 +348,7 @@ whatever this project does not compile simply cannot be installed.
 
 By default OpenWrt only builds the kmods selected in the image plus their dependencies, which left
 the feed incomplete — `apk add kmod-usb-net-rtl8152` failed even though the README suggested it.
-Every `diffconfigs/<board>` therefore appends a curated block:
+The shared `msm89xx/diffconfig-common` therefore carries a curated block:
 
 ```text
 CONFIG_PACKAGE_kmod-usb-net-rtl8152=m
@@ -362,7 +362,7 @@ the image**. Users install it on demand with `apk add <name>`.
 > DRM + fbcon, MPTCP, NFSD, ...) into a kernel that is deliberately tuned for this device. The
 > curated set pulls in only modest USB/network/storage subsystems.
 
-To extend the feed, add `CONFIG_PACKAGE_kmod-<name>=m` to `diffconfigs/<board>`. To confirm a
+To extend the feed, add `CONFIG_PACKAGE_kmod-<name>=m` to `msm89xx/diffconfig-common`. To confirm a
 module is published, look for `kmod-<name>-*.apk` under `packages/`.
 
 ---
@@ -591,7 +591,7 @@ curl -fsS https://akbar-npj.github.io/msm8916-openwrt/releases/25.12.6-r4/hotfix
 | `.github/workflows/publish-kmod.yml` | kernel module pipeline |
 | `.github/workflows/build.yml` | manual throwaway build |
 | `.github/workflows/tests.yml` | shell test suite |
-| `diffconfigs/<board>` | per-board OpenWrt config, incl. the curated kmod list |
+| `msm89xx/diffconfig-common` + `diffconfigs/<board>` | shared OpenWrt config (incl. the curated kmod list) plus the per-board delta |
 | `msm89xx/base-files/etc/uci-defaults/99-msm89xx-firstboot` | writes the feed URLs and the key |
 | `msm89xx/base-files/usr/sbin/apk-key-refresh` | key self-heal + kernel check |
 | `packages/msm89xx-firmware-upgrade/` | `firmware-upgrade`, incl. `hotfix check/apply` |

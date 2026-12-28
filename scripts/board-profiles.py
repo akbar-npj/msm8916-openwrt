@@ -143,7 +143,19 @@ def load_manifests(root):
     return manifests, errors, files
 
 
+def dts_file_path(root, dts):
+    # Board DTS files live in the stock OpenWrt layout under files/, not
+    # as kernel patches (see the config patch).  Fall back to the patch
+    # form for boards that still ship that way.
+    path = os.path.join(root, "msm89xx/files/arch/arm64/boot/dts/qcom",
+                        "%s.dts" % dts)
+    return path if os.path.isfile(path) else None
+
+
 def dts_creator(root, dts):
+    path = dts_file_path(root, dts)
+    if path:
+        return path, read(path)
     want = "arch/arm64/boot/dts/qcom/%s.dts" % dts
     for path in sorted(glob.glob(os.path.join(root, PATCH_DIR, "*.patch"))):
         text = read(path)
@@ -153,6 +165,9 @@ def dts_creator(root, dts):
 
 
 def dts_touches(root, dts):
+    path = dts_file_path(root, dts)
+    if path:
+        return [(path, read(path))]
     want = "%s.dts" % dts
     hits = []
     for path in sorted(glob.glob(os.path.join(root, PATCH_DIR, "*.patch"))):
@@ -355,6 +370,15 @@ def validate_manifest(alias, doc, root, mk, errors, check_mk=True):
                     break
             if registered:
                 break
+        if not registered:
+            # In the files/ layout the DTB is built from the Device block's
+            # DEVICE_DTS / STICK_BOOT_DTS list in msm8916.mk, not from a
+            # dtb- line in a kernel patch.
+            mk_path = os.path.join(root, "msm89xx/image/msm8916.mk")
+            if os.path.isfile(mk_path) and re.search(
+                    r"(?:^|\s)" + re.escape(dts) + r"(?:\s|$)",
+                    read(mk_path), re.M):
+                registered = True
         if not registered:
             err("%s.dts is added by %s but %s is not registered in a dtb- line" % (dts, os.path.basename(creator), want_dtb))
 

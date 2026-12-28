@@ -1,25 +1,3 @@
---- a/arch/arm64/boot/dts/qcom/msm8916.dtsi
-+++ b/arch/arm64/boot/dts/qcom/msm8916.dtsi
-@@ -493,6 +493,19 @@
- 			reg = <0x004ab000 0x4>;
- 		};
- 
-+		qcom,msm-imem@8600000 {
-+			compatible = "qcom,msm-imem", "syscon", "simple-mfd";
-+			reg = <0x08600000 0x1000>;
-+			ranges = <0x0 0x08600000 0x1000>;
-+			#address-cells = <1>;
-+			#size-cells = <1>;
-+
-+			emergency_download_mode@fe0 {
-+				compatible = "qcom,msm-imem-emergency_download_mode";
-+				reg = <0xfe0 12>;
-+			};
-+		};
-+
- 		qfprom: qfprom@5c000 {
- 			compatible = "qcom,msm8916-qfprom", "qcom,qfprom";
- 			reg = <0x0005c000 0x1000>;
 --- a/drivers/firmware/qcom/qcom_scm.c
 +++ b/drivers/firmware/qcom/qcom_scm.c
 @@ -568,6 +568,55 @@

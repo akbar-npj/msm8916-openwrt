@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+/dts-v1/;
+
+#include "msm8916-ufi.dtsi"
+
+/ {
+	model = "uz801 v3.0 4G Modem Stick";
+	compatible = "yiming,uz801-v3", "qcom,msm8916";
+};
+
+&button_restart {
+	gpios = <&tlmm 23 GPIO_ACTIVE_LOW>;
+};
+
+&led_b {
+	gpios = <&tlmm 6 GPIO_ACTIVE_HIGH>;
+	function = LED_FUNCTION_WLAN;
+};
+
+&led_g {
+	gpios = <&tlmm 8 GPIO_ACTIVE_HIGH>;
+	function = LED_FUNCTION_WAN;
+};
+
+&led_r {
+	gpios = <&tlmm 7 GPIO_ACTIVE_HIGH>;
+};
+
+&button_default {
+	pins = "gpio23";
+	bias-pull-up;
+};
+
+&gpio_leds_default {
+	pins = "gpio6", "gpio7", "gpio8";
+};
+
+/*
+ * Keep the modem's A2 (BAM) power domain alive on the UZ801 board.
+ *
+ * UZ801 shares the same HiMI baseband family as HMU05/UF02 and is exposed
+ * to the same A2 quiesce wedge (a2_power.c:1189).  The driver turns this
+ * property into pm_runtime_forbid() on &bam_dmux, i.e. it holds
+ * power/control=on forever -- the same thing the userspace modem-a2-hold
+ * script used to do.  UFI001B and MF800B do not set it and keep the normal
+ * runtime-suspend behaviour.
+ */
+&bam_dmux {
+	qcom,a2-pin;
+};
+
+/*
+ * Persistent kernel log (ramoops) -- the same region as every other board,
+ * so recovery images can expose the previous boot's console/panic record.
+ */
+&reserved_memory {
+	ramoops@8db00000 {
+		compatible = "ramoops";
+		reg = <0x0 0x8db00000 0x0 0x00100000>;
+		record-size = <0x00040000>;
+		console-size = <0x00040000>;
+		pmsg-size = <0x00040000>;
+		ecc-size = <16>;
+	};
+};

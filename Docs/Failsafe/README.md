@@ -210,7 +210,7 @@ the factory-reset hold.
 - Failsafe core (`lib/preinit/30_failsafe_wait`, `40_run_failsafe_hook`,
   `99_10_failsafe_login`) is stock OpenWrt and compiled in.
 - `CONFIG_TARGET_PREINIT_TIMEOUT=7` sets the window; `CONFIG_TARGET_PREINIT_IP`
-  etc. set the failsafe address (per-board `diffconfigs/`). These symbols are
+  etc. set the failsafe address (shared `msm89xx/diffconfig-common`). These symbols are
   **gated**: `CONFIG_IMAGEOPT=y` makes `CONFIG_PREINITOPT` visible, and
   `CONFIG_PREINITOPT=y` makes the `TARGET_PREINIT_*` symbols visible. Both must
   be set, or `make defconfig` resets them to the defaults (4 s /

@@ -1,0 +1,233 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+#include "msm8916-pm8916.dtsi"
+
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/leds/common.h>
+
+/ {
+	chassis-type = "embedded";
+
+	aliases {
+		mmc0 = &sdhc_1; /* eMMC */
+		serial0 = &blsp_uart2;
+	};
+
+	chosen {
+		stdout-path = "serial0";
+	};
+
+	gpio-keys {
+		compatible = "gpio-keys";
+
+		pinctrl-0 = <&button_default>;
+		pinctrl-names = "default";
+
+		label = "GPIO Buttons";
+
+		/* GPIO is board-specific */
+		button_restart: button-restart {
+			label = "Restart";
+			linux,code = <KEY_RESTART>;
+		};
+	};
+
+	leds {
+		compatible = "gpio-leds";
+
+		pinctrl-0 = <&gpio_leds_default>;
+		pinctrl-names = "default";
+
+		/*
+		 * GPIOs are board-specific.
+		 * Functions and default-states defined here are fallbacks.
+		 * Feel free to override them if your board is different.
+		 */
+		led_r: led-r {
+			color = <LED_COLOR_ID_RED>;
+			default-state = "on";
+			function = LED_FUNCTION_POWER;
+		};
+
+		led_g: led-g {
+			color = <LED_COLOR_ID_GREEN>;
+			default-state = "off";
+			function = LED_FUNCTION_WLAN;
+		};
+
+		led_b: led-b {
+			color = <LED_COLOR_ID_BLUE>;
+			default-state = "off";
+			function = LED_FUNCTION_WAN;
+		};
+	};
+};
+
+&bam_dmux {
+	status = "okay";
+};
+
+&bam_dmux_dma {
+	status = "okay";
+};
+
+&blsp_uart2 {
+	status = "okay";
+};
+
+/* Remove &mdss_dsi0_phy from clocks to make sure that gcc probes with display disabled */
+&gcc {
+	clocks = <&xo_board>, <&sleep_clk>, <0>, <0>, <0>, <0>, <0>;
+};
+
+&mba_mem {
+	status = "okay";
+};
+
+&mpss {
+	status = "okay";
+};
+
+&mpss_mem {
+	reg = <0x0 0x86800000 0x0 0x5500000>;
+	status = "okay";
+};
+
+&pm8916_usbin {
+	status = "okay";
+};
+
+&sdhc_1 {
+	status = "okay";
+};
+
+&usb {
+	extcon = <&pm8916_usbin>;
+	usb-role-switch;
+
+	status = "okay";
+};
+
+&usb_hs_phy {
+	extcon = <&pm8916_usbin>;
+};
+
+&venus {
+	status = "okay";
+};
+
+&venus_mem {
+	status = "okay";
+};
+
+&wcnss {
+	status = "okay";
+};
+
+&wcnss_iris {
+	compatible = "qcom,wcn3620";
+};
+
+&wcnss_mem {
+	status = "okay";
+};
+
+&tlmm {
+	/* pins are board-specific */
+	button_default: button-default-state {
+		function = "gpio";
+		drive-strength = <2>;
+	};
+
+	gpio_leds_default: gpio-leds-default-state {
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+	};
+};
+/*
+ * Thermal mitigation for Wi-Fi and PMIC.  Every board in this target includes
+ * this file and they all share the msm8916 SoC, so the same thermal zones and
+ * cooling devices apply everywhere.
+ *
+ * Wi-Fi
+ * -----
+ * The WCN36XX firmware supports WCN36XX_HAL_SET_THERMAL_MITIGATION_REQ: a
+ * mitigation level 0..4 where 0 is normal operation and 1..4 progressively
+ * disable TX AMPDU aggregation and reduce transmit power.  The wcn36xx driver
+ * exposes it as the "wcn36xx" cooling device.
+ *
+ * There is no dedicated WCNSS temperature sensor, so - exactly like Android's
+ * thermal-engine, which applies its "wlan" action once cpu0-1 reaches 60 C -
+ * trigger the mitigation from the CPU cluster sensor (tsens5 / cpu0-1).
+ * OpenWrt idles a few degrees warmer than Android, so the trip is placed at
+ * 65 C (clear of idle, well below the 75 C CPU-throttle trip).
+ *
+ * PMIC
+ * ----
+ * pm8916-thermal has a temperature sensor but no cooling device bound, so
+ * nothing acts on it.  Bind the CPU cooling device: the CPU's SMPS2 rail is the
+ * dominant load on the PMIC, so throttling the CPU also cools the PMIC.
+ */
+
+&wcnss_wifi {
+	#cooling-cells = <2>;
+};
+
+&{/thermal-zones/cpu0-1-thermal} {
+	trips {
+		wifi_alert: wifi-trip {
+			temperature = <65000>;
+			hysteresis = <3000>;
+			type = "passive";
+		};
+	};
+
+	cooling-maps {
+		wifi_map {
+			trip = <&wifi_alert>;
+			cooling-device = <&wcnss_wifi THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
+		};
+	};
+};
+
+&{/thermal-zones/pm8916-thermal} {
+	trips {
+		pmic_alert: pmic-trip {
+			temperature = <90000>;
+			hysteresis = <5000>;
+			type = "passive";
+		};
+	};
+
+	cooling-maps {
+		pmic_map {
+			trip = <&pmic_alert>;
+			cooling-device = <&CPU0 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+					 <&CPU1 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+					 <&CPU2 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+					 <&CPU3 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
+		};
+	};
+};
+
+/*
+ * Vendor "peripheral" carve-out.
+ *
+ * The stock bootloader removes 0x8bd00000..0x8c2fffff (6 MiB, labelled
+ * "pheripheral_mem" in the vendor DTB) from the memory map before Linux
+ * starts, and the vendor kernel re-adds it as a fixed CMA heap.  lk2nd hands
+ * the kernel one contiguous 512 MiB region instead, so without this node the
+ * kernel hands those pages to the buddy allocator.  On the MF601STC_V02
+ * that was followed by page-table corruption and a wild jump into a
+ * non-executable page within a second of userspace starting, so keep the
+ * region out of the allocator exactly as the stock firmware does.
+ */
+/ {
+	reserved-memory {
+		peripheral_mem: peripheral@8bd00000 {
+			reg = <0x0 0x8bd00000 0x0 0x600000>;
+			no-map;
+		};
+	};
+};

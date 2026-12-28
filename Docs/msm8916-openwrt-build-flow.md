@@ -298,6 +298,11 @@ After preparation they appear automatically under:
 openwrt/target/linux/msm89xx/patches/
 ```
 
+Device-tree (`.dts`/`.dtsi`) changes no longer ship as patches: the final
+files live in `msm89xx/files/arch/arm64/boot/dts/qcom/` and are copied into
+the kernel tree by the `files/` overlay before patching. Only the qcom
+`Makefile` dtb registration (`801`) stays a patch.
+
 This is now verified to work.
 
 ---

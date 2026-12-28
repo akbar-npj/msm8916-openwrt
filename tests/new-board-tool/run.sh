@@ -51,6 +51,7 @@ scratch() {
 	cp "$ROOT/MAINTAINERS.md" "$ROOT/CODEOWNERS" "$ROOT/README.md" "$T/"
 	mkdir -p "$T/msm89xx" "$T/.github" "$T/scripts" "$T/tests"
 	cp -a "$ROOT/msm89xx/image" "$ROOT/msm89xx/patches" "$ROOT/msm89xx/boards" "$T/msm89xx/"
+	cp "$ROOT/msm89xx/diffconfig-common" "$T/msm89xx/"
 	install -D "$ROOT/msm89xx/base-files/etc/uci-defaults/94-lcd-colour-order" \
 		"$T/msm89xx/base-files/etc/uci-defaults/94-lcd-colour-order"
 	install -D "$ROOT/msm89xx/base-files/usr/share/board-profiles.sh" \
@@ -324,8 +325,13 @@ t_branch() {
 	else
 		ok "the auto-branch commit leaves a clean tree"
 	fi
-	contains "the version stamp matches the target branch" diffconfigs/probe \
-		"CONFIG_VERSION_NUMBER=\"$(cat "$T/version")\""
+	# The delta is only the device selector: CONFIG_VERSION_* lives in
+	# msm89xx/diffconfig-common, stamped from the `version` file.
+	if grep -q '^CONFIG_VERSION_' "$T/diffconfigs/probe"; then
+		bad "the delta carries no CONFIG_VERSION_* lines"
+	else
+		ok "the delta carries no CONFIG_VERSION_* lines"
+	fi
 }
 
 suite() {

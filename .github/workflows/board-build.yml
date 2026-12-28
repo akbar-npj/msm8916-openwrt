@@ -74,7 +74,11 @@ jobs:
               changed=$(git diff --name-only "origin/$BASE...HEAD" -- diffconfigs |
                         sed 's|diffconfigs/||' | sort -u)
             fi
-            if [ -n "$changed" ]; then
+            if git diff --name-only "origin/$BASE...HEAD" -- msm89xx/diffconfig-common | grep -q .; then
+              # The shared base every board composes from: all boards.
+              LIST=$(ls diffconfigs | sed 's/.*/"&"/' | paste -sd, -)
+              REASON="msm89xx/diffconfig-common touched (shared config): every board"
+            elif [ -n "$changed" ]; then
               # Only build boards that exist in diffconfigs/ on this branch.
               valid=""
               for b in $changed; do
@@ -89,6 +93,7 @@ jobs:
                 LIST='"hmuf02v5"'
                 REASON="no diffconfigs change - sentinel build of hmuf02v5"
               fi
+
             else
               # A patch or package change usually targets one board, but we
               # cannot tell which: build one known-good board to prove the tree
@@ -128,7 +133,7 @@ jobs:
             openwrt/dl
             openwrt/staging_dir/toolchain-aarch64_generic_gcc-14.3.0_musl
             openwrt/staging_dir/host
-          key: openwrt-pr-cache-${{ hashFiles('version', 'diffconfigs/hmuf02v5') }}
+          key: openwrt-pr-cache-${{ hashFiles('version', 'msm89xx/diffconfig-common', 'diffconfigs/hmuf02v5') }}
           restore-keys: |
             openwrt-pr-cache-
 

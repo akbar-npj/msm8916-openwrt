@@ -223,10 +223,11 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: ${{ env.CACHE_PATHS }}
-          key: openwrt-cache-${{ needs.setup.outputs.base }}-${{ hashFiles('openwrt/feeds.conf.default', 'diffconfigs/hmuf02v5') }}
+          key: openwrt-cache-${{ needs.setup.outputs.base }}-${{ hashFiles('openwrt/feeds.conf.default', 'msm89xx/diffconfig-common', 'diffconfigs/hmuf02v5') }}
           restore-keys: |
-            openwrt-cache-${{ needs.setup.outputs.base }}-${{ hashFiles('openwrt/feeds.conf.default', 'diffconfigs/hmuf02v5') }}-
+            openwrt-cache-${{ needs.setup.outputs.base }}-${{ hashFiles('openwrt/feeds.conf.default', 'msm89xx/diffconfig-common', 'diffconfigs/hmuf02v5') }}-
             openwrt-cache-${{ needs.setup.outputs.base }}-
+
             openwrt-cache-
 
       # Compiler cache.  build.sh enables CONFIG_CCACHE and points it at

@@ -69,9 +69,14 @@ profile_devices() {
     ' "$MK"
 }
 
-# dts_creator <dts-basename> -> patch that adds arch/arm64/boot/dts/qcom/<dts>.dts
+# dts_creator <dts-basename> -> the files/ overlay copy, or the patch that
+# adds arch/arm64/boot/dts/qcom/<dts>.dts
 dts_creator() {
     local want="arch/arm64/boot/dts/qcom/$1.dts" f
+    if [ -f "$ROOT/msm89xx/files/$want" ]; then
+        echo "$ROOT/msm89xx/files/$want"
+        return
+    fi
     for f in "$PATCHES"/*.patch; do
         awk -v want="$want" -v f="$f" '
             /^--- \/dev\/null[ \t]*$/ { newfile = 1; next }
@@ -89,10 +94,18 @@ dtb_registered() {
     done
 }
 
-# dts_compatible <patch> -> first compatible string the patch adds
+# dts_compatible <patch|.dts> -> compatible string of the root / { } node.
+# A plain first-match grep is wrong: board DTS files carry nested
+# compatibles (e.g. a simple-battery node) before the root block, so
+# take the first compatible after the / { line instead.
 dts_compatible() {
-    grep -m1 -E '^\+[[:space:]]*compatible[[:space:]]*=[[:space:]]*"' "$1" |
-        sed -e 's/^[^"]*"//' -e 's/".*$//'
+    if [ "${1##*.}" = "patch" ]; then
+        awk '/^\+[[:space:]]*\/ \{/{root=1} root && /compatible[[:space:]]*=/ {
+            match($0, /"[^"]+"/); print substr($0, RSTART+1, RLENGTH-2); exit }' "$1"
+    else
+        awk '/^[[:space:]]*\/ \{/{root=1} root && /compatible[[:space:]]*=/ {
+            match($0, /"[^"]+"/); print substr($0, RSTART+1, RLENGTH-2); exit }' "$1"
+    fi
 }
 
 # rel <abs path> -> path relative to the repository root
@@ -129,9 +142,15 @@ for dev in $known_devices; do
     dts=$(printf '%s' "$dts" | sed 's/\.dts$//')
     creator=$(dts_creator "$dts")
     if [ -z "$creator" ]; then
-        skip "$dev: $dts.dts is not added by a patch (upstream board)"
+        skip "$dev: $dts.dts is neither in files/ nor added by a patch (upstream board)"
         continue
     fi
+    # A non-generic .dts in files/ overrides an upstream board; the dtb is
+    # already registered in the upstream qcom Makefile.
+    case "$dts" in
+        msm8916-generic-*) ;;
+        *) skip "$dev: $dts.dts overrides an upstream board (dtb in upstream Makefile)"; continue ;;
+    esac
     reg=$(dtb_registered "$dts")
     if [ -n "$reg" ]; then
         ok "$dev: $dts.dtb registered in $(basename "$reg")"
@@ -147,7 +166,7 @@ for dev in $known_devices; do
     [ -n "$dts" ] || dts="msm8916-$dev"
     dts=$(printf '%s' "$dts" | sed 's/\.dts$//')
     creator=$(dts_creator "$dts")
-    [ -n "$creator" ] || { skip "$dev: DTS not in a patch"; continue; }
+    [ -n "$creator" ] || { skip "$dev: DTS not in files/ or a patch"; continue; }
     want=$(profile_field "$dev" SUPPORTED_DEVICES | awk '{print $1}')
     got=$(dts_compatible "$creator")
     if [ -n "$want" ] && [ "$want" = "$got" ]; then
@@ -203,16 +222,19 @@ $(git -C "$ROOT" ls-files -s msm89xx/base-files/etc/rc.d 2>/dev/null)
 EOF
 
 # ---- 6. diffconfig hygiene -------------------------------------------------
+# CONFIG_VERSION_* lives in the shared base, not in per-board deltas.
 section "diffconfig hygiene"
-for cfg in "$ROOT"/diffconfigs/*; do
-    board=$(basename "$cfg")
+cfg="$ROOT/msm89xx/diffconfig-common"
+if [ ! -f "$cfg" ]; then
+    bad "msm89xx/diffconfig-common is missing"
+else
     repo=$(sed -n 's/^CONFIG_VERSION_REPO="\(.*\)"$/\1/p' "$cfg")
     case "$repo" in
-        */packages) bad "diffconfigs/$board: CONFIG_VERSION_REPO ends in /packages (the feed generator appends it)" ;;
-        "")         bad "diffconfigs/$board: no CONFIG_VERSION_REPO" ;;
-        *)          ok "diffconfigs/$board: repo $repo" ;;
+        */packages) bad "msm89xx/diffconfig-common: CONFIG_VERSION_REPO ends in /packages (the feed generator appends it)" ;;
+        "")         bad "msm89xx/diffconfig-common: no CONFIG_VERSION_REPO" ;;
+        *)          ok "msm89xx/diffconfig-common: repo $repo" ;;
     esac
-done
+fi
 
 # ---- 6b. MF601 iproute2 variant --------------------------------------------
 section "MF601 iproute2 variant"
@@ -452,7 +474,7 @@ if [ "$SELF_CHECK" -eq 1 ]; then
     mutate "dtb line dropped"       "uf02.dtb"          "sed -i '/generic-uf02\.dtb/d' msm89xx/patches/801-*.patch" ""
     mutate "SUPPORTED_DEVICES typo" "SUPPORTED_DEVICES" "sed -i 's/SUPPORTED_DEVICES := mf800b,generic/SUPPORTED_DEVICES := mf800x,generic/' msm89xx/image/msm8916.mk" ""
     mutate "script loses +x"        "is 100644"         "chmod 644 msm89xx/base-files/etc/init.d/himi-ok && git add -A" ""
-    mutate "duplicate patch number" "duplicate patch"   "cp msm89xx/patches/867-arm64-dts-qcom-add-msm8916-generic-uf896.patch msm89xx/patches/867-dup.patch" ""
+    mutate "duplicate patch number" "duplicate patch"   "cp msm89xx/patches/888-asoc-qcom-q6asm-dai-fix-stream-teardown-race.patch msm89xx/patches/888-dup.patch" ""
     mutate "ungated shared change"  "shared change"     "true" "$HERE/fixtures/ungated.diff"
 
     accept "compatible-string grep" "$HERE/fixtures/compatible.diff"

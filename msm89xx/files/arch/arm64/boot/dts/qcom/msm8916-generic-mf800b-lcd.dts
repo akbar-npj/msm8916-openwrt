@@ -1,0 +1,181 @@
+// SPDX-License-Identifier: GPL-2.0-only
+
+/dts-v1/;
+
+#include "msm8916-ufi.dtsi"
+
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/linux-event-codes.h>
+
+/ {
+	model = "MF800B-LCD 4G MiFi";
+	compatible = "mf800b-lcd,generic", "qcom,msm8916";
+
+	battery: battery {
+		compatible = "simple-battery";
+		device-chemistry = "lithium-ion-polymer";
+
+		voltage-min-design-microvolt = <3350000>;
+		voltage-max-design-microvolt = <4200000>;
+		charge-full-design-microamp-hours = <3650000>;
+		charge-term-current-microamp = <100000>;
+		constant-charge-current-max-microamp = <1000000>;
+		constant-charge-voltage-max-microvolt = <4200000>;
+
+		ocv-capacity-celsius = <(-20) 0 25 40 60>;
+		ocv-capacity-table-0 =
+			<4150000 100>, <4120000 95>, <4085000 90>, <4050000 85>,
+			<4015000 80>, <3950000 75>, <3906000 70>, <3864000 65>,
+			<3826000 60>, <3809000 55>, <3798000 50>, <3787000 45>,
+			<3776000 40>, <3755000 35>, <3735000 30>, <3715000 25>,
+			<3680000 20>, <3620000 16>, <3583000 13>, <3563000 11>,
+			<3553000 10>, <3533000 9>, <3520000 8>, <3490000 7>,
+			<3460000 6>, <3440000 5>, <3410000 4>, <3390000 3>,
+			<3370000 2>, <3360000 1>, <3350000 0>;
+		ocv-capacity-table-1 =
+			<4150000 100>, <4125000 95>, <4090000 90>, <4065000 85>,
+			<4022000 80>, <3989000 75>, <3949000 70>, <3902000 65>,
+			<3877000 60>, <3837000 55>, <3810000 50>, <3789000 45>,
+			<3776000 40>, <3755000 35>, <3735000 30>, <3715000 25>,
+			<3680000 20>, <3620000 16>, <3583000 13>, <3563000 11>,
+			<3553000 10>, <3533000 9>, <3520000 8>, <3490000 7>,
+			<3460000 6>, <3440000 5>, <3410000 4>, <3390000 3>,
+			<3370000 2>, <3360000 1>, <3350000 0>;
+		ocv-capacity-table-2 =
+			<4150000 100>, <4125000 95>, <4090000 90>, <4065000 85>,
+			<4022000 80>, <3989000 75>, <3949000 70>, <3902000 65>,
+			<3877000 60>, <3837000 55>, <3810000 50>, <3789000 45>,
+			<3776000 40>, <3755000 35>, <3735000 30>, <3715000 25>,
+			<3680000 20>, <3620000 16>, <3583000 13>, <3563000 11>,
+			<3553000 10>, <3533000 9>, <3520000 8>, <3490000 7>,
+			<3460000 6>, <3440000 5>, <3410000 4>, <3390000 3>,
+			<3370000 2>, <3360000 1>, <3350000 0>;
+		ocv-capacity-table-3 =
+			<4150000 100>, <4125000 95>, <4090000 90>, <4065000 85>,
+			<4022000 80>, <3989000 75>, <3949000 70>, <3902000 65>,
+			<3877000 60>, <3837000 55>, <3810000 50>, <3789000 45>,
+			<3776000 40>, <3755000 35>, <3735000 30>, <3715000 25>,
+			<3680000 20>, <3620000 16>, <3583000 13>, <3563000 11>,
+			<3553000 10>, <3533000 9>, <3520000 8>, <3490000 7>,
+			<3460000 6>, <3440000 5>, <3410000 4>, <3390000 3>,
+			<3370000 2>, <3360000 1>, <3350000 0>;
+		ocv-capacity-table-4 =
+			<4149000 100>, <4125000 95>, <4090000 90>, <4065000 85>,
+			<4022000 80>, <3989000 75>, <3949000 70>, <3902000 65>,
+			<3877000 60>, <3837000 55>, <3810000 50>, <3789000 45>,
+			<3776000 40>, <3755000 35>, <3735000 30>, <3715000 25>,
+			<3680000 20>, <3620000 16>, <3583000 13>, <3563000 11>,
+			<3553000 10>, <3533000 9>, <3520000 8>, <3490000 7>,
+			<3460000 6>, <3440000 5>, <3410000 4>, <3390000 3>,
+			<3370000 2>, <3360000 1>, <3350000 0>;
+	};
+
+	lcd_backlight: backlight-lcd {
+		compatible = "gpio-backlight";
+		gpios = <&tlmm 36 GPIO_ACTIVE_HIGH>;
+		default-on;
+	};
+};
+
+&reserved_memory {
+	ramoops@8db00000 {
+		compatible = "ramoops";
+		reg = <0x0 0x8db00000 0x0 0x00100000>;
+		record-size = <0x00040000>;
+		console-size = <0x00040000>;
+		pmsg-size = <0x00040000>;
+		ecc-size = <16>;
+	};
+};
+
+&{/leds} {
+	/delete-node/ led-r;
+	/delete-node/ led-g;
+	/delete-node/ led-b;
+};
+
+&button_restart {
+	gpios = <&tlmm 23 GPIO_ACTIVE_LOW>;
+};
+
+&button_default {
+	pins = "gpio23";
+	bias-pull-up;
+};
+
+/* Shares SPMI 0x1300 with pm8916_charger; bind the charger. */
+&pm8916_usbin {
+	status = "disabled";
+};
+
+&pm8916_charger {
+	monitored-battery = <&battery>;
+	qcom,fast-charge-safe-voltage = <4200000>;
+	qcom,fast-charge-safe-current = <1000000>;
+	status = "okay";
+};
+
+&usb {
+	dr_mode = "peripheral";
+	extcon = <&pm8916_charger>;
+};
+
+&usb_hs_phy {
+	extcon = <&pm8916_charger>;
+};
+
+&pm8916_bms {
+	monitored-battery = <&battery>;
+	power-supplies = <&pm8916_charger>;
+	status = "okay";
+};
+
+/*
+ * CS pad is muxed as GPIO; drive it explicitly. Offsets 0/32 match the stock
+ * CASET 0..127 and RASET 32..159. l17/l6 are the panel rails; keep them on.
+ */
+&blsp_spi5 {
+	status = "okay";
+
+	cs-gpios = <&tlmm 18 GPIO_ACTIVE_LOW>;
+
+	panel@0 {
+		compatible = "sitronix,st7735s-128128-o32";
+		reg = <0>;
+		spi-max-frequency = <16000000>;
+		/* Active-high: mipi_dbi_hw_reset() ends at logical 1. */
+		reset-gpios = <&tlmm 25 GPIO_ACTIVE_HIGH>;
+		dc-gpios = <&tlmm 24 GPIO_ACTIVE_HIGH>;
+		rotation = <0>;
+		backlight = <&lcd_backlight>;
+
+		pinctrl-names = "default";
+		pinctrl-0 = <&pm8916_mpp2_en>;
+	};
+};
+
+&pm8916_rpm_regulators {
+	pm8916_l17: l17 {
+		regulator-min-microvolt = <2850000>;
+		regulator-max-microvolt = <2850000>;
+		regulator-always-on;
+	};
+};
+
+&pm8916_l6 {
+	regulator-always-on;
+};
+
+&pm8916_mpps {
+	pm8916_mpp2_en: mpp2-en-state {
+		pins = "mpp2";
+		function = "digital";
+		output-low;
+		power-source = <1>;
+		bias-disable;
+	};
+};
+
+&bam_dmux {
+	qcom,a2-pin;
+};

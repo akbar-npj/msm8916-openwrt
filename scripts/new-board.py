@@ -814,11 +814,14 @@ def main():
     dev_sym = "CONFIG_TARGET_msm89xx_msm8916_DEVICE_%s" % ref_dev
     if dev_sym + "=y" not in ref_conf:
         die("diffconfigs/%s does not enable %s" % (ref, dev_sym))
-    version = open(os.path.join(root, "version")).read().strip()
-    conf = ref_conf.replace(dev_sym + "=y",
-                            "CONFIG_TARGET_msm89xx_msm8916_DEVICE_generic-%s=y" % slug)
-    conf = re.sub(r'^CONFIG_VERSION_NUMBER="[^"]*"',
-                  'CONFIG_VERSION_NUMBER="%s"' % version, conf, flags=re.M)
+    # A board's diffconfig is now only a delta over msm89xx/diffconfig-common:
+    # everything shared (packages, =m block, option symbols) is inherited by
+    # composition, so the new board needs just its device selector.  Copying
+    # the reference file would drag its board-specific extras along.
+    conf = ("# %s -- per-board delta over msm89xx/diffconfig-common.\n"
+            "# Only the symbols that differ from the shared config live here;\n"
+            "# compose with scripts/compose-diffconfig.sh (build.sh does this).\n"
+            "CONFIG_TARGET_msm89xx_msm8916_DEVICE_generic-%s=y\n" % (slug, slug))
 
     patch = make_patch(dts_name, body)
     p801 = os.path.join(root, "msm89xx/patches/801-arm64-dts-qcom-add-devices-makefile.patch")

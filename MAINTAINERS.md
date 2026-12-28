@@ -84,7 +84,8 @@ Not owned by any one board, because they affect all of them:
 - patches 801/802 (DTS skeleton, reserved-memory labels), 818/824/834/838/843/846
   (PMIC, RPM stats, CPU interconnect/OPP/CPR), 861 (Wi-Fi/PMIC thermal
   mitigation in `msm8916-ufi.dtsi`, shared by the UFI-family boards)
-- `build.sh`, `diffconfigs/*` shared options, `msm89xx/base-files/`,
+- `build.sh`, `msm89xx/diffconfig-common` shared options, `diffconfigs/*`
+  per-board deltas, `msm89xx/base-files/`,
   `msm89xx/modules.mk`, the CI workflows and `RELEASE_NOTES.md`
 
 ### Keeping this current
