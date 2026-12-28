@@ -25,7 +25,8 @@ ssh root@192.168.8.1 "sysupgrade -v /tmp/sysupgrade.bin"
 # Clean upgrade (wipe configuration and reset overlay)
 ssh root@192.168.8.1 "sysupgrade -n -v /tmp/sysupgrade.bin"
 
-# Force upgrade (override board metadata check)
+# Force upgrade (override board metadata check; only when the image
+# is for this board, a board mismatch means the wrong file)
 ssh root@192.168.8.1 "sysupgrade -F -v /tmp/sysupgrade.bin"
 ```
 
@@ -42,9 +43,9 @@ ssh root@192.168.8.1 "sysupgrade -F -v /tmp/sysupgrade.bin"
 
 ---
 
-### 3. Built-in upgrade page (r3 and later)
+### 3. Built-in upgrade page
 
-From **r3** the device can find, verify and install a new release on its own —
+The device can find, verify and install a new release on its own,
 no `scp` and no manual download:
 
 * **LuCI** — *System → Firmware Upgrade* (`/cgi-bin/luci/admin/system/firmware-upgrade`).
@@ -66,9 +67,7 @@ next to the images, and compares it with this device's `DISTRIB_RELEASE`. It
 honours a `min_version` floor, so a device that is too old to jump is told to
 flash once by hand instead of being handed an image it cannot apply.
 
-> **Devices on r1/r2 have no client.** They must be flashed to r3 manually; from
-> r3 on, every release updates in place. See
-> [How Releases and Hotfixes Work](https://github.com/akbar-npj/msm8916-openwrt/wiki/How-Releases-and-Hotfixes-Work).
+See [How Releases and Hotfixes Work](https://github.com/akbar-npj/msm8916-openwrt/wiki/How-Releases-and-Hotfixes-Work).
 
 The engine ships as `msm89xx-firmware-upgrade` and the page as
 `luci-app-firmware-upgrade` (in `DEFAULT_PACKAGES`, so every board has it).
@@ -82,7 +81,9 @@ network stack broken, use **failsafe mode**:
 
 1. Power on (or reboot) the dongle.
 2. **Press the Restart button once within the first 7 seconds.** A single tap is
-   enough. The **LED fast-flashes** (red, else green) when failsafe is active.
+   enough. On boards with an LED it fast-flashes (red, else green) when
+   failsafe is active; without an LED, check for the `OpenWrt Failsafe`
+   USB device instead.
 3. Reach the device at **`192.168.10.1`** (USB NIC) or **`/dev/ttyACM0`**
    (USB serial, 115200):
 

@@ -33,12 +33,15 @@ Every download link below resolves to the **latest release**, so you do not
 need to scroll through the release page's asset list. Download the two
 **fresh install** files for a first-time flash (`firmware.zip` + `flash.sh`,
 keep them in the same directory), or the **OpenWrt upgrade** image for
-`sysupgrade` / LuCI. On r3 and later, *System → Firmware Upgrade* or
+`sysupgrade` / LuCI. On the current release, *System → Firmware Upgrade* or
 `firmware-upgrade upgrade` can also do the update on-device — see
-[Upgrading from the device](#-upgrading-from-the-device-r3-and-later).
-`mf800b-lcd` also needs `recovery-mf800b-lcd.img`, which the current
-release omits; see the [MF800B-LCD owner guide](Docs/Boards/MF800B_LCD.md)
-before starting a stock migration.
+[Upgrading from the device](#upgrading-from-the-device).
+Stock migration for `mf800b-lcd` needs the full matching set (GPT,
+boot, system and recovery images, `firmware.zip` and `flash.sh`), and
+the current release omits the recovery and GPT/boot/system images, so
+migration is unavailable on v25.12.7-r1; see the
+[MF800B-LCD owner guide](Docs/Boards/MF800B_LCD.md#identify-your-board-and-download-the-right-file)
+for the complete procedure.
 
 | Board target | Device | Fresh install (stock / EDL) | OpenWrt upgrade |
 | :--- | :--- | :--- | :--- |
@@ -48,7 +51,7 @@ before starting a stock migration.
 | `jz08c-v50` | JZ08C V50 | [firmware.zip](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-jz08c-v50-firmware.zip) · [flash.sh](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-jz08c-v50-flash.sh) | [sysupgrade.bin](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-jz08c-v50-squashfs-sysupgrade.bin) |
 | `mf601stc-v02` | MF601STC_V02 (keep stock `sbl1`/`rpm`) | [firmware.zip](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mf601stc-v02-firmware.zip) · [flash.sh](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mf601stc-v02-flash.sh) | [sysupgrade.bin](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mf601stc-v02-squashfs-sysupgrade.bin) |
 | `mf800b` | Generic MF800B | [firmware.zip](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mf800b-firmware.zip) · [flash.sh](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mf800b-flash.sh) | [sysupgrade.bin](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mf800b-squashfs-sysupgrade.bin) |
-| `mf800b-lcd` | [MF800B-LCD](Docs/Boards/MF800B_LCD.md) | [firmware.zip](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mf800b-lcd-firmware.zip) · [flash.sh](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mf800b-lcd-flash.sh) | [sysupgrade.bin](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mf800b-lcd-squashfs-sysupgrade.bin) |
+| `mf800b-lcd` | [MF800B-LCD](Docs/Boards/MF800B_LCD.md) | [stock migration procedure](Docs/Boards/MF800B_LCD.md#identify-your-board-and-download-the-right-file) (unavailable on v25.12.7-r1) | [sysupgrade.bin](https://github.com/akbar-npj/msm8916-openwrt/releases/download/v25.12.7-r1/msm8916-openwrt-msm89xx-msm8916-generic-mf800b-lcd-squashfs-sysupgrade.bin) |
 | `mifib-v12` | HM-MIFIB-V12 | [firmware.zip](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mifib-v12-firmware.zip) · [flash.sh](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mifib-v12-flash.sh) | [sysupgrade.bin](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mifib-v12-squashfs-sysupgrade.bin) |
 | `mifid` | HM-MIFIB-V18 | [firmware.zip](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mifid-firmware.zip) · [flash.sh](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mifid-flash.sh) | [sysupgrade.bin](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mifid-squashfs-sysupgrade.bin) |
 | `uf02` | UF02 / UF2 | [firmware.zip](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-uf02-firmware.zip) · [flash.sh](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-uf02-flash.sh) | [sysupgrade.bin](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-uf02-squashfs-sysupgrade.bin) |
@@ -67,7 +70,7 @@ before starting a stock migration.
 
 Recent additions on top of the base port:
 
-* **⬆️ In-device firmware upgrade (r3+)** — the device checks the published `firmware.json`, downloads the image for **its own board**, verifies the SHA-256 and flashes it — from **System → Firmware Upgrade** in LuCI or `firmware-upgrade` on the console. No `scp`, no manual download; settings are kept by default (untick **Keep settings** for `sysupgrade -n`), and a `min_version` floor refuses a jump the device could not apply. **This is the first release with it: r1/r2 have no client, so flash r3 by hand once — from r3 on, every release updates itself.**
+* **⬆️ In-device firmware upgrade**: the device checks the published `firmware.json`, downloads the image for **its own board**, verifies the SHA-256 and flashes it from **System → Firmware Upgrade** in LuCI or `firmware-upgrade` on the console. No `scp`, no manual download; settings are kept by default (untick **Keep settings** for `sysupgrade -n`), and a `min_version` floor refuses a jump the device could not apply. **The client ships in the current release, so a fresh flash updates itself from then on.**
 * **📦 Custom packages that update without a reflash** — the LED monitors, station-mode helpers, watchdog and upgrade pages live in `packages/` rather than `base-files`, so a fix reaches devices as a **signed package hotfix** (`apk update && apk upgrade <name>`) instead of a 35 MB flash. CI rebuilds the one package against the released toolchain and kernel, splices it into the live feed and re-signs the index; `luci-app-update-notify` shows "N package updates are available" on the dashboard.
 * **📲 Physical SIM hot-swap** — pull the card and insert another: `sim-hotplug` detects the swap, re-announces the card to the baseband, re-reads it through ModemManager and restores data in **~15 s**, with **no reboot** (even a different carrier).
 * **🆘 Rescue image in the recovery partition** — the shipped frozen recovery images (`hmuf02v5`, `mifib-v12`, `jz0145`, `mifid` and `mf601stc-v02`) boot the **production kernel** and bring up USB **and** a Wi-Fi AP (`OpenWrt-Recovery`, 802.11n + WMM) with a web UI to reflash the rootfs, write a single partition, reboot to EDL or reboot to fastboot. Its DHCP lease is address-only, so joining it never hijacks the client's internet. See [`Docs/RECOVERY/`](Docs/RECOVERY/) and the frozen-image table in [`msm89xx/recovery/README.md`](msm89xx/recovery/README.md#shipped-frozen-images).
@@ -106,7 +109,7 @@ Recent additions on top of the base port:
   * ⚫ **No SIM** = both modem LEDs (red and blue) are **off**: the modem cannot register, so there is nothing to report.
   * The boot blink is **batteryless boards only** — the battery boards blink their own battery lamp at boot. No-SIM and AP+STA apply everywhere.
   * 🔋 **Battery boards** (`mifib-v12`, `mf800b`, `jz02`) get three pairs instead: `wan`, `wlan` and `bat`/`charging`. The third pair reports **charging and faults only** — green slow-blink = charging, green solid = complete, red fast-blink = gauge fault, off = discharging normally. Capacity lives in LuCI, not on a lamp.
-* **⬆️ Self-Updating Firmware (r3+)**: The device reads the published `firmware.json`, downloads the image for its board, verifies the SHA-256 and hands it to `sysupgrade` — from **System → Firmware Upgrade** or `firmware-upgrade check|download|apply|upgrade`. The configuration is kept unless you ask for a clean install (`--no-keep`). See [Upgrading from the device](#-upgrading-from-the-device-r3-and-later).
+* **⬆️ Self-Updating Firmware**: The device reads the published `firmware.json`, downloads the image for its board, verifies the SHA-256 and hands it to `sysupgrade`, from **System → Firmware Upgrade** or `firmware-upgrade check|download|apply|upgrade`. The configuration is kept unless you ask for a clean install (`--no-keep`). See [Upgrading from the device](#upgrading-from-the-device).
 * **🔄 Bulletproof Sysupgrade**: Graceful pre-upgrade service teardown (`platform_pre_upgrade`) eliminates kernel linked-list panics during LuCI web and CLI firmware upgrades, backed by step-by-step diagnostic logging to stdout and `/dev/kmsg`.
 * **🆘 Failsafe Mode & Factory Reset**: A single Restart-button tap during the first 7 s of boot starts OpenWrt's pre-init rescue shell over a self-contained USB gadget (NCM + ACM) at `192.168.10.1` (or `/dev/ttyACM0`), so a broken config is recoverable on a screen-less dongle without opening it; a **5-second hold** wipes the overlay. See [Recovery and Reboot Modes](#-recovery-and-reboot-modes).
 * **🔑 Signed OTA Package Feed**: Pre-compiled `kmod-*` and application packages served over GitHub Pages, signed with a pinned key and self-healing on-device. This project's own tools ship here too, so a fix is an `apk upgrade` rather than a reflash. See [Package Repository](#-official-package--kernel-driver-repository).
@@ -479,16 +482,16 @@ mount_root: switching to ext4 overlay
 
 An existing EXT filesystem is **not reformatted merely because it requires repair**. A new EXT4 filesystem is created only when no existing EXT filesystem is detected.
 
-### ⬆️ Upgrading from the device (r3 and later)
+### ⬆️ Upgrading from the device
 
-From **r3** the device finds, verifies and installs new releases by itself — no `scp`, no manual download:
+The device finds, verifies and installs new releases by itself. No `scp`, no manual download:
 
 * **LuCI** — *System → Firmware Upgrade*. Shows the running version, the published version for this board, the image size and the release notes, then downloads, checks the SHA-256 and flashes. **Keep settings** is ticked by default; untick it for a clean install (`sysupgrade -n`).
 * **CLI** — `firmware-upgrade check` (JSON availability), `download`, `apply [--no-keep]`, or `upgrade [--no-keep]` for all three.
 
 The client reads `firmware.json`, the manifest the release pipeline publishes next to the images, and compares it with this device's `DISTRIB_RELEASE`. It honours a `min_version` floor, so a device that is too old to jump is told to flash once by hand rather than being handed an image it cannot apply.
 
-> **Devices on r1/r2 have no upgrade client** and must be flashed to r3 once by hand. From r3 on, every release updates in place. The engine is `msm89xx-firmware-upgrade`, the page is `luci-app-firmware-upgrade` (both in `DEFAULT_PACKAGES`). See [How Releases and Hotfixes Work](https://github.com/akbar-npj/msm8916-openwrt/wiki/How-Releases-and-Hotfixes-Work).
+> The engine is `msm89xx-firmware-upgrade`, the page is `luci-app-firmware-upgrade` (both in `DEFAULT_PACKAGES`, so every board has them). See [How Releases and Hotfixes Work](https://github.com/akbar-npj/msm8916-openwrt/wiki/How-Releases-and-Hotfixes-Work).
 
 ---
 

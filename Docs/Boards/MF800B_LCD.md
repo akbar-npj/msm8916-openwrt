@@ -33,43 +33,47 @@ Two different downloads exist, and they are not interchangeable:
 
 - OpenWrt upgrade: the `*-squashfs-sysupgrade.bin` file, for a
   device already running OpenWrt.
-- Stock migration: `firmware.zip` plus `flash.sh`, for a device
-  still on stock Android. `firmware.zip` contains bootloader blobs and
-  is only one part of the migration set: the migration also needs the
-  matching `recovery-mf800b-lcd.img` in the same directory.
+- Stock migration: `flash.sh` run in one directory with the full
+  matching set for this board, `firmware.zip` (bootloader blobs),
+  `*-squashfs-gpt_both0.bin` (GPT), `*-squashfs-boot.img` (boot),
+  `*-squashfs-system.img` (system) and `recovery-mf800b-lcd.img`.
+  The flasher stops before writing anything if any of them is
+  missing or is for a different board.
 
-Stop condition, checked 2026-12-28: the latest release,
-`v25.12.7-r1`, is marked production on GitHub and supplies an LCD
-sysupgrade file, but omits `recovery-mf800b-lcd.img`. Its flasher asks
-for the missing asset and stops. Do not substitute a sibling file
+Stock migration is unavailable on `v25.12.7-r1`, checked
+2026-12-28: the release supplies `firmware.zip`, `flash.sh` and the
+sysupgrade file only; it omits `recovery-mf800b-lcd.img` and the GPT,
+boot and system images. Do not substitute a sibling file
 (`recovery-mf800b.img` is a different board) and do not run the
 migration with the recovery step skipped. The OTA manifest for the
-audited release lists `mf800b-lcd,generic`; that only confirms the
-sysupgrade target, it does not supply a migration or recovery image.
-Verify downloads against the published SHA-256 checksums, and keep
-backups of the original device's stock and radio data private.
+release lists `mf800b-lcd,generic`; that only confirms the sysupgrade
+target, it does not supply a migration or recovery image. Verify
+downloads against the published SHA-256 checksums, and keep backups
+of the original device's stock and radio data private.
 
 ### Choose the right upgrade or reset
 
-- Keep settings: LuCI **System → Firmware Upgrade** with
-  *Keep settings and retain the current configuration* checked, or
-  `sysupgrade <file>` by hand. Settings survive.
-- Clean upgrade: same file with the keep-settings choice
-  unchecked (`sysupgrade -n`). Configuration is wiped.
-- Factory reset: restores factory defaults; this is not a
-  firmware update.
-- Stock migration: the `firmware.zip` / `flash.sh` procedure
-  above. Destructive and only for stock devices.
+Two ways to update an OpenWrt device, plus a reset that is not an
+update:
 
-Keep settings, a clean upgrade, factory reset and stock migration
-have different effects; pick the one that matches the problem. Back
-up OpenWrt settings before upgrading, and never use `sysupgrade -F`
-to override a board mismatch: a mismatch means the wrong file.
+- OTA: LuCI **System → Firmware Upgrade** installs a newer published
+  image for this board. The **Keep settings** box stays ticked to
+  keep settings; untick it for a clean upgrade (`sysupgrade -n`).
+- File upload: LuCI **System → Backup / Flash Firmware** accepts a
+  downloaded `*-squashfs-sysupgrade.bin` file. The **Keep settings
+  and retain the current configuration** box makes the same keep or
+  wipe choice. Or run `sysupgrade <file>` by hand, with `-n` for a
+  clean upgrade.
+- Factory reset: restores factory defaults; this is not a firmware
+  update.
 
-Package reinstall is separate from firmware upgrades: PR #277 merged
-the LCD and battery packages into the shared feed, but the promoted
-and exact `v25.12.7-r1` feeds still lacked the three apps. Do not
-promise package availability until the packages are published.
+Back up OpenWrt settings before upgrading, and never use
+`sysupgrade -F` to override a board mismatch: a mismatch means the
+wrong file.
+
+Package reinstall is separate from firmware upgrades: the LCD and
+battery packages are in the shared feed, but the promoted and exact
+`v25.12.7-r1` feeds still lacked the three apps.
 
 ### Use it day to day
 
@@ -102,26 +106,26 @@ the Wi-Fi key, so hide it before posting screenshots.
 
 ### Recover without choosing the wrong reset path
 
-Three environments use the reset button and the same
-`192.168.10.1` address, and they are not the same thing:
+Normal OpenWrt is at `https://192.168.8.1`. The two rescue
+environments both use `192.168.10.1`, and they are not the same
+thing:
 
-- Normal OpenWrt: `https://192.168.8.1`.
-- OpenWrt pre-init failsafe: `192.168.10.1`, reached by
-  pressing the reset button during OpenWrt's pre-init window.
-  See [Failsafe](../Failsafe/README.md).
-- p17 recovery image: also `192.168.10.1`, entered by holding
-  the reset button at power-on; GPIO 23, active-low, is the
-  bootloader recovery key. See [Recovery](../RECOVERY/README.md).
+- OpenWrt pre-init failsafe: `192.168.10.1`, entered by a single
+  short press of the reset button within the first 7 seconds of
+  boot. See [Failsafe](../Failsafe/README.md).
+- p17 recovery image: also `192.168.10.1`, entered by holding the
+  reset button at power-on; GPIO 23, active-low, is the bootloader
+  recovery key. See [Recovery](../RECOVERY/README.md).
 
-A press during the pre-init window is a different path from holding
-the button at power-on, and the historical "held through power-on"
-SSH observation does not prove which environment booted. Recognise
-the environment by USB or the console; there is no status LED.
-Once normal OpenWrt has booted, holding the reset button for at
-least five seconds takes effect on release and can wipe settings.
-A recovery menu entry or partition is not evidence that a bootable
-image is installed; do not publish or recommend a fork recovery
-download on a matching name alone. The current default boot-count
+There is no status LED, so tell them apart by the USB device name:
+failsafe presents as `OpenWrt Failsafe`, recovery as
+`OpenWrt Recovery`. The historical "held through power-on" SSH
+observation does not prove which environment booted, so check the
+USB name before assuming. Do not hold the reset button for five
+seconds once OpenWrt has booted: releasing the hold after the
+overlay mounts wipes settings. A recovery menu entry or partition
+is not evidence that a bootable image is installed. Do not flash a
+recovery image for another board. The current default boot-count
 failover for this board targets fastboot.
 
 ### Troubleshoot LTE and prepare a report
@@ -133,9 +137,8 @@ and modem status before recommending a reflash. APN guidance is
 in [Custom SIM Carrier Installation](../../README.md#custom-sim-carrier-installation);
 the board-specific retry sign-off is in [Sign-off status](#sign-off-status).
 
-The [Post-flash user settings](#post-flash-user-settings) list is
-one owner's optional choices. DoH, disabling IPv6 and Wi-Fi tuning
-are examples only.
+Optional settings one owner applied are listed under
+[Post-flash user settings](#post-flash-user-settings).
 
 For a report, include the board ID, image or revision and the
 relevant state transitions, with identifiers, credentials, Wi-Fi
@@ -280,7 +283,8 @@ OpenWrt 25.12.6-r10, kernel 6.12.112):
   2026-12-17: classic and modern icons, SIM present and absent, client counts,
   active and idle traffic, charging, alert badges and rotated pages
 - battery gauge, 85 % charge limit, 4.2 V charge voltage
-- failsafe: reset held through power-on lands on `192.168.10.1`; SSH answers
+- rescue entry: reset held through power-on landed on `192.168.10.1`
+  and SSH answered, without identifying which rescue environment booted
 - three cold boots bring LTE back in about a minute via
   `base-files/etc/init.d/modem-autoconnect` and netifd
 - dashboard arrows and operator label fit the top band; `lcd-control` clamps

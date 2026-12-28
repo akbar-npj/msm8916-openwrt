@@ -31,9 +31,11 @@ firmware only adds the trigger and the reachability for a headless dongle.
 
 - A **single short press is enough** — no hold required. The press only has to
   land inside the 7-second window.
-- Watch the **LED**: once failsafe is entered it **fast-flashes** (~12 Hz). It
-  uses the **red** LED where the board has one, otherwise the **green** LED
-  (UZ801 v3), otherwise any LED.
+- Watch the **LED** where the board has one: once failsafe is entered it
+  **fast-flashes** (~12 Hz), using the **red** LED where the board has one,
+  otherwise the **green** LED (UZ801 v3), otherwise any LED. Boards without
+  an LED (for example mf800b-lcd) show no flash; check the USB device name
+  instead, which reads `OpenWrt Failsafe`.
 
 > **UZ801 status:** GPIO23 responds to the button and was observed high while
 > idle; its DTS now uses active-low/pull-up. The complete failsafe flow is not
@@ -192,9 +194,10 @@ Then use the flashing tooling in [`Docs/EDL/`](../EDL/) and the project
 > `bias-pull-up`) and report it. If a button does nothing, check the `bias` and
 > polarity against the board's stock DTS.
 
-> The failsafe LED fast-flashes on **red** where available, otherwise on
-> **green** (UZ801 v3 units without a red LED), otherwise on any LED — so the
-> indication works on every board.
+The failsafe LED fast-flashes on **red** where available, otherwise on
+**green** (UZ801 v3 units without a red LED), otherwise on any LED.
+Boards without an LED show no flash; identify failsafe by its
+`OpenWrt Failsafe` USB device name instead.
 
 The button is the DT `button_restart` node (`KEY_RESTART` → button name
 `reset`). It is driven by `kmod-gpio-button-hotplug`, which emits button
