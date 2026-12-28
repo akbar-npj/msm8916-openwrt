@@ -42,6 +42,7 @@ KNOWN_FEATURES = {
     "modem_autoconnect",
     "modem_factory_mode_fix",
     "modem_keepalive",
+    "pwrkey_hold_actions",
 }
 
 PACKAGE_FEATURES = [

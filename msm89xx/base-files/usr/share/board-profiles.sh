@@ -198,7 +198,7 @@ board_profile_load() {
             BP_DTS='msm8916-generic-mf800b-lcd'
             BP_COMPATIBLES='mf800b-lcd,generic'
             BP_PACKAGES='msm89xx-scripts wpad-basic-wolfssl rmtfs uci-usb-gadget block-mount f2fs-tools tar msm-firmware-dumper reboot-edl qcom-carrier-autocfg 464xlat kmod-nat46 diag-efs diag-logtool msm89xx-firmware-upgrade luci-app-update-notify luci-app-led-setup luci-app-battery lcd-dashboard luci-app-lcd-dashboard'
-            BP_FEATURES='battery lcd modem_autoconnect'
+            BP_FEATURES='battery lcd modem_autoconnect pwrkey_hold_actions'
             BP_GPT_SECTORS='7634944'
             BP_GPT_RECOVERY='1'
             BP_HOSTNAME='mf800b-lcd'
