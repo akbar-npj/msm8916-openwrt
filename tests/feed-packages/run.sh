@@ -316,7 +316,7 @@ PY
 		cp -a "$dir" "$dir-missing"
 		sed -i '/"luci-app-battery":/d' "$dir-missing/bin/packages/aarch64_generic/base/index.json"
 		sed -i '/^Package: luci-app-battery$/,/^$/d' "$dir-missing/bin/packages/aarch64_generic/base/Packages.manifest"
-		if verify_feed "$dir-missing" 2>/dev/null; then
+		if verify_feed "$dir-missing" >/dev/null 2>&1; then
 			bad "missing package accepted"
 		else
 			ok "missing package rejected"
@@ -324,7 +324,7 @@ PY
 
 		cp -a "$dir" "$dir-orphan"
 		rm -f "$dir-orphan"/bin/packages/aarch64_generic/base/lcd-dashboard-*.apk
-		if verify_feed "$dir-orphan" 2>/dev/null; then
+		if verify_feed "$dir-orphan" >/dev/null 2>&1; then
 			bad "index entry with no matching .apk accepted"
 		else
 			ok "index entry with no matching .apk rejected"
@@ -332,7 +332,7 @@ PY
 
 		cp -a "$dir" "$dir-noadb"
 		rm -f "$dir-noadb"/bin/packages/aarch64_generic/base/packages.adb
-		if verify_feed "$dir-noadb" 2>/dev/null; then
+		if verify_feed "$dir-noadb" >/dev/null 2>&1; then
 			bad "feed without signed packages.adb accepted"
 		else
 			ok "feed without signed packages.adb rejected"
@@ -340,7 +340,7 @@ PY
 
 		cp -a "$dir" "$dir-textapk"
 		printf 'not an apk\n' > "$dir-textapk"/bin/packages/aarch64_generic/base/lcd-dashboard-*.apk
-		if verify_feed "$dir-textapk" 2>/dev/null; then
+		if verify_feed "$dir-textapk" >/dev/null 2>&1; then
 			bad "text file named .apk accepted"
 		else
 			ok "text file named .apk rejected"
@@ -350,7 +350,7 @@ PY
 		mkdir -p "$dir-outside/bin/targets/msm89xx/msm8916/packages"
 		mv "$dir-outside"/bin/packages/aarch64_generic/base/lcd-dashboard-*.apk \
 			"$dir-outside/bin/targets/msm89xx/msm8916/packages/"
-		if verify_feed "$dir-outside" 2>/dev/null; then
+		if verify_feed "$dir-outside" >/dev/null 2>&1; then
 			bad ".apk outside the published feed accepted"
 		else
 			ok ".apk outside the published feed rejected"
