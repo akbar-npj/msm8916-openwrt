@@ -283,6 +283,7 @@ jobs:
         run: |
           set -euo pipefail
           docker compose -f devenv/docker-compose.yml exec -T builder bash -c "
+            set -euo pipefail
             umask 022
             cd /repo/openwrt
             for p in cups-daemon cups-client ghostscript \
@@ -341,6 +342,12 @@ jobs:
           # Public half of APK_SIGNING_KEY, derived while signing the index.
           cp -a openwrt/public-key.pem "$D/" 2>/dev/null || true
           find "$D" -maxdepth 3 -mindepth 1 -type d | sort
+
+      - name: Validate staged feed
+        if: matrix.board == needs.setup.outputs.first
+        run: |
+          set -euo pipefail
+          FEED_STAGE=/tmp/feedstage bash tests/feed-packages/run.sh
 
       - name: Upload Package Feed
         if: matrix.board == needs.setup.outputs.first

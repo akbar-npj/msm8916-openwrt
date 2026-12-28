@@ -7,10 +7,12 @@
 # board is not an LCD board.  The board images themselves do not gain
 # them: hmuf02v5 stays free of the three, mf800b-lcd keeps its own.
 #
-# With FEED_STAGE set to a staged feed tree, the index and .apk files are
-# verified against the package Makefiles.  --self-check also runs that
-# verifier against a synthetic fixture and requires it to reject a
-# missing package and an index entry with no matching .apk.
+# With FEED_STAGE set to a staged feed tree, the signed packages.adb and
+# the .apk files in the published directories are verified against the
+# package Makefiles.  --self-check also runs that verifier against a
+# synthetic fixture and requires it to reject a missing package, an
+# index entry with no matching .apk, a missing signed index, a text
+# file named .apk, and a .apk kept outside the published feed.
 set -uo pipefail
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
@@ -108,10 +110,105 @@ profile_suite() {
 	done
 }
 
-# verify_feed <stage-dir>: index.json, Packages.manifest and .apk files
-# must agree.  The staged feed uses the APK v3 index (index.json plus a
-# signed packages.adb); Packages.manifest carries the same stanzas in
-# text form, which is what the version check reads.
+# verify_feed <stage-dir>: the sidecars (index.json, Packages.manifest)
+# must agree with the package Makefiles, and the signed packages.adb that
+# APK reads must list each package at its Makefile version with the
+# matching .apk in the same published directory.  A .apk found only
+# elsewhere in the tree, a text file named .apk, or a missing or
+# incomplete signed index all fail.
+apk_tool() { # HOST_APK, else apk on PATH, else empty
+	if [ -n "${HOST_APK:-}" ] && [ -x "$HOST_APK" ]; then printf '%s' "$HOST_APK"; return; fi
+	if command -v apk >/dev/null 2>&1; then printf '%s' apk; fi
+}
+
+# adb_parse_ok <packages.adb>: the file decompresses and parses.
+adb_parse_ok() {
+	local file="$1" tool
+	tool=$(apk_tool)
+	if [ -n "$tool" ]; then
+		"$tool" adbdump --format json "$file" >/dev/null 2>&1
+		return $?
+	fi
+	python3 - "$file" <<'PY'
+import sys, zlib
+try:
+    d = open(sys.argv[1], 'rb').read()
+    if d[:4] != b'ADBd':
+        sys.exit(1)
+    raw = zlib.decompress(d[4:], -15)
+    sys.exit(0 if raw.startswith(b'ADB.indx') else 1)
+except Exception:
+    sys.exit(1)
+PY
+}
+
+# adb_has <packages.adb> <name> <version>: the index lists the package at
+# the version.  With an apk tool this reads the parsed entries; without
+# one it falls back to checking both strings in the decompressed payload,
+# which cannot prove the version belongs to the name.
+adb_has() {
+	local file="$1" name="$2" version="$3" tool
+	tool=$(apk_tool)
+	if [ -n "$tool" ]; then
+		"$tool" adbdump --format json "$file" 2>/dev/null | python3 -c '
+import sys, json
+try:
+    data = json.load(sys.stdin)
+except Exception:
+    sys.exit(1)
+sys.exit(0 if any(p.get("name") == sys.argv[1] and p.get("version") == sys.argv[2] for p in data.get("packages", [])) else 1)
+' "$name" "$version"
+		return $?
+	fi
+	python3 - "$file" "$name" "$version" <<'PY'
+import sys, zlib
+try:
+    d = open(sys.argv[1], 'rb').read()
+    if d[:4] != b'ADBd':
+        sys.exit(1)
+    raw = zlib.decompress(d[4:], -15)
+    sys.exit(0 if raw.startswith(b'ADB.indx') and sys.argv[2].encode() in raw and sys.argv[3].encode() in raw else 1)
+except Exception:
+    sys.exit(1)
+PY
+}
+
+# apk_magic <file>: an APK v3 package file (deflate or zstd ADB stream).
+apk_magic() {
+	[ "$(head -c 4 -- "$1" 2>/dev/null)" = "ADBd" ] || [ "$(head -c 4 -- "$1" 2>/dev/null)" = "ADBc" ]
+}
+
+verify_feed() {
+	local stage="$1" name want adb dir found
+	[ -n "$(find "$stage" -type f -name index.json -path '*/bin/packages/*' | head -1)" ] \
+		|| { printf 'no index.json under %s\n' "$stage"; return 1; }
+	# Sidecars: every per-feed index.json/Packages.manifest pair must
+	# agree with the package Makefiles.
+	for name in lcd-dashboard luci-app-lcd-dashboard luci-app-battery uci-usb-gadget; do
+		want=$(pkg_version "$name")
+		feed_has_package "$stage" "$name" "$want" \
+			|| { printf '%s: missing or mismatched index/manifest/.apk (want %s)\n' "$name" "$want"; return 1; }
+	done
+	# Every signed index in the published feed must parse.
+	for adb in $(find "$stage/bin/packages" -type f -name packages.adb 2>/dev/null | sort); do
+		adb_parse_ok "$adb" || { printf '%s does not parse\n' "$adb"; return 1; }
+	done
+	# Each package must be listed at its Makefile version in a signed
+	# index whose directory also holds the matching, real .apk.
+	for name in lcd-dashboard luci-app-lcd-dashboard luci-app-battery uci-usb-gadget; do
+		want=$(pkg_version "$name")
+		found=""
+		for adb in $(find "$stage/bin/packages" -type f -name packages.adb 2>/dev/null | sort); do
+			dir=$(dirname "$adb")
+			if adb_has "$adb" "$name" "$want" && [ -s "$dir/$name-$want.apk" ] && apk_magic "$dir/$name-$want.apk"; then
+				found=1
+				break
+			fi
+		done
+		[ -n "$found" ] || { printf '%s: no signed packages.adb lists %s %s with a matching .apk in the same directory\n' "$name" "$name" "$want"; return 1; }
+	done
+	return 0
+}
 index_version() { # index_version <index.json> <name>
 	if command -v jq >/dev/null 2>&1; then
 		jq -r --arg n "$2" '.packages[$n] // empty' "$1" 2>/dev/null
@@ -140,30 +237,6 @@ feed_has_package() { # feed_has_package <stage> <name> <want-version>
 		fi
 	done < <(find "$stage" -type f -name index.json -path '*/bin/packages/*' 2>/dev/null)
 	return 1
-}
-verify_feed() {
-	local stage="$1" name want index dir
-	[ -n "$(find "$stage" -type f -name index.json -path '*/bin/packages/*' | head -1)" ] \
-		|| { printf 'no index.json under %s\n' "$stage"; return 1; }
-	for name in lcd-dashboard luci-app-lcd-dashboard luci-app-battery; do
-		want=$(pkg_version "$name")
-		feed_has_package "$stage" "$name" "$want" \
-			|| { printf '%s: missing or mismatched index/manifest/.apk (want %s)\n' "$name" "$want"; return 1; }
-	done
-	[ -n "$(find "$stage" -type f -path '*/bin/packages/*' -name 'uci-usb-gadget-*.apk' -size +0c | head -1)" ] \
-		|| { printf 'uci-usb-gadget: no non-empty .apk\n'; return 1; }
-	local found=0
-	while IFS= read -r index; do
-		if [ -n "$(index_version "$index" uci-usb-gadget)" ]; then
-			dir=${index%/index.json}
-			if find "$dir" -maxdepth 1 -type f -name 'uci-usb-gadget-*.apk' -size +0c | grep -q .; then
-				found=1
-				break
-			fi
-		fi
-	done < <(find "$stage" -type f -name index.json -path '*/bin/packages/*' 2>/dev/null)
-	[ "$found" -eq 1 ] || { printf 'uci-usb-gadget missing from index.json\n'; return 1; }
-	return 0
 }
 
 printf '%s\n' "feed-packages"
@@ -196,44 +269,95 @@ if [ "$SELF_CHECK" -eq 1 ]; then
 	fi
 	rm -f "$mutant_wf"
 
-	# Synthetic staged feed: index.json, Packages.manifest and .apk files.
-	fixture() {
-		local dir="$1" feed name
-		feed="$dir/bin/packages/aarch64_generic/base"
-		mkdir -p "$feed"
-		{
-			printf '{\n  "version": 2,\n  "architecture": "aarch64_generic",\n  "packages": {\n'
-			for name in lcd-dashboard luci-app-lcd-dashboard luci-app-battery; do
-				printf '    "%s": "%s",\n' "$name" "$(pkg_version "$name")"
-				printf 'Package: %s\nVersion: %s\n\n' "$name" "$(pkg_version "$name")" >> "$feed/Packages.manifest"
-				printf 'apk\n' > "$feed/$name-$(pkg_version "$name").apk"
-			done
-			printf '    "uci-usb-gadget": "1.0.0-r6"\n  }\n}\n'
-			printf 'Package: uci-usb-gadget\nVersion: 1.0.0-r6\n\n' >> "$feed/Packages.manifest"
-			printf 'apk\n' > "$feed/uci-usb-gadget-1.0.0-r6.apk"
-		} > "$feed/index.json"
-	}
-	dir=$(mktemp -d /tmp/feed-packages-fixture.XXXXXX)
-	fixture "$dir"
-	if verify_feed "$dir"; then ok "synthetic staged feed verifies"; else bad "synthetic staged feed verifies"; fi
-
-	cp -a "$dir" "$dir-missing"
-	sed -i '/"luci-app-battery":/d' "$dir-missing/bin/packages/aarch64_generic/base/index.json"
-	sed -i '/^Package: luci-app-battery$/,/^$/d' "$dir-missing/bin/packages/aarch64_generic/base/Packages.manifest"
-	if verify_feed "$dir-missing" 2>/dev/null; then
-		bad "missing package accepted"
+	# Synthetic staged feed: index.json, Packages.manifest, a signed
+	# packages.adb and .apk files.  The .adb is a deflate stream whose
+	# payload carries the package names and versions, which is what the
+	# no-apk fallback of adb_has reads; with an apk tool the fixture
+	# section is skipped, since a real signed index is needed there.
+	if [ -n "$(apk_tool)" ]; then
+		printf '  (synthetic feed skipped: apk tool present)\n'
 	else
-		ok "missing package rejected"
-	fi
+		# write_adb <file> <name:version>...: synthetic signed index.
+		write_adb() {
+			python3 - "$1" "${@:2}" <<'PY'
+import sys, zlib
+payload = b'ADB.indx'
+for spec in sys.argv[2:]:
+    name, version = spec.rsplit(':', 1)
+    payload += name.encode() + b' ' + version.encode() + b'\n'
+co = zlib.compressobj(wbits=-15)
+open(sys.argv[1], 'wb').write(b'ADBd' + co.compress(payload) + co.flush())
+PY
+		}
+		fixture() {
+			local dir="$1" feed name first=1
+			feed="$dir/bin/packages/aarch64_generic/base"
+			mkdir -p "$feed"
+			{
+				printf '{\n  "version": 2,\n  "architecture": "aarch64_generic",\n  "packages": {\n'
+				for name in lcd-dashboard luci-app-lcd-dashboard luci-app-battery uci-usb-gadget; do
+					if [ "$first" -eq 1 ]; then first=0; else printf ',\n'; fi
+					printf '    "%s": "%s"' "$name" "$(pkg_version "$name")"
+					printf 'Package: %s\nVersion: %s\n\n' "$name" "$(pkg_version "$name")" >> "$feed/Packages.manifest"
+					printf 'ADBd' > "$feed/$name-$(pkg_version "$name").apk"
+				done
+				printf '\n  }\n}\n'
+			} > "$feed/index.json"
+			write_adb "$feed/packages.adb" \
+				"lcd-dashboard:$(pkg_version lcd-dashboard)" \
+				"luci-app-lcd-dashboard:$(pkg_version luci-app-lcd-dashboard)" \
+				"luci-app-battery:$(pkg_version luci-app-battery)" \
+				"uci-usb-gadget:$(pkg_version uci-usb-gadget)"
+		}
+		dir=$(mktemp -d /tmp/feed-packages-fixture.XXXXXX)
+		fixture "$dir"
+		if verify_feed "$dir"; then ok "synthetic staged feed verifies"; else bad "synthetic staged feed verifies"; fi
 
-	cp -a "$dir" "$dir-orphan"
-	rm -f "$dir-orphan"/bin/packages/aarch64_generic/base/lcd-dashboard-*.apk
-	if verify_feed "$dir-orphan" 2>/dev/null; then
-		bad "index entry with no matching .apk accepted"
-	else
-		ok "index entry with no matching .apk rejected"
+		cp -a "$dir" "$dir-missing"
+		sed -i '/"luci-app-battery":/d' "$dir-missing/bin/packages/aarch64_generic/base/index.json"
+		sed -i '/^Package: luci-app-battery$/,/^$/d' "$dir-missing/bin/packages/aarch64_generic/base/Packages.manifest"
+		if verify_feed "$dir-missing" 2>/dev/null; then
+			bad "missing package accepted"
+		else
+			ok "missing package rejected"
+		fi
+
+		cp -a "$dir" "$dir-orphan"
+		rm -f "$dir-orphan"/bin/packages/aarch64_generic/base/lcd-dashboard-*.apk
+		if verify_feed "$dir-orphan" 2>/dev/null; then
+			bad "index entry with no matching .apk accepted"
+		else
+			ok "index entry with no matching .apk rejected"
+		fi
+
+		cp -a "$dir" "$dir-noadb"
+		rm -f "$dir-noadb"/bin/packages/aarch64_generic/base/packages.adb
+		if verify_feed "$dir-noadb" 2>/dev/null; then
+			bad "feed without signed packages.adb accepted"
+		else
+			ok "feed without signed packages.adb rejected"
+		fi
+
+		cp -a "$dir" "$dir-textapk"
+		printf 'not an apk\n' > "$dir-textapk"/bin/packages/aarch64_generic/base/lcd-dashboard-*.apk
+		if verify_feed "$dir-textapk" 2>/dev/null; then
+			bad "text file named .apk accepted"
+		else
+			ok "text file named .apk rejected"
+		fi
+
+		cp -a "$dir" "$dir-outside"
+		mkdir -p "$dir-outside/bin/targets/msm89xx/msm8916/packages"
+		mv "$dir-outside"/bin/packages/aarch64_generic/base/lcd-dashboard-*.apk \
+			"$dir-outside/bin/targets/msm89xx/msm8916/packages/"
+		if verify_feed "$dir-outside" 2>/dev/null; then
+			bad ".apk outside the published feed accepted"
+		else
+			ok ".apk outside the published feed rejected"
+		fi
+
+		rm -rf "$dir" "$dir-missing" "$dir-orphan" "$dir-noadb" "$dir-textapk" "$dir-outside"
 	fi
-	rm -rf "$dir" "$dir-missing" "$dir-orphan"
 fi
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
