@@ -8,7 +8,7 @@
 
 <p align="right">
   <a href="https://github.com/akbar-npj/msm8916-openwrt/releases/latest">
-    <img src="Docs/assets/download-latest.svg" alt="Download latest OpenWrt release" height="64">
+    <img src="Docs/assets/download-latest.gif" alt="Download latest OpenWrt release" height="64">
   </a>
 </p>
 
