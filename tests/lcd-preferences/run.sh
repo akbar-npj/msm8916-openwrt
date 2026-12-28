@@ -3,12 +3,12 @@
 #
 # Hardware-free test: LCD display preferences survive a base-files upgrade.
 #
-# 94-lcd-colour-order and 95-lcd-control-mf800b-lcd run again when
-# default_postinst replays a package file list, so a plain apk upgrade used
-# to reset colour, icon set, backlight level and timeout to the board
-# defaults.  On the upgrade path PKG_UPGRADE=1, and both scripts must
-# write nothing then.  A fresh run (PKG_UPGRADE unset) still applies the
-# board defaults.
+# 94-lcd-colour-order, 95-lcd-control-mf800b-lcd and
+# 95-lcd-control-mf601stc-v02 run again when default_postinst replays a
+# package file list, so a plain apk upgrade used to reset colour, icon set,
+# layout, backlight level and timeout to the board defaults.  On the upgrade
+# path PKG_UPGRADE=1, and all scripts must write nothing then.  A fresh run
+# (PKG_UPGRADE unset) still applies the board defaults.
 #
 # Each script runs against a stubbed uci backed by a key=value file, with
 # the packaged config values seeded first.  No root, no device, no OpenWrt.
@@ -19,6 +19,7 @@ set -uo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 SRC94="$ROOT/msm89xx/base-files/etc/uci-defaults/94-lcd-colour-order"
 SRC95="$ROOT/msm89xx/base-files/etc/uci-defaults/95-lcd-control-mf800b-lcd"
+SRC_MF601="$ROOT/msm89xx/base-files/etc/uci-defaults/95-lcd-control-mf601stc-v02"
 SELF_CHECK=0
 [ "${1:-}" = "--self-check" ] && SELF_CHECK=1
 
@@ -38,7 +39,9 @@ assert_status() {
 run_script() {
 	local T
 	T=$(mktemp -d /tmp/lcd-preferences.XXXXXX)
-	mkdir -p "$T/tmp/sysinfo" "$T/bin"
+	mkdir -p "$T/tmp/sysinfo" "$T/bin" "$T/etc/init.d"
+	touch "$T/etc/init.d/lcd-control" "$T/etc/init.d/lcd-dashboard"
+	chmod +x "$T/etc/init.d/lcd-control" "$T/etc/init.d/lcd-dashboard"
 	printf '%s' "$2" > "$T/tmp/sysinfo/board_name"
 	cat > "$T/bin/uci" <<'EOF'
 #!/bin/sh
@@ -59,7 +62,8 @@ exit 0
 EOF
 	chmod +x "$T/bin/uci"
 	export PATH="$T/bin:$PATH"
-	sed -e "s|/tmp/sysinfo|${T}/tmp/sysinfo|g" "$1" > "$T/script"
+	sed -e "s|/tmp/sysinfo|${T}/tmp/sysinfo|g" \
+	    -e "s|/etc/init.d|${T}/etc/init.d|g" "$1" > "$T/script"
 	if [ "$3" = "1" ]; then
 		PKG_UPGRADE=1 sh "$T/script"
 	else
@@ -81,6 +85,7 @@ run_defaults() {
 		for pair in \
 			"lcd-dashboard.main.colour_order:$ROOT/packages/lcd-dashboard/files/lcd-dashboard.config" \
 			"lcd-dashboard.main.icon_set:$ROOT/packages/lcd-dashboard/files/lcd-dashboard.config" \
+			"lcd-dashboard.main.layout:$ROOT/packages/lcd-dashboard/files/lcd-dashboard.config" \
 			"lcd-control.general.level:$ROOT/msm89xx/base-files/etc/config/lcd-control" \
 			"lcd-control.general.timeout:$ROOT/msm89xx/base-files/etc/config/lcd-control"; do
 			key="${pair%%:*}"; cfg="${pair#*:}"; opt="${key##*.}"
@@ -89,17 +94,19 @@ run_defaults() {
 		done
 	fi
 	run_script "$SRC94" "$1" "$2" || return $?
-	run_script "$SRC95" "$1" "$2"
+	run_script "$SRC95" "$1" "$2" || return $?
+	run_script "$SRC_MF601" "$1" "$2"
 }
 
 val() { awk -F= -v k="$1" '$1 == k { sub(/^[^=]*=/, ""); print; exit }' "$UCI_DB"; }
-quad() { printf '%s/%s/%s/%s' "$(val lcd-dashboard.main.colour_order)" "$(val lcd-dashboard.main.icon_set)" "$(val lcd-control.general.level)" "$(val lcd-control.general.timeout)"; }
+quint() { printf '%s/%s/%s/%s/%s' "$(val lcd-dashboard.main.colour_order)" "$(val lcd-dashboard.main.icon_set)" "$(val lcd-dashboard.main.layout)" "$(val lcd-control.general.level)" "$(val lcd-control.general.timeout)"; }
 
-# Set the four values as the owner would, through the same store.
+# Set the five values as the owner would, through the same store.
 set_owner() {
 	local pair k v
 	for pair in "lcd-dashboard.main.colour_order=$1" "lcd-dashboard.main.icon_set=$2" \
-		"lcd-control.general.level=$3" "lcd-control.general.timeout=$4"; do
+		"lcd-dashboard.main.layout=$3" "lcd-control.general.level=$4" \
+		"lcd-control.general.timeout=$5"; do
 		k="${pair%%=*}"; v="${pair#*=}"
 		awk -F= -v k="$k" '$1 != k' "$UCI_DB" > "$UCI_DB.new" 2>/dev/null || true
 		printf '%s=%s\n' "$k" "$v" >> "$UCI_DB.new"
@@ -114,26 +121,27 @@ suite() {
 
 	run_defaults "$board" 0
 	assert_status "$desc fresh run succeeds" 0 $?
-	assert_eq "$desc fresh values" "$(quad)" "$want_fresh"
+	assert_eq "$desc fresh values" "$(quint)" "$want_fresh"
 
 	set_owner ${owner//\// }
-	assert_eq "$desc owner values set" "$(quad)" "$owner"
+	assert_eq "$desc owner values set" "$(quint)" "$owner"
 
 	run_defaults "$board" 1
 	assert_status "$desc first upgrade succeeds" 0 $?
-	assert_eq "$desc first upgrade preserves owner values" "$(quad)" "$owner"
+	assert_eq "$desc first upgrade preserves owner values" "$(quint)" "$owner"
 
 	run_defaults "$board" 1
 	assert_status "$desc second upgrade succeeds" 0 $?
-	assert_eq "$desc second upgrade preserves owner values" "$(quad)" "$owner"
+	assert_eq "$desc second upgrade preserves owner values" "$(quint)" "$owner"
 	rm -f "$UCI_DB"
 }
 
 printf '%s\n' "lcd-preferences"
 
-suite "mf800b-lcd,generic" "rgb/modern/1/86400" "bgr/classic/0/60" "mf800b-lcd"
-suite "jz08c-v50,generic" "rgb/classic/8/60" "bgr/modern/0/90" "jz08c-v50"
-suite "mf800b,generic" "bgr/classic/8/60" "rgb/modern/0/90" "mf800b"
+suite "mf800b-lcd,generic" "rgb/modern/standard/1/86400" "bgr/classic/status/0/60" "mf800b-lcd"
+suite "jz08c-v50,generic" "rgb/classic/standard/8/60" "bgr/modern/status/0/90" "jz08c-v50"
+suite "mf800b,generic" "bgr/classic/standard/8/60" "rgb/modern/status/0/90" "mf800b"
+suite "mf601stc-v02,generic" "bgr/classic/compact/8/45" "bgr/modern/status/0/90" "mf601stc-v02"
 
 if [ "$fail" -ne 0 ]; then
 	printf '\n%d passed, %d failed\n' "$pass" "$fail"
@@ -144,9 +152,13 @@ if [ "$SELF_CHECK" -eq 1 ]; then
 	printf '\n== self-check (mutants must be caught) ==\n'
 	# Each mutant drops the PKG_UPGRADE guard from one script, so the
 	# upgrade overwrites that script's values again.
-	mutant() { # mutant <name> <which:94|95> <sed expression>
+	mutant() { # mutant <name> <which:94|95|mf601> <sed expression>
 		local name="$1" which="$2" expr="$3" src file
-		if [ "$which" = "94" ]; then src="$SRC94"; else src="$SRC95"; fi
+		case "$which" in
+			94) src="$SRC94" ;;
+			95) src="$SRC95" ;;
+			mf601) src="$SRC_MF601" ;;
+		esac
 		file=$(mktemp /tmp/lcd-preferences-mutant.XXXXXX)
 		sed "$expr" "$src" > "$file"
 		if grep -q 'PKG_UPGRADE' "$file"; then
@@ -154,11 +166,23 @@ if [ "$SELF_CHECK" -eq 1 ]; then
 			rm -f "$file"
 			return
 		fi
-		if [ "$which" = "94" ]; then
-			( SRC94="$file"; pass=0; fail=0; suite "mf800b-lcd,generic" "rgb/modern/1/86400" "bgr/classic/0/60" "mf800b-lcd" >/dev/null 2>&1; [ "$fail" -eq 0 ] )
-		else
-			( SRC95="$file"; pass=0; fail=0; suite "mf800b-lcd,generic" "rgb/modern/1/86400" "bgr/classic/0/60" "mf800b-lcd" >/dev/null 2>&1; [ "$fail" -eq 0 ] )
-		fi
+		case "$which" in
+			94)
+				( SRC94="$file"; pass=0; fail=0; suite "mf800b-lcd,generic" \
+					"rgb/modern/standard/1/86400" "bgr/classic/status/0/60" \
+					"mf800b-lcd" >/dev/null 2>&1; [ "$fail" -eq 0 ] )
+				;;
+			95)
+				( SRC95="$file"; pass=0; fail=0; suite "mf800b-lcd,generic" \
+					"rgb/modern/standard/1/86400" "bgr/classic/status/0/60" \
+					"mf800b-lcd" >/dev/null 2>&1; [ "$fail" -eq 0 ] )
+				;;
+			mf601)
+				( SRC_MF601="$file"; pass=0; fail=0; suite "mf601stc-v02,generic" \
+					"bgr/classic/compact/8/45" "bgr/modern/status/0/90" \
+					"mf601stc-v02" >/dev/null 2>&1; [ "$fail" -eq 0 ] )
+				;;
+		esac
 		if [ $? -eq 0 ]; then
 			bad "$name (mutant survived)"
 		else
@@ -170,6 +194,8 @@ if [ "$SELF_CHECK" -eq 1 ]; then
 		's/; \[ "\${PKG_UPGRADE:-}" = 1 \] && exit 0//'
 	mutant "95-lcd-control-mf800b-lcd guard removed" 95 \
 		's/ && \[ "\${PKG_UPGRADE:-}" != 1 \]//'
+	mutant "95-lcd-control-mf601stc-v02 guard removed" mf601 \
+		's/^\[ "\${PKG_UPGRADE:-}" = 1 \] && exit 0$//'
 fi
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
