@@ -54,6 +54,7 @@ for pat in \
     'svc=${pstore_count}LOG' \
     'hostapd.conf' \
     'colour_order=rgb' \
+    'mf601stc-v02|jz08c-v50|mf800b-lcd) colour_order=rgb' \
     'icon_set=modern'; do
     if grep -Fq -- "$pat" "$COLLECT"; then
         ok "collector contains: $pat"

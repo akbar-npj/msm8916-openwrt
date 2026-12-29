@@ -11,7 +11,7 @@
 # and lcd-dashboard (S96) repaint over this later.
 
 lcd_early_logo() {
-	local dev board order b mx i
+	local dev order b mx i
 
 	# Shared rootfs carries the LCD packages on every board; only LCD
 	# profiles need the early logo/dashboard startup.
@@ -40,12 +40,8 @@ lcd_early_logo() {
 	fi
 	[ -c /dev/fb0 ] || return 0
 
-	board="$(tr '\0' '\n' < /proc/device-tree/compatible 2>/dev/null | head -1)"
-	board="${board%%,*}"
-	order=bgr
-	case "$board" in
-		jz08c-v50|mf800b-lcd) order=rgb ;;
-	esac
+	order="$(board-profile get lcd_colour_order 2>/dev/null)"
+	case "$order" in rgb) ;; *) order=bgr ;; esac
 
 	/usr/sbin/lcd-dashboard --logo 0 en "$order" >/dev/null 2>&1
 

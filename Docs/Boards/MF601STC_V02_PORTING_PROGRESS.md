@@ -2151,3 +2151,43 @@ changed):
   (only old pstore record remains). The host default route stayed on `wld0`
   throughout; USB was used only for local management/EDL, never for
   internet.
+
+### T51 — 2026-12-29: LCD dashboard colour order, icons, Wi-Fi/VPN/battery states
+
+- **MF601 panel colour order:** visual feedback showed red `tile_off` states
+  rendering blue (and blue backgrounds/tiles wrong). The panel is RGB-wired,
+  so `lcd_colour_order=rgb` is now in the MF601 runtime profile and used by
+  `94-lcd-colour-order`, `06_lcd_early_logo`, `lcd-dashboard-ctl --reset` and
+  `lcd-recovery-collect`. Existing configs migrate once via
+  `colour_order_defaults=mf601-rgb`; because a config-preserving sysupgrade
+  keeps old overlay uci-defaults whiteouts, the migration lives in the
+  always-started `lcd-dashboardd` as well as `95-lcd-dashboard`.
+- **Icons/states (`lcd-dashboard` r18):**
+  - Traffic arrows: 11x16 masks generated with exact subpixel coverage
+    (solid 3px/5px shafts), centered in the 32px tile, and always `tile_on`
+    brightness (activity uses thick arrows) so DATA is no longer faded.
+  - Battery: charging bolt drawn in classic + modern; new 9x12 cutout mask.
+    Collector reports `charging=1` when BMS is Charging/Full or any USB
+    power supply is online (`usb_online=1`), covering the 85% hold state.
+  - Wi-Fi: AP icon green while AP is healthy even with 0 clients; W0/count
+    label red at 0 clients or AP error (separate icon/label colours).
+  - VPN: `off` blue, `on` green, `down` (enabled but no tunnel up) red.
+    Collector detects tunnel iface flags correctly (`<UP,>`/`,UP,` instead of
+    the old broken `' UP '` match), plus configured WireGuard/AmneziaWG,
+    OpenVPN, Tailscale and ZeroTier enabled states.
+- **Tests:** `tests/lcd-render/run.sh` 67 previews + mutation + pipeline
+  (including new `collector-vpn` off/down/on), `lcd-dashboard` 3/3,
+  `lcd-preferences` 31/31, `lcd-timeout` 16/16, `lcd-early-boot` 17/17,
+  `lcd-control-toggle` 8/8, `lcd-panel-firmware` 9/9, `recovery-dashboard`
+  44/44, `board-profiles` 73/self-check, `board-profile` 105/self-check.
+- **Hardware (r18 sysupgrade keep settings):** booted with
+  `colour_order='rgb'` + `colour_order_defaults='mf601-rgb'`; fb capture shows
+  green data arrows/text, green Wi-Fi icon + red W0, green battery with dark
+  charging bolt (`battery=100 charging=1 usb_online=1`), blue VPN OFF.
+  Created a temporary `wg0`: `vpn=down` gave red OFF, `ifup` gave `vpn=on`
+  and green ON, deleting gave `vpn=off` and blue OFF (state restored off).
+- **Battery 100% / 85% limit:** confirmed limit active — `battery-ctl` shows
+  `limit 85`, `charge_enabled 0`, `status Not charging`, log
+  `cap 100% >= limit 85%: charging stopped (CHG_EN=0, hold 90 mA)`. The pack
+  was already above 85% so it is held at 100% until it drains to 80%; the
+  dashboard correctly shows the raw gauge capacity (100%).

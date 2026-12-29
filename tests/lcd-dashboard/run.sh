@@ -246,6 +246,12 @@ main() {
 	else
 		bad "startup paint() does not collect+render"
 	fi
+	if grep -Fq 'migrate_board_colour_order' "$DAEMON" && \
+	   grep -Fq 'colour_order_defaults' "$DAEMON"; then
+		ok "dashboardd migrates the MF601 RGB colour-order default"
+	else
+		bad "dashboardd has no MF601 RGB colour-order migration"
+	fi
 
 	# Clean up
 	rm -rf "$T"

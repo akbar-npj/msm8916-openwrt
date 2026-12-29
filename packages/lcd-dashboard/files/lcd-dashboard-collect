@@ -124,28 +124,61 @@ key=$(uci show wireless 2>/dev/null | sed -n "s/.*\.key='\(.*\)'/\1/p" | head -1
 [ -z "$ssid" ] && ssid=NONE
 [ -z "$key" ] && key=NONE
 
-# Battery + charging.
+# Battery + charging.  Report the charging/plugged state whenever the pack is
+# charging or a USB supply is online: with the 85% charge limit the BMS reports
+# "Not charging" while VBUS is still present and holding the pack.
 battery=$(cat /sys/class/power_supply/pm8916-bms-vm/capacity 2>/dev/null)
-[ -z "$battery" ] && battery=0
+case "$battery" in ''|*[!0-9]*) battery=0 ;; esac
 charging=0
-[ "$(cat /sys/class/power_supply/pm8916-bms-vm/status 2>/dev/null)" = "Charging" ] && charging=1
+case "$(cat /sys/class/power_supply/pm8916-bms-vm/status 2>/dev/null)" in
+	Charging|Full) charging=1 ;;
+esac
+usb_online=0
+for ps in /sys/class/power_supply/*; do
+	[ -d "$ps" ] || continue
+	[ "$(cat "$ps/type" 2>/dev/null)" = "USB" ] || continue
+	[ "$(cat "$ps/online" 2>/dev/null)" = "1" ] && usb_online=1
+done
+[ "$usb_online" = 1 ] && charging=1
 
 # WAN/LAN IP.
 ipaddr=$(ip -4 addr show dev wwan0 2>/dev/null | awk '/inet /{print $2; exit}' | cut -d/ -f1)
 [ -z "$ipaddr" ] && ipaddr=$(uci -q get network.lan.ipaddr 2>/dev/null)
 [ -z "$ipaddr" ] && ipaddr=NONE
 
-# VPN tunnel: any up wg/tun/tap/ovpn/ipsec interface counts as connected.
-# Presence alone is not enough -- an interface can exist while the tunnel is
-# down, which is exactly the state a user wants the dashboard to show.
+# VPN state: on = a tunnel interface is up; down = VPN is enabled/configured
+# but no tunnel is up; off = no VPN is configured or running.
 vpn=off
+vpn_iface=0
 for iface in $(ip -brief link 2>/dev/null | awk '{print $1}'); do
 	case "$iface" in
-		wg*|tun*|tap*|ovpn*|ipsec*)
-			ip -brief link show dev "$iface" 2>/dev/null | grep -q ' UP ' && vpn=on
+		wg*|awg*|tun*|tap*|ovpn*|ipsec*|tailscale*|zt*)
+			vpn_iface=1
+			if ip -brief link show dev "$iface" 2>/dev/null | grep -qE '<UP[>,]|,UP[>,]'; then
+				vpn=on
+				break
+			fi
 			;;
 	esac
 done
+if [ "$vpn" != on ]; then
+	if [ "$vpn_iface" = 1 ]; then
+		vpn=down
+	elif uci -q show network 2>/dev/null | grep -qE "\.proto='(wireguard|amneziawg)'"; then
+		# A WireGuard/AmneziaWG interface is configured but not up.
+		vpn=down
+	elif [ -d /etc/openvpn ] && ls /etc/openvpn/*.conf >/dev/null 2>&1 && \
+	     { pgrep -x openvpn >/dev/null 2>&1 || ls /etc/rc.d/S*openvpn >/dev/null 2>&1; }; then
+		vpn=down
+	elif pgrep -x tailscaled >/dev/null 2>&1 || \
+	     ls /etc/rc.d/S[0-9]*tailscale >/dev/null 2>&1; then
+		# Tailscale enabled/running but no tailscale0 tunnel is up.
+		vpn=down
+	elif [ "$(uci -q get zerotier.global.enabled 2>/dev/null)" = "1" ]; then
+		# ZeroTier enabled but no zt interface is up.
+		vpn=down
+	fi
+fi
 
 # Hottest usable thermal zone in degrees C (-1 when none exists).  The
 # MF601 and other msm8916 boards expose several CPU, modem, GPU, camera and
@@ -208,6 +241,7 @@ custom1=$(cfg custom1); custom2=$(cfg custom2)
 	echo "key=$key"
 	echo "battery=$battery"
 	echo "charging=$charging"
+	echo "usb_online=$usb_online"
 	echo "vpn=$vpn"
 	echo "cpu_temp=$cpu_temp"
 	echo "ip=$ipaddr"

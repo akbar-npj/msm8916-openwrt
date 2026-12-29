@@ -275,12 +275,13 @@ t_runtime_defaults() {
 
     printf 'mf601stc-v02,generic\n' > "$BOARD_NAME_FILE"
     got="$(sh "$BP" show 2>/dev/null)"
+    printf '%s\n' "$got" | grep -qx 'lcd_colour_order=rgb' &&
     printf '%s\n' "$got" | grep -qx 'lcd_layout=status' &&
     printf '%s\n' "$got" | grep -qx 'lcd_timeout=45' &&
     printf '%s\n' "$got" | grep -qx 'lcd_tile1=traffic' &&
     printf '%s\n' "$got" | grep -qx 'lcd_tile4=cpu_temp' \
-        && ok "mf601stc-v02 exposes its layout/tile runtime defaults" \
-        || bad "mf601stc-v02 exposes its layout/tile runtime defaults" "$got"
+        && ok "mf601stc-v02 exposes its RGB/layout/tile runtime defaults" \
+        || bad "mf601stc-v02 exposes its RGB/layout/tile runtime defaults" "$got"
 
     printf 'hmuf02v5,250605v0s\n' > "$BOARD_NAME_FILE"
     got="$(sh "$BP" get lcd_timeout 2>/dev/null)"

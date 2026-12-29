@@ -202,6 +202,24 @@ CASES = [
     ("57-data-speed",
      view("modern", bottom="bottom1=ssid\nbottom2=key\n"),
      state(speed="1536000", extra="ssid=SSID-TEST\nkey=KEY-TEST\n")),
+    ("58-classic-charging", view("classic"), state(bat="99", chg="1")),
+    ("59-classic-not-charging", view("classic"), state(bat="99", chg="0")),
+    ("60-modern-charging", view("modern"), state(bat="99", chg="1")),
+    ("61-modern-not-charging", view("modern"), state(bat="99", chg="0")),
+    ("62-classic-wifi-idle", view("classic"), state(clients="0")),
+    ("63-status-vpn-down",
+     view("modern", "layout=status\n",
+          bottom="bottom1=ssid\nbottom2=key\n"),
+     state(sms="0", call="0",
+           extra="vpn=down\nssid=SSID-TEST\nkey=KEY-TEST\n")),
+    ("64-classic-vpn-down", view("classic", tiles=AUX_TILES),
+     state(extra="vpn=down\n")),
+    ("65-modern-vpn-down", view("modern", tiles=AUX_TILES),
+     state(extra="vpn=down\n")),
+    ("66-classic-vpn-on", view("classic", tiles=AUX_TILES),
+     state(extra="vpn=on\n")),
+    ("67-classic-traffic-idle", view("classic"),
+     state(rx="0", tx="0", speed="0")),
 ]
 
 
@@ -274,6 +292,7 @@ def check_layout_and_states(rendered):
     MID_BG = 0x101010
     TILE_ON = 0x3fb34f
     TILE_OFF = 0xc62828
+    TILE_IDLE = 0x1e6fe0
 
     def has_colour(data, x0, x1, y0, y1, colour):
         return any(pixel(data, x, y) == colour
@@ -293,6 +312,17 @@ def check_layout_and_states(rendered):
                 c = pixel(data, x, y)
                 r, g, b = (c >> 16) & 0xff, (c >> 8) & 0xff, c & 0xff
                 if r == g == b and r >= minimum:
+                    return True
+        return False
+
+    def has_tint(data, x0, x1, y0, y1, channel):
+        for y in range(y0, y1 + 1):
+            for x in range(x0, x1 + 1):
+                c = pixel(data, x, y)
+                r, g, b = (c >> 16) & 0xff, (c >> 8) & 0xff, c & 0xff
+                if channel == "red" and r >= 90 and r >= 1.5 * g and r >= 1.5 * b:
+                    return True
+                if channel == "green" and g >= 90 and g >= 1.4 * r and g >= 1.4 * b:
                     return True
         return False
 
@@ -330,8 +360,11 @@ def check_layout_and_states(rendered):
             sys.exit("status strip label is missing")
         if not has_colour(status_on, x0, x1, 115, 125, TILE_ON):
             sys.exit("active status-strip value is not green")
-    if not has_colour(status_off, 0, 41, 115, 125, TILE_OFF):
-        sys.exit("VPN OFF status-strip value is not red")
+    if not has_colour(status_off, 0, 41, 115, 125, TILE_IDLE):
+        sys.exit("VPN OFF status-strip value is not blue")
+    status_down = rendered["63-status-vpn-down"]
+    if not has_colour(status_down, 0, 41, 115, 125, TILE_OFF):
+        sys.exit("VPN enabled-but-down status-strip value is not red")
     for x0, x1 in cells[1:]:
         if not has_neutral(status_off, x0, x1, 115, 125, 170):
             sys.exit("inactive call/SMS status-strip value is not neutral")
@@ -348,10 +381,16 @@ def check_layout_and_states(rendered):
 
     classic_aux = rendered["08-classic-aux"]
     modern_aux = rendered["09-modern-aux"]
-    if not tile_has(classic_aux, 0, TILE_OFF):
-        sys.exit("classic VPN icon/label is not red when off")
-    if not tile_has(modern_aux, 0, TILE_OFF):
-        sys.exit("modern VPN shield/label is not red when off")
+    if not tile_has(classic_aux, 0, TILE_IDLE):
+        sys.exit("classic VPN icon/label is not blue when off")
+    if not tile_has(modern_aux, 0, TILE_IDLE):
+        sys.exit("modern VPN shield/label is not blue when off")
+    if not tile_has(rendered["64-classic-vpn-down"], 0, TILE_OFF):
+        sys.exit("classic VPN icon/label is not red when enabled but down")
+    if not tile_has(rendered["65-modern-vpn-down"], 0, TILE_OFF):
+        sys.exit("modern VPN shield/label is not red when enabled but down")
+    if not tile_has(rendered["66-classic-vpn-on"], 0, TILE_ON):
+        sys.exit("classic VPN icon/label is not green when connected")
     keyhole = pixel(modern_aux, 16, 47)
     if ((keyhole >> 16) & 0xff) > 100:
         sys.exit("modern VPN shield lost its lock keyhole")
@@ -371,16 +410,32 @@ def check_layout_and_states(rendered):
     if speed_bbox[0] < 64 or speed_bbox[1] > 95:
         sys.exit(f"network speed value spills across its tile: {speed_bbox}")
 
-    charging = rendered["03-charging-rx"]
-    if not has_bright(charging, 96, 127, 33, 78, 250):
-        sys.exit("charging bolt is not drawn inside the battery")
+    for chg_name, idle_name in (
+            ("58-classic-charging", "59-classic-not-charging"),
+            ("60-modern-charging", "61-modern-not-charging")):
+        chg = rendered[chg_name]
+        noc = rendered[idle_name]
+        diff = mask(chg, 96, 127, 33, 57, MID_BG) ^ \
+               mask(noc, 96, 127, 33, 57, MID_BG)
+        if not diff:
+            sys.exit(f"{chg_name}: charging bolt is not drawn inside the battery")
+        if not any(pixel(chg, x, y) == MID_BG and pixel(noc, x, y) == TILE_ON
+                   for x, y in diff):
+            sys.exit(f"{chg_name}: charging bolt has no solid cutout pixels")
 
     sim_absent = rendered["02-sim-absent"]
     error = rendered["10-wifi-error"]
     if not tile_has(modern, 1, TILE_ON):
         sys.exit("connected Wi-Fi icon is not green")
-    if not tile_has(sim_absent, 1, 0x1e6fe0):
-        sys.exit("idle Wi-Fi icon is not blue")
+    if not has_colour(sim_absent, 32, 63, 33, 57, TILE_ON):
+        sys.exit("idle Wi-Fi AP icon is not green")
+    if not has_tint(sim_absent, 32, 63, 58, 78, "red"):
+        sys.exit("Wi-Fi client-count label is not red with zero clients")
+    classic_wifi = rendered["62-classic-wifi-idle"]
+    if not has_colour(classic_wifi, 32, 63, 33, 57, TILE_ON):
+        sys.exit("classic Wi-Fi AP icon is not green")
+    if not has_tint(classic_wifi, 32, 63, 58, 78, "red"):
+        sys.exit("classic W0 label is not red with zero clients")
     if not tile_has(error, 1, TILE_OFF):
         sys.exit("Wi-Fi error icon is not red")
     wifi_shapes = {
@@ -393,9 +448,8 @@ def check_layout_and_states(rendered):
         sys.exit("absent SIM icon/label is not red")
     if not tile_has(sim_absent, 3, TILE_OFF):
         sys.exit("low battery icon/label is not red")
-    dim_traffic = (0x3fb34f >> 1) & 0x7f7f7f
-    if not tile_has(sim_absent, 2, dim_traffic):
-        sys.exit("idle traffic icon/label is not dimmed")
+    if not tile_has(sim_absent, 2, TILE_ON):
+        sys.exit("idle traffic icon/label is not full-brightness green")
 
     plain = rendered["09-modern-aux"]
     sms_active = rendered["11-sms-arrived"]
@@ -418,13 +472,19 @@ def check_layout_and_states(rendered):
 
     active = rendered["01-modern"]
     idle = rendered["07-traffic-idle"]
-    for label, x0, x1 in (("up", 81, 90), ("down", 71, 80)):
-        a = mask(active, x0, x1, 37, 51, MID_BG)
-        i = mask(idle, x0, x1, 37, 51, MID_BG)
+    for label, x0, x1 in (("up", 81, 91), ("down", 68, 78)):
+        a = mask(active, x0, x1, 37, 52, MID_BG)
+        i = mask(idle, x0, x1, 37, 52, MID_BG)
         if len(a) <= len(i) or not (a & i):
             sys.exit(f"modern {label} arrow does not gain weight when active")
-    if not tile_has(idle, 2, 0x808080):
-        sys.exit("idle traffic icon/label is not grey")
+    if not tile_has(idle, 2, TILE_ON):
+        sys.exit("idle traffic icon/label is not full-brightness green")
+    classic_idle = rendered["67-classic-traffic-idle"]
+    if not has_colour(classic_idle, 68, 91, 34, 49, TILE_ON):
+        sys.exit("classic idle traffic arrows are not full-brightness green")
+    dim_traffic = (0x3fb34f >> 1) & 0x7f7f7f
+    if has_colour(classic_idle, 64, 95, 33, 57, dim_traffic):
+        sys.exit("classic idle traffic arrows are still dimmed")
 
     middle_pages = ["13-middle-page-0", "14-middle-page-1", "15-middle-page-2"]
     middle_controls = ["16-middle-control-0", "17-middle-control-1",

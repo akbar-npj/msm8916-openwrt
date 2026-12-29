@@ -327,7 +327,7 @@ for board in $boards unknown; do
             want=$'set lcd-dashboard.main.colour_order=rgb\ncommit lcd-dashboard\nset lcd-dashboard.main.icon_set=modern\ncommit lcd-dashboard'
             label="rgb and modern icon set"
             ;;
-        jz08c-v50)
+        jz08c-v50|mf601stc-v02)
             want=$'set lcd-dashboard.main.colour_order=rgb\ncommit lcd-dashboard'
             label="rgb override, classic icons"
             ;;
@@ -370,9 +370,9 @@ if [ -f "$lcd_ctl_src" ]; then
             mf800b-lcd) want_order=rgb; want_icons=modern; label="rgb and modern icons" ;;
             jz08c-v50)  want_order=rgb; want_icons=classic; label="rgb and classic icons" ;;
             mf601stc-v02)
-                want_order=bgr; want_icons=classic; want_layout=status
+                want_order=rgb; want_icons=classic; want_layout=status
                 want_tile1=traffic; want_tile2=wifi; want_tile3=battery; want_tile4=cpu_temp
-                label="bgr, classic, four-row status layout and DATA/WIFI/BATTERY/TEMP tiles"
+                label="rgb, classic, four-row status layout and DATA/WIFI/BATTERY/TEMP tiles"
                 ;;
             missing)    want_order=bgr; want_icons=classic; label="bgr and classic icons (missing board name)" ;;
             *)          want_order=bgr; want_icons=classic; label="bgr and classic icons" ;;

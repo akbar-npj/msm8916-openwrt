@@ -149,7 +149,7 @@ printf '%s\n' "lcd-preferences"
 suite "mf800b-lcd,generic" "rgb/modern/standard/1/86400" "bgr/classic/status/0/60" "mf800b-lcd"
 suite "jz08c-v50,generic" "rgb/classic/standard/8/60" "bgr/modern/status/0/90" "jz08c-v50"
 suite "mf800b,generic" "bgr/classic/standard/8/60" "rgb/modern/status/0/90" "mf800b"
-suite "mf601stc-v02,generic" "bgr/classic/status/8/45" "bgr/modern/compact/0/90" "mf601stc-v02"
+suite "mf601stc-v02,generic" "rgb/classic/status/8/45" "bgr/modern/compact/0/90" "mf601stc-v02"
 
 if [ "$fail" -ne 0 ]; then
 	printf '\n%d passed, %d failed\n' "$pass" "$fail"

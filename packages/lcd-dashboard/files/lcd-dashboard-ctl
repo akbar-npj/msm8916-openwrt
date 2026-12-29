@@ -125,7 +125,7 @@ case "$cmd" in
 		reset_tile3=traffic
 		reset_tile4=battery
 		case "$board" in
-			jz08c-v50|mf800b-lcd) reset_order=rgb ;;
+			jz08c-v50|mf800b-lcd|mf601stc-v02) reset_order=rgb ;;
 		esac
 		case "$board" in
 			mf800b-lcd) reset_icons=modern ;;

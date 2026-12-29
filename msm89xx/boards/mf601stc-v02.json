@@ -64,6 +64,7 @@
     "keep_stock_sbl1_rpm": true
   },
   "runtime": {
+    "lcd_colour_order": "rgb",
     "lcd_timeout": "45",
     "lcd_layout": "status",
     "lcd_tile1": "traffic",

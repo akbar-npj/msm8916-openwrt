@@ -49,6 +49,13 @@
   manifest; `jz02` has no software-visible reset button and continues to use
   `reboot-edl` or fastboot. Unified failover defaults to fastboot with recovery
   target on MF601.
+- 🖥️ **LCD dashboard fixes (MF601 and shared icon renderer)** — MF601 now
+  uses the RGB panel colour order (`rgb`) with a one-shot migration for
+  existing configs, so red/blue states are no longer swapped. The DATA arrows
+  are crisper and full-brightness, the battery tile shows a charging bolt in
+  classic and modern icon sets when USB power is online, the Wi-Fi AP icon is
+  green with a red `W0`/client count at zero clients, and VPN has three
+  colours: blue off, green connected, red enabled-but-disconnected.
 - 📞 **MF601 voice stack and optional AmneziaWG feed** — r2 includes the MF601
   `ufi-voice`/Asterisk voice stack (PR #285) and the optional AmneziaWG feed
   packages `kmod-amneziawg`, `amneziawg-tools` and `luci-proto-amneziawg`

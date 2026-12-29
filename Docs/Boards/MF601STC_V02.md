@@ -1306,3 +1306,34 @@ The shared recovery image retains its rescue-only cmdline defaults. The board
 DTS still carries the separate MF601 hardware deltas and the ICC-provider
 disable/interconnect workaround from patch `889`; this change only aligns the
 kernel command line.
+
+### Update (2026-12-29): LCD dashboard panel colour order and icon states
+
+- **Panel colour order:** the MF601 `panel-mipi-dbi` ST7735S is RGB-wired, not
+  BGR. The software `colour_order=bgr` default swapped red and blue (red
+  `tile_off` states appeared blue). The board profile now exposes
+  `lcd_colour_order=rgb`, used by `94-lcd-colour-order`, the early boot logo,
+  `lcd-dashboard-ctl --reset` and the recovery collector. A one-shot migration
+  (`colour_order_defaults=mf601-rgb`) in `lcd-dashboardd` and
+  `95-lcd-dashboard` updates existing configs even when a config-preserving
+  sysupgrade keeps old uci-defaults whiteouts.
+- **Data/traffic icon:** redrawn as crisp 11x16 masks with solid 3px idle /
+  5px active shafts; both arrows and the speed/DATA label now use full-bright
+  `tile_on` green like the other tiles, with activity shown by arrow weight.
+- **Battery charging:** the charging bolt is drawn in both classic and modern
+  icon sets (new 9x12 crisp cutout mask). The collector marks `charging=1`
+  when the BMS reports Charging/Full **or** a USB power supply is online, so
+  the cable/hold state at the 85 % charge limit is visible.
+- **Wi-Fi:** the AP icon is green whenever the AP is healthy, even with zero
+  clients; the client-count label (`W0` classic, `0` modern) is red at zero
+  clients (and red on an AP error).
+- **VPN:** three states are tracked: `off` (blue), connected `on` (green), and
+  enabled-but-disconnected `down` (red). The collector detects
+  `wg/awg/tun/tap/ovpn/ipsec/tailscale/zt` interfaces (fixed the interface
+  flags check so an UP WireGuard tunnel is recognised) plus WireGuard,
+  AmneziaWG, OpenVPN, Tailscale and ZeroTier enabled/config states.
+- **Battery at 100 % with limit 85 %:** `battery-charge-limit` is active
+  (`charge_enabled=0`, log `cap 100% >= limit 85%: charging stopped`); the pack
+  was already above 85 % when the limit applied, so it is held at 100 % until
+  it drains to the 80 % resume point. The dashboard shows the raw fuel-gauge
+  capacity, not a clamped limit.
