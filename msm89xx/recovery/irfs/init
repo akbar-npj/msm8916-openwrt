@@ -101,8 +101,7 @@ chmod 700 /root
 #   wcn36xx        -> mac80211 -> cfg80211 -> compat
 #   qcom_wcnss_pil -> qcom_common, qcom_pil_info, mdt_loader  (WCNSS firmware)
 #
-# wcn36xx gets ra_start_rate=-1: the MF601 WCN3620 firmware rejects the
-# default 135, leaving no wlan0 (same workaround as the production rootfs).
+# wcn36xx keeps the patch-464 default RA start rate (135) on every board.
 # Best-effort by design: a kernel with these built in has no /lib/modules and
 # simply skips the step, and any failure only costs the WiFi AP / LCD - the
 # USB console, DHCP and SSH must never depend on it.
@@ -111,11 +110,7 @@ if [ -d /lib/modules ]; then
 		 compat cfg80211 mac80211 wcn36xx; do
 		f=$(ls /lib/modules/*/"$m".ko 2>/dev/null | head -1)
 		[ -n "$f" ] || continue
-		if [ "$m" = wcn36xx ]; then
-			insmod "$f" ra_start_rate=-1 2>>/tmp/modules.err
-		else
-			insmod "$f" 2>>/tmp/modules.err
-		fi
+		insmod "$f" 2>>/tmp/modules.err
 	done
 fi
 # Create /dev/fb0 (and any delayed device nodes) after the panel module probe.

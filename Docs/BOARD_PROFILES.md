@@ -123,9 +123,11 @@ whose service/config behaviour is board-specific must gate at runtime through
   and defaults) check `board-profile has lcd`.
 - Battery services and the LuCI page check `board-profile has battery`.
 - The voice stack services/hotplug/defaults check `board-profile has voice`.
-- `wcn36xx-mf601` writes its module option from a preinit hook only when the
-  profile alias is `mf601stc-v02`, leaving the patch-464 135 default on other
-  boards.
+
+Wi-Fi uses the shared patch-464 default `ra_start_rate=135` on every board.
+The r1 MF601-only `wcn36xx-mf601` package (`ra_start_rate=-1`) was removed for
+r2 after the MF601 WCN3620 (CRM `00110`) accepted `135` on hardware cold boot
+and with Wi-Fi traffic.
 
 `qcom-time-daemon` keeps its existing board-name init gate; CLI-only packages
 such as `qmi-raw`, `qmi-utils` and `alsa-utils` are inert without their

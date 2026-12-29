@@ -1014,9 +1014,10 @@ an oops→panic reset.
   (`&bimc`, `&pcnoc`, `&snoc { status = "disabled"; };`) so other boards keep
   their ICC wiring on the shared main config.
 - Restored the missed `packages/wcn36xx-mf601` package (`/etc/modules.d/
-  zz-wcn36xx` with `wcn36xx ra_start_rate=-1`), re-added the shared
-  diffconfig `=m` sound line so `./build.sh guard` passes its diffconfig
-  invariant, and restored `/usr/bin/tr` in the sysupgrade ramfs.
+  zz-wcn36xx` with `wcn36xx ra_start_rate=-1`; removed again in r2 after
+  hardware validation of the default `135`, see 2026-12-29 update below),
+  re-added the shared diffconfig `=m` sound line so `./build.sh guard` passes
+  its diffconfig invariant, and restored `/usr/bin/tr` in the sysupgrade ramfs.
 - Rebuilt image (883 s full kernel rebuild): sysupgrade md5
   **`9da0b4067ecbdee1011c52f3993c6acf`**, boot.img md5
   `9f73ab044e18f5ebcce76fa955df3b00`, DTB 57,254 B with
@@ -1031,7 +1032,8 @@ an oops→panic reset.
 - Recovery (p17) rebuilt with the same ICC-disabled DTB and rescue features:
   `console=tty0` + `panel-mipi-dbi` + panel firmware + backlight, pstore
   mounted at `/sys/fs/pstore` (previous-boot ramoops readable on every board),
-  and `wcn36xx ra_start_rate=-1` for the rescue WiFi AP. The recovery LCD
+  and wcn36xx RA handling for the rescue WiFi AP (default `ra_start_rate=135`
+  as of the 2026-12-29 update below). The recovery LCD
   uses the production three-band renderer with a rescue collector (no
   SIM/cellular fields): AP status + `RECOVERY`, Wi-Fi clients, battery, CPU
   temperature, pstore log count; bottom pages cycle SSID/KEY, IP/SSH+WEB,
@@ -1264,3 +1266,18 @@ Suggested path:
    test the `qcom_bam_dmux` / `wcn36xx` suspects and collect identical
    crash fingerprints across boards; (d) keep bootloader unchanged (user
    decision) unless a later controlled experiment justifies it.
+
+### Update (2026-12-29): MF601-specific `ra_start_rate=-1` workaround removed
+
+r2 shared-rootfs validation re-tested the WCN3620 RA start rate on this MF601
+unit (firmware `WCN v2.0 RadioPhy vUnknown with 19.2MHz XO`, CRM `00110`,
+API 1.5.1.2). `ra_start_rate=135` (the patch-464 default) started the MAC on a
+cold boot (`wcn36xx: ... ra_start_rate override 135`, no `hal_start` error),
+brought `phy0-ap0` up and carried bidirectional Wi-Fi traffic with a USB
+client. `ra_start_rate=-1` and `135` behaved equivalently in a controlled
+A/B throughput check with that client; neither showed a startup failure.
+
+The historical `hal_start response failed err=-5` observation from the
+December bring-up did not reproduce on the r2 stack, so the MF601-only
+`wcn36xx-mf601` package and the recovery `-1` override were removed. Every
+board now uses the shared patch-464 default `135`.

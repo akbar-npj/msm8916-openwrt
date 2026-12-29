@@ -39,8 +39,8 @@ Both consequences are handled, and both are easy to reintroduce by accident:
 * **Wireless is modular.** `wcn36xx`, `mac80211`, `cfg80211`, `compat` and the
   WCNSS remoteproc set are `.ko` files. `build-recovery.sh` copies them into
   the initramfs and `/init` insmods them in dependency order. Without them the
-  image boots perfectly, has no `wlan0`, and no AP. `wcn36xx` is loaded with
-  `ra_start_rate=-1` for the MF601 WCN3620 firmware.
+  image boots perfectly, has no `wlan0`, and no AP. `wcn36xx` uses the shared
+  patch-464 default `ra_start_rate=135` on every board.
 * **Fast LCD boot text.** `kmod-drm-panel-mipi-dbi` is a **boot-stage module**
   (`/etc/modules-boot.d`, loaded by preinit's kmodloader right after the rootfs
   mount at ~2.4 s) rather than a late `/etc/modules.d` module (~14 s). The

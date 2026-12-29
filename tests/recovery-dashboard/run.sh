@@ -30,14 +30,18 @@ for pat in \
     'lcd-recovery-collect' \
     'lcd-dashboard' \
     'lcd_banner' \
-    'panel-mipi-dbi' \
-    'ra_start_rate=-1'; do
+    'panel-mipi-dbi'; do
     if grep -Fq -- "$pat" "$INIT"; then
         ok "/init contains: $pat"
     else
         bad "/init is missing: $pat"
     fi
 done
+if grep -Fq 'ra_start_rate=-1' "$INIT"; then
+    bad "/init still forces the MF601 ra_start_rate=-1 workaround"
+else
+    ok "/init keeps the default wcn36xx RA start rate"
+fi
 
 for pat in \
     'top_left=ap' \

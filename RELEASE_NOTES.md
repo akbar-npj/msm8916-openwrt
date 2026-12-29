@@ -24,10 +24,10 @@
 - 🧩 **Runtime board gating in the shared image** — shared packages stay inert
   on boards without the matching feature: LCD services/defaults check
   `board-profile has lcd`, battery services and the LuCI page check `battery`,
-  the voice/IMS/Asterisk services and hotplug check `voice`, and
-  `wcn36xx-mf601` applies its module option from a preinit hook only on
-  `mf601stc-v02` (other boards keep the patch-464 135 default). Stock
-  `qcom-time-daemon` keeps its board-name init gate.
+  the voice/IMS/Asterisk services and hotplug check `voice`. Wi-Fi uses the
+  same patch-464 `ra_start_rate=135` default on every board (the old MF601-only
+  `-1` workaround is gone). Stock `qcom-time-daemon` keeps its board-name init
+  gate.
 - 🧱 **Extlinux boot partition + unified lk2nd** — `p13` is now a 16 MiB ext2
   boot filesystem with the kernel, all board DTBs, `extlinux.conf`,
   `/extlinux/board-id` and a legacy DTB alias for migration from the previous
@@ -56,7 +56,9 @@
 - 🧰 **Validation** — shared-rootfs `build-all` verified all 14 boards emit one
   shared system image plus per-board boot/sysupgrade/GPT/firmware artifacts.
   Extlinux/unified-lk2nd/stock-bootloader paths were hardware-validated on
-  MF601STC_V02 and HM-MIFIB-V12 (see `Docs/BOARD_PROFILES.md`).
+  MF601STC_V02 and HM-MIFIB-V12 (see `Docs/BOARD_PROFILES.md`). On MF601,
+  patch-464 `ra_start_rate=135` was verified on a cold boot and with Wi-Fi
+  traffic, so the former MF601-only `-1` workaround was removed.
 
 **⚠️ Known limitations in r2**
 

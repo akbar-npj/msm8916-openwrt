@@ -2086,3 +2086,35 @@ changed):
 - README top badge is centered and the animated WebP subtitle now reads
   `BASED ON OPENWRT LATEST STABLE BRANCH`; links below it are `All releases ·
   Release notes · SHA-256 checksums`.
+
+### T49 — 2026-12-29: r2 shared-rootfs validation; MF601 `ra_start_rate=135`
+
+- I flashed the r2 shared-rootfs sysupgrade image over the r1 test install on
+  the MF601 bench (192.168.8.1, keep settings). It returned in ~50 s with
+  `DISTRIB_RELEASE='25.12.7-r2'`, board profile `mf601stc-v02,generic`, the
+  runtime cmdline intact, `ra_start_rate=-1` from the preinit hook, AP
+  `OpenWrt` up, LCD dashboard and the gated battery/voice services running,
+  and the saved configuration preserved. Backed up config:
+  `/home/shaanair/mf601-r2-test/mf601-r1-config.tar.gz`.
+- Hardware A/B of the MF601 WCN3620 RA start rate contradicted the old
+  "firmware rejects 135" claim:
+  - runtime `wifi down; echo 135 > .../ra_start_rate; wifi up` logged
+    `ra_start_rate override 135` and `phy0-ap0` came back up; no
+    `hal_start response failed`;
+  - a rebuilt image whose preinit hook wrote `ra_start_rate=135` cold-booted
+    on the MF601 through `sysupgrade -v` (keep settings) at uptime ~50 s with
+    `ra_start_rate override 135`, `ra=135`, no error, and the AP serving;
+  - throughput was measured in both directions with a spare RTL8188FTV USB
+    client (`wlu1`, static 192.168.8.50/24, never default route). The client
+    was also moved to channel 11 because channel 1 carried the host's strong
+    Home-Mifib-v12 AP; on channel 11 the client's 2.4 GHz link was still
+    noisy/short-range and rate adaptation oscillated for both values
+    (~0.5-0.7 MB/s sustained downlink, 3-5 MB/s upload), so the A/B
+    throughput difference was inconclusive. Startup and traffic worked with
+    `135`, which is the point.
+- Removed the MF601-only workaround package (`packages/wcn36xx-mf601`), its
+  manifest/DEVICE_PACKAGES entries, and the recovery `ra_start_rate=-1`
+  override. All boards now use the shared patch-464 default `135`. The old
+  T5/T9/T15/T17 claims that the MF601 firmware rejects `135` came from the
+  December bring-up stack and did not reproduce with the r2 stack on this
+  unit (same WCN3620 CRM `00110` / API 1.5.1.2).

@@ -68,12 +68,14 @@ for f in imsdcm.init ims-profile.init ims-profile-watch.init hfp-ag.init ufi-voi
     check "voice gate present in $f" \
         contains 'board-profile has voice' "$ROOT/packages/ufi-voice/files/$f"
 done
-check "wcn36xx-mf601 is installed via a conditional preinit hook" \
-    contains 'board-profile get alias' "$ROOT/packages/wcn36xx-mf601/files/lib/preinit/90-wcn36xx-mf601"
-check "wcn36xx-mf601 gate targets only mf601stc-v02" \
-    contains 'mf601stc-v02' "$ROOT/packages/wcn36xx-mf601/files/lib/preinit/90-wcn36xx-mf601"
-check "wcn36xx static modules.d file removed" \
-    test ! -e "$ROOT/packages/wcn36xx-mf601/files/etc/modules.d/zz-wcn36xx"
+check "MF601 has no board-specific wcn36xx workaround package" \
+    not_contains 'wcn36xx-mf601' "$ROOT/msm89xx/boards/mf601stc-v02.json"
+check "runtime profile database has no wcn36xx-mf601 entry" \
+    not_contains 'wcn36xx-mf601' "$ROOT/msm89xx/base-files/usr/share/board-profiles.sh"
+check "wcn36xx-mf601 package directory removed" \
+    test ! -e "$ROOT/packages/wcn36xx-mf601"
+check "recovery image keeps default wcn36xx RA start rate" \
+    not_contains 'ra_start_rate=-1' "$ROOT/msm89xx/recovery/irfs/init"
 
 # ---- release pipeline ------------------------------------------------------
 check "release workflow has a single shared-rootfs build job" \
