@@ -376,7 +376,10 @@ mixed pair**.  Two ways to satisfy it:
 record. The images themselves live as assets of the `v25.12.6-r4` release and
 the workflow copies them onto every new release (`RECOVERY_SOURCE_TAG`), so a
 normal release needs no manual upload.  Replacing one means uploading it to
-that tag with `--clobber` and updating this table.
+that tag with `--clobber` and updating this table.  The `mf800b-lcd` image is
+the exception: it is staged on the fork release `v25.12.6-r4` only, pending
+the one-file upload to the upstream tag, and the workflow verifies its frozen
+sha256 before any checksum or upload.
 
 Rebuild **only** on purpose, never "because there is a new release":
 
