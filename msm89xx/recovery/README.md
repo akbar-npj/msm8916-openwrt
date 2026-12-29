@@ -383,7 +383,10 @@ mixed pair**.  Two ways to satisfy it:
 record. The images themselves live as assets of the `v25.12.6-r4` release and
 the workflow copies them onto every new release (`RECOVERY_SOURCE_TAG`), so a
 normal release needs no manual upload.  Replacing one means uploading it to
-that tag with `--clobber` and updating this table.
+that tag with `--clobber` and updating this table.  The `mf800b-lcd` image is
+the exception: it is staged on the fork release `v25.12.6-r4` only, pending
+the one-file upload to the upstream tag, and the workflow verifies its frozen
+sha256 before any checksum or upload.
 
 Rebuild **only** on purpose, never "because there is a new release":
 
@@ -394,7 +397,9 @@ Rebuild **only** on purpose, never "because there is a new release":
 
 After rebuilding, boot it on hardware, confirm SSH, `reboot-edl` **and the WiFi
 AP** (`iw dev` → `wlan0`, type AP, SSID `OpenWrt-Recovery`), and update the
-table.  `build-recovery.sh` refuses to build without
+table.  The frozen table is the record for the expected hash: update it and
+the matching pin in `.github/workflows/build-and-release.yml` in the same
+commit, so the two cannot drift apart.  `build-recovery.sh` refuses to build without
 `blobs/<board>/` (WCNSS firmware + calibrated wlan NV), which is why this is a
 local step and not a CI one.
 
