@@ -139,6 +139,18 @@ load() {
     CLAT_LAST_TRY=0
     LAST_CLAT_PROBE=0
     CLAT_RETRY_SECS=0
+    # New carrier-IPv4 recovery paths/state (see carrier_v4_maintain).
+    MSM_SUBSYS_RESTART="$TMP/subsys-restart"
+    : > "$MSM_SUBSYS_RESTART"
+    CARRIER_V4_DOWN=0
+    CARRIER_V4_RECOVER_SECS=120
+    CARRIER_V4_DOWN_SECS=0
+    CARRIER_V4_SSR_ATTEMPTS=0
+    MAX_CARRIER_V4_SSR_ATTEMPTS=2
+    CARRIER_V4_SSR_COOLDOWN=300
+    LAST_CARRIER_V4_SSR=0
+    CARRIER_V4_HOLD_LOGGED=0
+    LAST_V4_HEALTH_PROBE=0
     rm -f "$RX_SEEN_FLAG" "$DROPPED_ROUTES" "$CLAT_MARK" "$CLAT_ROUTES" "$TMP/clat_up"
 }
 
@@ -479,6 +491,145 @@ t_clat_fallback() {
     CARRIER_V4_DOWN=0
 }
 
+
+t_carrier_v4_recovery() {
+    # Start from a clean bound library (resets globals and temp paths).
+    load
+    : > "$TMP/ssr-calls"
+    have_v4_addr()    { return 0; }
+    probe_v6_native() { return 0; }
+    probe_v4_native() { return 1; }
+    modem_restart()   { echo "modem_restart $*" >> "$TMP/ssr-calls"; return 0; }
+    uci_clear
+
+    # (a) Periodic per-family probe notices v4 black-hole with IPv6 alive,
+    #     even when aggregate RX keeps advancing (no stall).
+    CARRIER_V4_DOWN=0
+    LAST_V4_HEALTH_PROBE=0
+    clat_maintain
+    if [ "$CARRIER_V4_DOWN" = 1 ]; then
+        ok "carrier v4: proactive probe flags IPv4 black-hole while IPv6 is alive"
+    else
+        bad "carrier v4: proactive probe flags IPv4 black-hole while IPv6 is alive"
+    fi
+
+    # (b) No SSR before the confirmed-outage threshold.
+    : > "$TMP/ssr-calls"
+    CARRIER_V4_DOWN=1
+    CARRIER_V4_RECOVER_SECS=120
+    CARRIER_V4_DOWN_SECS=60
+    CARRIER_V4_SSR_ATTEMPTS=0
+    LAST_CARRIER_V4_SSR=0
+    CARRIER_V4_HOLD_LOGGED=0
+    rm -f "$CLAT_MARK" "$TMP/clat_up"
+    carrier_v4_maintain
+    n=$(grep -c modem_restart "$TMP/ssr-calls" 2>/dev/null || true)
+    if [ "$n" -eq 0 ]; then
+        ok "carrier v4: no SSR before carrier_v4_recover_secs"
+    else
+        bad "carrier v4: no SSR before carrier_v4_recover_secs" "ssr count=$n"
+    fi
+
+    # (c) At the threshold, one bounded async SSR is attempted.
+    CARRIER_V4_DOWN_SECS=120
+    carrier_v4_maintain
+    n=$(grep -c modem_restart "$TMP/ssr-calls" 2>/dev/null || true)
+    if [ "$n" -eq 1 ] && [ "$CARRIER_V4_SSR_ATTEMPTS" -eq 1 ] && \
+       [ "$LAST_CARRIER_V4_SSR" -gt 0 ] && [ "$CARRIER_V4_DOWN_SECS" -eq 0 ]; then
+        ok "carrier v4: threshold runs one bounded SSR and resets the outage timer"
+    else
+        bad "carrier v4: threshold runs one bounded SSR and resets the outage timer" \
+            "n=$n attempts=$CARRIER_V4_SSR_ATTEMPTS last=$LAST_CARRIER_V4_SSR secs=$CARRIER_V4_DOWN_SECS"
+    fi
+
+    # (d) Cooldown blocks an immediate retry.
+    CARRIER_V4_DOWN_SECS=120
+    carrier_v4_maintain
+    n=$(grep -c modem_restart "$TMP/ssr-calls" 2>/dev/null || true)
+    if [ "$n" -eq 1 ]; then
+        ok "carrier v4: SSR cooldown blocks an immediate retry"
+    else
+        bad "carrier v4: SSR cooldown blocks an immediate retry" "ssr count=$n"
+    fi
+
+    # (e) After cooldown a second attempt is allowed, then the bound holds.
+    LAST_CARRIER_V4_SSR=0
+    CARRIER_V4_DOWN_SECS=120
+    carrier_v4_maintain
+    n=$(grep -c modem_restart "$TMP/ssr-calls" 2>/dev/null || true)
+    if [ "$n" -eq 2 ] && [ "$CARRIER_V4_SSR_ATTEMPTS" -eq 2 ]; then
+        ok "carrier v4: cooldown expiry allows the second bounded SSR attempt"
+    else
+        bad "carrier v4: cooldown expiry allows the second bounded SSR attempt" \
+            "n=$n attempts=$CARRIER_V4_SSR_ATTEMPTS"
+    fi
+    LAST_CARRIER_V4_SSR=0
+    CARRIER_V4_DOWN_SECS=120
+    carrier_v4_maintain
+    n=$(grep -c modem_restart "$TMP/ssr-calls" 2>/dev/null || true)
+    if [ "$n" -eq 2 ]; then
+        ok "carrier v4: bounded SSR stops after max attempts"
+    else
+        bad "carrier v4: bounded SSR stops after max attempts" "ssr count=$n"
+    fi
+
+    # (f) A working CLAT carries IPv4 over IPv6, so no SSR is attempted.
+    CARRIER_V4_DOWN=1
+    CARRIER_V4_DOWN_SECS=120
+    CARRIER_V4_SSR_ATTEMPTS=0
+    LAST_CARRIER_V4_SSR=0
+    CARRIER_V4_HOLD_LOGGED=0
+    : > "$CLAT_MARK"
+    : > "$TMP/clat_up"
+    carrier_v4_maintain
+    n=$(grep -c modem_restart "$TMP/ssr-calls" 2>/dev/null || true)
+    if [ "$n" -eq 2 ] && [ "$CARRIER_V4_DOWN_SECS" -eq 0 ]; then
+        ok "carrier v4: active CLAT suppresses SSR and resets the outage timer"
+    else
+        bad "carrier v4: active CLAT suppresses SSR and resets the outage timer" \
+            "n=$n secs=$CARRIER_V4_DOWN_SECS"
+    fi
+    rm -f "$CLAT_MARK" "$TMP/clat_up"
+
+    # (g) ssr_enabled=0 holds instead of restarting.
+    uci_clear
+    uci_set modem-watchdog.recovery.ssr_enabled 0
+    CARRIER_V4_DOWN=1
+    CARRIER_V4_DOWN_SECS=120
+    CARRIER_V4_SSR_ATTEMPTS=0
+    LAST_CARRIER_V4_SSR=0
+    CARRIER_V4_HOLD_LOGGED=0
+    carrier_v4_maintain
+    n=$(grep -c modem_restart "$TMP/ssr-calls" 2>/dev/null || true)
+    if [ "$n" -eq 2 ]; then
+        ok "carrier v4: ssr_enabled=0 holds without restarting"
+    else
+        bad "carrier v4: ssr_enabled=0 holds without restarting" "ssr count=$n"
+    fi
+    uci_clear
+
+    # (h) Native IPv4 recovery clears the outage state and attempts counter.
+    CARRIER_V4_DOWN=1
+    CARRIER_V4_DOWN_SECS=120
+    CARRIER_V4_SSR_ATTEMPTS=2
+    LAST_CLAT_PROBE=0
+    probe_v4_native() { return 0; }
+    clat_maintain
+    if [ "$CARRIER_V4_DOWN" -eq 0 ] && [ "$CARRIER_V4_DOWN_SECS" -eq 0 ] && \
+       [ "$CARRIER_V4_SSR_ATTEMPTS" -eq 0 ]; then
+        ok "carrier v4: native IPv4 recovery resets outage and attempt state"
+    else
+        bad "carrier v4: native IPv4 recovery resets outage and attempt state" \
+            "down=$CARRIER_V4_DOWN secs=$CARRIER_V4_DOWN_SECS attempts=$CARRIER_V4_SSR_ATTEMPTS"
+    fi
+
+    unset -f have_v4_addr probe_v6_native probe_v4_native modem_restart
+    # Restore the real functions for any future test additions.
+    # shellcheck disable=SC1090
+    MODEM_WATCHDOG_LIB_ONLY=1 . "$WATCHDOG"
+    DATA_IF="wwan0"
+}
+
 run_suite() {
     setup
     load
@@ -495,6 +646,7 @@ run_suite() {
     t_data_if_resolution
     t_carrier_v4_gate
     t_clat_fallback
+    t_carrier_v4_recovery
     printf '\n%d passed, %d failed, %d skipped\n' "$PASS" "$FAIL" "$SKIP"
     [ "$FAIL" -eq 0 ]
 }
@@ -531,6 +683,33 @@ self_check() {
         failed=$((failed + 1))
     else
         echo "  ok   mutant 'unknown SIM is voice-only' caught"
+    fi
+
+    cp "$WATCHDOG" "$mutant"
+    sed -i 's/^    \[ "\$CARRIER_V4_DOWN_SECS" -ge "\$CARRIER_V4_RECOVER_SECS" \] || return 0$/    :/' "$mutant"
+    if WATCHDOG="$mutant" bash "$0" >/dev/null 2>&1; then
+        echo "  FAIL mutant 'carrier v4 threshold ignored' was not caught"
+        failed=$((failed + 1))
+    else
+        echo "  ok   mutant 'carrier v4 threshold ignored' caught"
+    fi
+
+    cp "$WATCHDOG" "$mutant"
+    sed -i 's/^    if \[ "\$CARRIER_V4_SSR_ATTEMPTS" -ge "\$MAX_CARRIER_V4_SSR_ATTEMPTS" \]; then$/    if false; then/' "$mutant"
+    if WATCHDOG="$mutant" bash "$0" >/dev/null 2>&1; then
+        echo "  FAIL mutant 'carrier v4 max attempts ignored' was not caught"
+        failed=$((failed + 1))
+    else
+        echo "  ok   mutant 'carrier v4 max attempts ignored' caught"
+    fi
+
+    cp "$WATCHDOG" "$mutant"
+    sed -i 's/^    if have_v4_addr && probe_v6_native && ! probe_v4_native; then$/    if false; then/' "$mutant"
+    if WATCHDOG="$mutant" bash "$0" >/dev/null 2>&1; then
+        echo "  FAIL mutant 'carrier v4 proactive probe disabled' was not caught"
+        failed=$((failed + 1))
+    else
+        echo "  ok   mutant 'carrier v4 proactive probe disabled' caught"
     fi
 
     rm -f "$mutant"

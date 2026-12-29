@@ -123,7 +123,7 @@ Some on-device programs ship in `msm89xx/base-files/` rather than as a package
 | :--- | :--- |
 | `sim-hotplug` | Detects a physical SIM swap and re-announces the card to the baseband (`/etc/init.d/sim-hotplug`, `rescan` command). |
 | `himi-ok-guard` | Rewrites the modem NV `HiMI_OK` marker after every modem boot. |
-| `modem-bearer-watchdog` | Passively watches the modem/data bearer RX counters, verifies stalls with active probes, re-drives stuck bearers, recovers zombie bearers/ModemManager and uses async SSR as the last rung (logs as `modem-stall-watchdog`); also carries the mobility profile, voice-aware hold and carrier IPv4/CLAT fallback. |
+| `modem-bearer-watchdog` | Passively watches the modem/data bearer RX counters, verifies stalls with active probes, re-drives stuck bearers, recovers zombie bearers/ModemManager and uses async SSR as the last rung (logs as `modem-stall-watchdog`); also carries the mobility profile, voice-aware hold, opt-in CLAT fallback and bounded async SSR recovery for a confirmed carrier IPv4 black-hole when no NAT64 path exists. |
 | `apk-key-refresh` | Re-syncs the pinned APK feed signing key at boot. |
 | `apk-overlay-heal` | Repairs the overlay after a flash that kept the configuration: clears whiteouts hiding files the image ships, drops packages built for another kernel and overlay copies of package files the image now ships in a different version, and merges the stale `/etc/apk/world` and package database with the image's. Runs from preinit; see [Shipping a package without a reflash](#shipping-a-package-without-a-reflash). |
 
