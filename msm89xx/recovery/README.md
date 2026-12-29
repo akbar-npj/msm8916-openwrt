@@ -637,9 +637,10 @@ node carries the same software fallback.
 `uf896` (GPIO35) use the lk2nd runtime key. `jz02` has no software-visible
 reset button (power button only); use `reboot-edl` or the fastboot path.
 Recovery is still reachable through `reboot-recovery` / `reboot recovery`,
-`fastboot reboot recovery`, and the 3-strike failover (MF601's failover target
-is recovery; other boards default to fastboot). On `mf601stc-v02`, holding WPS
-(GPIO107) at power-on still reports Volume Up and boots recovery.
+`fastboot reboot recovery`, and the 3-strike failover (recovery on every board
+with a recovery partition; fastboot on the five boards without one). On
+`mf601stc-v02`, holding WPS (GPIO107) at power-on still reports Volume Up and
+boots recovery.
 
 ### Three software triggers
 
@@ -654,8 +655,8 @@ All three are handled by lk2nd (the aboot replacement built by
 3. **Automatic boot failover.** lk2nd counts consecutive boots that never
    reach userspace in the last 512-byte block of the `misc` partition and
    boots the target from the selected board node's `lk2nd,failover` once the
-   count reaches `BOOT_FAILOVER_COUNT` (3): **recovery** on `mf601stc-v02`,
-   otherwise **fastboot** by default. OpenWrt clears the cookie in
+   count reaches `BOOT_FAILOVER_COUNT` (3): **recovery** on every board with a
+   recovery partition, **fastboot** on boards without one. OpenWrt clears the cookie in
    `S99recovery-bootcount` (reboot-edl package) as soon as userspace is up, so
    routine reboots of a healthy system never trip it. The recovery initramfs
    clears the same cookie at startup and before rebooting, so a rescue boot

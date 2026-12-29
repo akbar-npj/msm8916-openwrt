@@ -48,7 +48,7 @@ One JSON file per supported board lives in `msm89xx/boards/<alias>.json`:
     "key_kind": "recovery",
     "key_gpio": 23,
     "key_active_low": true,
-    "failover": "fastboot",
+    "failover": "recovery",
     "keep_stock_sbl1_rpm": true
   }
 }
@@ -71,10 +71,13 @@ Fields:
   `modem_factory_mode_fix`, `modem_keepalive`, `pwrkey_hold_actions`.
 - `gpt` — eMMC sector count and whether the 17-partition recovery layout is
   used.
-- `boot` — lk2nd boot key/failover. `keep_stock_sbl1_rpm` is `true` on every
-  board: `flash.sh` saves this unit's stock `sbl1`/`rpm` and writes them back
-  after rewriting the GPT; firmware bundles contain only `aboot`, `hyp` and
-  `tz` overrides. Every board with a software-visible reset button uses
+- `boot` — lk2nd boot key/failover. `failover` is `"recovery"` when
+  `gpt.recovery` is `true`, and `"fastboot"` when the board has no recovery
+  partition (validated against `gpt.recovery`; the lk2nd control DTB carries
+  the matching `lk2nd,failover` property). `keep_stock_sbl1_rpm` is `true` on
+  every board: `flash.sh` saves this unit's stock `sbl1`/`rpm` and writes them
+  back after rewriting the GPT; firmware bundles contain only `aboot`, `hyp`
+  and `tz` overrides. Every board with a software-visible reset button uses
   `key_kind = "edl"` so holding reset at power-on enters EDL; `jz02` has no
   software-visible reset button (`key_kind = "none"`).
 
@@ -185,7 +188,8 @@ boards fail closed with a non-zero exit status.
 
 1. MF601STC_V02 (GPIO34) and HM-MIFIB-V12 (GPIO102) validated. Validate on
    one more recovery-key board (for example mf800b-lcd, GPIO23) and one
-   batteryless stick to cover the other boot-key and fastboot-failover paths.
+   batteryless stick to cover the other boot-key paths; boards without a
+   recovery partition exercise the fastboot failover path.
 2. Add hardware probes to lk2nd for boards that share the same stock cmdline
    so the automatic fallback can identify them without a board-id file.
 3. Consider a single universal bootfs artifact in a future release, keeping

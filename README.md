@@ -214,9 +214,9 @@ On the nine boards with the 17-partition layout (**hmuf02v5**, **jz02**,
 **jz0145**, **jz08c-v50**, **mf800b**, **mf800b-lcd**, **mifib-v12**, **mifid**,
 **mf601stc-v02**) there is also a real **recovery partition**: run
 `reboot-recovery`, use **System → Reboot to Recovery** in LuCI, or let the
-bootloader fall back to recovery after three failed boots on boards built for
-recovery failover (`mf601stc-v02`; other boards default to fastboot until
-configured with `BOOT_FAILOVER_TARGET=recovery`). Recovery images can reboot
+bootloader fall back to recovery after three failed boots (every board with a
+recovery partition uses recovery failover; the five boards without a recovery
+partition use fastboot). Recovery images can reboot
 back to fastboot through their web UI **Reboot to Fastboot** button or
 `/sbin/reboot-bootloader`; `/sbin/reboot-edl` enters EDL, and the web UI can
 also reboot to normal OpenWrt. The physical recovery key is board-specific.

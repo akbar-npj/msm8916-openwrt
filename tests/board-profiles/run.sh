@@ -316,7 +316,7 @@ t_show() {
     printf '%s\n' "$out" | grep -qx 'features=battery lcd modem_autoconnect pwrkey_hold_actions' &&
     printf '%s\n' "$out" | grep -q '^packages=.*msm89xx-scripts' &&
     printf '%s\n' "$out" | grep -qx 'boot_key_gpio=23' &&
-    printf '%s\n' "$out" | grep -qx 'boot_failover=fastboot' \
+    printf '%s\n' "$out" | grep -qx 'boot_failover=recovery' \
         && ok "show prints the full profile" \
         || bad "show prints the full profile" "$out"
 }
@@ -411,6 +411,11 @@ PY
     sed -i '/^define Device\/generic-hmuf02v5/i # drift comment' \
         "$TMP/stage/msm89xx/image/msm8916.mk"
     try_mutant 'generated device blocks out of date' 'generated device blocks are out of date'
+
+    stage_tree
+    sed -i 's/"failover": "recovery"/"failover": "fastboot"/' \
+        "$TMP/stage/msm89xx/boards/mf800b-lcd.json"
+    try_mutant 'recovery board failover not recovery' 'boot.failover must be recovery when gpt.recovery is true'
 
     rm -rf "$TMP/stage"
     [ "$failed" -eq 0 ]

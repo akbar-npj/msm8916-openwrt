@@ -243,6 +243,13 @@ def validate_manifest(alias, doc, root, mk, errors, check_mk=True):
         elif boot["keep_stock_sbl1_rpm"] is not True:
             err("boot.keep_stock_sbl1_rpm must be true: all boards keep the unit's stock sbl1 and rpm")
 
+    if isinstance(gpt, dict) and isinstance(gpt.get("recovery"), bool) and \
+            isinstance(boot, dict) and boot.get("failover") in ("fastboot", "recovery"):
+        want_failover = "recovery" if gpt["recovery"] else "fastboot"
+        if boot["failover"] != want_failover:
+            err("boot.failover must be %s when gpt.recovery is %s" % (
+                want_failover, str(gpt["recovery"]).lower()))
+
     runtime_doc = doc.get("runtime", {})
     if not isinstance(runtime_doc, dict):
         err("runtime must be an object")
@@ -430,7 +437,8 @@ def generate_shell(manifests):
         gpio = boot.get("key_gpio")
         lines.append("            BP_BOOT_KEY_GPIO=%s" % q("" if gpio is None else str(gpio)))
         lines.append("            BP_BOOT_KEY_ACTIVE_LOW=%s" % q("1" if boot.get("key_active_low") else "0"))
-        lines.append("            BP_BOOT_FAILOVER=%s" % q(boot.get("failover", "fastboot")))
+        default_failover = "recovery" if gpt.get("recovery") else "fastboot"
+        lines.append("            BP_BOOT_FAILOVER=%s" % q(boot.get("failover", default_failover)))
         lines.append("            BP_KEEP_STOCK_SBL1_RPM=%s" % q("1" if boot.get("keep_stock_sbl1_rpm") else "0"))
         runtime_doc = doc.get("runtime", {}) if isinstance(doc.get("runtime"), dict) else {}
         for field in RUNTIME_FIELDS:
@@ -650,8 +658,9 @@ def render_lk2nd_dts(root, manifests):
                 "\t\tlk2nd,boot-key = %s;" % dts_quote(boot["key_kind"]),
                 "\t\tlk2nd,boot-key-gpios = <&tlmm %d (%s)>;" % (boot["key_gpio"], flags),
             ]
-        if boot.get("failover") == "recovery":
-            lines.append("\t\tlk2nd,failover = \"recovery\";")
+        failover = boot.get("failover",
+                            "recovery" if doc.get("gpt", {}).get("recovery") else "fastboot")
+        lines.append("\t\tlk2nd,failover = \"%s\";" % failover)
         lines += ["\t};"]
     lines += ["};", ""]
     return "\n".join(lines)
