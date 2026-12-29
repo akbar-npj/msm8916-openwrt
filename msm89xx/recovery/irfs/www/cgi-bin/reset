@@ -1,0 +1,29 @@
+#!/bin/busybox sh
+# POST /cgi-bin/reset
+#
+# Erase the OpenWrt configuration overlay (rootfs_data) and reboot to a clean
+# default OpenWrt configuration.  Firmware, bootloader and radio/calibration
+# partitions are not touched -- no flash is written outside the overlay.
+. /www/cgi-bin/lib.sh
+hdr text/plain
+
+[ "$REQUEST_METHOD" = POST ] || { echo "ERROR: POST required"; exit 0; }
+
+data=$(find_part rootfs_data) || { echo "ERROR: no rootfs_data partition on this board"; exit 0; }
+[ -b "$data" ] || { echo "ERROR: rootfs_data is not a block device: $data"; exit 0; }
+
+# Same marker as sysupgrade -n: destroy the ext4 superblock/head.  The
+# production preinit sees no valid filesystem and formats a fresh overlay on
+# the next boot (settings and installed packages are gone).
+echo "erasing configuration overlay ($data)..."
+dd if=/dev/zero of="$data" bs=1M count=16 conv=fsync 2>/tmp/reset.err
+rc=$?
+if [ "$rc" -ne 0 ]; then
+	echo "ERROR: failed to erase overlay (dd exit $rc)"
+	sed -n '$p' /tmp/reset.err
+	exit 0
+fi
+sync
+echo "overlay erased; firmware and calibration partitions are untouched."
+echo "rebooting to clean OpenWrt..."
+( sleep 2; /bin/reboot ) >/dev/null 2>&1 &

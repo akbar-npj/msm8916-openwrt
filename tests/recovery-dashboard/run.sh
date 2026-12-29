@@ -151,6 +151,29 @@ else
     bad "recovery web UI is missing Reboot to Fastboot"
 fi
 
+RESET_CGI="$ROOT/msm89xx/recovery/irfs/www/cgi-bin/reset"
+if [ -x "$RESET_CGI" ] && sh -n "$RESET_CGI"; then
+    ok "recovery reset CGI is executable and passes sh -n"
+else
+    bad "recovery reset CGI missing, not executable or syntax error"
+fi
+if grep -Fq 'find_part rootfs_data' "$RESET_CGI" &&
+   grep -Fq 'dd if=/dev/zero of="$data"' "$RESET_CGI" &&
+   grep -Fq 'conv=fsync' "$RESET_CGI" &&
+   grep -Fq '/bin/reboot' "$RESET_CGI"; then
+    ok "recovery reset CGI erases rootfs_data and reboots"
+else
+    bad "recovery reset CGI does not erase/reboot correctly"
+fi
+if grep -Fq 'b-reset' "$ROOT/msm89xx/recovery/irfs/www/index.html" &&
+   grep -Fq 'Reset to defaults' "$ROOT/msm89xx/recovery/irfs/www/index.html" &&
+   grep -Fq '"/cgi-bin/reset"' "$ROOT/msm89xx/recovery/irfs/www/index.html" &&
+   grep -Fq 'No firmware is flashed' "$ROOT/msm89xx/recovery/irfs/www/index.html"; then
+    ok "recovery web UI exposes Reset to defaults (no flash)"
+else
+    bad "recovery web UI is missing Reset to defaults"
+fi
+
 RAMOOPS_PATCH="$ROOT/msm89xx/patches/893-arm64-dts-qcom-add-ramoops-to-uf02-uz801.patch"
 if [ -f "$RAMOOPS_PATCH" ] &&
    grep -Fxq '893-arm64-dts-qcom-add-ramoops-to-uf02-uz801.patch' "$ROOT/msm89xx/patches/series"; then
