@@ -74,6 +74,18 @@
   </div>
 
   <div class="card">
+    <h2>Reset to defaults</h2>
+    <div class="muted">Erase the configuration overlay (<code>rootfs_data</code>) and
+      reboot to a clean OpenWrt install. <b>No firmware is flashed</b>: the current
+      OpenWrt image, bootloader and radio/calibration partitions are untouched,
+      while settings and packages installed in the overlay are removed.</div>
+    <div class="row" style="margin-top:12px">
+      <button class="danger" id="b-reset">Reset to defaults</button>
+    </div>
+    <pre id="o-reset" hidden></pre>
+  </div>
+
+  <div class="card">
     <h2>Power</h2>
     <div class="row">
       <button id="b-reboot">Reboot</button>
@@ -149,6 +161,19 @@ $("b-part").onclick = () => {
   if (!confirm("Write " + f.name + " to partition '" + t + "'?\n\nThis overwrites it completely.")) return;
   send("/cgi-bin/flash?mode=partition&target=" + encodeURIComponent(t),
        f, "p-part", "o-part", "b-part", refresh);
+};
+
+$("b-reset").onclick = async () => {
+  if (!confirm("Reset to defaults?\n\nThis erases the configuration overlay (/overlay: settings and installed packages) and reboots to clean OpenWrt.\n\nNo firmware is flashed. Continue?")) return;
+  const btn = $("b-reset"), out = $("o-reset");
+  out.hidden = false; out.textContent = ""; btn.disabled = true;
+  try {
+    const r = await fetch("/cgi-bin/reset", {method: "POST"});
+    out.textContent = await r.text();
+  } catch (e) {
+    out.textContent = "ERROR: " + e;
+  }
+  btn.disabled = false;
 };
 
 function power(action, msg) {
