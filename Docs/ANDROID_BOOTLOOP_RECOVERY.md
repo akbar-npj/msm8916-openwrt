@@ -201,9 +201,9 @@ firehose** path runs below ABOOT and writes raw eMMC sectors. The
 
 This is exactly how this project already flashes OpenWrt:
 `msm89xx/image/flash.sh --mode migrate` does **everything via EDL** —
-repartition (GPT), bootloader (`aboot`, `hyp`, `rpm`, `sbl1`, `tz`),
-`boot`, and `rootfs`. A locked stock bootloader is therefore not a blocker
-for the initial install.
+repartition (GPT), bootloader override (`aboot`, `hyp`, `tz`; r2 preserves the
+unit's own stock `sbl1`/`rpm`), `boot`, and `rootfs`. A locked stock
+bootloader is therefore not a blocker for the initial install.
 
 Caveats:
 

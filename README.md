@@ -51,7 +51,7 @@ On the current release, *System → Firmware Upgrade* or
 | `jz0145` | JZ0145 V33 | [firmware.zip](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-jz0145-firmware.zip) · [flash.sh](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-jz0145-flash.sh) | [sysupgrade.bin](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-jz0145-squashfs-sysupgrade.bin) |
 | `jz02` | JZ02 Battery MiFi | [firmware.zip](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-jz02-firmware.zip) · [flash.sh](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-jz02-flash.sh) | [sysupgrade.bin](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-jz02-squashfs-sysupgrade.bin) |
 | `jz08c-v50` | JZ08C V50 | [firmware.zip](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-jz08c-v50-firmware.zip) · [flash.sh](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-jz08c-v50-flash.sh) | [sysupgrade.bin](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-jz08c-v50-squashfs-sysupgrade.bin) |
-| `mf601stc-v02` | MF601STC_V02 (keep stock `sbl1`/`rpm`) | [firmware.zip](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mf601stc-v02-firmware.zip) · [flash.sh](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mf601stc-v02-flash.sh) | [sysupgrade.bin](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mf601stc-v02-squashfs-sysupgrade.bin) |
+| `mf601stc-v02` | MF601STC_V02 | [firmware.zip](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mf601stc-v02-firmware.zip) · [flash.sh](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mf601stc-v02-flash.sh) | [sysupgrade.bin](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mf601stc-v02-squashfs-sysupgrade.bin) |
 | `mf800b` | Generic MF800B | [firmware.zip](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mf800b-firmware.zip) · [flash.sh](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mf800b-flash.sh) | [sysupgrade.bin](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mf800b-squashfs-sysupgrade.bin) |
 | `mf800b-lcd` | [MF800B-LCD](Docs/Boards/MF800B_LCD.md) | [stock migration procedure](Docs/Boards/MF800B_LCD.md#identify-your-board-and-download-the-right-file) (`recovery-mf800b-lcd.img` is attached) | [sysupgrade.bin](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mf800b-lcd-squashfs-sysupgrade.bin) |
 | `mifib-v12` | HM-MIFIB-V12 | [firmware.zip](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mifib-v12-firmware.zip) · [flash.sh](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mifib-v12-flash.sh) | [sysupgrade.bin](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mifib-v12-squashfs-sysupgrade.bin) |
@@ -62,9 +62,9 @@ On the current release, *System → Firmware Upgrade* or
 | `ufi003` | UFI003 MB V02 | [firmware.zip](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-ufi003-mb-v02-firmware.zip) · [flash.sh](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-ufi003-mb-v02-flash.sh) | [sysupgrade.bin](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-ufi003-mb-v02-squashfs-sysupgrade.bin) |
 | `uz801` | YiMing UZ801 v3 | [firmware.zip](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-yiming-uz801v3-firmware.zip) · [flash.sh](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-yiming-uz801v3-flash.sh) | [sysupgrade.bin](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-yiming-uz801v3-squashfs-sysupgrade.bin) |
 
-> **MF601STC_V02:** `flash.sh --mode migrate` preserves the unit's own stock
-> `sbl1`/`rpm` and restores the radio partitions; see the bootloader requirement
-> below and [`Docs/Boards/MF601STC_V02.md`](Docs/Boards/MF601STC_V02.md).
+> **All boards:** `flash.sh --mode migrate` preserves the unit's own stock
+> `sbl1`/`rpm` and restores the radio partitions; see the bootloader policy
+> below and [`Docs/MIGRATION_25.12.7-r1_TO_25.12.7-r2.md`](Docs/MIGRATION_25.12.7-r1_TO_25.12.7-r2.md).
 
 ---
 
@@ -330,11 +330,11 @@ To migrate from stock Android to OpenWrt safely, you **MUST** use the automated 
 
 ```bash
 cd openwrt/bin/targets/msm89xx/msm8916/
-chmod +x openwrt-msm89xx-msm8916-<board>-flash.sh
-./openwrt-msm89xx-msm8916-<board>-flash.sh
+chmod +x msm8916-openwrt-msm89xx-msm8916-generic-<board>-flash.sh
+./msm8916-openwrt-msm89xx-msm8916-generic-<board>-flash.sh
 ```
 
-The script shows an interactive menu with **four** choices — **`1` Migrate** (stock Android → OpenWrt), **`2` Update** (existing OpenWrt → OpenWrt), **`3` Repartition** (add the recovery partition) and **`4` Backup** (full-device EDL dump, recommended before anything else) — choose **`4`** first to make a backup, then **`1`** for a first-time migration:
+The script shows an interactive menu with **five** choices — **`1` Migrate** (stock Android → OpenWrt), **`2` Update** (existing OpenWrt → OpenWrt), **`3` Bootloader** (update `aboot`/`hyp`/`tz` and recovery), **`4` Repartition** (add the recovery partition) and **`5` Backup** (full-device EDL dump, recommended before anything else) — choose **`5`** first to make a backup, then **`1`** for a first-time migration:
 
 ```
 === OpenWrt MSM8916 EDL Flash Script ===
@@ -343,12 +343,15 @@ The script shows an interactive menu with **four** choices — **`1` Migrate** (
      (DESTRUCTIVE: repartitions the eMMC, flashes the bootloader, wipes Android)
   2) Update an existing OpenWrt install
      (flashes boot + rootfs only; partition table left untouched)
-  3) Repartition an existing OpenWrt install
+  3) Update the bootloader of an existing OpenWrt install
+     (flashes aboot + hyp + tz and recovery; keeps sbl1/rpm, GPT,
+      boot, rootfs, overlay and misc untouched)
+  4) Repartition an existing OpenWrt install
      (rewrites the GPT, adds misc + recovery, wipes the overlay;
       boot + rootfs are kept)
-  4) Back up the whole device (EDL dump - do this FIRST; named after the device)
+  5) Back up the whole device (EDL dump - do this FIRST; named after the device)
 
-Choice [1/2/3/4]:
+Choice [1/2/3/4/5]:
 ```
 
 *(For unattended use, `--mode migrate --yes` selects the same path; `./...flash.sh --help` lists all flags.)*
@@ -358,7 +361,7 @@ Choice [1/2/3/4]:
 * **Full-Device Dump (recommended first)**: `./...flash.sh --mode backup` reads the **whole device** over EDL — either as one raw image (`edl rf` → `./<device>-dump.bin`) or partition-wise (`edl rl` → `./<device>-dump/`, restore one partition with `edl w <part> <file>`). The dump is **named after the device**: the name comes from `--device-name`, a remembered `.flash-device-name`, or a prompt at backup time, so a dump from one unit is never mistaken for another's. Before any destructive mode the script checks for a dump **for this device** and, unless `--yes`, refuses to continue without one.
 * **Safety Backup**: Backs up all critical device-unique radio/calibration partitions (`fsc`, `fsg`, `modemst1`, `modemst2`, `modem`, `persist`, `sec`) into a local `saved/` directory. Every read is validated; if any backup fails (error, or an empty/short file) the script **aborts before writing anything**, leaving the device untouched.
 * **GPT Repartitioning**: Flashes the OpenWrt partition table (`*-squashfs-gpt_both0.bin`) via raw sector writes (`primary.bin`, `backup_entries.bin`, `backup_header.bin`) to repartition the eMMC safely. Units that shipped with the smaller 7,405,568-sector eMMC get the board's `*-squashfs-gpt-7405568.bin` table instead — the script reads the medium's real size first and never writes a table past its end.
-* **Firmware Extraction & Flashing**: Extracts `aboot.mbn`, `hyp.mbn`, `rpm.mbn`, `sbl1.mbn`, and `tz.mbn` from the board's `*-firmware.zip` and flashes them to the newly repartitioned layout.
+* **Firmware Flashing**: Extracts `aboot.mbn`, `hyp.mbn` and `tz.mbn` from the board's `*-firmware.zip`. `firmware.zip` carries **neither** `sbl1` nor `rpm`: the script saves the unit's own stock `sbl1`/`rpm` before repartitioning (refusing a missing/invalid backup or known DragonBoard images) and writes them back afterwards.
 * **OpenWrt Installation**: Flashes the OpenWrt extlinux boot image (`*-squashfs-boot.img`), the shared rootfs image (`*-shared-squashfs-system.img`, same package set for every board), and wipes `rootfs_data` (fast 2 MiB superblock wipe, reformatted on next boot).
 * **Partition Restoration**: Restores all previously backed-up calibration and radio partitions back to the device.
 * **Automatic Reboot**: Reboots the device straight into OpenWrt (`edl reset`).
@@ -374,7 +377,7 @@ If your device is already running OpenWrt and has already been repartitioned to 
 
 ```bash
 cd openwrt/bin/targets/msm89xx/msm8916/
-./openwrt-msm89xx-msm8916-<board>-flash.sh
+./msm8916-openwrt-msm89xx-msm8916-generic-<board>-flash.sh
 ```
 
   Update mode first confirms the device has an OpenWrt GPT (`edl printgpt` lists `boot` + `rootfs`), then asks whether to **KEEP** or **ERASE** the config overlay:
@@ -392,6 +395,12 @@ Keep configuration? [Y/n]:
   * **ERASE** gives a factory-clean first boot via a fast 2 MiB superblock wipe.
 
   *(Unattended: `--mode update --keep-config --yes` or `--mode update --erase-config --yes`.)*
+
+* **Bootloader update via EDL**: Use `--mode bootloader` (menu `3`) to update unified lk2nd (`aboot`, `hyp`, `tz`) and the matching recovery image (when available) without touching `sbl1`/`rpm`, GPT, `boot`, `rootfs`, overlay or configuration:
+
+```bash
+./msm8916-openwrt-msm89xx-msm8916-generic-<board>-flash.sh --mode bootloader --board <board> --yes
+```
 
 * **Manual EDL alternative** (equivalent to update mode with KEEP):
 
@@ -423,16 +432,17 @@ image **without touching `boot`/`rootfs`**.
 
 > **Only applies to boards whose image ships a `recovery` partition** —
 > `hmuf02v5`, `jz02`, `jz0145`, `jz08c-v50`, `mf800b`, `mf800b-lcd`, `mifib-v12`,
-> On boards without `GPT_RECOVERY=1` the script refuses before writing anything.
+> `mifid`, `mf601stc-v02`. On boards without `GPT_RECOVERY=1` the script
+> refuses before writing anything.
 
-It is menu `3` (`--mode repartition`): it rewrites the GPT, wipes the overlay
+It is menu `4` (`--mode repartition`): it rewrites the GPT, wipes the overlay
 (fast 2 MiB superblock wipe), and flashes `recovery-<board>.img`. Because
 `boot`/`rootfs` are kept, follow it with a normal update if you also want to
 change the running firmware:
 
 ```bash
-./openwrt-msm89xx-msm8916-<board>-flash.sh --mode repartition --yes
-./openwrt-msm89xx-msm8916-<board>-flash.sh --mode update --keep-config --yes
+./msm8916-openwrt-msm89xx-msm8916-generic-<board>-flash.sh --mode repartition --yes
+./msm8916-openwrt-msm89xx-msm8916-generic-<board>-flash.sh --mode update --keep-config --yes
 ```
 
 If `recovery-<board>.img` is not available yet for a board with a recovery
