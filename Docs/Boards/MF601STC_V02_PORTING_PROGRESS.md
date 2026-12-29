@@ -2191,3 +2191,10 @@ changed):
   `cap 100% >= limit 85%: charging stopped (CHG_EN=0, hold 90 mA)`. The pack
   was already above 85% so it is held at 100% until it drains to 80%; the
   dashboard correctly shows the raw gauge capacity (100%).
+- **PR #283 merged (lcd-dashboard r19):** `gh pr merge 283` merged
+  `fix/lcd-dashboard-live-settings-wan` into `origin/main` (`75d20a5a`); it is
+  merged into the r2 test branch with `PKG_RELEASE:=19`. The PR adds live
+  interval/redraw scheduling, collector publication locking and active modem
+  `l3_device` traffic/IP tracking, plus `tests/lcd-dashboard-timing` and
+  `tests/lcd-dashboard-modem`. The timing fixture now stubs `board-profile`
+  for the r2 shared-rootfs `has lcd` gate.

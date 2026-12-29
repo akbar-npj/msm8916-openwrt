@@ -11,6 +11,9 @@ BL=/sys/class/backlight/backlight-lcd/brightness
 COLLECT=/usr/sbin/lcd-dashboard-collect
 RENDER=/usr/sbin/lcd-dashboard
 PIDFILE=/var/run/lcd-dashboardd.pid
+SETTINGS=$RUN/settings
+VIEW_READY=$RUN/view.ready
+MAX_INTERVAL=86400
 
 mkdir -p "${PIDFILE%/*}"
 echo $$ > "$PIDFILE"
@@ -21,15 +24,21 @@ cleanup_pid() {
 }
 trap cleanup_pid EXIT
 
-load_refresh() {
-	local value
-	value=$(uci -q get lcd-dashboard.main.refresh 2>/dev/null)
-	case "$value" in ''|*[!0-9]*) value=5 ;; esac
-	while [ "${#value}" -gt 1 ] && [ "${value#0}" != "$value" ]; do
-		value=${value#0}
+norm_interval() {
+	local v=$1 def=$2
+	case "$v" in ''|*[!0-9]*) v=$def ;; esac
+	while [ "${#v}" -gt 1 ] && [ "${v#0}" != "$v" ]; do
+		v=${v#0}
 	done
-	[ "$value" -ge 1 ] || value=5
-	refresh=$value
+	if [ "${#v}" -le 5 ] && [ "$v" -ge 1 ] && [ "$v" -le "$MAX_INTERVAL" ]; then
+		printf '%s' "$v"
+	else
+		printf '%s' "$def"
+	fi
+}
+
+load_refresh() {
+	refresh=$(norm_interval "$(uci -q get lcd-dashboard.main.refresh 2>/dev/null)" 5)
 }
 
 # One-shot MF601 RGB colour-order fix.  This lives in the always-started
@@ -71,6 +80,7 @@ paint() {
 # settings in the view file, so reload them after every collection.
 rot_active=0
 rot_interval=10
+next_rot=0
 load_rotation() {
 	local k v tile_rotate=0 bottom_rotate=0 tile_pages='' bottom_pages=''
 
@@ -86,8 +96,7 @@ load_rotation() {
 			rotate_interval) rot_interval=$v ;;
 		esac
 	done < "$RUN/view"
-	case "$rot_interval" in ''|*[!0-9]*) rot_interval=10 ;; esac
-	[ "$rot_interval" -ge 1 ] || rot_interval=10
+	rot_interval=$(norm_interval "$rot_interval" 10)
 	if [ "$tile_rotate" = 1 ] && [ -n "$tile_pages" ]; then
 		rot_active=1
 	fi
@@ -96,11 +105,20 @@ load_rotation() {
 	fi
 }
 
+set_next_rot() {
+	local now=${1:-$(date +%s)}
+	if [ "$rot_active" -eq 1 ]; then
+		next_rot=$(( (now / rot_interval + 1) * rot_interval ))
+	else
+		next_rot=0
+	fi
+}
+
 panel_lit() {
 	[ ! -e "$BL" ] || [ "$(cat "$BL" 2>/dev/null)" != 0 ]
 }
 
-# One immediate collect+render at start, BEFORE the first sleep:
+# One immediate collect+render at start, BEFORE the first loop iteration:
 #  - lcd-logo (S20) paints the splash; this first render replaces the splash
 #    with real data within a second of the service starting instead of
 #    waiting out the refresh interval.
@@ -112,29 +130,52 @@ paint
 echo "lcd-dashboardd: first frame painted (pid $$)" > /dev/kmsg 2>/dev/null
 next_collect=$(( $(date +%s) + refresh ))
 load_rotation
+set_next_rot
 skip_render=1
+last_marker=$(cat "$SETTINGS" 2>/dev/null) || last_marker=''
+last_view=$(cat "$VIEW_READY" 2>/dev/null) || last_view=''
 
 while true; do
-	if [ "$next_collect" -eq 0 ] || [ "$(date +%s)" -ge "$next_collect" ]; then
+	now=$(date +%s)
+	marker=$(cat "$SETTINGS" 2>/dev/null) || marker=''
+	if [ "$marker" != "$last_marker" ]; then
+		last_marker=$marker
+		load_refresh
+		next_collect=$((now + refresh))
+	fi
+	view_marker=$(cat "$VIEW_READY" 2>/dev/null) || view_marker=''
+	if [ "$view_marker" != "$last_view" ]; then
+		last_view=$view_marker
+		load_rotation
+		set_next_rot "$now"
+	fi
+	if [ "$next_collect" -eq 0 ] || [ "$now" -ge "$next_collect" ]; then
 		"$COLLECT"
 		load_refresh
-		next_collect=$(( $(date +%s) + refresh ))
+		now=$(date +%s)
+		next_collect=$((now + refresh))
 		load_rotation
-		skip_render=0
+		set_next_rot "$now"
+		due=1
+	elif [ "$next_rot" -ne 0 ] && [ "$now" -ge "$next_rot" ]; then
+		set_next_rot "$now"
+		due=1
+	else
+		due=0
 	fi
 	# Only paint when the panel is lit.  A blanked panel stays black, and
 	# the wake hook in lcd-control forces one collect+render immediately.
-	if [ "$skip_render" -eq 0 ] && panel_lit; then
+	if [ "$due" -eq 1 ] && [ "$skip_render" -eq 0 ] && panel_lit; then
 		"$RENDER"
 	fi
 	skip_render=0
 	now=$(date +%s)
 	wake=$next_collect
-	if [ "$rot_active" -eq 1 ]; then
-		boundary=$((now + rot_interval - now % rot_interval))
-		[ "$boundary" -lt "$wake" ] && wake=$boundary
+	if [ "$next_rot" -ne 0 ] && [ "$next_rot" -lt "$wake" ]; then
+		wake=$next_rot
 	fi
 	sleep_for=$((wake - now))
 	[ "$sleep_for" -ge 1 ] || sleep_for=1
+	[ "$sleep_for" -gt 1 ] && sleep_for=1
 	sleep "$sleep_for"
 done

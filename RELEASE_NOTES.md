@@ -55,7 +55,9 @@
   are crisper and full-brightness, the battery tile shows a charging bolt in
   classic and modern icon sets when USB power is online, the Wi-Fi AP icon is
   green with a red `W0`/client count at zero clients, and VPN has three
-  colours: blue off, green connected, red enabled-but-disconnected.
+  colours: blue off, green connected, red enabled-but-disconnected. Also
+  includes PR #283: decimal save/restore of live intervals, robust redraw
+  rescheduling, and traffic/IP tracking of the active modem `l3_device`.
 - 📞 **MF601 voice stack and optional AmneziaWG feed** — r2 includes the MF601
   `ufi-voice`/Asterisk voice stack (PR #285) and the optional AmneziaWG feed
   packages `kmod-amneziawg`, `amneziawg-tools` and `luci-proto-amneziawg`
@@ -87,6 +89,5 @@
   maintainer in PR #83 and is not confirmed fixed in r2; JZ02 owners should
   keep a known-booting image or wait for a dedicated JZ02 fix. The JZ02 battery
   calibration PR #83 itself is deferred from r2.
-- **Deferred features not in r2:** PR #283 (draft LCD dashboard refinements),
-  PR #248 (draft mifid VoLTE/imsd), and the dual-boot partition layout remain
-  outside this release.
+- **Deferred features not in r2:** PR #248 (draft mifid VoLTE/imsd) and the
+  dual-boot partition layout remain outside this release.

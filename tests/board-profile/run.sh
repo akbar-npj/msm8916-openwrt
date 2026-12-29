@@ -345,7 +345,7 @@ section "LCD dashboard reset defaults"
 lcd_ctl_src=$ROOT/packages/lcd-dashboard/files/lcd-dashboard-ctl
 if [ -f "$lcd_ctl_src" ]; then
     tmp=$(mktemp -d) || exit 1
-    mkdir -p "$tmp/bin"
+    mkdir -p "$tmp/bin" "$tmp/run"
     printf '#!/bin/sh\nprintf "%%s\\n" "$*"\n' > "$tmp/bin/uci"
     chmod +x "$tmp/bin/uci"
     board_file=$tmp/board_name
@@ -358,6 +358,7 @@ if [ -f "$lcd_ctl_src" ]; then
             printf '%s,generic\n' "$board" > "$board_file"
         fi
         sed -e "s|/tmp/sysinfo/board_name|$board_file|g" \
+            -e "s|RUN=/var/run/lcd-dashboard|RUN=$tmp/run|g" \
             -e "s|/usr/sbin/lcd-dashboard-collect|true|g" \
             -e "s|/usr/sbin/lcd-dashboard|true|g" \
             -e "s|/sys/class/backlight/backlight-lcd/brightness|$bright_file|g" \
