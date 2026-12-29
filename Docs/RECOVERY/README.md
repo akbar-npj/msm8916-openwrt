@@ -216,3 +216,4 @@ reasoning, and git history (`a43efba`) has the code if it is ever wanted back.
   sticks.
 * [`Docs/POWER_BUTTON.md`](../POWER_BUTTON.md) — power-key behaviour and the
   board reset buttons (including the recovery/EDL mapping per board).
+* [`Docs/MIGRATION_25.12.7-r1_TO_25.12.7-r2.md`](../MIGRATION_25.12.7-r1_TO_25.12.7-r2.md) — upgrading from r1, including the EDL bootloader-update path and stock `sbl1`/`rpm` caveats.

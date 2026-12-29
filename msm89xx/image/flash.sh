@@ -2,9 +2,11 @@
 # SPDX-License-Identifier: GPL-2.0-only
 #
 # Flash OpenWrt to MSM8916 devices entirely via EDL.
-# Four modes:
+# Five modes:
 #   migrate     - stock Android -> OpenWrt (repartition + bootloader + boot + rootfs)
 #   update      - existing OpenWrt -> OpenWrt (boot + rootfs only)
+#   bootloader  - existing OpenWrt -> update aboot/hyp/tz (+ recovery); keeps
+#                 sbl1/rpm, GPT, boot/rootfs, overlay and misc untouched
 #   repartition - existing OpenWrt -> OpenWrt with a new partition table
 #                 (GPT + misc + recovery + overlay wipe; boot/rootfs untouched)
 #   backup      - dump the ENTIRE device (all partitions) to ./dump/ via EDL,
@@ -29,6 +31,16 @@ trap 'rm -rf "$firmware_tmp" "$gpt_tmp"' EXIT
 # The wipe is done with a raw zero-write ("edl ws"), NOT "edl e"/"edl ep":
 # see wipe_rootfs_data() for why the erase op is unusable on this device.
 ROOTFS_DATA_WIPE_SECTORS="${ROOTFS_DATA_WIPE_SECTORS:-4096}"
+
+# The DragonBoard 410c images an older release wrote to every board except
+# MF601.  A partition is 512 KiB but the .mbn files are shorter, so compare
+# only the leading .mbn bytes.  Used to warn/refuse when an old r1 install is
+# mistaken for a stock one; these hashes are the ones shipped in
+# dragonboard-410c-bootloader-emmc-linux-176.zip.
+DRAGONBOARD_SBL1_BYTES=258568
+DRAGONBOARD_SBL1_SHA256=c4a0d1bae403d8ba976b3c5282d2b14d7718363ab19c0dd8154b16d0727a8677
+DRAGONBOARD_RPM_BYTES=154804
+DRAGONBOARD_RPM_SHA256=9b1c3b84678dece48c7ace304e81a2277aa51b1ca5d7fd753953c2e135b02319
 
 MODE=""
 ERASE_CONFIG=""      # update only: "keep" or "erase"
@@ -69,6 +81,9 @@ Usage: flash.sh [options]
 Options:
   --mode migrate     Stock Android -> OpenWrt (repartition + bootloader).
   --mode update      Existing OpenWrt -> OpenWrt (boot + rootfs only).
+  --mode bootloader  Existing OpenWrt -> new bootloader (aboot + hyp + tz,
+                     plus recovery if the board has one). Keeps sbl1/rpm, GPT,
+                     boot, rootfs, rootfs_data and misc untouched.
   --mode repartition Existing OpenWrt -> new partition table (GPT + misc +
                      recovery), wiping the overlay. boot/rootfs are kept, so
                      follow with --mode update on an older rootfs (see the
@@ -191,8 +206,9 @@ parse_args() {
                 [[ $# -ge 2 ]] || die "--mode requires an argument"
                 MODE="$2"
                 [[ "$MODE" == "migrate" || "$MODE" == "update" || \
-                   "$MODE" == "repartition" || "$MODE" == "backup" ]] \
-                    || die "--mode must be 'migrate', 'update', 'repartition' or 'backup'"
+                   "$MODE" == "bootloader" || "$MODE" == "repartition" || \
+                   "$MODE" == "backup" ]] \
+                    || die "--mode must be 'migrate', 'update', 'bootloader', 'repartition' or 'backup'"
                 shift 2
                 ;;
             --erase-config)
@@ -247,20 +263,24 @@ show_menu() {
     echo "      wipes Android)"
     echo "  2) Update an existing OpenWrt install"
     echo "     (flashes boot + rootfs only; partition table left untouched)"
-    echo "  3) Repartition an existing OpenWrt install"
+    echo "  3) Update the bootloader of an existing OpenWrt install"
+    echo "     (flashes aboot + hyp + tz and recovery; keeps sbl1/rpm, GPT,"
+    echo "      boot, rootfs, overlay and misc untouched)"
+    echo "  4) Repartition an existing OpenWrt install"
     echo "     (rewrites the GPT, adds misc + recovery, wipes the overlay;"
     echo "      boot + rootfs are kept)"
-    echo "  4) Back up the whole device (EDL dump - do this FIRST; named after the device)"
+    echo "  5) Back up the whole device (EDL dump - do this FIRST; named after the device)"
     echo
     local choice
     while true; do
-        read -r -p "Choice [1/2/3]: " choice
+        read -r -p "Choice [1/2/3/4/5]: " choice
         case "$choice" in
             1) MODE="migrate"; return ;;
             2) MODE="update";  return ;;
-            3) MODE="repartition"; return ;;
-            4) MODE="backup"; return ;;
-            *) echo "[!] Please enter 1, 2 or 3." ;;
+            3) MODE="bootloader"; return ;;
+            4) MODE="repartition"; return ;;
+            5) MODE="backup"; return ;;
+            *) echo "[!] Please enter 1, 2, 3, 4 or 5." ;;
         esac
     done
 }
@@ -286,7 +306,8 @@ resolve_board_token() {
     [[ -n "$BOARD_TOKEN" ]] && return 0
     local tokens n
     tokens=$(find . -maxdepth 1 -type f \
-                  \( -name '*-squashfs-gpt_both0.bin' -o -name '*-squashfs-boot.img' \) \
+                  \( -name '*-squashfs-gpt_both0.bin' -o -name '*-squashfs-boot.img' \
+                     -o -name '*-firmware.zip' \) \
                   2>/dev/null \
              | while read -r f; do board_token "$f"; done | sort -u)
     n=$(printf '%s\n' "$tokens" | grep -c . || true)
@@ -336,7 +357,7 @@ check_edl() {
         die "edl printgpt failed - is the device in EDL mode?"
     fi
 
-    if [[ "$MODE" == "update" || "$MODE" == "repartition" ]]; then
+    if [[ "$MODE" == "update" || "$MODE" == "bootloader" || "$MODE" == "repartition" ]]; then
         if ! grep -qw boot <<<"$GPT_DUMP" || ! grep -qw rootfs <<<"$GPT_DUMP"; then
             die "the device does not have an OpenWrt GPT (boot/rootfs not found).
     This looks like a stock/Android device. Use 'Migrate' (mode 1) instead."
@@ -380,6 +401,17 @@ detect_images_update() {
     echo "[+] Rootfs: $(basename "$rootfs_path")"
     if [[ -n "$recovery_path" ]]; then
         echo "[+] Recovery: $(basename "$recovery_path")"
+    fi
+}
+
+detect_images_bootloader() {
+    resolve_board_token
+    echo "[*] Detecting bootloader update images (board: $BOARD_TOKEN)..."
+    recovery_path=$(find_optional_image "." "recovery-${BOARD_TOKEN}.img")
+    if [[ -n "$recovery_path" ]]; then
+        echo "[+] Recovery: $(basename "$recovery_path")"
+    else
+        echo "[!] No recovery-${BOARD_TOKEN}.img found - recovery partition will be left untouched"
     fi
 }
 
@@ -434,7 +466,7 @@ detect_images_repartition() {
     echo "[*] boot + rootfs are left untouched"
 }
 
-# Extract the Qualcomm bootloader blobs (migrate only).
+# Extract the Qualcomm bootloader blobs (migrate and bootloader modes).
 extract_firmware() {
     echo
     echo "=== Firmware bundle (.zip) ==="
@@ -516,6 +548,18 @@ confirm_update() {
     local confirm
     echo
     read -r -p "Continue with the update? (y/N): " confirm
+    [[ "$confirm" =~ ^[Yy]$ ]] || { echo "[!] Cancelled"; exit 0; }
+}
+
+confirm_bootloader() {
+    if [[ "$ASSUME_YES" == true ]]; then
+        return
+    fi
+    local confirm
+    echo
+    echo "This updates aboot, hyp and tz (and recovery if present)."
+    echo "sbl1/rpm, GPT, boot, rootfs, rootfs_data and misc are NOT touched."
+    read -r -p "Continue with the bootloader update? (y/N): " confirm
     [[ "$confirm" =~ ^[Yy]$ ]] || { echo "[!] Cancelled"; exit 0; }
 }
 
@@ -622,6 +666,64 @@ describe_saved_unit() { # <dir>
 # untouched. Each read is validated (exit code AND a non-empty file) so a
 # "successful" but empty/truncated read can never slip through to the restore
 # step after the eMMC has been repartitioned.
+# True when <file> starts with the DragonBoard image an older release flashed
+# for <kind> (sbl1|rpm).  The partition is larger than the .mbn, so hash only
+# the leading bytes that edl w wrote.
+sha256_stdin() {
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum | awk '{print $1}'
+    elif command -v shasum >/dev/null 2>&1; then
+        shasum -a 256 | awk '{print $1}'
+    elif command -v openssl >/dev/null 2>&1; then
+        openssl dgst -sha256 | awk '{print $NF}'
+    else
+        return 1
+    fi
+}
+
+is_dragonboard_blob() {  # <file> <sbl1|rpm>
+    local f="$1" kind="$2" bytes hash got
+    case "$kind" in
+        sbl1) bytes="$DRAGONBOARD_SBL1_BYTES"; hash="$DRAGONBOARD_SBL1_SHA256" ;;
+        rpm)  bytes="$DRAGONBOARD_RPM_BYTES";  hash="$DRAGONBOARD_RPM_SHA256" ;;
+        *) return 1 ;;
+    esac
+    [[ -s "$f" ]] || return 1
+    got=$(head -c "$bytes" "$f" 2>/dev/null | sha256_stdin) || return 1
+    [[ "$got" == "$hash" ]]
+}
+
+# Read-only check used by --mode bootloader.  It never writes these partitions;
+# it only tells the user whether the unit is an older r1 migration carrying the
+# DragonBoard images instead of its original stock copies.
+inspect_current_sbl1_rpm() {
+    echo
+    echo "=== Checking current sbl1/rpm (read-only) ==="
+    local tmpdir n tmp inspected=false matched=false
+    tmpdir=$(mktemp -d)
+    for n in sbl1 rpm; do
+        tmp="$tmpdir/$n.bin"
+        if ! edl r "$n" "$tmp" >/dev/null 2>&1 || [[ ! -s "$tmp" ]]; then
+            echo "[!] Could not read $n for inspection; this update does not modify it."
+            continue
+        fi
+        inspected=true
+        if is_dragonboard_blob "$tmp" "$n"; then
+            matched=true
+            echo "[!] Current $n matches the DragonBoard image from older releases."
+        fi
+    done
+    rm -rf "$tmpdir"
+    if [[ "$matched" == true ]]; then
+        echo "[!] This unit was migrated with an older flash script, so its original stock"
+        echo "    sbl1/rpm cannot be recovered from the device now."
+        echo "    This update does NOT write sbl1 or rpm, so they stay exactly as they are."
+        echo "    Restore true stock copies only from this unit's original full dump/stock backup."
+    elif [[ "$inspected" == true ]]; then
+        echo "[+] Current sbl1/rpm do not match the known DragonBoard images."
+    fi
+}
+
 # Capture this unit's stock sbl1/rpm BEFORE rewriting the GPT.  The OpenWrt
 # layout places those partitions at different offsets, so skipping the writes
 # after repartitioning would leave stale data there and the bootloader would
@@ -634,31 +736,40 @@ backup_stock_bootloader() {
     for n in sbl1 rpm; do
         if [[ -s "saved/$n.bin" ]]; then
             echo "[+] Reusing saved/$n.bin (stock $n)"
-            continue
-        fi
-        tmp="saved/$n.bin.new"
-        rm -f "$tmp"
-        echo "[*] Backing up stock $n..."
-        if ! edl r "$n" "$tmp"; then
+        else
+            tmp="saved/$n.bin.new"
             rm -f "$tmp"
-            die "BACKUP FAILED for stock '$n' (edl read returned an error).
+            echo "[*] Backing up stock $n..."
+            if ! edl r "$n" "$tmp"; then
+                rm -f "$tmp"
+                die "BACKUP FAILED for stock '$n' (edl read returned an error).
     No changes have been made to the device - nothing was repartitioned or flashed.
     Fix the EDL connection and run the script again."
-        fi
-        if [[ ! -s "$tmp" ]]; then
-            rm -f "$tmp"
-            die "BACKUP FAILED for stock '$n' (the file is empty or was not created).
+            fi
+            if [[ ! -s "$tmp" ]]; then
+                rm -f "$tmp"
+                die "BACKUP FAILED for stock '$n' (the file is empty or was not created).
     Refusing to repartition without the stock sbl1/rpm backup."
-        fi
-        if [[ "$(od -An -tx1 -N4 "$tmp" 2>/dev/null | tr -d ' \n')" != "7f454c46" ]]; then
-            fsz=$(wc -c < "$tmp")
-            rm -f "$tmp"
-            die "BACKUP FAILED for stock '$n': the $fsz-byte partition does not start with an ELF header.
+            fi
+            if [[ "$(od -An -tx1 -N4 "$tmp" 2>/dev/null | tr -d ' \n')" != "7f454c46" ]]; then
+                fsz=$(wc -c < "$tmp")
+                rm -f "$tmp"
+                die "BACKUP FAILED for stock '$n': the $fsz-byte partition does not start with an ELF header.
     The device may not be on the stock Android bootloader layout any more;
     refusing to overwrite the GPT with an unusable bootloader backup."
+            fi
+            mv -f "$tmp" "saved/$n.bin"
+            echo "    -> saved/$n.bin ($(wc -c < "saved/$n.bin") bytes)"
         fi
-        mv -f "$tmp" "saved/$n.bin"
-        echo "    -> saved/$n.bin ($(wc -c < "saved/$n.bin") bytes)"
+        if is_dragonboard_blob "saved/$n.bin" "$n"; then
+            die "saved/$n.bin matches the DragonBoard bootloader image, not this unit's stock $n.
+    This unit was previously migrated with an older release, so the device no
+    longer holds its original stock $n; saving it again cannot restore it.
+    Refusing to treat a DragonBoard image as stock or repartition the device.
+    Use 'flash.sh --mode bootloader' to update aboot/hyp/tz (+ recovery)
+    without touching sbl1/rpm, or restore the original stock copy from this
+    unit's full dump/stock backup."
+        fi
     done
     echo "[+] Stock bootloader backup complete: saved/sbl1.bin and saved/rpm.bin"
 }
@@ -1065,6 +1176,19 @@ flash_bootloader() {
     edl w tz    "$firmware_dir/tz.mbn"   || die "flashing tz"
 }
 
+# Bootloader-only update: deliberately never writes sbl1/rpm.  Existing
+# OpenWrt installs already have the forum-required partition layout; leaving
+# the pair untouched preserves both true stock copies and units previously
+# migrated with the old DragonBoard blobs.
+flash_bootloader_only() {
+    echo
+    echo "=== Flashing Bootloader (EDL) ==="
+    edl w aboot "$firmware_dir/aboot.mbn" || die "flashing aboot"
+    edl w hyp   "$firmware_dir/hyp.mbn"   || die "flashing hyp"
+    edl w tz    "$firmware_dir/tz.mbn"    || die "flashing tz"
+    echo "[+] Bootloader updated; sbl1 and rpm were not written"
+}
+
 flash_boot_rootfs() {
     echo
     echo "=== Flashing OpenWrt images (EDL) ==="
@@ -1218,6 +1342,24 @@ do_update() {
     edl reset || die "resetting device"
 }
 
+do_bootloader() {
+    detect_images_bootloader
+    encourage_backup
+    extract_firmware
+    verify_mbn
+    inspect_current_sbl1_rpm
+    confirm_bootloader
+
+    flash_bootloader_only
+    flash_recovery
+
+    echo
+    echo "[+] Bootloader update completed successfully"
+    echo "[*] sbl1, rpm, GPT, boot, rootfs, rootfs_data and misc were left untouched"
+    echo "[*] Rebooting..."
+    edl reset || die "resetting device"
+}
+
 # Enable the rescue system on a board that is ALREADY running OpenWrt.
 # Nothing the boot path needs moves: boot (p13), rootfs (p14) and the START of
 # rootfs_data are at identical offsets in the gated and ungated layouts - only
@@ -1277,6 +1419,7 @@ main() {
     case "$MODE" in
         migrate)     do_migrate ;;
         update)      do_update ;;
+        bootloader)  do_bootloader ;;
         repartition) do_repartition ;;
         backup)      do_backup ;;
     esac

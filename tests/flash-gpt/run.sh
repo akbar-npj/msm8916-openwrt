@@ -252,6 +252,48 @@ run_backup_stock() { # <workdir> <fake-device-dir>
     ) 2>&1
 }
 
+run_flash_bootloader_only() { # <firmware-dir>
+    local dir="$1"
+    (
+        cd "$TMP" || exit 99
+        FLASH_LIB_ONLY=1 . "$FLASH"
+        firmware_dir="$dir"
+        : > "$EDL_CALLS"
+        flash_bootloader_only
+        echo "FLASHED"
+    ) 2>&1
+}
+
+run_backup_stock_db() { # <workdir> <fake-device-dir>
+    local dir="$1" dev="$2"
+    (
+        cd "$dir" || exit 99
+        FLASH_LIB_ONLY=1 . "$FLASH"
+        BOARD_TOKEN=mifib-v12
+        export FAKE_DEVICE="$dev"
+        DRAGONBOARD_SBL1_BYTES=8
+        DRAGONBOARD_SBL1_SHA256=$(printf '\177ELFDBs1' | sha256sum | awk '{print $1}')
+        DRAGONBOARD_RPM_BYTES=8
+        DRAGONBOARD_RPM_SHA256=$(printf '\177ELFDBrp' | sha256sum | awk '{print $1}')
+        backup_stock_bootloader
+    ) 2>&1
+}
+
+run_inspect_current() { # <fake-device-dir>
+    local dev="$1"
+    (
+        cd "$TMP" || exit 99
+        FLASH_LIB_ONLY=1 . "$FLASH"
+        export FAKE_DEVICE="$dev"
+        DRAGONBOARD_SBL1_BYTES=8
+        DRAGONBOARD_SBL1_SHA256=$(printf '\177ELFDBs1' | sha256sum | awk '{print $1}')
+        DRAGONBOARD_RPM_BYTES=8
+        DRAGONBOARD_RPM_SHA256=$(printf '\177ELFDBrp' | sha256sum | awk '{print $1}')
+        : > "$EDL_CALLS"
+        inspect_current_sbl1_rpm
+    ) 2>&1
+}
+
 t_bootloader_stock_gate() {
     local d="$TMP/fw-stock" w="$TMP/w-fw-stock" out rc token
     mkdir -p "$d" "$w/saved"
@@ -338,6 +380,98 @@ t_stock_bootloader_backup() {
     [ "$rc" -ne 0 ] && [[ ! -e "$w2/saved/sbl1.bin" ]] \
         && ok "a board rejects a non-ELF sbl1 backup before repartitioning" \
         || bad "a board rejects a non-ELF sbl1 backup before repartitioning" "rc=$rc $out"
+}
+
+t_bootloader_update_mode() {
+    local d="$TMP/bootloader-mode" out rc
+    mkdir -p "$d"
+    printf 'placeholder\n' > "$d/msm8916-openwrt-msm89xx-msm8916-generic-mifib-v12-firmware.zip"
+    printf 'placeholder\n' > "$d/recovery-mifib-v12.img"
+    out=$(run_flash_mode "$d" bootloader "$TMP/dump-gated"); rc=$?
+    [ "$rc" = 0 ] && grep -q '^milestone:flash_bootloader_only' <<<"$out" \
+        && ok "bootloader mode updates only the bootloader" \
+        || bad "bootloader mode updates only the bootloader" "rc=$rc $out"
+    if grep -qE '^milestone:(backup_stock_bootloader|flash_gpt|zero_misc|flash_boot_rootfs|wipe_rootfs_data)' <<<"$out"; then
+        bad "bootloader mode skips GPT, radio, boot/rootfs and overlay steps" "$out"
+    else
+        ok "bootloader mode skips GPT, radio, boot/rootfs and overlay steps"
+    fi
+    grep -qx 'w recovery ./recovery-mifib-v12.img' "$EDL_CALLS" \
+        && ok "bootloader mode refreshes recovery when present" \
+        || bad "bootloader mode refreshes recovery when present" "$(cat "$EDL_CALLS")"
+    if grep -qE '^w (boot|rootfs|sbl1|rpm|aboot|hyp|tz) ' "$EDL_CALLS"; then
+        bad "bootloader mode never writes boot, rootfs or sbl1/rpm itself" "$(cat "$EDL_CALLS")"
+    else
+        ok "bootloader mode never writes boot, rootfs or sbl1/rpm itself"
+    fi
+    if grep -qE '^ws ' "$EDL_CALLS"; then
+        bad "bootloader mode makes no raw sector writes" "$(cat "$EDL_CALLS")"
+    else
+        ok "bootloader mode makes no raw sector writes"
+    fi
+}
+
+t_bootloader_only_writes() {
+    local d="$TMP/fw-only" out rc
+    mkdir -p "$d"
+    for p in aboot hyp tz; do printf 'payload-%s\n' "$p" > "$d/$p.mbn"; done
+    out=$(run_flash_bootloader_only "$d"); rc=$?
+    [ "$rc" = 0 ] && grep -q FLASHED <<<"$out" \
+        && ok "bootloader-only helper succeeds" \
+        || bad "bootloader-only helper succeeds" "rc=$rc $out"
+    [ "$(grep -c '^w ' "$EDL_CALLS")" = "3" ] \
+        && grep -q '^w aboot ' "$EDL_CALLS" \
+        && grep -q '^w hyp ' "$EDL_CALLS" \
+        && grep -q '^w tz ' "$EDL_CALLS" \
+        && ok "bootloader-only helper writes exactly aboot, hyp and tz" \
+        || bad "bootloader-only helper writes exactly aboot, hyp and tz" "$(cat "$EDL_CALLS")"
+    if grep -qE '^w (sbl1|rpm) ' "$EDL_CALLS"; then
+        bad "bootloader-only helper never writes sbl1 or rpm" "$(cat "$EDL_CALLS")"
+    else
+        ok "bootloader-only helper never writes sbl1 or rpm"
+    fi
+}
+
+t_dragonboard_detection() {
+    local dev="$TMP/dev-db" vendor="$TMP/dev-stock-simple" w="$TMP/w-db" w2="$TMP/w-simple" out rc
+    mkdir -p "$dev" "$vendor" "$w" "$w2"
+    printf '\177ELFDBs1padding\n' > "$dev/sbl1.bin"
+    printf '\177ELFDBrppadding\n' > "$dev/rpm.bin"
+    printf '\177ELFstock-sbl1\n' > "$vendor/sbl1.bin"
+    printf '\177ELFstock-rpm\n'  > "$vendor/rpm.bin"
+
+    out=$(run_backup_stock_db "$w" "$dev"); rc=$?
+    [ "$rc" -ne 0 ] && grep -qi 'matches the DragonBoard' <<<"$out" \
+        && ok "migrate refuses to treat a DragonBoard sbl1/rpm as stock" \
+        || bad "migrate refuses to treat a DragonBoard sbl1/rpm as stock" "rc=$rc $out"
+    grep -q 'mode bootloader' <<<"$out" \
+        && ok "the DragonBoard refusal points at bootloader mode" \
+        || bad "the DragonBoard refusal points at bootloader mode" "$out"
+
+    : > "$EDL_CALLS"
+    out=$(run_inspect_current "$dev"); rc=$?
+    [ "$rc" = 0 ] && grep -q 'Current sbl1 matches the DragonBoard' <<<"$out" \
+        && grep -q 'Current rpm matches the DragonBoard' <<<"$out" \
+        && ok "bootloader mode detects an old DragonBoard sbl1/rpm" \
+        || bad "bootloader mode detects an old DragonBoard sbl1/rpm" "rc=$rc $out"
+    grep -q 'does NOT write sbl1 or rpm' <<<"$out" \
+        && ok "the warning says bootloader mode leaves sbl1/rpm untouched" \
+        || bad "the warning says bootloader mode leaves sbl1/rpm untouched" "$out"
+    if grep -qE '^w ' "$EDL_CALLS"; then
+        bad "inspection is read-only" "$(cat "$EDL_CALLS")"
+    else
+        ok "inspection is read-only"
+    fi
+
+    out=$(run_inspect_current "$vendor"); rc=$?
+    [ "$rc" = 0 ] && grep -q 'do not match the known DragonBoard' <<<"$out" \
+        && ok "bootloader mode recognizes non-DragonBoard sbl1/rpm" \
+        || bad "bootloader mode recognizes non-DragonBoard sbl1/rpm" "rc=$rc $out"
+
+    out=$(run_backup_stock "$w2" "$vendor"); rc=$?
+    [ "$rc" = 0 ] && grep -q 'Stock bootloader backup complete' <<<"$out" \
+        && ok "migration still saves non-DragonBoard stock sbl1/rpm" \
+        || bad "migration still saves non-DragonBoard stock sbl1/rpm" "rc=$rc $out"
 }
 
 # --- radio backup ownership --------------------------------------------------
@@ -510,6 +644,9 @@ install_flash_stubs() {
     flash_gpt() { echo "milestone:flash_gpt"; }
     zero_misc() { echo "milestone:zero_misc"; }
     flash_bootloader() { echo "milestone:flash_bootloader"; }
+    confirm_bootloader() { :; }
+    inspect_current_sbl1_rpm() { :; }
+    flash_bootloader_only() { echo "milestone:flash_bootloader_only"; }
     restore_radio() { echo "milestone:restore_radio"; }
     flash_boot_rootfs() { echo "milestone:flash_boot_rootfs"; }
     wipe_rootfs_data() { echo "milestone:wipe_rootfs_data"; }
@@ -770,6 +907,9 @@ run_suite() {
     t_flash_gpt_short
     t_bootloader_stock_gate
     t_stock_bootloader_backup
+    t_bootloader_update_mode
+    t_bootloader_only_writes
+    t_dragonboard_detection
     t_radio_same_unit
     t_radio_other_unit
     t_radio_interrupted
@@ -931,6 +1071,24 @@ self_check() {
         failed=$((failed + 1))
     else
         echo "  ok   mutant 'find_image ignores --board' caught"
+    fi
+
+    cp "$FLASH" "$mutant"
+    sed -i '/^flash_bootloader_only() {$/a\    edl w sbl1 saved/sbl1.bin' "$mutant"
+    if FLASH="$mutant" bash "$0" >/dev/null 2>&1; then
+        echo "  FAIL mutant 'bootloader-only mode writes sbl1' was not caught"
+        failed=$((failed + 1))
+    else
+        echo "  ok   mutant 'bootloader-only mode writes sbl1' caught"
+    fi
+
+    cp "$FLASH" "$mutant"
+    sed -i '/^is_dragonboard_blob() {/a\    return 1' "$mutant"
+    if FLASH="$mutant" bash "$0" >/dev/null 2>&1; then
+        echo "  FAIL mutant 'DragonBoard sbl1/rpm is accepted as stock' was not caught"
+        failed=$((failed + 1))
+    else
+        echo "  ok   mutant 'DragonBoard sbl1/rpm is accepted as stock' caught"
     fi
 
     cp "$MK" "$mutant"
