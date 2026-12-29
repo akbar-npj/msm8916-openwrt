@@ -2118,3 +2118,36 @@ changed):
   T5/T9/T15/T17 claims that the MF601 firmware rejects `135` came from the
   December bring-up stack and did not reproduce with the r2 stack on this
   unit (same WCN3620 CRM `00110` / API 1.5.1.2).
+
+### T50 — 2026-12-29: MF601 kernel cmdline aligned; bootloader-only update validated
+
+- Removed the MF601 per-board `cmdline` override from
+  `msm89xx/boards/mf601stc-v02.json` and regenerated the profile database and
+  device blocks. MF601 now uses the shared default:
+  `earlycon console=tty0 console=ttyMSM0,115200 root=/dev/mmcblk0p14 rootfstype=squashfs rootwait`
+  Removed extras: `ignore_loglevel`, `panic=5`, `oops=panic`,
+  `init_on_alloc=1`, `init_on_free=1` (`maxcpus=1` was already gone).
+  These were console/crash-capture workarounds from the pre-stock-`sbl1`/`rpm`
+  investigation, not hardware requirements.
+- Updated `board-profiles`, `lk2nd-extlinux`, `lk2nd-fastboot-failover` and
+  `lk2nd-extlinux` static checks to expect the shared cmdline and no old
+  extras. `./build.sh build-all` (172 s), `./build.sh guard`,
+  board-profiles (73 + self-check), board-profile (105, 3 skipped +
+  self-check), lk2nd-extlinux (15), lk2nd-fastboot-failover (16),
+  shared-rootfs (33), recovery-dashboard (44) and boot-failover-clear (8) all
+  pass.
+- Hardware: `sysupgrade` updated `extlinux.conf`, but `/proc/cmdline` still
+  showed the old extras because lk2nd's extlinux loader prefers
+  `lk2nd,cmdline` from its control DTB. Ran
+  `flash.sh --mode bootloader --board mf601stc-v02 --yes` over EDL from the
+  freshly built `flash.sh` + `firmware.zip` (no recovery staged, so the
+  recovery partition was left untouched). The script's read-only check
+  reported current `sbl1`/`rpm` as non-DragonBoard and wrote only
+  `aboot`/`hyp`/`tz`.
+- After the bootloader update and reboot: `/proc/cmdline` is exactly
+  `earlycon console=tty0 console=ttyMSM0,115200 root=/dev/mmcblk0p14 rootfstype=squashfs rootwait`;
+  `DISTRIB_RELEASE='25.12.7-r2'`, `ra_start_rate=135`, AP `OpenWrt` channel 1
+  up, CPUs `0-3` online, LCD/battery/voice services up, no new Oops/panic
+  (only old pstore record remains). The host default route stayed on `wld0`
+  throughout; USB was used only for local management/EDL, never for
+  internet.

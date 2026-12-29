@@ -78,9 +78,10 @@ debugfs -R 'cat /extlinux/extlinux.conf' "$TMP/boot.img" 2>/dev/null > "$TMP/ext
 grep -q '^label openwrt$' "$TMP/extlinux.conf" &&
 grep -q 'kernel /boot/vmlinuz' "$TMP/extlinux.conf" &&
 grep -q 'fdtdir /dtbs' "$TMP/extlinux.conf" &&
-grep -q 'append earlycon ignore_loglevel panic=5' "$TMP/extlinux.conf" \
-    && ok "extlinux.conf selects /boot/vmlinuz, fdtdir /dtbs and board cmdline" \
-    || bad "extlinux.conf selects /boot/vmlinuz, fdtdir /dtbs and board cmdline"
+grep -q 'append earlycon console=tty0 console=ttyMSM0,115200 root=/dev/mmcblk0p14 rootfstype=squashfs rootwait$' "$TMP/extlinux.conf" &&
+! grep -qE 'ignore_loglevel|oops=panic|init_on_alloc|init_on_free|panic=5' "$TMP/extlinux.conf" \
+    && ok "extlinux.conf selects /boot/vmlinuz, fdtdir /dtbs and shared default cmdline" \
+    || bad "extlinux.conf selects /boot/vmlinuz, fdtdir /dtbs and shared default cmdline"
 
 debugfs -R "dump /boot/vmlinuz $TMP/out-vmlinuz" "$TMP/boot.img" >/dev/null 2>&1
 cmp -s "$TMP/vmlinuz.gz" "$TMP/out-vmlinuz" \

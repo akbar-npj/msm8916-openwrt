@@ -1281,3 +1281,28 @@ The historical `hal_start response failed err=-5` observation from the
 December bring-up did not reproduce on the r2 stack, so the MF601-only
 `wcn36xx-mf601` package and the recovery `-1` override were removed. Every
 board now uses the shared patch-464 default `135`.
+
+### Update (2026-12-29): kernel cmdline aligned with other boards
+
+With the unit running its stock `sbl1`/`rpm`, MF601 no longer needs a
+board-specific kernel command line. It uses the same shared default as every
+other board:
+
+```
+earlycon console=tty0 console=ttyMSM0,115200 root=/dev/mmcblk0p14 rootfstype=squashfs rootwait
+```
+
+Removed from the MF601 cmdline:
+
+- `ignore_loglevel` — diagnostic console verbosity only (all kernel log levels
+  printed to the LCD/serial console); not a stability fix.
+- `panic=5` + `oops=panic` — crash-capture policy to turn an oops into a warm
+  reset and preserve ramoops; not needed once the crashes stopped.
+- `init_on_alloc=1 init_on_free=1` — heap-zeroing mitigation added while
+  investigating the memory corruption; not a hardware requirement.
+
+`maxcpus=1` was already gone from the r2 cmdline (all CPUs `0-3` are online).
+The shared recovery image retains its rescue-only cmdline defaults. The board
+DTS still carries the separate MF601 hardware deltas and the ICC-provider
+disable/interconnect workaround from patch `889`; this change only aligns the
+kernel command line.

@@ -6,7 +6,7 @@
 > validated on spare units (2026-12-29):
 >
 > - **MF601STC_V02**: Android-to-OpenWrt migration, extlinux DTB selection via
->   `/extlinux/board-id`, runtime MF601 cmdline, reset-to-EDL GPIO34, recovery
+>   `/extlinux/board-id`, shared default cmdline, reset-to-EDL GPIO34, recovery
 >   partition boot, clean reboot and sysupgrade.
 > - **HM-MIFIB-V12 (`mifib-v12`)**: migration to unified lk2nd/extlinux,
 >   runtime reset-to-EDL GPIO102 verified on hardware, and stock `sbl1`/`rpm`
@@ -60,8 +60,9 @@ Fields:
 - `device` — OpenWrt device profile (`define Device/<device>`).
 - `vendor`, `model`, `dts`, `compatibles` — identity; first compatible must
   match the DTS and `SUPPORTED_DEVICES`.
-- `cmdline` (optional) — per-board boot command line override (currently only
-  `mf601stc-v02`).
+- `cmdline` (optional) — per-board boot command line override. No board
+  currently overrides the shared default (`earlycon console=tty0
+  console=ttyMSM0,115200 root=/dev/mmcblk0p14 rootfstype=squashfs rootwait`).
 - `packages` — the OpenWrt `DEVICE_PACKAGES` list, including any `-pkg`
   removal tokens; this is the input for the shared rootfs build.
 - `features` — runtime capabilities consumed by the profile helper:

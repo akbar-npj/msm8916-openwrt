@@ -155,11 +155,11 @@ t_device_block_render() {
     local mf601
     mf601="$(python3 "$GEN" --root "$ROOT" device-mk 2>/dev/null | \
         sed -n '/^define Device\/generic-mf601stc-v02$/,/^endef/p')"
-    printf '%s\n' "$mf601" | grep -q 'CMDLINE := "earlycon ignore_loglevel' &&
     printf '%s\n' "$mf601" | grep -q -- '-ip-tiny' &&
-    printf '%s\n' "$mf601" | grep -q -- 'ip-full' \
-        && ok "device-mk renders cmdline and package swaps" \
-        || bad "device-mk renders cmdline and package swaps" "$mf601"
+    printf '%s\n' "$mf601" | grep -q -- 'ip-full' &&
+    ! printf '%s\n' "$mf601" | grep -q 'CMDLINE :=' \
+        && ok "device-mk renders package swaps and MF601 uses the shared cmdline" \
+        || bad "device-mk renders package swaps and MF601 uses the shared cmdline" "$mf601"
 
     local uz
     uz="$(python3 "$GEN" --root "$ROOT" device-mk 2>/dev/null | \
@@ -191,13 +191,17 @@ t_lk2nd_dts() {
         && ok "lk2nd-dts emits one control node per board" \
         || bad "lk2nd-dts emits one control node per board" "nodes=$count"
 
-    printf '%s\n' "$out" | grep -q 'lk2nd,dtb-files = "msm8916-generic-mf601stc-v02";' &&
-    printf '%s\n' "$out" | grep -q 'lk2nd,boot-key = "edl";' &&
-    printf '%s\n' "$out" | grep -q 'lk2nd,boot-key-gpios = <&tlmm 34 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;' &&
-    printf '%s\n' "$out" | grep -q 'lk2nd,failover = "recovery";' &&
-    printf '%s\n' "$out" | grep -q 'lk2nd,cmdline = "earlycon ignore_loglevel panic=5' \
-        && ok "lk2nd-dts maps MF601 EDL key, failover and cmdline" \
-        || bad "lk2nd-dts maps MF601 EDL key, failover and cmdline"
+    local mf601_dts
+    mf601_dts="$(printf '%s\n' "$out" | \
+        sed -n '/^\tmf601stc-v02 {$/,/^\t};/p')"
+    printf '%s\n' "$mf601_dts" | grep -q 'lk2nd,dtb-files = "msm8916-generic-mf601stc-v02";' &&
+    printf '%s\n' "$mf601_dts" | grep -q 'lk2nd,boot-key = "edl";' &&
+    printf '%s\n' "$mf601_dts" | grep -q 'lk2nd,boot-key-gpios = <&tlmm 34 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;' &&
+    printf '%s\n' "$mf601_dts" | grep -q 'lk2nd,failover = "recovery";' &&
+    printf '%s\n' "$mf601_dts" | grep -q 'lk2nd,cmdline = "earlycon console=tty0 console=ttyMSM0,115200 root=/dev/mmcblk0p14 rootfstype=squashfs rootwait";' &&
+    ! printf '%s\n' "$mf601_dts" | grep -qE 'ignore_loglevel|oops=panic|init_on_alloc|init_on_free|panic=5' \
+        && ok "lk2nd-dts maps MF601 EDL key, failover and shared default cmdline" \
+        || bad "lk2nd-dts maps MF601 EDL key, failover and shared default cmdline" "$mf601_dts"
 
     printf '%s\n' "$out" | grep -q 'lk2nd,boot-key-gpios = <&tlmm 23 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;' &&
     printf '%s\n' "$out" | grep -q 'lk2nd,boot-key-gpios = <&tlmm 102 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;' &&

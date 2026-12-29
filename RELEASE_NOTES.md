@@ -58,7 +58,14 @@
   Extlinux/unified-lk2nd/stock-bootloader paths were hardware-validated on
   MF601STC_V02 and HM-MIFIB-V12 (see `Docs/BOARD_PROFILES.md`). On MF601,
   patch-464 `ra_start_rate=135` was verified on a cold boot and with Wi-Fi
-  traffic, so the former MF601-only `-1` workaround was removed.
+  traffic, so the former MF601-only `-1` workaround was removed. MF601 now
+  also uses the same default kernel command line as every other board; the
+  old crash-debug parameters (`ignore_loglevel`, `panic=5`, `oops=panic`,
+  `init_on_alloc=1`, `init_on_free=1`) were removed once the unit was running
+  with its stock `sbl1`/`rpm`. The bootloader-only EDL path
+  (`flash.sh --mode bootloader`) was also hardware-validated on MF601,
+  updating `aboot`/`hyp`/`tz` while leaving stock `sbl1`/`rpm`, GPT, boot,
+  rootfs, overlay and misc untouched.
 
 **⚠️ Known limitations in r2**
 

@@ -137,10 +137,11 @@ else
     check "jz02 (no software-visible reset) keeps no boot key and fastboot failover" 0
 fi
 
-if printf '%s' "$DTS_OUT" | grep -q "lk2nd,cmdline = \"earlycon ignore_loglevel panic=5"; then
-    check "Generated control DTS carries the MF601 kernel cmdline" 0
+if printf '%s' "$DTS_OUT" | grep -q "lk2nd,cmdline = \"earlycon console=tty0 console=ttyMSM0,115200" &&
+   ! printf '%s' "$DTS_OUT" | grep -qE 'ignore_loglevel|oops=panic|init_on_alloc|init_on_free'; then
+    check "Generated control DTS carries the shared default kernel cmdline" 0
 else
-    check "Generated control DTS carries the MF601 kernel cmdline" 1
+    check "Generated control DTS carries the shared default kernel cmdline" 1
 fi
 
 # 3. Build script uses one universal lk2nd
