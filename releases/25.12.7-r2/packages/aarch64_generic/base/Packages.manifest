@@ -1,0 +1,1913 @@
+Package: 464xlat
+Version: 13
+Depends: ip, kmod-nat46, libc
+Provides: 464xlat-any
+Source: feeds/base/network/ipv6/464xlat
+License: GPL-2.0
+Maintainer: Hans Dedecker <dedeckeh@gmail.com>
+Architecture: aarch64_generic
+Installed-Size: 11175
+Description: 464xlat provides support to deploy limited IPv4 access services to mobile and wireline IPv6-only edge networks without encapsulation (RFC6877)
+
+Package: amneziawg-tools
+Version: 3.1.20260812-r1
+Depends: kmod-amneziawg, libc
+Provides: amneziawg-tools-any
+Source: feeds/base/msm8916/amneziawg-tools
+License: GPL-2.0
+URL: https://amnezia.org/
+Maintainer: Amnezia Admin <admin@amnezia.org>
+Architecture: aarch64_generic
+Installed-Size: 79728
+Description: Amnezia VPN — simple and free app to run a self-hosted VPN with high privacy requirements. This package provides the userspace control program for AmneziaWG, `awg`, a netifd protocol helper, and a re-resolve watchdog script.
+
+Package: apk-mbedtls
+Version: 3.0.5-r3
+Depends: libc, libmbedtls21, wget-any, zlib
+Provides: apk=3.0.5-r3, apk-mbedtls-any
+Source: feeds/base/system/apk
+License: GPL-2.0-only
+URL: https://gitlab.alpinelinux.org/alpine/apk-tools.git
+Maintainer: Paul Spooren <mail@aparcar.org>
+Architecture: aarch64_generic
+Installed-Size: 235831
+Description: apk package manager (mbedtls)
+
+Package: ath9k-htc-firmware
+Version: 20261019-r3
+Depends: libc
+Provides: ath9k-htc-firmware-any
+Source: feeds/base/firmware/linux-firmware
+URL: http://git.kernel.org/cgit/linux/kernel/git/firmware/linux-firmware.git
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 123904
+Description: AR9271/AR7010 firmware
+
+Package: blkid
+Version: 2.41.5-r1
+Depends: libblkid1, libc, libuuid1
+Provides: blkid-any
+Source: feeds/base/utils/util-linux
+License: LGPL-2.1-or-later
+URL: https://www.kernel.org/pub/linux/utils/util-linux/
+Architecture: aarch64_generic
+Installed-Size: 127036
+Description: The blkid program is the command-line interface to working with the libblkid library.
+
+Package: bt-spp
+Version: 1.0.0-r1
+Depends: bluez-utils, libc
+Provides: bt-spp-any
+Source: feeds/base/msm8916/bt-spp
+License: BSD-3-Clause
+Maintainer: OpenWrt MSM8916 Team
+Architecture: aarch64_generic
+Installed-Size: 15021
+Description: Bluetooth Serial Port Profile (SPP) server and client for OpenWrt. `bt-spp serve` binds an RFCOMM channel and bridges incoming SPP connections to a login shell (on a pty) or to a TCP host:port; `bt-spp connect` bridges a remote SPP device to a local shell or TCP listener. The bridge target is selected in /etc/config/bt-spp. The SDP "Serial Port" record is registered with sdptool, which requires bluetoothd to run with --compat so it exposes the local SDP socket.
+
+Package: bt-ssp-guard
+Version: 1.0.0-r1
+Depends: bluez-utils, libc
+Provides: bt-ssp-guard-any
+Source: feeds/base/msm8916/bt-ssp-guard
+License: BSD-3-Clause
+Maintainer: OpenWrt MSM8916 Team
+Architecture: aarch64_generic
+Installed-Size: 6572
+Description: Ensures the WCNSS (WCN36xx) Bluetooth controller advertises Secure Simple Pairing. The SSP LMP feature bit is byte 6, bit 3 of NVM tag 6; when it is clear the controller answers "Read Simple Pairing Mode" with status 0x11 (Unsupported Feature) and BR/EDR pairing falls back to legacy PIN pairing, which fails. The BT NVM is RAM-only, so this re-checks each boot and rewrites tag 6 when the bit is missing. On a healthy boot (the firmware default) it is a silent no-op. Also installs a bt-ssp-guard CLI (status / repair).
+
+Package: busybox
+Version: 1.37.0-r8
+Depends: jsonfilter, libc
+Provides: busybox-any
+Source: feeds/base/utils/busybox
+License: GPL-2.0
+URL: http://busybox.net/
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 432750
+Description: The Swiss Army Knife of embedded Linux. It slices, it dices, it makes Julian Fries.
+
+Package: ca-bundle
+Version: 20261130-r1
+Depends: libc
+Provides: ca-bundle-any, ca-certificates-any, ca-certs
+Source: feeds/base/system/ca-certificates
+License: GPL-2.0-or-later MPL-2.0
+Architecture: all
+Installed-Size: 178726
+Description: System CA certificates as a bundle
+
+Package: cups-client
+Version: 2.4.20-r12
+Depends: cups-libs, libc
+Provides: cups-client-any
+Source: feeds/base/msm8916/cups
+License: Apache-2.0
+URL: https://openprinting.github.io/cups/
+Maintainer: Luiz Angelo Daros de Luca <luizluca@gmail.com>
+Architecture: aarch64_generic
+Installed-Size: 168478
+Description: Common UNIX Printing System - Client Utilities (lp, lpadmin, lpstat)
+
+Package: cups-daemon
+Version: 2.4.20-r12
+Depends: avahi-dbus-daemon, cups-libs, libc, libpthread, zlib
+Provides: cups-daemon-any
+Source: feeds/base/msm8916/cups
+License: Apache-2.0
+URL: https://openprinting.github.io/cups/
+Maintainer: Luiz Angelo Daros de Luca <luizluca@gmail.com>
+Architecture: aarch64_generic
+Installed-Size: 3065787
+Description: Common UNIX Printing System - Full Network Print Server Daemon (cupsd) with IPP, raw socket and web administration on port 631.
+
+Package: cups-libs
+Version: 2.4.20-r12
+Depends: libc, libpthread, zlib
+Provides: cups-libs-any
+Source: feeds/base/msm8916/cups
+License: Apache-2.0
+URL: https://openprinting.github.io/cups/
+Maintainer: Luiz Angelo Daros de Luca <luizluca@gmail.com>
+Architecture: aarch64_generic
+Installed-Size: 655485
+Description: Common UNIX Printing System - shared libraries
+
+Package: diag-bind
+Version: 1.0-r2
+Depends: kmod-qcom-rproc-modem, libc
+Provides: diag-bind-any
+Source: feeds/base/msm8916/diag-bind
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 9367
+Description: Exposes the Qualcomm modem's SMD DIAG channels as character devices by binding remoteproc0:smd-edge.DIAG / DIAG_CNTL to the rpmsg_chrdev driver, creating /dev/rpmsg0 (data) and /dev/rpmsg1 (control). Ships both the one-shot helper (/usr/sbin/diag-bind) and a procd service that keeps the bridge alive: it binds at boot and re-binds whenever the modem subsystem restarts (SSR), which destroys and re-creates the rpmsg device the binding lived on. Without the service, a capture goes silent after the first modem restart -- the modem on this platform restarts roughly every 900 s. Required by diag-efs and diag-logtool.
+
+Package: diag-efs
+Version: 1.0-r1
+Depends: diag-bind, libc
+Provides: diag-efs-any
+Source: feeds/base/msm8916/diag-efs
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 20511
+Description: Reads the Qualcomm modem's EFS through the DIAG EFS2 subsystem (0x13) over /dev/rpmsg0. The modem decrypts its own EFS on the fly, so this exposes the live, decrypted NV tree without needing the (per-chip) storage key. list / read / stat / get / dump -- read-only inspection put <local> <efs-path> -- guarded write: refuses calibration paths (rfnv/, mcs/) without --force, backs up an existing target, and always verifies by read-back (MATCH/MISMATCH) Requires the SMD DIAG <-> rpmsg bridge: run `diag-bind`, or install the diag-bind service which keeps the bridge alive across modem SSRs.
+
+Package: diag-logtool
+Version: 1.0-r2
+Depends: diag-bind, libc
+Provides: diag-logtool-any
+Source: feeds/base/msm8916/diag-logtool
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 20514
+Description: Qualcomm DIAG client for the SMD DIAG channels bridged to /dev/rpmsg0 (data) and /dev/rpmsg1 (control). selftest / raw -- round-trip and raw-payload probes listen / capture -- decode or capture the DIAG stream capture-rotate -- roll output files WITHOUT closing the device (safe for a long rolling capture: repeated open/close of /dev/rpmsg0 can panic the kernel) log-config / set-mask / get-mask / log-enable / log-disable -- DIAG_LOG_CONFIG_F (0x73) log-mask control cntl-enable / cntl-enable-range / cntl-disable / cntl-dump -- control-channel F3/log/event mask delivery This is the instrument behind the modem's F3 boot log (Docs 196/197/203/205/208). Requires the SMD DIAG <-> rpmsg bridge: run `diag-bind`, or install the diag-bind service which keeps the bridge alive across modem SSRs.
+
+Package: dnsmasq
+Version: 2.93-r6
+Depends: libc, libubus20251202
+Provides: dnsmasq-any
+Source: feeds/base/network/services/dnsmasq
+License: GPL-2.0
+URL: http://www.thekelleys.org.uk/dnsmasq/
+Architecture: aarch64_generic
+Installed-Size: 317059
+Description: It is intended to provide coupled DNS and DHCP service to a LAN.
+
+Package: e2fsprogs
+Version: 1.47.3-r1
+Depends: libc, libe2p2, libext2fs2, libuuid1
+Provides: e2fsprogs-any
+Source: feeds/base/utils/e2fsprogs
+License: GPL-2.0
+URL: http://e2fsprogs.sourceforge.net/
+Architecture: aarch64_generic
+Installed-Size: 417112
+Description: This package contains essential ext2 filesystem utilities which consists of e2fsck, mke2fs and most of the other core ext2 filesystem utilities.
+
+Package: f2fs-tools
+Version: 1.16.0-r4
+Depends: f2fsck, libc, libf2fs6, mkf2fs
+Provides: f2fs-tools-any
+Source: feeds/base/utils/f2fs-tools
+License: GPL-2.0-only
+URL: http://git.kernel.org/cgit/linux/kernel/git/jaegeuk/f2fs-tools.git
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 16487
+Description: Tools for Flash-Friendly File System (F2FS)
+
+Package: f2fsck
+Version: 1.16.0-r4
+Depends: libc, libf2fs6
+Provides: f2fsck-any
+Source: feeds/base/utils/f2fs-tools
+License: GPL-2.0-only
+URL: http://git.kernel.org/cgit/linux/kernel/git/jaegeuk/f2fs-tools.git
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 189000
+Description: Utility for checking/repairing a Flash-Friendly File System (F2FS)
+
+Package: firewall4
+Version: 2025.03.17~b6e51575-r2
+Depends: kmod-nft-core, kmod-nft-fib, kmod-nft-nat, kmod-nft-offload, libc, nftables-json, ucode>=2022.03.22, ucode-mod-fs, ucode-mod-ubus, ucode-mod-uci
+Provides: firewall4-any, uci-firewall=2025.03.17~b6e51575-r2
+Source: feeds/base/network/config/firewall4
+License: ISC
+Maintainer: Jo-Philipp Wich <jo@mein.io>
+Architecture: aarch64_generic
+Installed-Size: 130657
+Description: This package provides an nftables-based implementation of the UCI firewall sharing the same configuration format.
+
+Package: getrandom
+Version: 2025.10.30~6f78fa49-r1
+Depends: libc
+Provides: getrandom-any
+Source: feeds/base/system/ubox
+License: GPL-2.0
+Maintainer: John Crispin <john@phrozen.org>
+Architecture: aarch64_generic
+Installed-Size: 4078
+Description: OpenWrt getrandom system helper
+
+Package: ghostscript
+Version: 10.04.0-r2
+Depends: cups-libs, fontconfig, libc, libexpat, libfreetype, libjpeg, libpng, libtiff6, zlib
+Provides: ghostscript-any
+Source: feeds/base/msm8916/ghostscript
+License: AGPL-3.0-or-later
+URL: https://www.ghostscript.com/
+Architecture: aarch64_generic
+Installed-Size: 47665281
+Description: Ghostscript, an interpreter for PostScript and PDF, with the CUPS raster device enabled. This is the PDF interpreter the CUPS print path needs: the pagepro 1590MF filter consumes CUPS raster, and CUPS alone cannot turn a PDF into it. The bundled lcms2mt, jbig2dec and openjpeg sources are used, so no lcms2 or libjbigkit package is required. The package installs the pdftoraster filter; the km1590mf package supplies the .convs rule that routes application/pdf to it.
+
+Package: hostapd-common
+Version: 2025.08.26~ca266cc2-r11
+Depends: libc
+Provides: hostapd-common-any
+Source: feeds/base/network/services/hostapd
+License: BSD-3-Clause
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 2272
+Description: hostapd/wpa_supplicant common support files
+
+Package: ip-full
+Version: 6.18.0-r2
+Depends: libbpf1, libc, libnl-tiny1
+Provides: ip=6.18.0-r2, ip-full-any
+Source: feeds/base/network/utils/iproute2
+License: GPL-2.0
+URL: http://www.linuxfoundation.org/collaborate/workgroups/networking/iproute2
+Maintainer: Russell Senior <russell@personaltelco.net>
+Architecture: aarch64_generic
+Installed-Size: 527577
+Description: Routing control utility (full)
+
+Package: iw
+Version: 6.17-r1
+Depends: libc, libnl-tiny1
+Provides: iw-any
+Source: feeds/base/network/utils/iw
+License: GPL-2.0
+URL: http://wireless.kernel.org/en/users/Documentation/iw
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 135984
+Description: cfg80211 interface configuration utility
+
+Package: jansson4
+Version: 2.14.1-r1
+Depends: libc
+Provides: jansson, jansson-any
+Source: feeds/base/libs/jansson
+License: MIT
+URL: http://www.digip.org/jansson/
+ABIVersion: 4
+Architecture: aarch64_generic
+Installed-Size: 90250
+Description: Jansson is a C library for encoding, decoding and manipulating JSON data
+
+Package: jshn
+Version: 2026.11.02~ff13b89e-r1
+Depends: libblobmsg-json20260213, libc, libjson-c5, libubox20260213
+Provides: jshn-any
+Source: feeds/base/libs/libubox
+License: ISC
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 19909
+Description: Library for parsing and generating JSON from shell scripts
+
+Package: jsonfilter
+Version: 2026.03.16~b9034210-r1
+Depends: libc, libjson-c5, libubox20260213
+Provides: jsonfilter-any
+Source: feeds/base/utils/jsonfilter
+License: ISC
+URL: https://git.openwrt.org/project/jsonpath.git
+Maintainer: Jo-Philipp Wich <jo@mein.io>
+Architecture: aarch64_generic
+Installed-Size: 24799
+Description: OpenWrt JSON filter utility
+
+Package: km1590mf
+Version: 1.0.0-r8
+Depends: cups-libs, ghostscript, libc, libpng, libstdcpp6, zlib
+Provides: km1590mf-any
+Source: feeds/base/msm8916/km1590mf
+License: GPL-2.0-only
+URL: https://github.com/akbar-npj/KonicMinolta1590MF
+Architecture: aarch64_generic
+Installed-Size: 89067
+Description: CUPS filter (rastertokm1590mf) and PPDs for the Konica Minolta pagepro 1590MF / 1580MF and bizhub 15 / 16. The filter converts CUPS raster into the Brother 1030 run-length format wrapped in PJL; the printer is a host-based GDI engine with no onboard rasterizer. km1590mf-topdf converts plain text, JPEG and PNG jobs to PDF so they reach the same chain; CUPS itself has no such filter on this feed (texttopdf and imagetoraster live in cups-filters) and ghostscript cannot read bitmaps. ghostscript is a hard dependency: its pdftoraster filter is what turns a PDF into the CUPS raster this filter expects, and CUPS has shipped no PDF filter of its own since 1.6. Install cups-daemon as well. The package also installs a km1590mf:// backend. Point the queue at km1590mf://<printer>:9100 instead of socket:// to get the engine's state reported: it reads @PJL USTATUS blocks during the job and turns them into printer-state-reasons (media-jam-error, cover-open-error, media-empty-error, offline-report), so a jam is visible in lpstat and to IPP clients instead of silently stalling the queue. socket:// still works, it just cannot see the engine.
+
+Package: km1590mf-escl
+Version: 1.0.0-r8
+Depends: libc, libmbedtls21, zlib
+Provides: km1590mf-escl-any
+Source: feeds/base/msm8916/km1590mf
+License: GPL-2.0-only
+URL: https://github.com/akbar-npj/KonicMinolta1590MF
+Architecture: aarch64_generic
+Installed-Size: 59605
+Description: Small eSCL (AirScan) daemon that exposes the pagepro 1590MF scanner to iOS, macOS and any other eSCL client. It reaches the scanner over TCP 54921 and answers mDNS itself, so no libusb, SANE or Avahi is needed. It speaks plain HTTP and TLS on the same port and advertises both _uscan._tcp and _uscans._tcp, because some clients (iOS OpenAirScan among them) browse only for the HTTPS variant. The certificate is self-signed and generated on first start; such clients accept an untrusted chain for a local device. Configure the printer address in /etc/config/escl_shim; the service is enabled by default and starts as soon as a host is set.
+
+Package: km1590mf-sane
+Version: 1.0.0-r8
+Depends: libc, libjpeg, libsane, libusb-1.0-0
+Provides: km1590mf-sane-any
+Source: feeds/base/msm8916/km1590mf
+License: GPL-2.0-only
+URL: https://github.com/akbar-npj/KonicMinolta1590MF
+Architecture: aarch64_generic
+Installed-Size: 34274
+Description: Native SANE backend for the scanner half of the pagepro 1590MF series. Talks to the device over USB (libusb) or over the Brother brscan protocol on TCP 54921 for the networked models. Add "net <printer-ip>" to /etc/sane.d/km1590mf.conf to scan over the network. The backend is enabled through /etc/sane.d/dll.conf.
+
+Package: lcd-dashboard
+Version: 1.0-r20
+Depends: libc, luci-base
+Provides: lcd-dashboard-any
+Source: feeds/base/msm8916/lcd-dashboard
+License: GPL-2.0-only AND OFL-1.1
+Maintainer: OpenWrt MSM8916 Team
+Architecture: aarch64_generic
+Installed-Size: 76863
+Description: Draws an Android-style three-band status dashboard directly on the 128x128 ST7735R SPI framebuffer: signal/SIM, Wi-Fi mode and client count, battery, data traffic, VPN tunnel state, CPU temperature, SMS and live call status, SSID/key, IP and custom text. Optional compact (128x104) and status-strip (fourth VPN/CALL/SMS row) layouts fit bezels or use the full panel. Which source each zone shows, all colours and the custom lines are editable from LuCI (luci-app-lcd-dashboard) or /etc/config/lcd-dashboard. Coexists with lcd-control: it never touches the backlight and skips drawing while blanked.
+
+Package: libblkid1
+Version: 2.41.5-r1
+Depends: libc, libuuid1
+Provides: libblkid, libblkid-any
+Source: feeds/base/utils/util-linux
+License: LGPL-2.1-or-later
+URL: https://www.kernel.org/pub/linux/utils/util-linux/
+ABIVersion: 1
+Architecture: aarch64_generic
+Installed-Size: 287659
+Description: The libblkid library is used to identify block devices (disks) as to their content (e.g. filesystem type, partitions) as well as extracting additional information such as filesystem labels/volume names, partitions, unique identifiers/serial numbers...
+
+Package: libblobmsg-json20260213
+Version: 2026.11.02~ff13b89e-r1
+Depends: libc, libjson-c5, libubox20260213
+Provides: libblobmsg-json, libblobmsg-json-any
+Source: feeds/base/libs/libubox
+License: ISC
+ABIVersion: 20260213
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 12323
+Description: blobmsg <-> json conversion library
+
+Package: libbpf1
+Version: 1.6.2-r1
+Depends: libc, libelf1
+Provides: libbpf, libbpf-any
+Source: feeds/base/libs/libbpf
+License: LGPL-2.1 OR BSD-2-Clause
+URL: http://www.kernel.org
+ABIVersion: 1
+Maintainer: Tony Ambardar <itugrok@yahoo.com>
+Architecture: aarch64_generic
+Installed-Size: 368769
+Description: libbpf is a library for loading eBPF programs and reading and manipulating eBPF objects from user-space.
+
+Package: libbz2-1.0
+Version: 1.0.8-r1
+Depends: libc
+Provides: libbz2, libbz2-any
+Source: feeds/base/utils/bzip2
+License: bzip2-1.0.8
+URL: https://sourceware.org/bzip2/
+ABIVersion: -1.0
+Maintainer: Steven Barth <cyrus@openwrt.org>
+Architecture: aarch64_generic
+Installed-Size: 52278
+Description: bzip2 is a freely available, patent free, high-quality data compressor. This packages provides libbz2 library.
+
+Package: libcap
+Version: 2.69-r1
+Depends: libc
+Provides: libcap-any
+Source: feeds/base/libs/libcap
+License: GPL-2.0-only
+URL: https://www.kernel.org/pub/linux/libs/security/linux-privs/libcap2/
+Maintainer: Paul Wassi <p.wassi@gmx.at>
+Architecture: aarch64_generic
+Installed-Size: 36970
+Description: Linux capabilities library library
+
+Package: libcomerr0
+Version: 1.47.3-r1
+Depends: libc, libuuid1
+Provides: libcomerr, libcomerr-any
+Source: feeds/base/utils/e2fsprogs
+License: GPL-2.0
+URL: http://e2fsprogs.sourceforge.net/
+ABIVersion: 0
+Architecture: aarch64_generic
+Installed-Size: 12350
+Description: This package contains libcom_err, the common error description library bundled with e2fsprogs.
+
+Package: libe2p2
+Version: 1.47.3-r1
+Depends: libc, libuuid1
+Provides: libe2p, libe2p-any
+Source: feeds/base/utils/e2fsprogs
+License: GPL-2.0
+URL: http://e2fsprogs.sourceforge.net/
+ABIVersion: 2
+Architecture: aarch64_generic
+Installed-Size: 30518
+Description: This package contains libe2p, ext2fs userspace programs utility library bundled with e2fsprogs.
+
+Package: libelf1
+Version: 0.192-r1
+Depends: libc, zlib
+Provides: libelf, libelf-any
+Source: feeds/base/libs/elfutils
+License: GPL-2.0-or-later OR LGPL-3.0-or-later
+URL: https://fedorahosted.org/elfutils/
+ABIVersion: 1
+Maintainer: Luiz Angelo Daros de Luca <luizluca@gmail.com>
+Architecture: aarch64_generic
+Installed-Size: 94257
+Description: ELF manipulation libraries (libelf)
+
+Package: libext2fs2
+Version: 1.47.3-r1
+Depends: libblkid1, libc, libcomerr0, libss2, libuuid1
+Provides: libext2fs, libext2fs-any
+Source: feeds/base/utils/e2fsprogs
+License: GPL-2.0
+URL: http://e2fsprogs.sourceforge.net/
+ABIVersion: 2
+Architecture: aarch64_generic
+Installed-Size: 399293
+Description: libext2fs is a library which can access ext2, ext3 and ext4 filesystems.
+
+Package: libf2fs6
+Version: 1.16.0-r4
+Depends: libc, libuuid1
+Provides: libf2fs, libf2fs-any
+Source: feeds/base/utils/f2fs-tools
+License: GPL-2.0-only
+ABIVersion: 6
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 98375
+Description: Library for Flash-Friendly File System (F2FS) tools
+
+Package: libfdisk1
+Version: 2.41.5-r1
+Depends: libblkid1, libc, libuuid1
+Provides: libfdisk, libfdisk-any
+Source: feeds/base/utils/util-linux
+License: LGPL-2.1-or-later
+URL: https://www.kernel.org/pub/linux/utils/util-linux/
+ABIVersion: 1
+Architecture: aarch64_generic
+Installed-Size: 368723
+Description: The libfdisk library is used for manipulating with partition tables.
+
+Package: libiwinfo-data
+Version: 2026.12.16~fddb8642-r1
+Depends: libc
+Provides: libiwinfo-data-any
+Source: feeds/base/network/utils/iwinfo
+License: GPL-2.0
+Maintainer: Jo-Philipp Wich <jo@mein.io>
+Architecture: aarch64_generic
+Installed-Size: 19109
+Description: libiwinfo Lua binding
+
+Package: libiwinfo20230701
+Version: 2026.12.16~fddb8642-r1
+Depends: libc, libiwinfo-data, libnl-tiny1, libubus20251202, libuci20250120
+Provides: libiwinfo, libiwinfo-any
+Source: feeds/base/network/utils/iwinfo
+License: GPL-2.0
+ABIVersion: 20230701
+Maintainer: Jo-Philipp Wich <jo@mein.io>
+Architecture: aarch64_generic
+Installed-Size: 65620
+Description: Wireless information library with simplified API for nl80211 and wext driver interfaces.
+
+Package: libjson-c5
+Version: 0.18-r1
+Depends: libc
+Provides: libjson-c, libjson-c-any
+Source: feeds/base/libs/libjson-c
+License: MIT
+URL: https://json-c.github.io/json-c/
+ABIVersion: 5
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 73834
+Description: This package contains a library for javascript object notation backends.
+
+Package: libjson-script20260213
+Version: 2026.11.02~ff13b89e-r1
+Depends: libc, libubox20260213
+Provides: libjson-script, libjson-script-any
+Source: feeds/base/libs/libubox
+License: ISC
+ABIVersion: 20260213
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 12337
+Description: Minimalistic JSON based scripting engine
+
+Package: libltdl7
+Version: 2.5.4-r1
+Depends: libc
+Provides: libltdl, libltdl-any
+Source: feeds/base/libs/libtool
+License: GPL-2.0+
+URL: http://www.gnu.org/software/libtool/
+ABIVersion: 7
+Architecture: aarch64_generic
+Installed-Size: 36929
+Description: A generic dynamic object loading library
+
+Package: liblua5.1.5
+Version: 5.1.5-r11
+Depends: libc
+Provides: liblua, liblua-any
+Source: feeds/base/utils/lua
+License: MIT
+URL: https://www.lua.org/
+ABIVersion: 5.1.5
+Maintainer: Jo-Philipp Wich <jo@mein.io>
+Architecture: aarch64_generic
+Installed-Size: 172060
+Description: Lua is a powerful light-weight programming language designed for extending applications. Lua is also frequently used as a general-purpose, stand-alone language. Lua is free software. This package contains the Lua shared libraries, needed by other programs.
+
+Package: libmbedtls21
+Version: 3.6.8-r1
+Depends: libc
+Provides: libmbedtls, libmbedtls-any
+Source: feeds/base/libs/mbedtls
+License: GPL-2.0-or-later
+URL: https://www.trustedfirmware.org/projects/mbed-tls/
+ABIVersion: 21
+Architecture: aarch64_generic
+Installed-Size: 725429
+Description: The aim of the mbedtls project is to provide a quality, open-source cryptographic library written in C and targeted at embedded systems. This package contains the mbedtls library.
+
+Package: libmnl0
+Version: 1.0.5-r1
+Depends: libc
+Provides: libmnl, libmnl-any
+Source: feeds/base/libs/libmnl
+License: LGPL-2.1+
+URL: http://www.netfilter.org/projects/libmnl/
+ABIVersion: 0
+Maintainer: Jo-Philipp Wich <jo@mein.io>
+Architecture: aarch64_generic
+Installed-Size: 20528
+Description: libmnl is a minimalistic user-space library oriented to Netlink developers. There are a lot of common tasks in parsing, validating, constructing of both the Netlink header and TLVs that are repetitive and easy to get wrong. This library aims to provide simple helpers that allows you to re-use code and to avoid re-inventing the wheel. The main features of this library are: . * Small: the shared library requires around 30KB for an x86-based computer. . * Simple: this library avoids complexity and elaborated abstractions that tend to hide Netlink details. . * Easy to use: the library simplifies the work for Netlink-wise developers. It provides functions to make socket handling, message building, validating, parsing and sequence tracking, easier. . * Easy to re-use: you can use the library to build your own abstraction layer on top of this library. . * Decoupling: the interdependency of the main bricks that compose the library is reduced, i.e. the library provides many helpers, but the programmer is not forced to use them.
+
+Package: libmount1
+Version: 2.41.5-r1
+Depends: libblkid1, libc
+Provides: libmount, libmount-any
+Source: feeds/base/utils/util-linux
+License: LGPL-2.1-or-later
+URL: https://www.kernel.org/pub/linux/utils/util-linux/
+ABIVersion: 1
+Architecture: aarch64_generic
+Installed-Size: 397978
+Description: The libmount library is used to parse /etc/fstab, /etc/mtab and /proc/self/mountinfo files, manage the mtab file, evaluate mount options...
+
+Package: libncurses6
+Version: 6.4-r3
+Depends: libc, terminfo
+Provides: libncurses, libncurses-any, libncursesw, libncursesw6=6.4-r3
+Source: feeds/base/libs/ncurses
+License: MIT
+URL: http://www.gnu.org/software/ncurses/
+ABIVersion: 6
+Architecture: aarch64_generic
+Installed-Size: 416566
+Description: Terminal handling library (Unicode)
+
+Package: libnftnl11
+Version: 1.3.1-r1
+Depends: libc, libmnl0
+Provides: libnftnl, libnftnl-any
+Source: feeds/base/libs/libnftnl
+License: GPL-2.0-or-later
+URL: http://www.netfilter.org/projects/libnftnl
+ABIVersion: 11
+Maintainer: Steven Barth <steven@midlink.org>
+Architecture: aarch64_generic
+Installed-Size: 202166
+Description: libnftnl is a userspace library providing a low-level netlink programming interface (API) to the in-kernel nf_tables subsystem.
+
+Package: libnl-tiny1
+Version: 2025.12.02~40493a65-r1
+Depends: libc
+Provides: libnl-tiny, libnl-tiny-any
+Source: feeds/base/libs/libnl-tiny
+License: LGPL-2.1
+ABIVersion: 1
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 37475
+Description: This package contains a stripped down version of libnl
+
+Package: libopenssl3
+Version: 3.5.10-r1
+Depends: libc
+Provides: libopenssl, libopenssl-any
+Source: feeds/base/libs/openssl
+License: Apache-2.0
+URL: https://www.openssl.org/
+ABIVersion: 3
+Maintainer: Eneas U de Queiroz <cotequeiroz@gmail.com>
+Architecture: aarch64_generic
+Installed-Size: 4995865
+Description: The OpenSSL Project is a collaborative effort to develop a robust, commercial-grade, full-featured, and Open Source toolkit implementing the Transport Layer Security (TLS) protocol as well as a full-strength general-purpose cryptography library. This package contains the OpenSSL shared libraries, needed by other programs.
+
+Package: libpcre2
+Version: 10.47-r1
+Depends: libc
+Provides: libpcre2-any
+Source: feeds/base/libs/pcre2
+License: BSD-3-Clause
+URL: https://www.pcre.org/
+Maintainer: Shane Peelar <lookatyouhacker@gmail.com>
+Architecture: aarch64_generic
+Installed-Size: 512420
+Description: A Perl Compatible Regular Expression library
+
+Package: libqrtr
+Version: 0~5923eea9-r2
+Depends: libc
+Provides: libqrtr-any
+Source: feeds/base/msm8916/qrtr
+License: BSD-3-Clause
+Maintainer: Miguel Fuertes <hkfuertes@gmail.com>
+Architecture: aarch64_generic
+Installed-Size: 12443
+Description: Qualcomm IPC Router userspace library
+
+Package: libreadline8
+Version: 8.3-r1
+Depends: libc, libncursesw6
+Provides: libreadline, libreadline-any
+Source: feeds/base/libs/readline
+License: GPL-3.0-or-later
+URL: http://cnswww.cns.cwru.edu/php/chet/readline/rltop.html
+ABIVersion: 8
+Architecture: aarch64_generic
+Installed-Size: 373917
+Description: The Readline library provides a set of functions for use by applications that allow users to edit command lines as they are typed in. Both Emacs and vi editing modes are available. The Readline library includes additional functions to maintain a list of previously-entered command lines, to recall and perhaps reedit those lines, and perform csh-like history expansion on previous commands.
+
+Package: libsmartcols1
+Version: 2.41.5-r1
+Depends: libc, librt
+Provides: libsmartcols, libsmartcols-any
+Source: feeds/base/utils/util-linux
+License: LGPL-2.1-or-later
+URL: https://www.kernel.org/pub/linux/utils/util-linux/
+ABIVersion: 1
+Architecture: aarch64_generic
+Installed-Size: 151619
+Description: The smartcols library is used to print tables and trees in a pretty way.
+
+Package: libss2
+Version: 1.47.3-r1
+Depends: libc, libcomerr0
+Provides: libss, libss-any
+Source: feeds/base/utils/e2fsprogs
+License: GPL-2.0
+URL: http://e2fsprogs.sourceforge.net/
+ABIVersion: 2
+Architecture: aarch64_generic
+Installed-Size: 20534
+Description: This pacakge contains libss, a command-line interface parsing library bundled with e2fsprogs.
+
+Package: libsysfs2
+Version: 2.1.0-r4
+Depends: libc
+Provides: libsysfs, libsysfs-any
+Source: feeds/base/libs/sysfsutils
+License: LGPL-2.1
+URL: http://linux-diag.sourceforge.net/Sysfsutils.html
+ABIVersion: 2
+Maintainer: Jo-Philipp Wich <jo@mein.io>
+Architecture: aarch64_generic
+Installed-Size: 41012
+Description: The library's purpose is to provide a consistant and stable interface for querying system device information exposed through sysfs.
+
+Package: libtraceevent0
+Version: 1.8.6-r1
+Depends: libc
+Provides: libtraceevent, libtraceevent-any
+Source: feeds/base/libs/libtraceevent
+URL: https://git.kernel.org/pub/scm/libs/libtrace/libtraceevent.git
+ABIVersion: 0
+Maintainer: Nick Hainke <vincent@systemli.org>
+Architecture: aarch64_generic
+Installed-Size: 135884
+Description: The libtraceevent library provides APIs to access kernel tracepoint events, located in the tracefs file system under the events directory.
+
+Package: libtracefs0
+Version: 1.8.2-r1
+Depends: libc, libpthread, libtraceevent0
+Provides: libtracefs, libtracefs-any
+Source: feeds/base/libs/libtracefs
+URL: https://git.kernel.org/pub/scm/libs/libtrace/libtracefs.git
+ABIVersion: 0
+Maintainer: Nick Hainke <vincent@systemli.org>
+Architecture: aarch64_generic
+Installed-Size: 135665
+Description: The libtracefs library provides APIs to access kernel trace file system.
+
+Package: libubox20260213
+Version: 2026.11.02~ff13b89e-r1
+Depends: libc
+Provides: libubox, libubox-any
+Source: feeds/base/libs/libubox
+License: ISC
+ABIVersion: 20260213
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 65658
+Description: Basic utility library
+
+Package: libubus-lua
+Version: 2026.06.28~24864e78-r2
+Depends: libc, liblua5.1.5, libubus20251202
+Provides: libubus-lua-any
+Source: feeds/base/system/ubus
+License: LGPL-2.1
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 20503
+Description: Lua binding for the OpenWrt RPC client
+
+Package: libubus20251202
+Version: 2026.06.28~24864e78-r2
+Depends: libc, libubox20260213
+Provides: libubus, libubus-any
+Source: feeds/base/system/ubus
+License: LGPL-2.1
+ABIVersion: 20251202
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 28859
+Description: OpenWrt RPC client library
+
+Package: libuci20250120
+Version: 2025.12.02~66127cd7-r1
+Depends: libc, libubox20260213
+Provides: libuci, libuci-any
+Source: feeds/base/system/uci
+License: LGPL-2.1
+ABIVersion: 20250120
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 41074
+Description: C library for the Unified Configuration Interface (UCI)
+
+Package: libuclient20201210
+Version: 2026.06.07~daad21fa-r2
+Depends: libc, libubox20260213
+Provides: libuclient, libuclient-any
+Source: feeds/base/libs/uclient
+License: ISC
+ABIVersion: 20201210
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 24601
+Description: HTTP/1.1 client library
+
+Package: libucode20230711
+Version: 2026.07.09~b885dd0f-r5
+Depends: libc, libjson-c5
+Provides: libucode, libucode-any
+Source: feeds/base/utils/ucode
+License: ISC
+ABIVersion: 20230711
+Maintainer: Jo-Philipp Wich <jo@mein.io>
+Architecture: aarch64_generic
+Installed-Size: 180785
+Description: The libucode package provides the shared runtime library for the ucode interpreter.
+
+Package: libudebug
+Version: 2026.01.16~875e1a7a
+Depends: libc, libubox20260213, libubus20251202
+Provides: libudebug-any
+Source: feeds/base/libs/udebug
+License: GPL-2.0
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 12359
+Description: udebug client library
+
+Package: libusb-1.0-0
+Version: 1.0.29-r1
+Depends: libatomic1, libc, libpthread, librt
+Provides: libusb-1.0, libusb-1.0-any
+Source: feeds/base/libs/libusb
+License: LGPL-2.1-or-later
+URL: https://libusb.info/
+ABIVersion: -0
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 77929
+Description: libusb is a C library that gives applications easy access to USB devices on many different operating systems.
+
+Package: libustream-mbedtls20201210
+Version: 2026.03.01~99f1c0db-r2
+Depends: libc, libmbedtls21, libubox20260213
+Provides: libustream-mbedtls, libustream-mbedtls-any
+Source: feeds/base/libs/ustream-ssl
+License: ISC
+ABIVersion: 20201210
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 16409
+Description: ustream SSL Library (mbedtls)
+
+Package: libuuid1
+Version: 2.41.5-r1
+Depends: libc, librt
+Provides: libuuid, libuuid-any
+Source: feeds/base/utils/util-linux
+License: BSD-3-Clause
+URL: https://www.kernel.org/pub/linux/utils/util-linux/
+ABIVersion: 1
+Architecture: aarch64_generic
+Installed-Size: 28776
+Description: The UUID library is used to generate unique identifiers for objects that may be accessible beyond the local system. This library generates UUIDs compatible with those created by the Open Software Foundation (OSF) Distributed Computing Environment (DCE) utility.
+
+Package: libwolfssl5.9.4.e624513f
+Version: 5.9.4-r1
+Depends: libc
+Provides: libcyassl, libcyassl5.9.4.e624513f=5.9.4-r1, libwolfssl, libwolfssl-any
+Source: feeds/base/libs/wolfssl
+License: GPL-3.0-or-later
+URL: http://www.wolfssl.com/
+ABIVersion: 5.9.4.e624513f
+Maintainer: Eneas U de Queiroz <cotequeiroz@gmail.com>
+Architecture: aarch64_generic
+Installed-Size: 1441630
+Description: wolfSSL (formerly CyaSSL) is an SSL library optimized for small footprint, both on disk and for memory use.
+
+Package: libxml2-16
+Version: 2.15.1-r1
+Depends: libc, libpthread, zlib
+Provides: libxml2, libxml2-any
+Source: feeds/base/libs/libxml2
+License: MIT
+URL: http://xmlsoft.org/
+ABIVersion: -16
+Architecture: aarch64_generic
+Installed-Size: 1041339
+Description: A library for manipulating XML and HTML resources.
+
+Package: logd
+Version: 2025.10.30~6f78fa49-r1
+Depends: libblobmsg-json20260213, libc, libubox20260213, libubus20251202, libudebug
+Provides: logd-any
+Source: feeds/base/system/ubox
+License: GPL-2.0
+Maintainer: John Crispin <john@phrozen.org>
+Architecture: aarch64_generic
+Installed-Size: 36295
+Description: OpenWrt system log implementation
+
+Package: lsblk
+Version: 2.41.5-r1
+Depends: libblkid1, libc, libmount1, libncurses6, libsmartcols1
+Provides: lsblk-any
+Source: feeds/base/utils/util-linux
+License: GPL-2.0-or-later
+URL: https://www.kernel.org/pub/linux/utils/util-linux/
+Architecture: aarch64_generic
+Installed-Size: 200735
+Description: lsblk lists information about all or the specified block devices
+
+Package: lua
+Version: 5.1.5-r11
+Depends: libc, liblua5.1.5
+Provides: lua-any
+Source: feeds/base/utils/lua
+License: MIT
+URL: https://www.lua.org/
+Maintainer: Jo-Philipp Wich <jo@mein.io>
+Architecture: aarch64_generic
+Installed-Size: 12328
+Description: Lua is a powerful light-weight programming language designed for extending applications. Lua is also frequently used as a general-purpose, stand-alone language. Lua is free software. This package contains the Lua language interpreter.
+
+Package: luci-app-battery
+Version: 1.0-r10
+Depends: libc, luci-lua-runtime, msm89xx-scripts
+Provides: luci-app-battery-any
+Source: feeds/base/msm8916/luci-app-battery
+License: GPL-2.0-only
+URL: https://github.com/openwrt/luci
+Maintainer: OpenWrt LuCI community
+Architecture: all
+Installed-Size: 35685
+Description: LuCI page and services for the PM8916 BMS/LBC: capacity, temperature and charge status, a configurable charge limit, adaptive charge-current limiting, and the battery LED monitor.
+
+Package: luci-app-clients
+Version: 1.0-r1
+Depends: iw, libc
+Provides: luci-app-clients-any
+Source: feeds/base/msm8916/luci-app-clients
+License: GPL-2.0
+URL: https://github.com/openwrt/luci
+Maintainer: OpenWrt LuCI community
+Architecture: all
+Installed-Size: 7697
+Description: Read-only list of associated Wi-Fi clients with signal, tx/rx rate, connected time and power-save state.
+
+Package: luci-app-cpu-perf
+Version: 0.6.2-r1
+Depends: libc, ucode, ucode-mod-fs
+Provides: luci-app-cpu-perf-any
+Source: feeds/base/msm8916/luci-app-cpu-perf
+License: MIT
+URL: https://github.com/openwrt/luci
+Maintainer: OpenWrt LuCI community
+Architecture: all
+Installed-Size: 32175
+Description: CPU performance information and management for LuCI
+
+Package: luci-app-cups
+Version: 1.0-r1
+Depends: libc, luci-base, rpcd-mod-file
+Provides: luci-app-cups-any
+Source: feeds/base/msm8916/luci-app-cups
+License: GPL-2.0-only
+URL: https://github.com/openwrt/luci
+Maintainer: OpenWrt LuCI community
+Architecture: all
+Installed-Size: 2487
+Description: Links from LuCI to the CUPS printers, jobs and administration pages.
+
+Package: luci-app-firmware-upgrade
+Version: 1.0-r6
+Depends: libc, luci-base, msm89xx-firmware-upgrade, rpcd-mod-file
+Provides: luci-app-firmware-upgrade-any
+Source: feeds/base/msm8916/luci-app-firmware-upgrade
+License: GPL-2.0
+URL: https://github.com/openwrt/luci
+Maintainer: OpenWrt LuCI community
+Architecture: all
+Installed-Size: 11959
+Description: Check for and apply published firmware upgrades from the LuCI web UI
+
+Package: luci-app-lcd-dashboard
+Version: 1.0-r8
+Depends: lcd-dashboard, libc, luci-base
+Provides: luci-app-lcd-dashboard-any
+Source: feeds/base/msm8916/luci-app-lcd-dashboard
+License: GPL-2.0-only
+URL: https://github.com/openwrt/luci
+Maintainer: OpenWrt LuCI community
+Architecture: all
+Installed-Size: 10381
+Description: Customise the colourful ST7735R LCD dashboard: pick the source for each band, every colour, custom text and notification popups.
+
+Package: luci-app-led-setup
+Version: 1.0-r6
+Depends: libc, luci-base, msm89xx-scripts, rpcd-mod-file
+Provides: luci-app-led-setup-any
+Source: feeds/base/msm8916/luci-app-led-setup
+License: GPL-2.0-only
+URL: https://github.com/openwrt/luci
+Maintainer: OpenWrt LuCI community
+Architecture: all
+Installed-Size: 10139
+Description: Choose which physical lamp is Wi-Fi, LTE, fault or battery, blink a lamp to identify it, and tune the per-scenario blink patterns.
+
+Package: luci-app-modem-watchdog
+Version: 1.0-r2
+Depends: libc
+Provides: luci-app-modem-watchdog-any
+Source: feeds/base/msm8916/luci-app-modem-watchdog
+License: GPL-2.0
+URL: https://github.com/openwrt/luci
+Maintainer: OpenWrt LuCI community
+Architecture: all
+Installed-Size: 8441
+Description: Web interface to configure the modem bearer stall watchdog (traffic-stall detection, auto-recovery and the opt-in mobile profile for in-vehicle handovers).
+
+Package: luci-app-sms-manager
+Version: 1.1.4-r20261023
+Depends: libc, luci-proto-modemmanager, modemmanager
+Provides: luci-app-sms-manager-any
+Source: feeds/base/msm8916/luci-app-sms-manager
+URL: https://github.com/openwrt/luci
+Maintainer: OpenWrt LuCI community
+Architecture: all
+Installed-Size: 124091
+Description: LuCI JS interface for the SMS via ModemManager. The user interface supports SMS / USSD Codes / AT Commands.
+
+Package: luci-app-ufi-voice
+Version: 1.0-r5
+Depends: libc, ufi-voice
+Provides: luci-app-ufi-voice-any
+Source: feeds/base/msm8916/luci-app-ufi-voice
+License: GPL-2.0
+URL: https://github.com/openwrt/luci
+Maintainer: OpenWrt LuCI community
+Architecture: all
+Installed-Size: 11150
+Description: Web interface for VoLTE calling on MSM8916 sticks: SIP accounts, call routing, audio tuning and live registration status.
+
+Package: luci-app-update-notify
+Version: 1.0-r17
+Depends: libc, luci-base, rpcd-mod-file
+Provides: luci-app-update-notify-any
+Source: feeds/base/msm8916/luci-app-update-notify
+License: GPL-2.0-only
+URL: https://github.com/openwrt/luci
+Maintainer: OpenWrt LuCI community
+Architecture: all
+Installed-Size: 22807
+Description: Runs `apk update` in the background and puts a banner on the dashboard when packages can be upgraded, so a device on the released feed does not silently fall behind. Also shows a firmware-update banner (when msm89xx-firmware-upgrade is installed) with a one-click upgrade button, and warns when WPA3/PMF is enabled on the WCN3620 (about 5x slower downlink). Banners render nothing when everything is current.
+
+Package: luci-app-usb-gadget
+Version: 1.0-r1
+Depends: libc, uci-usb-gadget
+Provides: luci-app-usb-gadget-any
+Source: feeds/base/msm8916/luci-app-usb-gadget
+License: GPL-2.0
+URL: https://github.com/openwrt/luci
+Maintainer: OpenWrt LuCI community
+Architecture: all
+Installed-Size: 9798
+Description: Web interface for managing USB gadget functions (RNDIS, ECM, NCM, ACM, Mass Storage)
+
+Package: luci-app-wifi-sta
+Version: 1.0-r12
+Depends: libc, luci-base
+Provides: luci-app-wifi-sta-any
+Source: feeds/base/msm8916/luci-app-wifi-sta
+License: GPL-2.0
+URL: https://github.com/openwrt/luci
+Maintainer: OpenWrt LuCI community
+Architecture: all
+Installed-Size: 19171
+Description: Configure the late-brought-up station interface of the wcn36xx radio without touching the wireless config
+
+Package: luci-i18n-cpu-perf-zh-cn
+Version: 0.261229.61672
+Depends: libc, luci-app-cpu-perf
+Provides: luci-i18n-cpu-perf-zh-cn-any
+Source: feeds/base/msm8916/luci-app-cpu-perf
+License: MIT
+Architecture: all
+Installed-Size: 1807
+Description: Translation for luci-app-cpu-perf - 简体中文 (Simplified Chinese)
+
+Package: luci-i18n-sms-manager-zh-cn
+Version: 0
+Depends: libc, luci-app-sms-manager
+Provides: luci-i18n-sms-manager-zh-cn-any
+Source: feeds/base/msm8916/luci-app-sms-manager
+Maintainer: Rafał Wabik <4Rafal@gmail.com>
+Architecture: all
+Installed-Size: 12553
+Description: Translation for luci-app-sms-manager - 简体中文 (Simplified Chinese)
+
+Package: luci-proto-amneziawg
+Version: 3.1.0-r1
+Depends: amneziawg-tools, libc, luci-lib-uqr, resolveip, ucode
+Provides: luci-proto-amneziawg-any
+Source: feeds/base/msm8916/luci-proto-amneziawg
+License: Apache-2.0
+URL: https://github.com/openwrt/luci
+Maintainer: OpenWrt LuCI community
+Architecture: all
+Installed-Size: 88605
+Description: Provides support and Web UI for AmneziaWG VPN
+
+Package: luci-theme-feelgood
+Version: 1-r25
+Depends: libc, luci-base, luci-lua-runtime
+Provides: luci-theme-feelgood-any
+Source: feeds/base/msm8916/luci-theme-feelgood
+License: Apache-2.0
+URL: https://github.com/openwrt/luci
+Maintainer: OpenWrt LuCI community
+Architecture: all
+Installed-Size: 7852243
+Description: Feelgood Theme
+
+Package: mkf2fs
+Version: 1.16.0-r4
+Depends: libc, libf2fs6
+Provides: mkf2fs-any
+Source: feeds/base/utils/f2fs-tools
+License: GPL-2.0-only
+URL: http://git.kernel.org/cgit/linux/kernel/git/jaegeuk/f2fs-tools.git
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 33367
+Description: Utility for creating a Flash-Friendly File System (F2FS)
+
+Package: mount-utils
+Version: 2.41.5-r1
+Depends: libc, libmount1, librt, libsmartcols1
+Provides: mount-utils-any
+Source: feeds/base/utils/util-linux
+License: GPL-2.0-or-later
+URL: https://www.kernel.org/pub/linux/utils/util-linux/
+Architecture: aarch64_generic
+Installed-Size: 194106
+Description: contains: mount, umount, findmnt
+
+Package: msm-firmware-dumper
+Version: 1.1-r4
+Depends: kmod-fs-ext4, kmod-fs-vfat, kmod-nls-cp437, kmod-nls-iso8859-1, libc
+Provides: msm-firmware-dumper-any
+Source: feeds/base/msm8916/msm-firmware-dumper
+License: BSD-3-Clause
+Maintainer: Miguel Fuertes <hkfuertes@gmail.com>
+Architecture: aarch64_generic
+Installed-Size: 11322
+Description: Dumps Qualcomm firmware partitions into /lib/firmware on first boot.
+
+Package: msm89xx-firmware-upgrade
+Version: 1.0-r20
+Depends: jsonfilter, libc
+Provides: msm89xx-firmware-upgrade-any
+Source: feeds/base/msm8916/msm89xx-firmware-upgrade
+License: GPL-2.0-only
+Maintainer: akbar-npj
+Architecture: all
+Installed-Size: 21001
+Description: Consults the firmware.json manifest the release pipeline publishes next to the images, reports when a newer image exists for this board, and applies it via sysupgrade (config preserved). The LuCI half is luci-app-firmware-upgrade, which drives this CLI from System -> Firmware Upgrade. The backend (firmware-upgrade) is intentionally CLI-only and testable without the UI: 'firmware-upgrade check' prints availability as JSON, 'download' fetches and sha256-verifies the image, and 'upgrade' applies it.
+
+Package: msm89xx-scripts
+Version: 1.0-r35
+Depends: dbus-utils, kmod-ifb, kmod-sched-cake, libc, procd, tc-tiny
+Provides: msm89xx-scripts-any
+Source: feeds/base/msm8916/msm89xx-scripts
+License: GPL-2.0-only
+Maintainer: akbar-npj
+Architecture: all
+Installed-Size: 212293
+Description: The userspace half of the msm89xx board support: the modem and Wi-Fi LED monitors with their procd services, the boot blink, time-sync (clock restore from the last saved time plus NITZ/geo timezone detection, since these boards have no usable RTC), the Wi-Fi station (repeater) helpers that luci-app-wifi-sta drives, and the optional cake shaper for the LTE WAN. These used to be shipped inside the target's base-files, which made them unreachable without a full firmware flash. As a package they can be rebuilt and pushed through the signed package feed (PKG_RELEASE bump), so an LED or station fix no longer costs a sysupgrade. voip-qos keeps cake + outer DSCP marks on the live uplink so a call keeps the Voice tin while bulk traffic shares the Tailscale tunnel; it is opt-in (voip-qos.general.enabled). tailscale-guard restarts tailscaled when its data plane desyncs while the control plane still looks healthy; tailscale-service-sync keeps the feed tailscale service enablement in step with restored config and preserves it across sysupgrade. Boot-critical pieces deliberately stay in base-files: /etc/diag.sh, the /lib/preinit hooks and /lib/batteryless.sh, because they must exist before any package could be installed and are owned by the stock base-files.
+
+Package: mt7601u-firmware
+Version: 20261019-r3
+Depends: libc
+Provides: mt7601u-firmware-any
+Source: feeds/base/firmware/linux-firmware
+URL: http://git.kernel.org/cgit/linux/kernel/git/firmware/linux-firmware.git
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 45447
+Description: MediaTek MT7601U firmware
+
+Package: mwifiex-sdio-firmware
+Version: 20261019-r3
+Depends: libc
+Provides: mwifiex-sdio-firmware-any
+Source: feeds/base/firmware/linux-firmware
+URL: http://git.kernel.org/cgit/linux/kernel/git/firmware/linux-firmware.git
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 1240307
+Description: Marvell 8887/8997 firmware
+
+Package: netifd
+Version: 2026.02.26~cbb83a18-r2
+Depends: jshn, libc, libnl-tiny1, libubox20260213, libubus20251202, libuci20250120, libudebug, ubus, ubusd, ucode, ucode-mod-fs, ucode-mod-ubus, ucode-mod-uci, ucode-mod-uloop
+Provides: netifd-any
+Source: feeds/base/network/config/netifd
+License: GPL-2.0
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 269190
+Description: OpenWrt Network Interface Configuration Daemon
+
+Package: nftables-json
+Version: 1.1.6-r2
+Depends: jansson4, kmod-nft-core, libc, libnftnl11
+Provides: nftables=1.1.6-r2, nftables-json-any
+Source: feeds/base/network/utils/nftables
+License: GPL-2.0
+URL: http://netfilter.org/projects/nftables/
+Architecture: aarch64_generic
+Installed-Size: 812044
+Description: nftables userspace utility with JSON support
+
+Package: odhcp6c
+Version: 2026.06.27~10a52220-r3
+Depends: libc, libubox20260213, libubus20251202
+Provides: odhcp6c-any
+Source: feeds/base/network/ipv6/odhcp6c
+License: GPL-2.0
+Maintainer: Álvaro Fernández Rojas <noltari@gmail.com>
+Architecture: aarch64_generic
+Installed-Size: 86959
+Description: Embedded DHCPv6-client for OpenWrt
+
+Package: odhcpd-ipv6only
+Version: 2026.12.14~f2d9ebda-r1
+Depends: libc, libjson-c5, libnl-tiny1, libubox20260213, libubus20251202, libuci20250120
+Provides: odhcpd-ipv6only-any
+Source: feeds/base/network/services/odhcpd
+License: GPL-2.0
+Maintainer: Álvaro Fernández Rojas <noltari@gmail.com>
+Architecture: aarch64_generic
+Installed-Size: 115111
+Description: odhcpd is a daemon for serving and relaying IP management protocols to configure clients and downstream routers. It tries to follow the RFC 6204 requirements for IPv6 home routers. This is a variant with support for RA and DHCPv6. It can also be used to relay RA, DHCPv6 and NDP messages between routed (non-bridged) interfaces in case no delegated prefixes are available.
+
+Package: openwrt-keyring
+Version: 2025.12.10~f0670054-r1
+Depends: libc
+Provides: lede-keyring=2025.12.10~f0670054-r1, openwrt-keyring-any
+Source: feeds/base/system/openwrt-keyring
+License: GPL-2.0
+URL: https://openwrt.org/docs/guide-user/security/signatures
+Maintainer: John Crispin <john@phrozen.org>
+Architecture: aarch64_generic
+Installed-Size: 210
+Description: The keyring of with the developer using and gpg public keys.
+
+Package: partx-utils
+Version: 2.41.5-r1
+Depends: libblkid1, libc, libsmartcols1
+Provides: partx-utils-any
+Source: feeds/base/utils/util-linux
+License: GPL-2.0-or-later
+URL: https://www.kernel.org/pub/linux/utils/util-linux/
+Architecture: aarch64_generic
+Installed-Size: 159830
+Description: contains partx, addpart, delpart
+
+Package: ppp
+Version: 2.5.2-r5
+Depends: kmod-ppp, libc
+Provides: ppp-any
+Source: feeds/base/network/services/ppp
+License: BSD-4-Clause
+URL: https://ppp.samba.org/
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 323204
+Description: This package contains the PPP (Point-to-Point Protocol) daemon.
+
+Package: ppp-mod-pppoe
+Version: 2.5.2-r5
+Depends: kmod-pppoe, libc
+Provides: ppp-mod-pppoe-any
+Source: feeds/base/network/services/ppp
+License: BSD-4-Clause
+URL: https://ppp.samba.org/
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 29879
+Description: This package contains a PPPoE (PPP over Ethernet) plugin for ppp.
+
+Package: procd
+Version: 2026.03.13~58eb263d-r2
+Depends: jshn, libblobmsg-json20260213, libc, libjson-c5, libjson-script20260213, libubox20260213, libubus20251202, libudebug, ubox, ubus, ubusd
+Provides: procd-any
+Source: feeds/base/system/procd
+License: GPL-2.0
+Maintainer: John Crispin <john@phrozen.org>
+Architecture: aarch64_generic
+Installed-Size: 157822
+Description: OpenWrt system process manager
+
+Package: procd-seccomp
+Version: 2026.03.13~58eb263d-r2
+Depends: libblobmsg-json20260213, libc, libubox20260213
+Provides: procd-seccomp-any
+Source: feeds/base/system/procd
+License: GPL-2.0
+Maintainer: John Crispin <john@phrozen.org>
+Architecture: aarch64_generic
+Installed-Size: 45147
+Description: OpenWrt process seccomp helper + utrace
+
+Package: procd-ujail
+Version: 2026.03.13~58eb263d-r2
+Depends: libblobmsg-json20260213, libc, libubox20260213, libubus20251202, libuci20250120
+Provides: procd-ujail-any
+Source: feeds/base/system/procd
+License: GPL-2.0
+Maintainer: John Crispin <john@phrozen.org>
+Architecture: aarch64_generic
+Installed-Size: 95301
+Description: OpenWrt process jail helper
+
+Package: px5g-mbedtls
+Version: 13
+Depends: libc, libmbedtls21
+Provides: px5g=13, px5g-mbedtls-any
+Source: feeds/base/utils/px5g-mbedtls
+License: LGPL-2.1
+Maintainer: Jo-Philipp Wich <jo@mein.io>
+Architecture: aarch64_generic
+Installed-Size: 16362
+Description: Px5g is a tiny standalone X.509 certificate generator. It suitable to create key files and certificates in DER and PEM format for use with stunnel, uhttpd and others.
+
+Package: qcom-carrier-autocfg
+Version: 1.0.0-r21
+Depends: coreutils-sha1sum, libc, libqmi, modemmanager, qmi-utils
+Provides: qcom-carrier-autocfg-any
+Source: feeds/base/msm8916/qcom-carrier-autocfg
+License: GPL-2.0-only
+Maintainer: OpenWrt Community
+Architecture: all
+Installed-Size: 1771886
+Description: Automatic SIM detection, carrier profile matching, APN provisioning, and dynamic connection manager for Qualcomm MSM8916 Snapdragon modem devices.
+
+Package: qcom-time-daemon
+Version: 1.0.0-r3
+Depends: libc, libqrtr, qrtr-utils
+Provides: qcom-time-daemon-any
+Source: feeds/base/msm8916/qcom-time-daemon
+License: BSD-3-Clause
+Maintainer: OpenWrt MSM8916 Team
+Architecture: aarch64_generic
+Installed-Size: 29425
+Description: Qualcomm QMI Time Synchronization Daemon for MSM8916 platforms. Synchronizes host system time with modem ATS/TOD and provides periodic keepalives to keep modem DRX sleep state machine stable.
+
+Package: qcom-venus-firmware
+Version: 20261019-r3
+Depends: libc
+Provides: qcom-venus-firmware-any
+Source: feeds/base/firmware/linux-firmware
+License: LicenseRef-LICENSE.qcom
+URL: http://git.kernel.org/cgit/linux/kernel/git/firmware/linux-firmware.git
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 1031052
+Description: Firmware for the Qualcomm Venus 1.8 video encoder/decoder on MSM8916.
+
+Package: qmi-raw
+Version: 1.0-r4
+Depends: glib2, libc, libqmi
+Provides: qmi-raw-any
+Source: feeds/base/msm8916/qmi-raw
+License: GPL-2.0-or-later
+Maintainer: OpenWrt Community
+Architecture: aarch64_generic
+Installed-Size: 12314
+Description: qmi-raw sends an arbitrary QMI request -- service id, message id and a list of raw TLVs -- to a QMI device and prints the response. It exists because several interesting messages (IMS 0x008f Set IMS Services Enabled Setting, IMSDCM 0x0020 PDP Activate Request) are not implemented in libqmi 1.36.
+
+Package: qrtr-utils
+Version: 0~5923eea9-r2
+Depends: libc, libqrtr
+Provides: qrtr-utils-any
+Source: feeds/base/msm8916/qrtr
+License: BSD-3-Clause
+Maintainer: Miguel Fuertes <hkfuertes@gmail.com>
+Architecture: aarch64_generic
+Installed-Size: 37291
+Description: Qualcomm IPC Router tools and nameservice daemon
+
+Package: r8152-firmware
+Version: 20261019-r3
+Depends: libc
+Provides: r8152-firmware-any
+Source: feeds/base/firmware/linux-firmware
+URL: http://git.kernel.org/cgit/linux/kernel/git/firmware/linux-firmware.git
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 17156
+Description: RealTek RTL8152 firmware
+
+Package: reboot-edl
+Version: 5
+Depends: busybox, libc
+Provides: reboot-edl-any
+Source: feeds/base/msm8916/reboot-edl
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 7602
+Description: Safely quiesces background services, unmounts/remounts filesystems read-only, and reboots Qualcomm MSM8916 devices into EDL (9008), DLOAD (9006), bootloader, or recovery modes.
+
+Package: resize2fs
+Version: 1.47.3-r1
+Depends: e2fsprogs, libc
+Provides: resize2fs-any
+Source: feeds/base/utils/e2fsprogs
+License: GPL-2.0
+URL: http://e2fsprogs.sourceforge.net/
+Architecture: aarch64_generic
+Installed-Size: 52023
+Description: Ext2 Filesystem resize utility
+
+Package: resolveip
+Version: 2
+Depends: libc
+Provides: resolveip-any
+Source: feeds/base/network/utils/resolveip
+License: GPL-2.0
+Maintainer: Jo-Philipp Wich <jo@mein.io>
+Architecture: aarch64_generic
+Installed-Size: 4078
+Description: This package contains the small resolveip utility which can be used by scripts to turn host names into numeric IP addresses. It supports IPv4 and IPv6 resolving and has a configurable timeout to guarantee a certain maximum runtime in case of slow or defunct DNS servers.
+
+Package: rmtfs
+Version: 1.0-r1
+Depends: libc, libqrtr, libudev-zero, qrtr-utils
+Provides: rmtfs-any
+Source: feeds/base/msm8916/rmtfs
+License: BSD-3-Clause
+Maintainer: Miguel Fuertes <hkfuertes@gmail.com>
+Architecture: aarch64_generic
+Installed-Size: 24353
+Description: Qualcomm Remote Filesystem service daemon
+
+Package: rpcd
+Version: 2026.10.04~d99f703e-r1
+Depends: libblobmsg-json20260213, libc, libjson-c5, libubox20260213, libubus20251202, libuci20250120
+Provides: rpcd-any
+Source: feeds/base/system/rpcd
+License: ISC
+Maintainer: Jo-Philipp Wich <jo@mein.io>
+Architecture: aarch64_generic
+Installed-Size: 63178
+Description: This package provides the UBUS RPC backend server to expose various functionality to frontend programs via JSON-RPC.
+
+Package: rpcd-mod-file
+Version: 2026.10.04~d99f703e-r1
+Depends: libc, libubox20260213, libubus20251202, rpcd
+Provides: rpcd-mod-file-any
+Source: feeds/base/system/rpcd
+License: ISC
+Maintainer: Jo-Philipp Wich <jo@mein.io>
+Architecture: aarch64_generic
+Installed-Size: 20680
+Description: Provides ubus calls for file and directory operations.
+
+Package: rpcd-mod-iwinfo
+Version: 2026.10.04~d99f703e-r1
+Depends: libc, libiwinfo20230701>=2023.01.21, libubox20260213, libubus20251202, rpcd
+Provides: rpcd-mod-iwinfo-any
+Source: feeds/base/system/rpcd
+License: ISC
+Maintainer: Jo-Philipp Wich <jo@mein.io>
+Architecture: aarch64_generic
+Installed-Size: 20706
+Description: Provides ubus calls for accessing iwinfo data.
+
+Package: rpcd-mod-ucode
+Version: 2026.10.04~d99f703e-r1
+Depends: libc, libubox20260213, libubus20251202, libucode20230711, rpcd
+Provides: rpcd-mod-ucode-any
+Source: feeds/base/system/rpcd
+License: ISC
+Maintainer: Jo-Philipp Wich <jo@mein.io>
+Architecture: aarch64_generic
+Installed-Size: 20609
+Description: Allows implementing plugins using ucode scripts.
+
+Package: rt2800-usb-firmware
+Version: 20261019-r3
+Depends: libc
+Provides: rt2800-usb-firmware-any
+Source: feeds/base/firmware/linux-firmware
+URL: http://git.kernel.org/cgit/linux/kernel/git/firmware/linux-firmware.git
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 8217
+Description: Ralink RT28xx/3xxx USB firmware
+
+Package: sfdisk
+Version: 2.41.5-r1
+Depends: libblkid1, libc, libfdisk1, libncursesw6, libsmartcols1
+Provides: sfdisk-any
+Source: feeds/base/utils/util-linux
+License: GPL-1.0-or-later
+URL: https://www.kernel.org/pub/linux/utils/util-linux/
+Architecture: aarch64_generic
+Installed-Size: 143386
+Description: list the size of a partition, list the partitions on a device, check the partitions on a device and repartition a device
+
+Package: strace
+Version: 6.18-r2
+Depends: libc
+Provides: strace-any
+Source: feeds/base/devel/strace
+License: LGPL-2.1-or-later
+URL: https://strace.io/
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 1151283
+Description: A useful diagnostic, instructional, and debugging tool. Allows you to track what system calls a program makes while it is running.
+
+Package: sysfsutils
+Version: 2.1.0-r4
+Depends: libc, libsysfs2
+Provides: sysfsutils-any
+Source: feeds/base/libs/sysfsutils
+License: LGPL-2.1
+URL: http://linux-diag.sourceforge.net/Sysfsutils.html
+Maintainer: Jo-Philipp Wich <jo@mein.io>
+Architecture: aarch64_generic
+Installed-Size: 22830
+Description: A utility built upon libsysfs that lists devices by bus, class, and topology.
+
+Package: tc-tiny
+Version: 6.18.0-r2
+Depends: kmod-sched-core, libc
+Provides: tc=6.18.0-r2, tc-tiny-any
+Source: feeds/base/network/utils/iproute2
+License: GPL-2.0
+URL: http://www.linuxfoundation.org/collaborate/workgroups/networking/iproute2
+Maintainer: Russell Senior <russell@personaltelco.net>
+Architecture: aarch64_generic
+Installed-Size: 371237
+Description: Traffic control utility (minimal)
+
+Package: terminfo
+Version: 6.4-r3
+Depends: libc
+Provides: terminfo-any
+Source: feeds/base/libs/ncurses
+License: MIT
+URL: http://www.gnu.org/software/ncurses/
+Architecture: aarch64_generic
+Installed-Size: 37171
+Description: Terminal Info Database (ncurses)
+
+Package: trace-cmd
+Version: 3.3.3-r1
+Depends: libc, libtracefs0, zlib
+Provides: trace-cmd-any
+Source: feeds/base/devel/trace-cmd
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 382470
+Description: Linux trace command line utility
+
+Package: tune2fs
+Version: 1.47.3-r1
+Depends: e2fsprogs, libc
+Provides: tune2fs-any
+Source: feeds/base/utils/e2fsprogs
+License: GPL-2.0
+URL: http://e2fsprogs.sourceforge.net/
+Architecture: aarch64_generic
+Installed-Size: 90293
+Description: Ext2 Filesystem tune utility
+
+Package: ubox
+Version: 2025.10.30~6f78fa49-r1
+Depends: libc, libubox20260213, libubus20251202, libuci20250120, ubus, ubusd
+Provides: ubox-any
+Source: feeds/base/system/ubox
+License: GPL-2.0
+Maintainer: John Crispin <john@phrozen.org>
+Architecture: aarch64_generic
+Installed-Size: 46660
+Description: OpenWrt system helper toolbox
+
+Package: ubus
+Version: 2026.06.28~24864e78-r2
+Depends: libblobmsg-json20260213, libc, libubus20251202, ubusd
+Provides: ubus-any
+Source: feeds/base/system/ubus
+License: LGPL-2.1
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 16410
+Description: OpenWrt RPC client utility
+
+Package: ubusd
+Version: 2026.06.28~24864e78-r2
+Depends: libblobmsg-json20260213, libc, libubox20260213
+Provides: ubusd-any
+Source: feeds/base/system/ubus
+License: LGPL-2.1
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 33021
+Description: OpenWrt RPC daemon
+
+Package: uci
+Version: 2025.12.02~66127cd7-r1
+Depends: libc, libuci20250120
+Provides: uci-any
+Source: feeds/base/system/uci
+License: LGPL-2.1
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 20706
+Description: Utility for the Unified Configuration Interface (UCI)
+
+Package: uci-usb-gadget
+Version: 1.0.0-r6
+Depends: coreutils-dd, coreutils-shuf, coreutils-truncate, kmod-fs-configfs, kmod-usb-gadget, kmod-usb-gadget-mass-storage, kmod-usb-gadget-ncm, kmod-usb-gadget-serial, kmod-usb-lib-composite, libc
+Provides: uci-usb-gadget-any
+Source: feeds/base/msm8916/uci-usb-gadget
+License: GPL-2.0-only
+Maintainer: Miguel Fuertes <hkfuertes@gmail.com>
+Architecture: all
+Installed-Size: 39035
+Description: UCI-based USB gadget manager using the kernel configfs interface. Configures OpenWrt devices as USB peripherals (RNDIS, ECM, NCM, ACM, Mass Storage) when connected to a host. Hardware-agnostic: auto-detects the UDC controller and integrates USB ethernet interfaces into the LAN bridge.
+
+Package: uclient-fetch
+Version: 2026.06.07~daad21fa-r2
+Depends: libc, libuclient20201210
+Provides: uclient-fetch-any, wget-any
+Source: feeds/base/libs/uclient
+License: ISC
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 20625
+Description: Tiny wget replacement using libuclient
+
+Package: ucode
+Version: 2026.07.09~b885dd0f-r5
+Depends: libc, libucode20230711
+Provides: ucode-any
+Source: feeds/base/utils/ucode
+License: ISC
+Maintainer: Jo-Philipp Wich <jo@mein.io>
+Architecture: aarch64_generic
+Installed-Size: 16389
+Description: ucode is a tiny script interpreter featuring an ECMAScript oriented script language and Jinja-inspired templating.
+
+Package: ucode-mod-digest
+Version: 2026.07.09~b885dd0f-r5
+Depends: libc, ucode
+Provides: ucode-mod-digest-any
+Source: feeds/base/utils/ucode
+License: ISC
+Maintainer: Jo-Philipp Wich <jo@mein.io>
+Architecture: aarch64_generic
+Installed-Size: 40994
+Description: The digest module allows ucode scripts to use libmd digests.
+
+Package: ucode-mod-fs
+Version: 2026.07.09~b885dd0f-r5
+Depends: libc, ucode
+Provides: ucode-mod-fs-any
+Source: feeds/base/utils/ucode
+License: ISC
+Maintainer: Jo-Philipp Wich <jo@mein.io>
+Architecture: aarch64_generic
+Installed-Size: 36887
+Description: The filesystem plugin module allows interaction with the local file system.
+
+Package: ucode-mod-log
+Version: 2026.07.09~b885dd0f-r5
+Depends: libc, libubox20260213, ucode
+Provides: ucode-mod-log-any
+Source: feeds/base/utils/ucode
+License: ISC
+Maintainer: Jo-Philipp Wich <jo@mein.io>
+Architecture: aarch64_generic
+Installed-Size: 12312
+Description: The log plugin module provides access to the syslog and libubox ulog APIs.
+
+Package: ucode-mod-math
+Version: 2026.07.09~b885dd0f-r5
+Depends: libc, ucode
+Provides: ucode-mod-math-any
+Source: feeds/base/utils/ucode
+License: ISC
+Maintainer: Jo-Philipp Wich <jo@mein.io>
+Architecture: aarch64_generic
+Installed-Size: 16409
+Description: The math plugin provides access to various <math.h> procedures.
+
+Package: ucode-mod-nl80211
+Version: 2026.07.09~b885dd0f-r5
+Depends: libc, libnl-tiny1, libubox20260213, ucode
+Provides: ucode-mod-nl80211-any
+Source: feeds/base/utils/ucode
+License: ISC
+Maintainer: Jo-Philipp Wich <jo@mein.io>
+Architecture: aarch64_generic
+Installed-Size: 65565
+Description: The nl80211 plugin provides access to the Linux wireless 802.11 netlink API.
+
+Package: ucode-mod-rtnl
+Version: 2026.07.09~b885dd0f-r5
+Depends: libc, libnl-tiny1, libubox20260213, ucode
+Provides: ucode-mod-rtnl-any
+Source: feeds/base/utils/ucode
+License: ISC
+Maintainer: Jo-Philipp Wich <jo@mein.io>
+Architecture: aarch64_generic
+Installed-Size: 73754
+Description: The rtnl plugin provides access to the Linux routing netlink API.
+
+Package: ucode-mod-ubus
+Version: 2026.07.09~b885dd0f-r5
+Depends: libblobmsg-json20260213, libc, libubus20251202, ucode
+Provides: ucode-mod-ubus-any
+Source: feeds/base/utils/ucode
+License: ISC
+Maintainer: Jo-Philipp Wich <jo@mein.io>
+Architecture: aarch64_generic
+Installed-Size: 45105
+Description: The ubus module allows ucode template scripts to enumerate and invoke ubus procedures.
+
+Package: ucode-mod-uci
+Version: 2026.07.09~b885dd0f-r5
+Depends: libc, libuci20250120, ucode
+Provides: ucode-mod-uci-any
+Source: feeds/base/utils/ucode
+License: ISC
+Maintainer: Jo-Philipp Wich <jo@mein.io>
+Architecture: aarch64_generic
+Installed-Size: 20560
+Description: The uci module allows templates to read and modify uci configuration.
+
+Package: ucode-mod-uloop
+Version: 2026.07.09~b885dd0f-r5
+Depends: libc, libubox20260213, ucode
+Provides: ucode-mod-uloop-any
+Source: feeds/base/utils/ucode
+License: ISC
+Maintainer: Jo-Philipp Wich <jo@mein.io>
+Architecture: aarch64_generic
+Installed-Size: 24602
+Description: The uloop module allows ucode scripts to interact with OpenWrt uloop event loop implementation.
+
+Package: ufi-voice
+Version: 1.0-r33
+Depends: alsa-lib, alsa-utils, diag-efs, diag-logtool, kmod-sound-core, kmod-sound-msm8916-voice, libc, libdbus, libopenssl3, modemmanager, python3-light, qmi-utils
+Provides: ufi-voice-any
+Source: feeds/base/msm8916/ufi-voice
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 132962
+Description: imsdcm: the AP-side IMS data connection service the modem's IMS stack uses in hybrid mode (brings up the IMS PDN through ModemManager). ufi-voiced: connects modem calls to a Bluetooth headset (hfp-ag) and/or local SIP phones through Asterisk (ufi-voice-asterisk). voicectl / hostless: DSP voice path routing. voicebridge: low-latency in-call audio for the Asterisk phones. volte-setup: modem EFS items. ims-profile-setup / ims-profile-watch: create the "ims" WDS profile at every modem boot, AP boot and runtime restart alike.
+
+Package: ufi-voice-asterisk
+Version: 1.0-r33
+Depends: asterisk, asterisk-app-audiosocket, asterisk-bridge-simple, asterisk-codec-alaw, asterisk-codec-ulaw, asterisk-func-shell, asterisk-pjsip, asterisk-res-audiosocket, asterisk-res-rtp-asterisk, asterisk-res-timing-timerfd, libc, ufi-voice
+Provides: ufi-voice-asterisk-any
+Source: feeds/base/msm8916/ufi-voice
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 11718
+Description: Writes an Asterisk configuration once (SIP phones 100-110, outgoing calls through the mobile network, incoming calls ring the phones) and enables it.
+
+Package: uhttpd
+Version: 2026.11.05~93b05e0b-r3
+Depends: libblobmsg-json20260213, libc, libjson-c5, libjson-script20260213, libubox20260213
+Provides: uhttpd-any
+Source: feeds/base/network/services/uhttpd
+License: ISC
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 75047
+Description: uHTTPd is a tiny single threaded HTTP server with TLS, CGI and Lua support. It is intended as a drop-in replacement for the Busybox HTTP daemon.
+
+Package: uhttpd-mod-ubus
+Version: 2026.11.05~93b05e0b-r3
+Depends: libblobmsg-json20260213, libc, libubus20251202, uhttpd
+Provides: uhttpd-mod-ubus-any
+Source: feeds/base/network/services/uhttpd
+License: ISC
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 20870
+Description: The ubus plugin adds a HTTP/JSON RPC proxy for ubus and publishes the session.* namespace and procedures.
+
+Package: urandom-seed
+Version: 3
+Depends: getrandom, libc
+Provides: urandom-seed-any
+Source: feeds/base/system/urandom-seed
+License: GPL-2.0-only
+URL: https://openwrt.org/
+Architecture: aarch64_generic
+Installed-Size: 1400
+Description: /etc/urandom.seed handling for OpenWrt
+
+Package: urngd
+Version: 2025.10.03~f17e33d9-r1
+Depends: libc, libubox20260213
+Provides: urngd-any
+Source: feeds/base/system/urngd
+License: GPL-2.0 BSD-3-Clause
+Architecture: aarch64_generic
+Installed-Size: 20693
+Description: urngd is OpenWrt's micro non-physical true random number generator based on timing jitter. Using the Jitter RNG core, the rngd provides an entropy source that feeds into the Linux /dev/random device if its entropy runs low. It updates the /dev/random entropy estimator such that the newly provided entropy unblocks /dev/random. The seeding of /dev/random also ensures that /dev/urandom benefits from entropy. Especially during boot time, when the entropy of Linux is low, the Jitter RNGd provides a source of sufficient entropy.
+
+Package: usign
+Version: 2025.10.03~c4c72b1b-r1
+Depends: libc, libubox20260213
+Provides: usign-any
+Source: feeds/base/system/usign
+License: ISC
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 20467
+Description: OpenWrt signature verification utility
+
+Package: wifi-scripts
+Version: 1.0-r2
+Depends: libc, netifd, ucode, ucode-mod-digest, ucode-mod-nl80211, ucode-mod-rtnl, ucode-mod-ubus, ucode-mod-uci
+Provides: wifi-scripts-any
+Source: feeds/base/network/config/wifi-scripts
+License: GPL-2.0
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: all
+Installed-Size: 292947
+Description: A set of scripts that handle setup and configuration of Wi-Fi devices.
+
+Package: wireguard-tools
+Version: 1.0.20260223-r1
+Depends: kmod-wireguard, libc
+Provides: wireguard-tools-any
+Source: feeds/base/network/utils/wireguard-tools
+License: GPL-2.0
+URL: https://www.wireguard.com
+Maintainer: Jason A. Donenfeld <Jason@zx2c4.com>
+Architecture: aarch64_generic
+Installed-Size: 58116
+Description: WireGuard is a novel VPN that runs inside the Linux Kernel and utilizes state-of-the-art cryptography. It aims to be faster, simpler, leaner, and more useful than IPSec, while avoiding the massive headache. It intends to be considerably more performant than OpenVPN. WireGuard is designed as a general purpose VPN for running on embedded interfaces and super computers alike, fit for many different circumstances. It uses UDP. This package provides the userspace control program for WireGuard, `wg(8)`, a netifd protocol helper, and a re-resolve watchdog script.
+
+Package: wireless-regdb
+Version: 2026.09.03-r1
+Depends: libc
+Provides: wireless-regdb-any
+Source: feeds/base/firmware/wireless-regdb
+License: ISC
+URL: https://git.kernel.org/pub/scm/linux/kernel/git/wens/wireless-regdb.git/
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: all
+Installed-Size: 6360
+Description: Wireless Regulatory Database
+
+Package: wpa-cli
+Version: 2025.08.26~ca266cc2-r11
+Depends: libc
+Provides: wpa-cli-any
+Source: feeds/base/network/services/hostapd
+License: BSD-3-Clause
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 88133
+Description: WPA Supplicant command line control utility
+
+Package: wpad-basic-wolfssl
+Version: 2025.08.26~ca266cc2-r11
+Depends: hostapd-common=2025.08.26~ca266cc2-r11, libblobmsg-json20260213, libc, libnl-tiny1, libubus20251202, libucode20230711, libudebug, libwolfssl5.9.4.e624513f, ucode, ucode-mod-fs, ucode-mod-nl80211, ucode-mod-rtnl, ucode-mod-ubus, ucode-mod-uloop
+Provides: hostapd=2025.08.26~ca266cc2-r11, wpa-supplicant=2025.08.26~ca266cc2-r11, wpad-basic-wolfssl-any
+Source: feeds/base/network/services/hostapd
+License: BSD-3-Clause
+URL: https://w1.fi/
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 1061091
+Description: This package contains a basic IEEE 802.1x/WPA Authenticator and Supplicant with WPA-PSK, SAE (WPA3-Personal), 802.11r and 802.11w support.
+
+Package: zlib
+Version: 1.3.2-r2
+Depends: libc
+Provides: zlib-any
+Source: feeds/base/libs/zlib
+License: Zlib
+URL: http://www.zlib.net/
+Architecture: aarch64_generic
+Installed-Size: 81982
+Description: zlib is a lossless data-compression library. This package includes the shared library.
+
+Package: zram-swap
+Version: 32
+Depends: kmod-zram, libc
+Provides: zram-swap-any
+Source: feeds/base/system/zram-swap
+Architecture: all
+Installed-Size: 5230
+Description: A script to activate swaping on a compressed zram partition. This could be used to increase the available memory, by using compressed memory.
+

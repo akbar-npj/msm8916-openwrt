@@ -1,0 +1,4844 @@
+Package: base-files
+Version: 1726~be3d18fc70
+Depends: busybox, fstools, fwtool, jsonfilter, libc, netifd, openwrt-keyring, procd, procd-seccomp, usign
+Provides: base-files-any
+Source: feeds/base/base-files
+License: GPL-2.0
+URL: http://openwrt.org/
+Architecture: aarch64_generic
+Installed-Size: 511442
+Description: This package contains a base filesystem and system scripts for OpenWrt.
+
+Package: block-mount
+Version: 2026.05.23~16718b6e-r1
+Depends: libblobmsg-json20260213, libc, libjson-c5, libubox20260213, libuci20250120, ubox
+Provides: block-mount-any
+Source: feeds/base/system/fstools
+License: GPL-2.0
+Maintainer: John Crispin <john@phrozen.org>
+Architecture: aarch64_generic
+Installed-Size: 58198
+Description: Block device mounting and checking
+
+Package: dropbear
+Version: 2026.95-r2
+Depends: libc
+Provides: dropbear-any
+Source: feeds/base/network/services/dropbear
+License: MIT
+URL: https://matt.ucc.asn.au/dropbear/
+Architecture: aarch64_generic
+Installed-Size: 253898
+Description: A small SSH2 server/client designed for small memory environments.
+
+Package: fstools
+Version: 2026.05.23~16718b6e-r1
+Depends: libc, ubox
+Provides: fstools-any
+Source: feeds/base/system/fstools
+License: GPL-2.0
+Maintainer: John Crispin <john@phrozen.org>
+Architecture: aarch64_generic
+Installed-Size: 57864
+Description: OpenWrt filesystem tools
+
+Package: fwtool
+Version: 2025.10.03~04cd252e-r1
+Depends: libc
+Provides: fwtool-any
+Source: feeds/base/system/fwtool
+License: GPL-2.0
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 8220
+Description: Utility for appending and extracting firmware metadata and signatures
+
+Package: kernel
+Version: 6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Depends: libc
+Provides: kernel-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+URL: http://www.kernel.org/
+Architecture: aarch64_generic
+Installed-Size: 21243
+Description: Virtual kernel package
+
+Package: kmod-6lowpan
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-6lowpan-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 22104
+Description: Shared 6lowpan code for IEEE 802.15.4 and Bluetooth.
+
+Package: kmod-9pnet
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-fs-netfs
+Provides: kmod-9pnet-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 72517
+Description: Kernel support support for Plan 9 resource sharing via the 9P2000 protocol.
+
+Package: kmod-ac97
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-sound-core
+Provides: kmod-ac97-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 1
+Description: The ac97 controller
+
+Package: kmod-amneziawg
+Version: 6.12.122.3.1.20261113-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-lib-chacha20poly1305, kmod-crypto-lib-curve25519, kmod-udptunnel4, kmod-udptunnel6
+Provides: kmod-amneziawg-any
+Source: feeds/base/msm8916/kmod-amneziawg
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 116246
+Description: Kernel module for AmneziaWG, an obfuscated WireGuard-compatible VPN.
+
+Package: kmod-arptables
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-core
+Provides: kmod-arptables-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 31130
+Description: Kernel modules for ARP firewalling
+
+Package: kmod-asn1-decoder
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-asn1-decoder-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 1
+Description: Simple ASN1 decoder
+
+Package: kmod-ath
+Version: 6.12.122.6.18.67-r2
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-mac80211
+Provides: kmod-ath-any
+Source: feeds/base/kernel/mac80211
+License: GPL-2.0-only
+URL: https://wireless.wiki.kernel.org/
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 37765
+Description: This module contains some common parts needed by Atheros Wireless drivers.
+
+Package: kmod-ath9k-common
+Version: 6.12.122.6.18.67-r2
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ath, kmod-random-core
+Provides: kmod-ath9k-common-any
+Source: feeds/base/kernel/mac80211
+License: GPL-2.0-only
+URL: https://wireless.wiki.kernel.org/en/users/drivers/ath9k
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 439576
+Description: Atheros 802.11n wireless devices (common code for ath9k and ath9k_htc)
+
+Package: kmod-ath9k-htc
+Version: 6.12.122.6.18.67-r2
+Depends: ath9k-htc-firmware, kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ath9k-common, kmod-usb-core
+Provides: kmod-ath9k-htc-any
+Source: feeds/base/kernel/mac80211
+License: GPL-2.0-only
+URL: https://wireless.wiki.kernel.org/en/users/drivers/ath9k
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 113702
+Description: This module adds support for wireless adapters based on Atheros USB AR9271 and AR7010 family of chipsets.
+
+Package: kmod-atm
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-atm-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 93958
+Description: Kernel modules for ATM support
+
+Package: kmod-backlight
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-fb
+Provides: kmod-backlight-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 41
+Description: Kernel module for Backlight support.
+
+Package: kmod-bam-dmux
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-qcom-rproc, kmod-wwan
+Provides: kmod-bam-dmux-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 46833
+Description: Kernel modules for Qualcomm BAM-DMUX WWAN interface
+
+Package: kmod-batman-adv
+Version: 6.12.122.2025.4-r8
+Depends: batctl, kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-cfg80211, kmod-lib-crc16, kmod-lib-crc32c
+Provides: kmod-batman-adv-any
+Source: feeds/routing/batman-adv
+License: GPL-2.0-only MIT
+URL: https://www.open-mesh.org/
+Maintainer: Simon Wunderlich <sw@simonwunderlich.de>
+Architecture: aarch64_generic
+Installed-Size: 316174
+Description: B.A.T.M.A.N. (better approach to mobile ad-hoc networking) is a routing protocol for multi-hop ad-hoc mesh networks. The networks may be wired or wireless. See https://www.open-mesh.org/ for more information and user space tools. This package builds version 2025.4 of the kernel module.
+
+Package: kmod-bluetooth
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-cmac, kmod-crypto-ecb, kmod-crypto-ecdh, kmod-crypto-hash, kmod-hid, kmod-lib-crc16, kmod-regmap-core
+Provides: kmod-bluetooth-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 121352
+Description: Kernel support for Bluetooth devices
+
+Package: kmod-bluetooth-6lowpan
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-6lowpan, kmod-bluetooth
+Provides: kmod-bluetooth-6lowpan-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 24158
+Description: Kernel support for 6LoWPAN over Bluetooth Low Energy devices
+
+Package: kmod-bonding
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-tls
+Provides: kmod-bonding-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 217535
+Description: Kernel module for NIC bonding.
+
+Package: kmod-br-netfilter
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-core
+Provides: kmod-br-netfilter-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 30117
+Description: Bridge netfilter support modules
+
+Package: kmod-btmrvl
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-bluetooth, kmod-mmc, mwifiex-sdio-firmware
+Provides: kmod-btmrvl-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 52822
+Description: Kernel support for Marvell SDIO Bluetooth Module
+
+Package: kmod-btmtk
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-bluetooth, kmod-usb-core
+Provides: kmod-btmtk-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 34383
+Description: MTK Bluetooth support
+
+Package: kmod-btqca
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-bluetooth
+Provides: kmod-btqca-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 21855
+Description: Qualcomm Bluetooth helper routines (ROM patch / NVM download, BD address). Provides qca_set_bdaddr_rome(), used by the btqcomsmd SMD transport. Deliberately NOT autoloaded: it has no platform driver of its own and is loaded as a dependency of kmod-btqcomsmd.
+
+Package: kmod-btqcomsmd
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-bluetooth, kmod-btqca, kmod-qcom-rproc-wcnss
+Provides: kmod-btqcomsmd-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 7596
+Description: HCI over Qualcomm SMD, bridging Bluetooth onto the shared-memory channels of the WCNSS (Pronto/RIVA) core. Binds to the "qcom,wcnss-bt" platform device created when the WCNSS remoteproc boots, so the WCNSS firmware (wcnss.mdt) must be present.
+
+Package: kmod-btsdio
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-bluetooth, kmod-mmc
+Provides: kmod-btsdio-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 8501
+Description: Kernel support for Bluetooth device with SDIO interface
+
+Package: kmod-btusb
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-bluetooth, kmod-btmtk, kmod-usb-core
+Provides: kmod-btusb-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 169154
+Description: Kernel support for USB Bluetooth HCI USB devices
+
+Package: kmod-cdrom
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-cdrom-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 44471
+Description: Kernel library module for CD / DVD drives
+
+Package: kmod-cfg80211
+Version: 6.12.122.6.18.67-r2
+Depends: iw, kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, wifi-scripts, wireless-regdb
+Provides: kmod-cfg80211-any
+Source: feeds/base/kernel/mac80211
+License: GPL-2.0-only
+URL: https://wireless.wiki.kernel.org/
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 565850
+Description: cfg80211 is the Linux wireless LAN (802.11) configuration API.
+
+Package: kmod-crypto-acompress
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-crypto-acompress-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 52
+Description: Asynchronous Compression operations
+
+Package: kmod-crypto-aead
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-null
+Provides: kmod-crypto-aead-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 70
+Description: CryptoAPI AEAD support
+
+Package: kmod-crypto-arc4
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-user
+Provides: kmod-crypto-arc4-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 5305
+Description: ARC4 cipher CryptoAPI module
+
+Package: kmod-crypto-authenc
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-manager, kmod-crypto-null
+Provides: kmod-crypto-authenc-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 52
+Description: Combined mode wrapper for IPsec
+
+Package: kmod-crypto-blake2b
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-hash
+Provides: kmod-crypto-blake2b-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 14162
+Description: Support for BLAKE2b cryptographic hash function (RFC 7693)
+
+Package: kmod-crypto-cbc
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-manager
+Provides: kmod-crypto-cbc-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 33
+Description: Cipher Block Chaining CryptoAPI module
+
+Package: kmod-crypto-ccm
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-aead, kmod-crypto-ctr
+Provides: kmod-crypto-ccm-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 33
+Description: Support for Counter with CBC MAC (CCM)
+
+Package: kmod-crypto-chacha20poly1305
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-aead, kmod-crypto-manager
+Provides: kmod-crypto-chacha20poly1305-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 11909
+Description: ChaCha20-Poly1305 AEAD support, RFC7539 (used by strongSwan IPsec VPN)
+
+Package: kmod-crypto-cmac
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-hash
+Provides: kmod-crypto-cmac-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 35
+Description: Support for Cipher-based Message Authentication Code (CMAC)
+
+Package: kmod-crypto-crc32
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-hash
+Provides: kmod-crypto-crc32-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 4944
+Description: CRC32 CRC module
+
+Package: kmod-crypto-crc32c
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-hash
+Provides: kmod-crypto-crc32c-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 84
+Description: CRC32c CRC module
+
+Package: kmod-crypto-ctr
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-manager, kmod-crypto-seqiv
+Provides: kmod-crypto-ctr-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 33
+Description: Counter Mode CryptoAPI module
+
+Package: kmod-crypto-cts
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-manager
+Provides: kmod-crypto-cts-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 8798
+Description: Cipher Text Stealing CryptoAPI module
+
+Package: kmod-crypto-deflate
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-acompress, kmod-lib-zlib-deflate, kmod-lib-zlib-inflate
+Provides: kmod-crypto-deflate-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 41
+Description: Deflate compression CryptoAPI module
+
+Package: kmod-crypto-des
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-crypto-des-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 5734
+Description: DES/3DES cipher CryptoAPI module
+
+Package: kmod-crypto-ecb
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-manager
+Provides: kmod-crypto-ecb-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 33
+Description: Electronic CodeBook CryptoAPI module
+
+Package: kmod-crypto-ecdh
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-kpp, kmod-crypto-rng
+Provides: kmod-crypto-ecdh-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 43
+Description: ECDH algorithm
+
+Package: kmod-crypto-echainiv
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-aead, kmod-crypto-geniv
+Provides: kmod-crypto-echainiv-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 5549
+Description: Encrypted Chain IV Generator
+
+Package: kmod-crypto-essiv
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-authenc
+Provides: kmod-crypto-essiv-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 12724
+Description: ESSIV support for block encryption
+
+Package: kmod-crypto-fcrypt
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-crypto-fcrypt-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 10735
+Description: FCRYPT cipher CryptoAPI module
+
+Package: kmod-crypto-gcm
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-ctr, kmod-crypto-ghash, kmod-crypto-null
+Provides: kmod-crypto-gcm-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 33
+Description: GCM/GMAC CryptoAPI module
+
+Package: kmod-crypto-geniv
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-aead, kmod-crypto-rng
+Provides: kmod-crypto-geniv-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 5820
+Description: CryptoAPI Shared IV generator
+
+Package: kmod-crypto-gf128
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-crypto-gf128-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 40
+Description: GF(2^128) multiplication functions CryptoAPI module
+
+Package: kmod-crypto-ghash
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-gf128, kmod-crypto-hash
+Provides: kmod-crypto-ghash-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 45
+Description: GHASH digest CryptoAPI module
+
+Package: kmod-crypto-hash
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-crypto-hash-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 77
+Description: CryptoAPI hash support
+
+Package: kmod-crypto-hmac
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-hash, kmod-crypto-manager
+Provides: kmod-crypto-hmac-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 35
+Description: HMAC digest CryptoAPI module
+
+Package: kmod-crypto-kpp
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-crypto-kpp-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 33
+Description: Key-agreement Protocol Primitives
+
+Package: kmod-crypto-lib-chacha20
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-crypto-lib-chacha20-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 18152
+Description: ChaCha library interface
+
+Package: kmod-crypto-lib-chacha20poly1305
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-lib-chacha20, kmod-crypto-lib-poly1305
+Provides: kmod-crypto-lib-chacha20poly1305-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 10877
+Description: ChaCha20-Poly1305 AEAD support (8-byte nonce library version)
+
+Package: kmod-crypto-lib-curve25519
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-kpp
+Provides: kmod-crypto-lib-curve25519-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 30750
+Description: Curve25519 scalar multiplication library
+
+Package: kmod-crypto-lib-poly1305
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-hash
+Provides: kmod-crypto-lib-poly1305-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 12423
+Description: Poly1305 library interface
+
+Package: kmod-crypto-manager
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-aead, kmod-crypto-hash
+Provides: kmod-crypto-manager-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 81
+Description: CryptoAPI algorithm manager
+
+Package: kmod-crypto-md4
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-hash
+Provides: kmod-crypto-md4-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 6502
+Description: MD4 digest CryptoAPI module
+
+Package: kmod-crypto-md5
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-hash
+Provides: kmod-crypto-md5-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 8414
+Description: MD5 digest CryptoAPI module
+
+Package: kmod-crypto-michael-mic
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-hash
+Provides: kmod-crypto-michael-mic-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 5142
+Description: Michael MIC keyed digest CryptoAPI module
+
+Package: kmod-crypto-null
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-hash
+Provides: kmod-crypto-null-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 42
+Description: Null CryptoAPI module
+
+Package: kmod-crypto-pcbc
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-manager
+Provides: kmod-crypto-pcbc-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 5873
+Description: Propagating Cipher Block Chaining CryptoAPI module
+
+Package: kmod-crypto-rmd160
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-hash
+Provides: kmod-crypto-rmd160-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 10983
+Description: RIPEMD160 digest CryptoAPI module
+
+Package: kmod-crypto-rng
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-hash, kmod-crypto-hmac, kmod-crypto-sha3, kmod-crypto-sha512
+Provides: kmod-crypto-rng-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 56
+Description: CryptoAPI random number generation
+
+Package: kmod-crypto-seqiv
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-aead, kmod-crypto-geniv, kmod-crypto-rng
+Provides: kmod-crypto-seqiv-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 5988
+Description: CryptoAPI Sequence Number IV Generator
+
+Package: kmod-crypto-sha1
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-hash
+Provides: kmod-crypto-sha1-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 43
+Description: SHA1 digest CryptoAPI module
+
+Package: kmod-crypto-sha256
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-hash
+Provides: kmod-crypto-sha256-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 65
+Description: SHA224 SHA256 digest CryptoAPI module
+
+Package: kmod-crypto-sha3
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-hash
+Provides: kmod-crypto-sha3-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 43
+Description: SHA3 digest CryptoAPI module
+
+Package: kmod-crypto-sha512
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-hash
+Provides: kmod-crypto-sha512-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 65
+Description: SHA512 digest CryptoAPI module
+
+Package: kmod-crypto-user
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-hash, kmod-crypto-manager, kmod-crypto-rng
+Provides: kmod-crypto-user-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 77256
+Description: CryptoAPI userspace interface
+
+Package: kmod-crypto-xcbc
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-hash, kmod-crypto-manager
+Provides: kmod-crypto-xcbc-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 7097
+Description: XCBC CryptoAPI module
+
+Package: kmod-crypto-xts
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-gf128, kmod-crypto-manager
+Provides: kmod-crypto-xts-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 33
+Description: XTS cipher CryptoAPI module
+
+Package: kmod-crypto-xxhash
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-hash, kmod-lib-xxhash
+Provides: kmod-crypto-xxhash-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 4919
+Description: xxHash non-cryptographic hash algorithm
+
+Package: kmod-dax
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-dax-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 46461
+Description: DAX: direct access to differentiated memory
+
+Package: kmod-dm
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-manager, kmod-dax, kmod-keys-encrypted
+Provides: kmod-dm-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 300348
+Description: Kernel module necessary for LVM2 support
+
+Package: kmod-dm-raid
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-dm, kmod-md-mod, kmod-md-raid0, kmod-md-raid1, kmod-md-raid10, kmod-md-raid456
+Provides: kmod-dm-raid-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 57099
+Description: Kernel module necessary for LVM2 raid support
+
+Package: kmod-dma-buf
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-dma-buf-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 44
+Description: DMA shared buffer support
+
+Package: kmod-dnsresolver
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-dnsresolver-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 15145
+Description: In-kernel DNS Resolver
+
+Package: kmod-drm
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-backlight, kmod-dma-buf, kmod-fb, kmod-i2c-core
+Provides: kmod-drm-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 26
+Description: Direct Rendering Manager (DRM) core support
+
+Package: kmod-drm-dma-helper
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-drm-kms-helper
+Provides: kmod-drm-dma-helper-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 45
+Description: GEM DMA helper functions.
+
+Package: kmod-drm-kms-helper
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-drm, kmod-fb, kmod-fb-cfb-copyarea, kmod-fb-cfb-fillrect, kmod-fb-cfb-imgblt, kmod-fb-sys-fops, kmod-fb-sys-ram
+Provides: kmod-drm-kms-helper-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 45
+Description: CRTC helpers for KMS drivers.
+
+Package: kmod-drm-mipi-dbi
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-backlight, kmod-drm-kms-helper
+Provides: kmod-drm-mipi-dbi-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 41
+Description: MIPI Display Bus Interface (DBI) LCD controller support.
+
+Package: kmod-drm-panel-mipi-dbi
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-drm-panel-mipi-dbi-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 14822
+Description: Generic panel-mipi-dbi-spi DRM driver. Kept as a module because a built-in driver probes before the root filesystem is mounted and cannot load its panel command firmware (e.g. st7735s-128128.bin) from /lib/firmware. It is loaded from /etc/modules-boot.d so it probes in early preinit (~2.4 s) instead of the late modules.d pass (~14 s), and /lib/preinit/06_lcd_early_logo paints a boot logo immediately after.
+
+Package: kmod-dummy
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-dummy-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 8813
+Description: The dummy network device
+
+Package: kmod-ebtables
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-core
+Provides: kmod-ebtables-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 94427
+Description: ebtables is a general, extensible frame/packet identification framework. It provides you to do Ethernet filtering/NAT/brouting on the Ethernet bridge.
+
+Package: kmod-ebtables-ipv4
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ebtables
+Provides: kmod-ebtables-ipv4-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 24270
+Description: This option adds the IPv4 support to ebtables, which allows basic IPv4 header field filtering, ARP filtering as well as SNAT, DNAT targets.
+
+Package: kmod-ebtables-ipv6
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ebtables
+Provides: kmod-ebtables-ipv6-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 5102
+Description: This option adds the IPv6 support to ebtables, which allows basic IPv6 header field filtering and target support.
+
+Package: kmod-ebtables-watchers
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ebtables
+Provides: kmod-ebtables-watchers-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 12711
+Description: This option adds the log watchers, that you can use in any rule in any ebtables table.
+
+Package: kmod-fb
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-fb-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 29
+Description: Kernel support for framebuffers and framebuffer console.
+
+Package: kmod-fb-cfb-copyarea
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-fb
+Provides: kmod-fb-cfb-copyarea-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 1
+Description: Kernel support for software copy area
+
+Package: kmod-fb-cfb-fillrect
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-fb
+Provides: kmod-fb-cfb-fillrect-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 1
+Description: Kernel support for software rectangle filling
+
+Package: kmod-fb-cfb-imgblt
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-fb
+Provides: kmod-fb-cfb-imgblt-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 1
+Description: Kernel support for software image blitting
+
+Package: kmod-fb-sys-fops
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-fb
+Provides: kmod-fb-sys-fops-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 42
+Description: Kernel support for framebuffer sys ops
+
+Package: kmod-fb-sys-ram
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-fb
+Provides: kmod-fb-sys-ram-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 63
+Description: Kernel support for framebuffers in system RAM
+
+Package: kmod-fixed-phy
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-libphy
+Provides: kmod-fixed-phy-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 35
+Description: Kernel driver for "fixed" MDIO Bus to cover the boards and devices that use PHYs that are not connected to the real MDIO bus.
+
+Package: kmod-fou
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-iptunnel, kmod-udptunnel4, kmod-udptunnel6
+Provides: kmod-fou-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 23636
+Description: Kernel module for FOU (Foo over UDP) and GUE (Generic UDP Encapsulation) tunnelling. Requires Kernel 3.18 or newer.
+
+Package: kmod-fou6
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-fou, kmod-ip6-tunnel
+Provides: kmod-fou6-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 6183
+Description: Kernel module for FOU (Foo over UDP) and GUE (Generic UDP Encapsulation) tunnelling over IPv6. Requires Kernel 3.18 or newer.
+
+Package: kmod-fs-9p
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-9pnet, kmod-fs-netfs
+Provides: kmod-fs-9p-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 73439
+Description: Kernel module for Plan 9 Resource Sharing Support support
+
+Package: kmod-fs-afs
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-dnsresolver, kmod-fs-netfs, kmod-rxrpc
+Provides: kmod-fs-afs-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 281956
+Description: Kernel module for Andrew FileSystem client support
+
+Package: kmod-fs-autofs4
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-fs-autofs4-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 37
+Description: Kernel module for AutoFS4 support
+
+Package: kmod-fs-btrfs
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-blake2b, kmod-crypto-xxhash, kmod-lib-crc32c, kmod-lib-lzo, kmod-lib-raid6, kmod-lib-xor, kmod-lib-zlib-deflate, kmod-lib-zlib-inflate, kmod-lib-zstd
+Provides: kmod-fs-btrfs-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 1681456
+Description: Kernel module for BTRFS support
+
+Package: kmod-fs-cifs
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-asn1-decoder, kmod-crypto-aead, kmod-crypto-ccm, kmod-crypto-cmac, kmod-crypto-des, kmod-crypto-ecb, kmod-crypto-hmac, kmod-crypto-md5, kmod-crypto-sha256, kmod-crypto-sha512, kmod-dnsresolver, kmod-fs-smbfs-common, kmod-nls-base, kmod-oid-registry
+Provides: kmod-fs-cifs-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 801573
+Description: Kernel module for CIFS support
+
+Package: kmod-fs-configfs
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-fs-configfs-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 39
+Description: Kernel module for configfs support
+
+Package: kmod-fs-cramfs
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-lib-zlib-inflate
+Provides: kmod-fs-cramfs-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 15299
+Description: Kernel module for cramfs support
+
+Package: kmod-fs-exfat
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nls-base
+Provides: kmod-fs-exfat-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 100824
+Description: Kernel module for exFAT filesystem support
+
+Package: kmod-fs-exportfs
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-fs-exportfs-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 74
+Description: Kernel module for exportfs. Needed for some other modules.
+
+Package: kmod-fs-ext4
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-crc32c, kmod-crypto-hash, kmod-lib-crc16
+Provides: kmod-fs-ext4-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 75
+Description: Kernel module for EXT4 filesystem support
+
+Package: kmod-fs-f2fs
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-crc32, kmod-crypto-hash, kmod-nls-base
+Provides: kmod-fs-f2fs-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 667556
+Description: Kernel module for F2FS filesystem support
+
+Package: kmod-fs-hfsplus
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-cdrom, kmod-nls-base, kmod-nls-utf8
+Provides: kmod-fs-hfsplus-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 143398
+Description: Kernel module for HFS+ filesystem support
+
+Package: kmod-fs-isofs
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-cdrom, kmod-lib-zlib-inflate, kmod-nls-base
+Provides: kmod-fs-isofs-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 43152
+Description: Kernel module for ISO9660 filesystem support
+
+Package: kmod-fs-jfs
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nls-base, kmod-nls-ucs2-utils
+Provides: kmod-fs-jfs-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 245600
+Description: Kernel module for JFS support
+
+Package: kmod-fs-ksmbd
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-asn1-decoder, kmod-crypto-aead, kmod-crypto-ccm, kmod-crypto-cmac, kmod-crypto-des, kmod-crypto-ecb, kmod-crypto-gcm, kmod-crypto-hmac, kmod-crypto-md5, kmod-crypto-sha256, kmod-crypto-sha512, kmod-fs-smbfs-common, kmod-nls-base, kmod-nls-utf8, kmod-oid-registry
+Provides: kmod-fs-ksmbd-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 371592
+Description: Kernel module for SMB kernel server support
+
+Package: kmod-fs-msdos
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-fs-vfat, kmod-nls-base
+Provides: kmod-fs-msdos-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 15688
+Description: Kernel module for MSDOS filesystem support
+
+Package: kmod-fs-netfs
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-fs-netfs-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 141392
+Description: Network Filesystems support
+
+Package: kmod-fs-nfs
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-dnsresolver, kmod-fs-nfs-common
+Provides: kmod-fs-nfs-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 286586
+Description: Kernel module for NFS client support
+
+Package: kmod-fs-nfs-common
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-oid-registry
+Provides: kmod-fs-nfs-common-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 535657
+Description: Common NFS filesystem modules
+
+Package: kmod-fs-nfs-common-rpcsec
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-arc4, kmod-crypto-cbc, kmod-crypto-cts, kmod-crypto-des, kmod-crypto-ecb, kmod-crypto-hmac, kmod-crypto-md5, kmod-crypto-sha1, kmod-fs-nfs-common
+Provides: kmod-fs-nfs-common-rpcsec-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 110201
+Description: Kernel modules for NFS Secure RPC
+
+Package: kmod-fs-nfs-v3
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-fs-nfs
+Provides: kmod-fs-nfs-v3-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 37537
+Description: Kernel module for NFS v3 client support
+
+Package: kmod-fs-nfs-v4
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-fs-nfs
+Provides: kmod-fs-nfs-v4-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 511560
+Description: Kernel module for NFS v4 client support
+
+Package: kmod-fs-nfsd
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-fs-exportfs, kmod-fs-nfs-common, kmod-fs-nfs-common-rpcsec
+Provides: kmod-fs-nfsd-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 472341
+Description: Kernel module for NFS kernel server support
+
+Package: kmod-fs-nilfs2
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nls-base
+Provides: kmod-fs-nilfs2-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 270803
+Description: Kernel module for NILFS2 filesystem support
+
+Package: kmod-fs-ntfs3
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nls-base
+Provides: kmod-fs-ntfs3-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 284408
+Description: Kernel module for fully functional NTFS filesystem support. It allows reading as well as writing. It supports NTFS versions up to 3.1.
+
+Package: kmod-fs-smbfs-common
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-fs-netfs, kmod-nls-ucs2-utils
+Provides: kmod-fs-smbfs-common-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 8765
+Description: Kernel module dependency for CIFS or SMB_SERVER support
+
+Package: kmod-fs-udf
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-cdrom, kmod-lib-crc-itu-t, kmod-nls-base
+Provides: kmod-fs-udf-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 125482
+Description: Kernel module for UDF filesystem support
+
+Package: kmod-fs-vfat
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nls-base, kmod-nls-cp437, kmod-nls-iso8859-1, kmod-nls-utf8
+Provides: kmod-fs-vfat-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 66
+Description: Kernel module for VFAT filesystem support
+
+Package: kmod-fs-xfs
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-fs-exportfs, kmod-lib-crc32c
+Provides: kmod-fs-xfs-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 1079768
+Description: Kernel module for XFS support
+
+Package: kmod-fuse
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-fuse-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 177922
+Description: Kernel module for userspace filesystem support
+
+Package: kmod-geneve
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-iptunnel, kmod-udptunnel4, kmod-udptunnel6
+Provides: kmod-geneve-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 39184
+Description: Kernel module for supporting Geneve in the Kernel. Requires Kernel 3.18 or newer.
+
+Package: kmod-gpio-button-hotplug
+Version: 6.12.122-r5
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-gpio-button-hotplug-any
+Source: feeds/base/kernel/gpio-button-hotplug
+License: GPL-2.0
+Architecture: aarch64_generic
+Installed-Size: 17802
+Description: This is a replacement for the following in-kernel drivers: 1) gpio_keys (KEYBOARD_GPIO) 2) gpio_keys_polled (KEYBOARD_GPIO_POLLED) Instead of generating input events (like in-kernel drivers do) it generates uevent-s and broadcasts them. This allows disabling input subsystem which is an overkill for OpenWrt simple needs.
+
+Package: kmod-gre
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-iptunnel
+Provides: kmod-gre-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 40590
+Description: Generic Routing Encapsulation support
+
+Package: kmod-gre6
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-gre, kmod-ip6-tunnel, kmod-iptunnel
+Provides: kmod-gre6-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 40488
+Description: Generic Routing Encapsulation support over IPv6
+
+Package: kmod-hci-uart
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-bluetooth
+Provides: kmod-hci-uart-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 35091
+Description: Kernel support for Bluetooth HCI UART devices
+
+Package: kmod-hid
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-input-core, kmod-input-evdev
+Provides: kmod-hid-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 338183
+Description: Kernel modules for HID devices
+
+Package: kmod-hid-generic
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-hid
+Provides: kmod-hid-generic-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 5236
+Description: Generic HID device support
+
+Package: kmod-i2c-core
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-i2c-core-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 16077
+Description: Kernel modules for I2C support
+
+Package: kmod-ifb
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-ifb-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 11793
+Description: The Intermediate Functional Block
+
+Package: kmod-ikconfig
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-ikconfig-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 35
+Description: Kernel configuration via /proc/config.gz
+
+Package: kmod-inet-diag
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-inet-diag-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 13741
+Description: Support for INET (TCP, DCCP, etc) socket monitoring interface used by native Linux tools such as ss.
+
+Package: kmod-input-core
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-input-core-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 1
+Description: Kernel modules for support of input device
+
+Package: kmod-input-evdev
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-input-core
+Provides: kmod-input-evdev-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 36
+Description: Kernel modules for support of input device events
+
+Package: kmod-iosched-bfq
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-iosched-bfq-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 73263
+Description: Kernel support for BFQ I/O scheduler
+
+Package: kmod-ip-vti
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipsec4, kmod-iptunnel, kmod-iptunnel4
+Provides: kmod-ip-vti-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 17528
+Description: Kernel modules for IP VTI (Virtual Tunnel Interface)
+
+Package: kmod-ip6-tunnel
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-iptunnel6
+Provides: kmod-ip6-tunnel-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 48284
+Description: Kernel modules for IPv6-in-IPv6 and IPv4-in-IPv6 tunnelling
+
+Package: kmod-ip6-vti
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ip6-tunnel, kmod-ipsec6, kmod-iptunnel
+Provides: kmod-ip6-vti-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 24435
+Description: Kernel modules for IPv6 VTI (Virtual Tunnel Interface)
+
+Package: kmod-ip6tables
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-core, kmod-nf-ipt6, kmod-nf-reject6
+Provides: kmod-ip6tables-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 18511
+Description: Netfilter IPv6 firewalling support
+
+Package: kmod-ip6tables-extra
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ip6tables
+Provides: kmod-ip6tables-extra-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 33109
+Description: Netfilter IPv6 extra header matching modules
+
+Package: kmod-ipip
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-iptunnel, kmod-iptunnel4
+Provides: kmod-ipip-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 14834
+Description: Kernel modules for IP-in-IP encapsulation
+
+Package: kmod-ipsec
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-authenc, kmod-crypto-cbc, kmod-crypto-deflate, kmod-crypto-des, kmod-crypto-echainiv, kmod-crypto-hmac, kmod-crypto-md5, kmod-crypto-sha1
+Provides: kmod-ipsec-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 124618
+Description: Kernel modules for IPsec support in both IPv4 and IPv6. Includes: - af_key - xfrm_algo - xfrm_ipcomp - xfrm_user
+
+Package: kmod-ipsec4
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipsec, kmod-iptunnel4
+Provides: kmod-ipsec4-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 47159
+Description: Kernel modules for IPsec support in IPv4. Includes: - ah4 - esp4 - ipcomp4 - xfrm4_tunnel
+
+Package: kmod-ipsec6
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipsec, kmod-iptunnel6
+Provides: kmod-ipsec6-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 53041
+Description: Kernel modules for IPsec support in IPv6. Includes: - ah6 - esp6 - ipcomp6 - xfrm6_tunnel
+
+Package: kmod-ipt-account
+Version: 6.12.122.3.27-r3
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-compat-xtables, kmod-ipt-core
+Provides: kmod-ipt-account-any
+Source: feeds/packages/net/xtables-addons
+License: GPL-2.0
+Architecture: aarch64_generic
+Installed-Size: 21906
+Description: ACCOUNT netfilter module
+
+Package: kmod-ipt-asn
+Version: 6.12.122.3.27-r3
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-core
+Provides: kmod-ipt-asn-any
+Source: feeds/packages/net/xtables-addons
+License: GPL-2.0
+Architecture: aarch64_generic
+Installed-Size: 9070
+Description: asn netfilter module
+
+Package: kmod-ipt-chaos
+Version: 6.12.122.3.27-r3
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-compat-xtables, kmod-ipt-core, kmod-ipt-delude, kmod-ipt-tarpit
+Provides: kmod-ipt-chaos-any
+Source: feeds/packages/net/xtables-addons
+License: GPL-2.0
+Architecture: aarch64_generic
+Installed-Size: 7964
+Description: CHAOS netfilter module
+
+Package: kmod-ipt-checksum
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-core
+Provides: kmod-ipt-checksum-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 5725
+Description: Kernel modules for CHECKSUM fillin target
+
+Package: kmod-ipt-cluster
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-core, kmod-nf-conntrack
+Provides: kmod-ipt-cluster-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 6850
+Description: Netfilter (IPv4/IPv6) module for matching cluster This option allows you to build work-load-sharing clusters of network servers/stateful firewalls without having a dedicated load-balancing router/server/switch. Basically, this match returns true when the packet must be handled by this cluster node. Thus, all nodes see all packets and this match decides which node handles what packets. The work-load sharing algorithm is based on source address hashing. This module is usable for ipv4 and ipv6. To use it also enable iptables-mod-cluster see `iptables -m cluster --help` for more information.
+
+Package: kmod-ipt-compat-xtables
+Version: 6.12.122.3.27-r3
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ip6tables, kmod-ipt-core
+Provides: kmod-ipt-compat-xtables-any
+Source: feeds/packages/net/xtables-addons
+License: GPL-2.0
+Architecture: aarch64_generic
+Installed-Size: 3049
+Description: API compatibilty layer netfilter module
+
+Package: kmod-ipt-condition
+Version: 6.12.122.3.27-r3
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-core
+Provides: kmod-ipt-condition-any
+Source: feeds/packages/net/xtables-addons
+License: GPL-2.0
+Architecture: aarch64_generic
+Installed-Size: 10344
+Description: Condition netfilter module
+
+Package: kmod-ipt-conntrack
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-core, kmod-nf-conntrack
+Provides: kmod-ipt-conntrack-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 22120
+Description: Netfilter (IPv4) kernel modules for connection tracking Includes: - conntrack - defrag - iptables_raw - NOTRACK - state
+
+Package: kmod-ipt-conntrack-extra
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-conntrack, kmod-ipt-core, kmod-nf-conncount
+Provides: kmod-ipt-conntrack-extra-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 44116
+Description: Netfilter (IPv4) extra kernel modules for connection tracking Includes: - connbytes - connmark/CONNMARK - conntrack - helper - recent
+
+Package: kmod-ipt-conntrack-label
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-conntrack, kmod-ipt-core
+Provides: kmod-ipt-conntrack-label-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 5766
+Description: Netfilter (IPv4) module for handling connection tracking labels Includes: - connlabel
+
+Package: kmod-ipt-core
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nf-ipt, kmod-nf-log, kmod-nf-reject
+Provides: kmod-ipt-core-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 69164
+Description: Netfilter core kernel modules Includes: - comment - limit - LOG - mac - multiport - REJECT - TCPMSS
+
+Package: kmod-ipt-debug
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-core, kmod-ipt-raw, kmod-ipt-raw6
+Provides: kmod-ipt-debug-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 4668
+Description: Netfilter modules for debugging/development of the firewall Includes: - TRACE
+
+Package: kmod-ipt-delude
+Version: 6.12.122.3.27-r3
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-compat-xtables, kmod-ipt-core
+Provides: kmod-ipt-delude-any
+Source: feeds/packages/net/xtables-addons
+License: GPL-2.0
+Architecture: aarch64_generic
+Installed-Size: 6255
+Description: DELUDE netfilter module
+
+Package: kmod-ipt-dhcpmac
+Version: 6.12.122.3.27-r3
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-compat-xtables, kmod-ipt-core
+Provides: kmod-ipt-dhcpmac-any
+Source: feeds/packages/net/xtables-addons
+License: GPL-2.0
+Architecture: aarch64_generic
+Installed-Size: 5642
+Description: DHCPMAC netfilter module
+
+Package: kmod-ipt-dnetmap
+Version: 6.12.122.3.27-r3
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-compat-xtables, kmod-ipt-core, kmod-ipt-nat
+Provides: kmod-ipt-dnetmap-any
+Source: feeds/packages/net/xtables-addons
+License: GPL-2.0
+Architecture: aarch64_generic
+Installed-Size: 23770
+Description: DNETMAP netfilter module
+
+Package: kmod-ipt-extra
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-core
+Provides: kmod-ipt-extra-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 30924
+Description: Other Netfilter (IPv4) kernel modules Includes: - addrtype - owner - pkttype - quota
+
+Package: kmod-ipt-filter
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-conntrack, kmod-ipt-core, kmod-lib-textsearch
+Provides: kmod-ipt-filter-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 11646
+Description: Netfilter (IPv4) kernel modules for packet content inspection Includes: - string - bpf
+
+Package: kmod-ipt-fuzzy
+Version: 6.12.122.3.27-r3
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-core
+Provides: kmod-ipt-fuzzy-any
+Source: feeds/packages/net/xtables-addons
+License: GPL-2.0
+Architecture: aarch64_generic
+Installed-Size: 5012
+Description: fuzzy netfilter module
+
+Package: kmod-ipt-geoip
+Version: 6.12.122.3.27-r3
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-core
+Provides: kmod-ipt-geoip-any
+Source: feeds/packages/net/xtables-addons
+License: GPL-2.0
+Architecture: aarch64_generic
+Installed-Size: 9180
+Description: geoip netfilter module
+
+Package: kmod-ipt-hashlimit
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-core
+Provides: kmod-ipt-hashlimit-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 22952
+Description: Kernel modules support for the hashlimit bucket match module
+
+Package: kmod-ipt-iface
+Version: 6.12.122.3.27-r3
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-core
+Provides: kmod-ipt-iface-any
+Source: feeds/packages/net/xtables-addons
+License: GPL-2.0
+Architecture: aarch64_generic
+Installed-Size: 5156
+Description: iface netfilter module
+
+Package: kmod-ipt-ipmark
+Version: 6.12.122.3.27-r3
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-compat-xtables, kmod-ipt-core
+Provides: kmod-ipt-ipmark-any
+Source: feeds/packages/net/xtables-addons
+License: GPL-2.0
+Architecture: aarch64_generic
+Installed-Size: 4583
+Description: IPMARK netfilter module
+
+Package: kmod-ipt-ipopt
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-core
+Provides: kmod-ipt-ipopt-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 49995
+Description: Netfilter (IPv4) modules for matching/changing IP packet options Includes: - CLASSIFY - dscp/DSCP - ecn/ECN - hl/HL - length - mark/MARK - statistic - tcpmss - time - ttl/TTL - unclean
+
+Package: kmod-ipt-ipp2p
+Version: 6.12.122.3.27-r3
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-compat-xtables, kmod-ipt-core, kmod-lib-textsearch
+Provides: kmod-ipt-ipp2p-any
+Source: feeds/packages/net/xtables-addons
+License: GPL-2.0
+Architecture: aarch64_generic
+Installed-Size: 19660
+Description: IPP2P netfilter module
+
+Package: kmod-ipt-iprange
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-core
+Provides: kmod-ipt-iprange-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 4610
+Description: Netfilter (IPv4) module for matching ip ranges Includes: - iprange
+
+Package: kmod-ipt-ipsec
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-core
+Provides: kmod-ipt-ipsec-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 15268
+Description: Netfilter (IPv4) modules for matching IPSec packets Includes: - ah - esp - policy
+
+Package: kmod-ipt-ipset
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-core, kmod-nfnetlink
+Provides: kmod-ipt-ipset-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 612372
+Description: IPset netfilter modules
+
+Package: kmod-ipt-ipv4options
+Version: 6.12.122.3.27-r3
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-core
+Provides: kmod-ipt-ipv4options-any
+Source: feeds/packages/net/xtables-addons
+License: GPL-2.0
+Architecture: aarch64_generic
+Installed-Size: 4070
+Description: ipv4options netfilter module
+
+Package: kmod-ipt-led
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-core
+Provides: kmod-ipt-led-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 7502
+Description: Netfilter target to trigger a LED when a network packet is matched.
+
+Package: kmod-ipt-length2
+Version: 6.12.122.3.27-r3
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-compat-xtables, kmod-ipt-core
+Provides: kmod-ipt-length2-any
+Source: feeds/packages/net/xtables-addons
+License: GPL-2.0
+Architecture: aarch64_generic
+Installed-Size: 6170
+Description: length2 netfilter module
+
+Package: kmod-ipt-logmark
+Version: 6.12.122.3.27-r3
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-compat-xtables, kmod-ipt-core
+Provides: kmod-ipt-logmark-any
+Source: feeds/packages/net/xtables-addons
+License: GPL-2.0
+Architecture: aarch64_generic
+Installed-Size: 7450
+Description: LOGMARK netfilter module
+
+Package: kmod-ipt-lscan
+Version: 6.12.122.3.27-r3
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-core
+Provides: kmod-ipt-lscan-any
+Source: feeds/packages/net/xtables-addons
+License: GPL-2.0
+Architecture: aarch64_generic
+Installed-Size: 8220
+Description: lscan netfilter module
+
+Package: kmod-ipt-lua
+Version: 6.12.122.3.27-r3
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-conntrack-extra, kmod-ipt-core
+Provides: kmod-ipt-lua-any
+Source: feeds/packages/net/xtables-addons
+License: GPL-2.0
+Architecture: aarch64_generic
+Installed-Size: 233958
+Description: Lua PacketScript netfilter module
+
+Package: kmod-ipt-nat
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-core, kmod-nf-nat
+Provides: kmod-ipt-nat-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 26093
+Description: Netfilter (IPv4) kernel modules for basic NAT targets Includes: - MASQUERADE
+
+Package: kmod-ipt-nat-extra
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-core, kmod-ipt-nat
+Provides: kmod-ipt-nat-extra-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 5874
+Description: Netfilter (IPv4) kernel modules for extra NAT targets Includes: - NETMAP - REDIRECT
+
+Package: kmod-ipt-nat6
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ip6tables, kmod-ipt-conntrack, kmod-ipt-core, kmod-ipt-nat, kmod-nf-nat6
+Provides: kmod-ipt-nat6-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 13577
+Description: Netfilter (IPv6) kernel modules for NAT targets
+
+Package: kmod-ipt-nflog
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-core, kmod-nfnetlink-log
+Provides: kmod-ipt-nflog-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 5132
+Description: Netfilter module for user-space packet logging Includes: - NFLOG
+
+Package: kmod-ipt-nfqueue
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-core, kmod-nfnetlink-queue
+Provides: kmod-ipt-nfqueue-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 7626
+Description: Netfilter module for user-space packet queuing Includes: - NFQUEUE
+
+Package: kmod-ipt-offload
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-core, kmod-nf-flow
+Provides: kmod-ipt-offload-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 12842
+Description: Netfilter routing/NAT offload support
+
+Package: kmod-ipt-physdev
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-br-netfilter, kmod-ipt-core
+Provides: kmod-ipt-physdev-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 5842
+Description: The iptables physdev kernel module
+
+Package: kmod-ipt-proto
+Version: 6.12.122.3.27-r3
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-core
+Provides: kmod-ipt-proto-any
+Source: feeds/packages/net/xtables-addons
+License: GPL-2.0
+Architecture: aarch64_generic
+Installed-Size: 6316
+Description: PROTO netfilter module
+
+Package: kmod-ipt-psd
+Version: 6.12.122.3.27-r3
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-core
+Provides: kmod-ipt-psd-any
+Source: feeds/packages/net/xtables-addons
+License: GPL-2.0
+Architecture: aarch64_generic
+Installed-Size: 7806
+Description: psd netfilter module
+
+Package: kmod-ipt-quota2
+Version: 6.12.122.3.27-r3
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-core
+Provides: kmod-ipt-quota2-any
+Source: feeds/packages/net/xtables-addons
+License: GPL-2.0
+Architecture: aarch64_generic
+Installed-Size: 11463
+Description: quota2 netfilter module
+
+Package: kmod-ipt-raw
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-core
+Provides: kmod-ipt-raw-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 6680
+Description: Netfilter IPv4 raw table support
+
+Package: kmod-ipt-raw6
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ip6tables, kmod-ipt-core
+Provides: kmod-ipt-raw6-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 6691
+Description: Netfilter IPv6 raw table support
+
+Package: kmod-ipt-rpfilter
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-core
+Provides: kmod-ipt-rpfilter-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 12868
+Description: Kernel modules support for the Netfilter rpfilter match
+
+Package: kmod-ipt-socket
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-core, kmod-nf-conntrack, kmod-nf-socket
+Provides: kmod-ipt-socket-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 9839
+Description: Kernel modules for socket matching
+
+Package: kmod-ipt-sysrq
+Version: 6.12.122.3.27-r3
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-hash, kmod-ipt-compat-xtables, kmod-ipt-core
+Provides: kmod-ipt-sysrq-any
+Source: feeds/packages/net/xtables-addons
+License: GPL-2.0
+Architecture: aarch64_generic
+Installed-Size: 10916
+Description: SYSRQ netfilter module
+
+Package: kmod-ipt-tarpit
+Version: 6.12.122.3.27-r3
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-compat-xtables, kmod-ipt-core
+Provides: kmod-ipt-tarpit-any
+Source: feeds/packages/net/xtables-addons
+License: GPL-2.0
+Architecture: aarch64_generic
+Installed-Size: 9743
+Description: TARPIT netfilter module
+
+Package: kmod-ipt-tee
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-conntrack, kmod-ipt-core, kmod-nf-dup-inet
+Provides: kmod-ipt-tee-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 9869
+Description: Kernel modules for TEE
+
+Package: kmod-ipt-tproxy
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-core, kmod-nf-conntrack, kmod-nf-tproxy
+Provides: kmod-ipt-tproxy-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 8615
+Description: Kernel modules for Transparent Proxying
+
+Package: kmod-ipt-u32
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-core
+Provides: kmod-ipt-u32-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 4741
+Description: Kernel modules for U32
+
+Package: kmod-iptunnel
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-iptunnel-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 31184
+Description: Kernel module for generic IP tunnel support
+
+Package: kmod-iptunnel4
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-iptunnel4-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 9173
+Description: Kernel modules for IPv4 tunneling
+
+Package: kmod-iptunnel6
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-iptunnel6-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 9869
+Description: Kernel modules for IPv6 tunneling
+
+Package: kmod-ipvlan
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-ipvlan-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 41245
+Description: A kernel module which allows one to create virtual interfaces that map packets to or from specific IP addresses to a particular interface
+
+Package: kmod-iscsi-initiator
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-hash, kmod-scsi-core
+Provides: kmod-iscsi-initiator-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 283405
+Description: The iSCSI Driver provides a host with the ability to access storage through an IP network. The driver uses the iSCSI protocol to transport SCSI requests and responses over a TCP/IP network between the host (the "initiator") and "targets".
+
+Package: kmod-keys-encrypted
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-cbc, kmod-crypto-hmac, kmod-crypto-rng, kmod-crypto-sha256, kmod-keys-trusted
+Provides: kmod-keys-encrypted-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 23262
+Description: This module provides support for create/encrypting/decrypting keys in the kernel. Encrypted keys are kernel generated random numbers, which are encrypted/decrypted with a 'master' symmetric key. The 'master' key can be either a trusted-key or user-key type. Userspace only ever sees/stores encrypted blobs.
+
+Package: kmod-keys-trusted
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-hash, kmod-crypto-hmac, kmod-crypto-sha1, kmod-tpm
+Provides: kmod-keys-trusted-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 8729
+Description: This module provides support for creating, sealing, and unsealing keys in the kernel. Trusted keys are random number symmetric keys, generated and RSA-sealed by the TPM. The TPM only unseals the keys, if the boot PCRs and other criteria match. Userspace will only ever see encrypted blobs.
+
+Package: kmod-l2tp
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-udptunnel4, kmod-udptunnel6
+Provides: kmod-l2tp-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 50727
+Description: Kernel modules for L2TP V3 Support
+
+Package: kmod-l2tp-eth
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-l2tp
+Provides: kmod-l2tp-eth-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 10030
+Description: Kernel modules for L2TP ethernet pseudowire support for L2TPv3
+
+Package: kmod-l2tp-ip
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-l2tp
+Provides: kmod-l2tp-ip-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 39806
+Description: Kernel modules for L2TP IP encapsulation for L2TPv3
+
+Package: kmod-leds-uleds
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-leds-uleds-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 7692
+Description: This option enables support for userspace LEDs.
+
+Package: kmod-lib-crc-ccitt
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-lib-crc-ccitt-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 3826
+Description: Kernel module for CRC-CCITT support
+
+Package: kmod-lib-crc-itu-t
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-lib-crc-itu-t-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 3818
+Description: Kernel module for CRC ITU-T V.41 support
+
+Package: kmod-lib-crc16
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-lib-crc16-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 67
+Description: Kernel module for CRC16 support
+
+Package: kmod-lib-crc32c
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-crc32c
+Provides: kmod-lib-crc32c-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 36
+Description: Kernel module for CRC32 support
+
+Package: kmod-lib-crc7
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-lib-crc7-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 3539
+Description: Kernel module for CRC7 support
+
+Package: kmod-lib-crc8
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-lib-crc8-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 3507
+Description: Kernel module for CRC8 support
+
+Package: kmod-lib-lz4
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-acompress, kmod-lib-lz4-decompress
+Provides: kmod-lib-lz4-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 23675
+Description: Kernel module for LZ4 compression/decompression support
+
+Package: kmod-lib-lz4-decompress
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-lib-lz4-decompress-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 1
+Description: LZ4 decompress
+
+Package: kmod-lib-lz4hc
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-acompress, kmod-lib-lz4-decompress
+Provides: kmod-lib-lz4hc-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 18461
+Description: Kernel module for LZ4HC compression/decompression support
+
+Package: kmod-lib-lzo
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-acompress
+Provides: kmod-lib-lzo-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 19643
+Description: Kernel module for LZO compression/decompression support
+
+Package: kmod-lib-raid6
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-lib-raid6-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 102692
+Description: Kernel module for RAID6 algorithms
+
+Package: kmod-lib-textsearch
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-lib-textsearch-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 17105
+Description: Textsearch support
+
+Package: kmod-lib-xor
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-lib-xor-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 14211
+Description: Kernel module for XOR blocks algorithms
+
+Package: kmod-lib-xxhash
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-lib-xxhash-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 1
+Description: xxhash support
+
+Package: kmod-lib-zlib-deflate
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-lib-zlib-deflate-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 45
+Description: Zlib support
+
+Package: kmod-lib-zlib-inflate
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-lib-zlib-inflate-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 45
+Description: Zlib support
+
+Package: kmod-lib-zstd
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-acompress, kmod-lib-xxhash
+Provides: kmod-lib-zstd-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 59
+Description: Kernel module for ZSTD compression/decompression support
+
+Package: kmod-libphy
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-libphy-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 62
+Description: PHY library
+
+Package: kmod-loop
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-loop-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 56
+Description: Kernel module for loopback device support
+
+Package: kmod-mac80211
+Version: 6.12.122.6.18.67-r2
+Depends: hostapd-common, kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-cfg80211, kmod-crypto-ccm, kmod-crypto-cmac, kmod-crypto-gcm
+Provides: kmod-mac80211-any
+Source: feeds/base/kernel/mac80211
+License: GPL-2.0-only
+URL: https://wireless.wiki.kernel.org/
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 1046002
+Description: Generic IEEE 802.11 Networking Stack (mac80211)
+
+Package: kmod-macremapper
+Version: 6.12.122.1.1.0-r2
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-br-netfilter, kmod-cfg80211
+Provides: kmod-macremapper-any
+Source: feeds/packages/kernel/macremapper
+License: GPL-2.0-only
+URL: https://www.edgewaterwireless.com
+Maintainer: Carey Sonsino <careys@edgewaterwireless.com>
+Architecture: aarch64_generic
+Installed-Size: 30300
+Description: Linux kernel module for implementation the DCW filtering mechanism
+
+Package: kmod-macsec
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-gcm
+Provides: kmod-macsec-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 62104
+Description: MACsec is an encryption standard for Ethernet.
+
+Package: kmod-macvlan
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-macvlan-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 29120
+Description: A kernel module which allows one to create virtual interfaces that map packets to or from specific MAC addresses to a particular interface
+
+Package: kmod-md-linear
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-md-mod
+Provides: kmod-md-linear-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 9507
+Description: RAID "Linear" or "Append" driver module (linear.ko)
+
+Package: kmod-md-mod
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-md-mod-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 206280
+Description: Kernel RAID md module (md-mod.ko). You will need to select at least one RAID level module below.
+
+Package: kmod-md-raid0
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-md-mod
+Provides: kmod-md-raid0-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 16168
+Description: RAID Level 0 (Striping) driver module (raid0.ko)
+
+Package: kmod-md-raid1
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-md-mod
+Provides: kmod-md-raid1-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 52160
+Description: RAID Level 1 (Mirroring) driver (raid1.ko)
+
+Package: kmod-md-raid10
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-md-mod
+Provides: kmod-md-raid10-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 65483
+Description: RAID Level 10 (Mirroring+Striping) driver module (raid10.ko)
+
+Package: kmod-md-raid456
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-lib-crc32c, kmod-lib-raid6, kmod-lib-xor, kmod-md-mod
+Provides: kmod-md-raid456-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 212857
+Description: RAID Level 4,5,6 kernel module (raid456.ko) Includes the following modules required by raid456.ko: xor.ko async_tx.ko async_xor.ko async_memcpy.ko async_pq.ko async_raid5_recov.ko raid6_pq.ko
+
+Package: kmod-mdio-devres
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-libphy
+Provides: kmod-mdio-devres-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 39
+Description: Supports MDIO device registration
+
+Package: kmod-mdio-netlink
+Version: 6.12.122.1.3.1-r2
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-mdio-netlink-any
+Source: feeds/packages/kernel/mdio-netlink
+License: GPL-2.0-only
+URL: https://github.com/wkz/mdio-tools.git
+Maintainer: Damien Mascord <tusker@tusker.org>
+Architecture: aarch64_generic
+Installed-Size: 9679
+Description: mdio-netlink Linux MDIO netlink kernel module
+
+Package: kmod-media-controller
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-media-controller-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 59951
+Description: Kernel modules for media controller API used to query media devices internal topology and configure it dynamically.
+
+Package: kmod-mii
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-mii-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 53
+Description: MII library
+
+Package: kmod-mmc
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-mmc-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 62
+Description: Kernel support for MMC/SD cards
+
+Package: kmod-mpls
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-iptunnel
+Provides: kmod-mpls-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 54904
+Description: Kernel support for MPLS
+
+Package: kmod-mppe
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-arc4, kmod-crypto-ecb, kmod-crypto-sha1, kmod-ppp
+Provides: kmod-mppe-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 10735
+Description: Kernel modules for Microsoft PPP compression/encryption
+
+Package: kmod-mt7601u
+Version: 6.12.122.6.18.67-r2
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-mac80211, kmod-usb-core, mt7601u-firmware
+Provides: kmod-mt7601u-any
+Source: feeds/base/kernel/mac80211
+License: GPL-2.0-only
+URL: https://wireless.wiki.kernel.org/
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 88128
+Description: MT7601U-based USB dongles Wireless Driver
+
+Package: kmod-nat46
+Version: 6.12.122.2026.12.14~14efd846-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nf-conntrack6
+Provides: kmod-nat46-any
+Source: feeds/base/kernel/nat46
+License: GPL-2.0
+Maintainer: Hans Dedecker <dedeckeh@gmail.com>
+Architecture: aarch64_generic
+Installed-Size: 47509
+Description: Stateless NAT46 translation kernel module
+
+Package: kmod-nbd
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-nbd-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 54183
+Description: Kernel module for network block device support
+
+Package: kmod-net-selftests
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-libphy
+Provides: kmod-net-selftests-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 42
+Description: Kernel modules for the generic selftest support
+
+Package: kmod-netatop
+Version: 6.12.122.3.1-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-netatop-any
+Source: feeds/packages/admin/netatop
+License: GPL-2.0
+URL: https://www.atoptool.nl/
+Maintainer: Toni Uhlig <matzeton@googlemail.com>
+Architecture: aarch64_generic
+Installed-Size: 19712
+Description: The optional kernel module netatop can be loaded to gather statistics about the TCP and UDP packets that have been transmitted/received per process and per thread. As soon as atop discovers that this module is active, it shows the columns SNET and RNET in the generic screen for the number of transmitted and received packets per process. When the 'n' key is pressed, it shows detailed counters about the number packets transmitted/received via TCP and UDP, the average sizes of these packets, and the total bandwidth consumed for input and output per process/thread.
+
+Package: kmod-netem
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-sched
+Provides: kmod-netem-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 21617
+Description: Kernel modules for emulating the properties of wide area networks
+
+Package: kmod-netlink-diag
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-netlink-diag-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 7482
+Description: Netlink diag is a module made for use with iproute2's ss utility
+
+Package: kmod-nf-conncount
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nf-conntrack
+Provides: kmod-nf-conncount-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 18391
+Description: Netfilter conncount support
+
+Package: kmod-nf-conntrack
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-nf-conntrack-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 190910
+Description: Netfilter connection tracking
+
+Package: kmod-nf-conntrack-netlink
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nf-conntrack, kmod-nfnetlink
+Provides: kmod-nf-conntrack-netlink-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 47991
+Description: Kernel modules support for a netlink-based connection tracking userspace interface
+
+Package: kmod-nf-conntrack6
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nf-conntrack
+Provides: kmod-nf-conntrack6-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 1
+Description: Netfilter IPv6 connection tracking
+
+Package: kmod-nf-dup-inet
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nf-conntrack, kmod-nf-conntrack6
+Provides: kmod-nf-dup-inet-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 8426
+Description: Netfilter nf_tables dup in ip/ip6/inet family support
+
+Package: kmod-nf-flow
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nf-conntrack
+Provides: kmod-nf-flow-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 45629
+Description: Netfilter flowtable support
+
+Package: kmod-nf-ipt
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-nf-ipt-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 69078
+Description: Iptables core
+
+Package: kmod-nf-ipt6
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nf-ipt, kmod-nf-log6
+Provides: kmod-nf-ipt6-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 23190
+Description: Ip6tables core
+
+Package: kmod-nf-ipvs
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-conntrack, kmod-ipt-core, kmod-lib-crc32c, kmod-nf-conntrack
+Provides: kmod-nf-ipvs-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 285977
+Description: IPVS (IP Virtual Server) implements transport-layer load balancing inside the Linux kernel so called Layer-4 switching.
+
+Package: kmod-nf-log
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-nf-log-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 24715
+Description: Netfilter Logging
+
+Package: kmod-nf-log6
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nf-log
+Provides: kmod-nf-log6-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 1
+Description: Netfilter IPV6 Logging
+
+Package: kmod-nf-nat
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nf-conntrack
+Provides: kmod-nf-nat-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 47557
+Description: Netfilter NAT
+
+Package: kmod-nf-nat6
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nf-conntrack6, kmod-nf-nat
+Provides: kmod-nf-nat6-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 1
+Description: Netfilter IPV6-NAT
+
+Package: kmod-nf-nathelper
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nf-nat
+Provides: kmod-nf-nathelper-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 20222
+Description: Default Netfilter (IPv4) Conntrack and NAT helpers Includes: - ftp
+
+Package: kmod-nf-nathelper-amanda
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-lib-textsearch, kmod-nf-nat
+Provides: kmod-nf-nathelper-amanda-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 14249
+Description: Amanda conntrack and NAT helper
+
+Package: kmod-nf-nathelper-broadcast
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nf-conntrack
+Provides: kmod-nf-nathelper-broadcast-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 3589
+Description: Broadcast conntrack helper
+
+Package: kmod-nf-nathelper-h323
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nf-nat
+Provides: kmod-nf-nathelper-h323-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 64991
+Description: H.323 conntrack and NAT helper
+
+Package: kmod-nf-nathelper-irc
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nf-nat
+Provides: kmod-nf-nathelper-irc-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 17818
+Description: IRC conntrack and NAT helper
+
+Package: kmod-nf-nathelper-netbios
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nf-conntrack, kmod-nf-nathelper-broadcast
+Provides: kmod-nf-nathelper-netbios-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 5021
+Description: NetBIOS NS conntrack helper
+
+Package: kmod-nf-nathelper-pptp
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nf-nat
+Provides: kmod-nf-nathelper-pptp-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 15871
+Description: PPTP conntrack and NAT helper
+
+Package: kmod-nf-nathelper-sane
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nf-conntrack
+Provides: kmod-nf-nathelper-sane-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 9366
+Description: SANE conntrack helper
+
+Package: kmod-nf-nathelper-sip
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nf-nat
+Provides: kmod-nf-nathelper-sip-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 51906
+Description: SIP conntrack and NAT helper
+
+Package: kmod-nf-nathelper-snmp
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-asn1-decoder, kmod-nf-nat, kmod-nf-nathelper-broadcast
+Provides: kmod-nf-nathelper-snmp-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 12771
+Description: SNMP conntrack and NAT helper
+
+Package: kmod-nf-nathelper-tftp
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nf-nat
+Provides: kmod-nf-nathelper-tftp-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 14815
+Description: TFTP conntrack and NAT helper
+
+Package: kmod-nf-reject
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-nf-reject-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 10416
+Description: Netfilter IPv4 reject support
+
+Package: kmod-nf-reject6
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-nf-reject6-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 11513
+Description: Netfilter IPv6 reject support
+
+Package: kmod-nf-socket
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-nf-socket-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 8535
+Description: Netfilter socket lookup support
+
+Package: kmod-nf-tproxy
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-nf-tproxy-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 11511
+Description: Netfilter tproxy support
+
+Package: kmod-nfnetlink
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-nfnetlink-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 18686
+Description: Kernel modules support for a netlink-based userspace interface
+
+Package: kmod-nfnetlink-cthelper
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nf-conntrack-netlink, kmod-nfnetlink, kmod-nfnetlink-queue
+Provides: kmod-nfnetlink-cthelper-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 13457
+Description: Kernel modules support for a netlink-based connection tracking userspace helpers interface
+
+Package: kmod-nfnetlink-cttimeout
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nf-conntrack, kmod-nfnetlink
+Provides: kmod-nfnetlink-cttimeout-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 14868
+Description: Kernel modules support for a netlink-based connection tracking userspace timeout interface Requires CONFIG_NF_CONNTRACK_TIMEOUT (only enabled for non-small flash devices)
+
+Package: kmod-nfnetlink-log
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nfnetlink
+Provides: kmod-nfnetlink-log-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 19938
+Description: Kernel modules support for logging packets via NFNETLINK Includes: - NFLOG
+
+Package: kmod-nfnetlink-queue
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nfnetlink
+Provides: kmod-nfnetlink-queue-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 29184
+Description: Kernel modules support for queueing packets via NFNETLINK Includes: - NFQUEUE
+
+Package: kmod-nft-bridge
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nft-core
+Provides: kmod-nft-bridge-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 22017
+Description: Netfilter nf_tables bridge table support
+
+Package: kmod-nft-compat
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nf-ipt, kmod-nft-core
+Provides: kmod-nft-compat-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 15321
+Description: Netfilter nf_tables compat support
+
+Package: kmod-nft-connlimit
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nf-conncount, kmod-nft-core
+Provides: kmod-nft-connlimit-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 7466
+Description: Netfilter nf_tables connlimit support
+
+Package: kmod-nft-core
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-lib-crc32c, kmod-nf-conntrack6, kmod-nf-log, kmod-nf-log6, kmod-nf-nat, kmod-nf-reject, kmod-nf-reject6, kmod-nfnetlink
+Provides: kmod-nft-core-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 378720
+Description: Kernel module support for nftables
+
+Package: kmod-nft-dup-inet
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nf-dup-inet, kmod-nft-core
+Provides: kmod-nft-dup-inet-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 10298
+Description: Netfilter nf_tables dup in ip/ip6/inet family support
+
+Package: kmod-nft-fib
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nft-core
+Provides: kmod-nft-fib-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 27849
+Description: Netfilter nf_tables fib support
+
+Package: kmod-nft-nat
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nf-nat, kmod-nft-core
+Provides: kmod-nft-nat-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 21520
+Description: Netfilter nf_tables NAT support
+
+Package: kmod-nft-netdev
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nft-core
+Provides: kmod-nft-netdev-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 18110
+Description: Netfilter nf_tables netdev support
+
+Package: kmod-nft-offload
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nf-flow, kmod-nft-nat
+Provides: kmod-nft-offload-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 15533
+Description: Netfilter nf_tables routing/NAT offload support
+
+Package: kmod-nft-queue
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nfnetlink-queue, kmod-nft-core
+Provides: kmod-nft-queue-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 7406
+Description: Netfilter nf_tables queue support
+
+Package: kmod-nft-socket
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nf-socket, kmod-nft-core
+Provides: kmod-nft-socket-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 7857
+Description: Netfilter nf_tables socket support
+
+Package: kmod-nft-tproxy
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nf-conntrack, kmod-nf-tproxy, kmod-nft-core
+Provides: kmod-nft-tproxy-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 8569
+Description: Netfilter nf_tables tproxy support
+
+Package: kmod-nft-xfrm
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nft-core
+Provides: kmod-nft-xfrm-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 6595
+Description: Netfilter nf_tables xfrm support (ipsec)
+
+Package: kmod-nls-base
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-nls-base-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 1
+Description: Kernel module for NLS (Native Language Support)
+
+Package: kmod-nls-cp1250
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nls-base
+Provides: kmod-nls-cp1250-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 8964
+Description: Kernel module for NLS Codepage 1250 (Eastern Europe)
+
+Package: kmod-nls-cp1251
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nls-base
+Provides: kmod-nls-cp1251-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 8684
+Description: Kernel module for NLS Codepage 1251 (Russian)
+
+Package: kmod-nls-cp437
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nls-base
+Provides: kmod-nls-cp437-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 38
+Description: Kernel module for NLS Codepage 437 (United States, Canada)
+
+Package: kmod-nls-cp775
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nls-base
+Provides: kmod-nls-cp775-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 8961
+Description: Kernel module for NLS Codepage 775 (Baltic Rim)
+
+Package: kmod-nls-cp850
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nls-base
+Provides: kmod-nls-cp850-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 8681
+Description: Kernel module for NLS Codepage 850 (Europe)
+
+Package: kmod-nls-cp852
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nls-base
+Provides: kmod-nls-cp852-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 8681
+Description: Kernel module for NLS Codepage 852 (Europe)
+
+Package: kmod-nls-cp862
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nls-base
+Provides: kmod-nls-cp862-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 9801
+Description: Kernel module for NLS Codepage 862 (Hebrew)
+
+Package: kmod-nls-cp864
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nls-base
+Provides: kmod-nls-cp864-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 9241
+Description: Kernel module for NLS Codepage 864 (Arabic)
+
+Package: kmod-nls-cp866
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nls-base
+Provides: kmod-nls-cp866-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 8961
+Description: Kernel module for NLS Codepage 866 (Cyrillic)
+
+Package: kmod-nls-cp932
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nls-base
+Provides: kmod-nls-cp932-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 94936
+Description: Kernel module for NLS Codepage 932 (Japanese)
+
+Package: kmod-nls-cp936
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nls-base
+Provides: kmod-nls-cp936-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 132161
+Description: Kernel module for NLS Codepage 936 (Simplified Chinese)
+
+Package: kmod-nls-cp950
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nls-base
+Provides: kmod-nls-cp950-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 108961
+Description: Kernel module for NLS Codepage 950 (Traditional Chinese)
+
+Package: kmod-nls-iso8859-1
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nls-base
+Provides: kmod-nls-iso8859-1-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 46
+Description: Kernel module for NLS ISO 8859-1 (Latin 1)
+
+Package: kmod-nls-iso8859-13
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nls-base
+Provides: kmod-nls-iso8859-13-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 8432
+Description: Kernel module for NLS ISO 8859-13 (Latin 7; Baltic)
+
+Package: kmod-nls-iso8859-15
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nls-base
+Provides: kmod-nls-iso8859-15-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 8432
+Description: Kernel module for NLS ISO 8859-15 (Latin 9)
+
+Package: kmod-nls-iso8859-2
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nls-base
+Provides: kmod-nls-iso8859-2-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 8429
+Description: Kernel module for NLS ISO 8859-2 (Latin 2)
+
+Package: kmod-nls-iso8859-6
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nls-base
+Provides: kmod-nls-iso8859-6-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 8149
+Description: Kernel module for NLS ISO 8859-6 (Arabic)
+
+Package: kmod-nls-iso8859-8
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nls-base
+Provides: kmod-nls-iso8859-8-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 9311
+Description: Kernel module for Hebrew charsets (ISO-8859-8, CP1255)
+
+Package: kmod-nls-koi8r
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nls-base
+Provides: kmod-nls-koi8r-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 8963
+Description: Kernel module for NLS KOI8-R (Russian)
+
+Package: kmod-nls-ucs2-utils
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nls-base
+Provides: kmod-nls-ucs2-utils-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 4616
+Description: UCS-2 common library
+
+Package: kmod-nls-utf8
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nls-base
+Provides: kmod-nls-utf8-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 4470
+Description: Kernel module for NLS UTF-8
+
+Package: kmod-nsh
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-nsh-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 6935
+Description: Network Service Header is an implementation of Service Function Chaining (RFC 7665). Requires kernel 4.14 or newer
+
+Package: kmod-oid-registry
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-oid-registry-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 44
+Description: Object identifier registry
+
+Package: kmod-openvswitch
+Version: 6.12.122.2.17.9-r2
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-conntrack-extra, kmod-lib-crc32c, kmod-mpls, kmod-nf-conntrack, kmod-nf-conntrack6, kmod-nf-nat, kmod-nf-nat6, kmod-nsh, kmod-sched-act-sample
+Provides: kmod-openvswitch-any
+Source: feeds/packages/net/openvswitch
+License: Apache-2.0
+Maintainer: Yousong Zhou <yszhou4tech@gmail.com>
+Architecture: aarch64_generic
+Installed-Size: 196452
+Description: Open vSwitch kernel datapath (upstream)
+
+Package: kmod-ovpn-backports
+Version: 6.12.122.7.3.0.2026111400-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-chacha20poly1305, kmod-crypto-lib-chacha20, kmod-crypto-lib-poly1305, kmod-udptunnel4, kmod-udptunnel6
+Provides: kmod-ovpn-backports-any
+Source: feeds/packages/kernel/ovpn-dco
+License: GPL-2.0-only
+Maintainer: Jianhui Zhao <zhaojh329@gmail.com>
+Architecture: aarch64_generic
+Installed-Size: 96324
+Description: This module enhances the performance of the OpenVPN userspace software by offloading the data channel processing to kernelspace.
+
+Package: kmod-packet-diag
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-packet-diag-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 7434
+Description: Packet sockets monitoring interface
+
+Package: kmod-phy-ax88796b
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-libphy
+Provides: kmod-phy-ax88796b-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 6927
+Description: Currently supports the Asix Electronics PHY found in the X-Surf 100 AX88796B package.
+
+Package: kmod-phy-microchip
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-libphy
+Provides: kmod-phy-microchip-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 11410
+Description: Supports the LAN88XX PHYs.
+
+Package: kmod-phy-smsc
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-lib-crc16, kmod-libphy
+Provides: kmod-phy-smsc-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 17795
+Description: Currently supports the LAN83C185, LAN8187 and LAN8700 PHYs
+
+Package: kmod-phylink
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-libphy
+Provides: kmod-phylink-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 64730
+Description: Model for MAC to optional PHY connection
+
+Package: kmod-ppp
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-lib-crc-ccitt, kmod-slhc
+Provides: kmod-ppp-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 74005
+Description: Kernel modules for PPP support
+
+Package: kmod-pppoa
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-atm, kmod-ppp
+Provides: kmod-pppoa-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 9289
+Description: Kernel modules for PPPoA (PPP over ATM) support
+
+Package: kmod-pppoe
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ppp, kmod-pppox
+Provides: kmod-pppoe-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 23250
+Description: Kernel module for PPPoE (PPP over Ethernet) support
+
+Package: kmod-pppol2tp
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-l2tp, kmod-ppp, kmod-pppox
+Provides: kmod-pppol2tp-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 25267
+Description: Kernel modules for PPPoL2TP (PPP over L2TP) support
+
+Package: kmod-pppox
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ppp
+Provides: kmod-pppox-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 7751
+Description: Kernel helper module for PPPoE and PPTP support
+
+Package: kmod-pps
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-pps-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 58
+Description: PPS (Pulse Per Second) is a special pulse provided by some GPS antennae. Userland can use it to get a high-precision time reference.
+
+Package: kmod-pps-gpio
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-pps
+Provides: kmod-pps-gpio-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 8614
+Description: Support for a PPS source using GPIO. To be useful you must also register a platform device specifying the GPIO pin and other options, usually in your board setup.
+
+Package: kmod-pptp
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-gre, kmod-ppp, kmod-pppox
+Provides: kmod-pptp-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 15551
+Description: PPtP support
+
+Package: kmod-ptp
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-pps
+Provides: kmod-ptp-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 53
+Description: The IEEE 1588 standard defines a method to precisely synchronize distributed clocks over Ethernet networks.
+
+Package: kmod-qcom-rproc
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-qcom-rproc-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 28111
+Description: Support for loading remoteprocs in some Qualcomm chipsets
+
+Package: kmod-qcom-rproc-modem
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-qcom-rproc, kmod-wwan
+Provides: kmod-qcom-rproc-modem-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 65114
+Description: Firmware loading and control for the modem remoteproc.
+
+Package: kmod-qcom-rproc-wcnss
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-qcom-rproc
+Provides: kmod-qcom-rproc-wcnss-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 21914
+Description: Firmware loading and control for the WCNSS remoteproc
+
+Package: kmod-random-core
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-random-core-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 21314
+Description: Kernel module for the HW random number generator core infrastructure
+
+Package: kmod-regmap-core
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-regmap-core-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 1
+Description: Generic register map support
+
+Package: kmod-regulator-userspace-consumer
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-regulator-userspace-consumer-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 8730
+Description: There are some classes of devices that are controlled entirely from user space. Userspace consumer driver provides ability to control power supplies for such devices.
+
+Package: kmod-rpm-master-stats
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-rpm-master-stats-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 9402
+Description: Per-subsystem RPM sleep/wake counters read from the RPM message RAM, exposed as /sys/kernel/debug/qcom_rpm_master_stats/{APSS,MPSS,PRONTO}. Deliberately NOT autoloaded: the driver ships no MODULE_DEVICE_TABLE ("that's a debugging module, to be loaded manually only"), so load it with `modprobe rpm_master_stats` when you want the counters. Requires the msm8916.dtsi master-stats node (patch 824).
+
+Package: kmod-rpmsg-wwan-ctrl
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-wwan
+Provides: kmod-rpmsg-wwan-ctrl-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 6896
+Description: Driver for RPMSG WWAN Control This exposes all modem control ports like AT, QMI that use RPMSG
+
+Package: kmod-rt2800-lib
+Version: 6.12.122.6.18.67-r2
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-lib-crc-ccitt, kmod-rt2x00-lib
+Provides: kmod-rt2800-lib-any
+Source: feeds/base/kernel/mac80211
+License: GPL-2.0-only
+URL: https://wireless.wiki.kernel.org/
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 143795
+Description: Ralink Drivers for RT2x00 cards (rt2800 LIB)
+
+Package: kmod-rt2800-usb
+Version: 6.12.122.6.18.67-r2
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-lib-crc-ccitt, kmod-rt2800-lib, kmod-rt2x00-usb, rt2800-usb-firmware
+Provides: kmod-rt2800-usb-any
+Source: feeds/base/kernel/mac80211
+License: GPL-2.0-only
+URL: https://wireless.wiki.kernel.org/
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 30871
+Description: Ralink Drivers for RT2x00 cards (RT2870 USB)
+
+Package: kmod-rt2x00-lib
+Version: 6.12.122.6.18.67-r2
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-mac80211
+Provides: kmod-rt2x00-lib-any
+Source: feeds/base/kernel/mac80211
+License: GPL-2.0-only
+URL: https://wireless.wiki.kernel.org/
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 68163
+Description: Ralink Drivers for RT2x00 cards (LIB)
+
+Package: kmod-rt2x00-usb
+Version: 6.12.122.6.18.67-r2
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-rt2x00-lib, kmod-usb-core
+Provides: kmod-rt2x00-usb-any
+Source: feeds/base/kernel/mac80211
+License: GPL-2.0-only
+URL: https://wireless.wiki.kernel.org/
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 20687
+Description: Ralink Drivers for RT2x00 cards (USB)
+
+Package: kmod-rtl8xxxu
+Version: 6.12.122.6.18.67-r2
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-mac80211, kmod-usb-core
+Provides: kmod-rtl8xxxu-any
+Source: feeds/base/kernel/mac80211
+License: GPL-2.0-only
+URL: https://wireless.wiki.kernel.org/
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 282355
+Description: This is an alternative driver for various Realtek RTL8XXX parts written to utilize the Linux mac80211 stack. The driver is known to work with a number of RTL8723AU, RL8188CU, RTL8188RU, RTL8191CU, and RTL8192CU devices This driver is under development and has a limited feature set. In particular it does not yet support 40MHz channels and power management. However it should have a smaller memory footprint than the vendor drivers and benetifs from the in kernel mac80211 stack. It can coexist with drivers from drivers/staging/rtl8723au, drivers/staging/rtl8192u, and drivers/net/wireless/rtlwifi, but you will need to control which module you wish to load. RTL8XXXU_UNTESTED is enabled This option enables detection of Realtek 8723/8188/8191/8192 WiFi USB devices which have not been tested directly by the driver author or reported to be working by third parties. Please report your results!
+
+Package: kmod-rxrpc
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-fcrypt, kmod-crypto-hmac, kmod-crypto-manager, kmod-crypto-md5, kmod-crypto-pcbc, kmod-udptunnel4, kmod-udptunnel6
+Provides: kmod-rxrpc-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 176437
+Description: Kernel support for AF_RXRPC; required for AFS client
+
+Package: kmod-sched
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-lib-crc32c, kmod-lib-textsearch, kmod-sched-core
+Provides: kmod-sched-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 199306
+Description: Extra kernel schedulers modules for IP traffic
+
+Package: kmod-sched-act-police
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-sched-core
+Provides: kmod-sched-act-police-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 13903
+Description: Traffic Policing
+
+Package: kmod-sched-act-sample
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-sched-core
+Provides: kmod-sched-act-sample-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 24232
+Description: Packet sampling tc action.
+
+Package: kmod-sched-act-vlan
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-sched-core
+Provides: kmod-sched-act-vlan-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 12673
+Description: Allows to configure rules to push or pop vlan headers.
+
+Package: kmod-sched-bbr
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-sched-bbr-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 11229
+Description: Google's BBR (Bottleneck Bandwidth and Round-trip propagation time) TCP congestion control. Model-based instead of loss-based: it measures the link's bandwidth and RTT and paces packets to match, instead of filling buffers until they drop -- the usual cause of bufferbloat latency spikes on LTE bearers. The image makes BBR the default congestion control via /etc/sysctl.d/10-bbr.conf (net.ipv4.tcp_congestion_control=bbr), which applies at boot because tcp_bbr is autoloaded. Override per-destination with `ip route change ... congctl bbr`. The module itself is already built by the target kernel config (CONFIG_TCP_CONG_BBR=m); this package only ships it in the feed.
+
+Package: kmod-sched-bpf
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-sched-bpf-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 29078
+Description: Traffic shaper support for Berkeley Packet Filter
+
+Package: kmod-sched-cake
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-sched-core
+Provides: kmod-sched-cake-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 38549
+Description: Common Applications Kept Enhanced fq_codel/blue derived shaper
+
+Package: kmod-sched-connmark
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-conntrack-extra, kmod-ipt-core, kmod-sched-core
+Provides: kmod-sched-connmark-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 10580
+Description: Traffic shaper conntrack mark support
+
+Package: kmod-sched-core
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-sched-core-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 240045
+Description: Core kernel scheduler support for IP traffic
+
+Package: kmod-sched-ctinfo
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-conntrack-extra, kmod-ipt-core, kmod-sched-core
+Provides: kmod-sched-ctinfo-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 12526
+Description: Traffic shaper ctinfo support
+
+Package: kmod-sched-drr
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-sched-core
+Provides: kmod-sched-drr-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 17314
+Description: DRR algorithm Configuration
+
+Package: kmod-sched-flower
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-sched-core
+Provides: kmod-sched-flower-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 62123
+Description: Allows to classify packets based on a configurable combination of packet keys and masks.
+
+Package: kmod-sched-fq-pie
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-sched-core, kmod-sched-pie
+Provides: kmod-sched-fq-pie-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 15099
+Description: A queuing discipline that combines Flow Queuing with the PIE AQM.
+
+Package: kmod-sched-ipset
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipt-ipset, kmod-sched-core
+Provides: kmod-sched-ipset-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 6009
+Description: Traffic shaper ipset support
+
+Package: kmod-sched-mqprio
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-sched-core, kmod-sched-mqprio-common
+Provides: kmod-sched-mqprio-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 15475
+Description: This scheduler allows QOS to be offloaded on NICs that have support for offloading QOS schedulers.
+
+Package: kmod-sched-mqprio-common
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-sched-mqprio-common-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 5784
+Description: Common library for manipulating mqprio queue configurations
+
+Package: kmod-sched-pie
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-sched-core
+Provides: kmod-sched-pie-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 13610
+Description: A control theoretic active queue management scheme.
+
+Package: kmod-sched-prio
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-sched-core
+Provides: kmod-sched-prio-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 12837
+Description: PRIO algorithm Configuration
+
+Package: kmod-sched-red
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-sched-core
+Provides: kmod-sched-red-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 16794
+Description: Random Early Detection (RED) algorithm Configuration
+
+Package: kmod-sched-skbprio
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-sched-core
+Provides: kmod-sched-skbprio-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 7238
+Description: SKB priority queue scheduler (SKBPRIO)
+
+Package: kmod-scsi-core
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-scsi-core-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 89
+Description: SCSI device support
+
+Package: kmod-sctp
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-hmac, kmod-crypto-md5, kmod-lib-crc32c, kmod-udptunnel4, kmod-udptunnel6
+Provides: kmod-sctp-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 440714
+Description: Kernel modules for SCTP protocol support
+
+Package: kmod-sit
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-iptunnel, kmod-iptunnel4
+Provides: kmod-sit-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 34351
+Description: Kernel modules for IPv6-in-IPv4 tunnelling
+
+Package: kmod-slhc
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-lib-crc-ccitt
+Provides: kmod-slhc-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 8686
+Description: Serial Line Header Compression
+
+Package: kmod-softdog
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-softdog-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 9346
+Description: Software watchdog driver
+
+Package: kmod-sound-core
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-input-core
+Provides: kmod-sound-core-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 506327
+Description: Kernel modules for sound support
+
+Package: kmod-sound-dummy
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-sound-core
+Provides: kmod-sound-dummy-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 21931
+Description: Dummy sound device for Alsa when no hardware present
+
+Package: kmod-sound-msm8916-voice
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-sound-soc-core
+Provides: kmod-sound-msm8916-voice-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 939624
+Description: Call audio for MSM8916 sticks: the QDSP6 services of the modem firmware (APR), q6voice with the internal BT SCO link of WCNSS, and the in-call record taps / in-call playback for host-side audio (msm8916-ufi-voice.dtsi).
+
+Package: kmod-sound-seq
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-sound-core
+Provides: kmod-sound-seq-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 112447
+Description: Kernel modules for sequencer support
+
+Package: kmod-sound-soc-core
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ac97, kmod-regmap-core, kmod-sound-core
+Provides: kmod-sound-soc-core-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 290724
+Description: SoC sound support
+
+Package: kmod-spi-dev
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-spi-dev-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 20150
+Description: This package contains the user mode SPI device driver
+
+Package: kmod-tcp-hybla
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-tcp-hybla-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 6822
+Description: TCP-Hybla is a sender-side only change that eliminates penalization of long-RTT, large-bandwidth connections, like when satellite legs are involved, especially when sharing a common bottleneck with normal terrestrial connections.
+
+Package: kmod-tcp-scalable
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-tcp-scalable-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 4447
+Description: Scalable TCP is a sender-side only change to TCP which uses a MIMD congestion control algorithm which has some nice scaling properties, though is known to have fairness issues. See http://www.deneholme.net/tom/scalable/
+
+Package: kmod-team
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-team-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 51863
+Description: Ethernet team driver
+
+Package: kmod-team-mode-activebackup
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-team
+Provides: kmod-team-mode-activebackup-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 5325
+Description: Active-backup mode support
+
+Package: kmod-team-mode-broadcast
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-team
+Provides: kmod-team-mode-broadcast-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 4868
+Description: Broadcast mode support
+
+Package: kmod-team-mode-loadbalance
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-team
+Provides: kmod-team-mode-loadbalance-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 12274
+Description: Load-balance mode support
+
+Package: kmod-team-mode-random
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-team
+Provides: kmod-team-mode-random-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 4851
+Description: Random mode support
+
+Package: kmod-team-mode-roundrobin
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-team
+Provides: kmod-team-mode-roundrobin-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 4815
+Description: Round-robin mode support
+
+Package: kmod-tls
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-tls-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 98828
+Description: Kernel module for in-kernel TLS protocol support and hw offload (to supported interfaces). This allows symmetric encryption handling of the TLS protocol to be done in-kernel and it's HW offload when available.
+
+Package: kmod-tpm
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-random-core
+Provides: kmod-tpm-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 93362
+Description: This enables TPM Hardware Support.
+
+Package: kmod-tun
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-tun-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 70943
+Description: Kernel support for the TUN/TAP tunneling device
+
+Package: kmod-udptunnel4
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-udptunnel4-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 25812
+Description: IPv4 UDP tunneling support
+
+Package: kmod-udptunnel6
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-udptunnel6-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 8060
+Description: IPv6 UDP tunneling support
+
+Package: kmod-unix-diag
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-unix-diag-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 8358
+Description: UNIX socket monitoring interface
+
+Package: kmod-usb-acm
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-usb-core
+Provides: kmod-usb-acm-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 34440
+Description: Kernel support for USB ACM devices (modems/isdn controllers)
+
+Package: kmod-usb-audio
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-media-controller, kmod-sound-core, kmod-usb-core
+Provides: kmod-usb-audio-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 460191
+Description: Kernel support for USB audio devices
+
+Package: kmod-usb-common
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-usb-common-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 74
+Description: USB common
+
+Package: kmod-usb-core
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nls-base, kmod-usb-common
+Provides: kmod-usb-core-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 67
+Description: Kernel support for USB
+
+Package: kmod-usb-gadget
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-nls-base, kmod-usb-common
+Provides: kmod-usb-gadget-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 72
+Description: Kernel support for USB Gadget mode
+
+Package: kmod-usb-gadget-eth
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-usb-gadget, kmod-usb-lib-composite
+Provides: kmod-usb-gadget-eth-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 12444
+Description: Kernel support for USB Ethernet Gadget
+
+Package: kmod-usb-gadget-mass-storage
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-usb-gadget, kmod-usb-lib-composite
+Provides: kmod-usb-gadget-mass-storage-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 11397
+Description: Kernel support for USB Gadget Mass Storage
+
+Package: kmod-usb-gadget-ncm
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-usb-gadget, kmod-usb-gadget-eth, kmod-usb-lib-composite
+Provides: kmod-usb-gadget-ncm-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 9578
+Description: Kernel support for USB Network Control Model (NCM) Gadget
+
+Package: kmod-usb-gadget-serial
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-usb-gadget, kmod-usb-lib-composite
+Provides: kmod-usb-gadget-serial-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 10568
+Description: Kernel support for USB Serial Gadget.
+
+Package: kmod-usb-hid
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-hid, kmod-hid-generic, kmod-input-evdev, kmod-usb-core
+Provides: kmod-usb-hid-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 43942
+Description: Kernel support for USB HID devices such as keyboards and mice
+
+Package: kmod-usb-ledtrig-usbport
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-usb-core
+Provides: kmod-usb-ledtrig-usbport-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 9311
+Description: This driver allows LEDs to be controlled by USB events. Enabling this trigger allows specifying list of USB ports that should turn on LED when some USB device gets connected. If possible it should be prefered over similar ledtrig-usbdev.
+
+Package: kmod-usb-lib-composite
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-fs-configfs, kmod-usb-gadget
+Provides: kmod-usb-lib-composite-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 49
+Description: Lib Composite
+
+Package: kmod-usb-net
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-mii, kmod-usb-core
+Provides: kmod-usb-net-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 44518
+Description: Kernel modules for USB-to-Ethernet convertors
+
+Package: kmod-usb-net-aqc111
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-usb-net
+Provides: kmod-usb-net-aqc111-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 27733
+Description: Support for USB-to-Ethernet Aquantia AQtion 5/2.5GbE
+
+Package: kmod-usb-net-asix
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-libphy, kmod-mdio-devres, kmod-net-selftests, kmod-phy-ax88796b, kmod-phylink, kmod-usb-net
+Provides: kmod-usb-net-asix-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 52247
+Description: Kernel module for USB-to-Ethernet Asix convertors
+
+Package: kmod-usb-net-asix-ax88179
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-libphy, kmod-usb-net
+Provides: kmod-usb-net-asix-ax88179-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 27895
+Description: Kernel module for USB-to-Ethernet ASIX AX88179 based USB 3.0/2.0 to Gigabit Ethernet adapters.
+
+Package: kmod-usb-net-cdc-eem
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-usb-net
+Provides: kmod-usb-net-cdc-eem-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 7760
+Description: Kernel support for USB CDC EEM
+
+Package: kmod-usb-net-cdc-ether
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-usb-net
+Provides: kmod-usb-net-cdc-ether-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 15390
+Description: Kernel support for USB CDC Ethernet devices
+
+Package: kmod-usb-net-cdc-mbim
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-usb-net, kmod-usb-net-cdc-ncm, kmod-usb-wdm
+Provides: kmod-usb-net-cdc-mbim-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 13579
+Description: Kernel module for CDC MBIM (Mobile Broadband Interface Model) devices
+
+Package: kmod-usb-net-cdc-ncm
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-usb-net, kmod-usb-net-cdc-ether
+Provides: kmod-usb-net-cdc-ncm-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 34048
+Description: Kernel support for CDC NCM connections
+
+Package: kmod-usb-net-cdc-subset
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-usb-net
+Provides: kmod-usb-net-cdc-subset-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 7001
+Description: Kernel support for Simple USB Network Links (CDC Ethernet subset)
+
+Package: kmod-usb-net-dm9601-ether
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-usb-net
+Provides: kmod-usb-net-dm9601-ether-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 14715
+Description: Kernel support for USB DM9601 devices
+
+Package: kmod-usb-net-hso
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-usb-net
+Provides: kmod-usb-net-hso-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 53292
+Description: Kernel module for Option USB High Speed Mobile Devices
+
+Package: kmod-usb-net-huawei-cdc-ncm
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-usb-net, kmod-usb-net-cdc-ncm, kmod-usb-wdm
+Provides: kmod-usb-net-huawei-cdc-ncm-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 6933
+Description: Kernel support for Huawei CDC NCM connections
+
+Package: kmod-usb-net-lan78xx
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-fixed-phy, kmod-phy-microchip, kmod-usb-net
+Provides: kmod-usb-net-lan78xx-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 61176
+Description: Kernel module for Microchip LAN78XX based USB 2 & USB 3 10/100/1000 Ethernet adapters.
+
+Package: kmod-usb-net-mcs7830
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-usb-net
+Provides: kmod-usb-net-mcs7830-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 12424
+Description: Kernel module for USB-to-Ethernet MCS7830 convertors
+
+Package: kmod-usb-net-pegasus
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-usb-net
+Provides: kmod-usb-net-pegasus-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 32744
+Description: Kernel module for USB-to-Ethernet Pegasus convertors
+
+Package: kmod-usb-net-qmi-wwan
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-usb-net, kmod-usb-wdm
+Provides: kmod-usb-net-qmi-wwan-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 44739
+Description: QMI WWAN driver for Qualcomm MSM based 3G and LTE modems
+
+Package: kmod-usb-net-rndis
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-usb-net, kmod-usb-net-cdc-ether
+Provides: kmod-usb-net-rndis-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 15572
+Description: Kernel support for RNDIS connections
+
+Package: kmod-usb-net-rtl8150
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-usb-net
+Provides: kmod-usb-net-rtl8150-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 39
+Description: Kernel module for USB-to-Ethernet Realtek 8150 convertors
+
+Package: kmod-usb-net-rtl8152
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-sha256, kmod-libphy, kmod-mii, kmod-usb-core, r8152-firmware
+Provides: kmod-usb-net-rtl8152-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 37
+Description: Kernel module for USB-to-Ethernet Realtek 8152 USB2.0/3.0 convertors
+
+Package: kmod-usb-net-sierrawireless
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-usb-net
+Provides: kmod-usb-net-sierrawireless-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 17773
+Description: Kernel support for Sierra Wireless devices
+
+Package: kmod-usb-net-smsc75xx
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-lib-crc16, kmod-libphy, kmod-usb-net
+Provides: kmod-usb-net-smsc75xx-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 40763
+Description: Kernel module for SMSC LAN75XX based devices
+
+Package: kmod-usb-net-smsc95xx
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-lib-crc16, kmod-libphy, kmod-net-selftests, kmod-phy-smsc, kmod-usb-net
+Provides: kmod-usb-net-smsc95xx-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 34699
+Description: Kernel module for SMSC LAN95XX based devices
+
+Package: kmod-usb-net-sr9700
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-usb-net
+Provides: kmod-usb-net-sr9700-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 12693
+Description: Kernel module for CoreChip-sz SR9700 based USB 1.1 10/100 ethernet devices
+
+Package: kmod-usb-printer
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-usb-core
+Provides: kmod-usb-printer-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 22416
+Description: Kernel support for USB printers
+
+Package: kmod-usb-serial
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-usb-core
+Provides: kmod-usb-serial-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 48087
+Description: Kernel support for USB-to-Serial converters
+
+Package: kmod-usb-serial-ch341
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-usb-serial
+Provides: kmod-usb-serial-ch341-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 14117
+Description: Kernel support for Winchiphead CH341 USB-to-Serial converters
+
+Package: kmod-usb-serial-ch348
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-usb-serial
+Provides: kmod-usb-serial-ch348-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 13397
+Description: Kernel support for Winchiphead CH348 USB-to-8x-Serial converters
+
+Package: kmod-usb-serial-cp210x
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-usb-serial
+Provides: kmod-usb-serial-cp210x-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 24472
+Description: Kernel support for Silicon Labs cp210x USB-to-Serial converters
+
+Package: kmod-usb-serial-ftdi
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-usb-serial
+Provides: kmod-usb-serial-ftdi-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 53354
+Description: Kernel support for FTDI USB-to-Serial converters
+
+Package: kmod-usb-serial-option
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-usb-serial, kmod-usb-serial-wwan
+Provides: kmod-usb-serial-option-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 58512
+Description: Kernel support for Option HSDPA modems
+
+Package: kmod-usb-serial-pl2303
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-usb-serial
+Provides: kmod-usb-serial-pl2303-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 18160
+Description: Kernel support for Prolific PL2303 USB-to-Serial converters
+
+Package: kmod-usb-serial-qualcomm
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-usb-serial, kmod-usb-serial-wwan
+Provides: kmod-usb-serial-qualcomm-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 11990
+Description: Kernel support for Qualcomm USB Serial devices (Gobi)
+
+Package: kmod-usb-serial-simple
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-usb-serial
+Provides: kmod-usb-serial-simple-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 16198
+Description: Kernel support for "very simple devices". Specifically, it supports: - Suunto ANT+ USB device. - Medtronic CareLink USB device (3.18) - Fundamental Software dongle. - Google USB serial devices (3.19) - HP4x calculators - a number of Motorola phones - Novatel Wireless GPS receivers (3.18) - Siemens USB/MPI adapter. - ViVOtech ViVOpay USB device. - Infineon Modem Flashloader USB interface - ZIO Motherboard USB serial interface
+
+Package: kmod-usb-serial-wwan
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-usb-serial
+Provides: kmod-usb-serial-wwan-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 14314
+Description: Kernel support for USB GSM and CDMA modems
+
+Package: kmod-usb-storage
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-scsi-core, kmod-usb-core
+Provides: kmod-usb-storage-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 71
+Description: Kernel support for USB Mass Storage devices
+
+Package: kmod-usb-storage-extras
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-usb-storage
+Provides: kmod-usb-storage-extras-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 115278
+Description: Say Y here if you want to have some more drivers, such as for SmartMedia card readers
+
+Package: kmod-usb-storage-uas
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-usb-storage
+Provides: kmod-usb-storage-uas-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 26148
+Description: Say Y here if you want to include support for USB Attached SCSI (UAS/UASP), a higher performance protocol available on many newer USB 3.0 storage devices
+
+Package: kmod-usb-wdm
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-usb-core
+Provides: kmod-usb-wdm-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 24040
+Description: USB Wireless Device Management support
+
+Package: kmod-usbip
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-usb-core
+Provides: kmod-usbip-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 16684
+Description: USB-over-IP kernel support
+
+Package: kmod-usbip-client
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-usb-core, kmod-usbip
+Provides: kmod-usbip-client-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 41047
+Description: USB-over-IP client driver
+
+Package: kmod-usbip-server
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-usb-core, kmod-usbip
+Provides: kmod-usbip-server-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 33387
+Description: USB-over-IP host driver
+
+Package: kmod-veth
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-veth-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 31874
+Description: This device is a local ethernet tunnel. Devices are created in pairs. When one end receives the packet it appears on its pair and vice versa.
+
+Package: kmod-video-core
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-i2c-core, kmod-media-controller
+Provides: kmod-video-core-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 319968
+Description: Kernel modules for Video4Linux support
+
+Package: kmod-video-dma-contig
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-video-core, kmod-video-videobuf2
+Provides: kmod-video-dma-contig-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 16550
+Description: Video DMA support Contig
+
+Package: kmod-video-mem2mem
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-video-core, kmod-video-videobuf2
+Provides: kmod-video-mem2mem-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 42363
+Description: Memory 2 memory device support
+
+Package: kmod-video-qcom-venus
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-qcom-rproc, kmod-video-core, kmod-video-dma-contig, kmod-video-mem2mem, qcom-venus-firmware
+Provides: kmod-video-qcom-venus-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 210521
+Description: V4L2 memory-to-memory hardware video encoding and decoding on Qualcomm SoCs. Includes the required MSM8916 Venus 1.8 firmware dependency.
+
+Package: kmod-video-videobuf2
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-dma-buf, kmod-video-core
+Provides: kmod-video-videobuf2-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 121537
+Description: Kernel modules that implements three basic types of media buffers.
+
+Package: kmod-vxlan
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-iptunnel, kmod-udptunnel4, kmod-udptunnel6
+Provides: kmod-vxlan-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 137077
+Description: Kernel module for supporting VXLAN in the Kernel. Requires Kernel 3.12 or newer.
+
+Package: kmod-wcn36xx
+Version: 6.12.122.6.18.67-r2
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ath, kmod-qcom-rproc-wcnss
+Provides: kmod-wcn36xx-any
+Source: feeds/base/kernel/mac80211
+License: GPL-2.0-only
+URL: https://wireless.wiki.kernel.org/en/users/drivers/wcn36xx
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 144608
+Description: This module adds support for Qualcomm Atheros WCN3660/3680 Wireless blocks in some Qualcomm SoCs
+
+Package: kmod-wireguard
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-crypto-lib-chacha20poly1305, kmod-crypto-lib-curve25519, kmod-udptunnel4, kmod-udptunnel6
+Provides: kmod-wireguard-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 96758
+Description: WireGuard is a novel VPN that runs inside the Linux Kernel and utilizes state-of-the-art cryptography. It aims to be faster, simpler, leaner, and more useful than IPSec, while avoiding the massive headache. It intends to be considerably more performant than OpenVPN. WireGuard is designed as a general purpose VPN for running on embedded interfaces and super computers alike, fit for many different circumstances. It uses UDP.
+
+Package: kmod-wwan
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1
+Provides: kmod-wwan-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 28679
+Description: This driver provides a common framework for WWAN drivers.
+
+Package: kmod-xfrm-interface
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-ipsec4, kmod-ipsec6
+Provides: kmod-xfrm-interface-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 25749
+Description: Kernel module for XFRM interface support
+
+Package: kmod-zram
+Version: 6.12.122-r1
+Depends: kernel=6.12.122~7036bdb5e936c04466719416f9daacca-r1, kmod-lib-lzo
+Provides: kmod-zram-any
+Source: feeds/base/kernel/linux
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 56317
+Description: Compressed RAM block device support
+
+Package: libatomic1
+Version: 14.3.0-r5
+Depends: libgcc1
+Provides: libatomic, libatomic-any
+Source: feeds/base/libs/toolchain
+License: GPL-3.0-with-GCC-exception
+URL: http://gcc.gnu.org/
+ABIVersion: 1
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 65583
+Description: Atomic support library
+
+Package: libc
+Version: 1.2.5-r5
+Depends: libgcc1
+Provides: libc-any
+Source: feeds/base/libs/toolchain
+License: GPL-3.0-with-GCC-exception
+URL: http://www.musl-libc.org/
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 590904
+Description: C library
+
+Package: libgcc1
+Version: 14.3.0-r5
+Provides: libgcc, libgcc-any
+Source: feeds/base/libs/toolchain
+License: GPL-3.0-with-GCC-exception
+URL: http://gcc.gnu.org/
+ABIVersion: 1
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 131107
+Description: GCC support library
+
+Package: libpthread
+Version: 1.2.5-r5
+Depends: libgcc1
+Provides: libpthread-any
+Source: feeds/base/libs/toolchain
+License: GPL-3.0-with-GCC-exception
+URL: http://www.musl-libc.org/
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 1
+Description: POSIX thread library
+
+Package: librt
+Version: 1.2.5-r5
+Depends: libpthread
+Provides: librt-any
+Source: feeds/base/libs/toolchain
+License: GPL-3.0-with-GCC-exception
+URL: http://www.musl-libc.org/
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 1
+Description: POSIX.1b RealTime extension library
+
+Package: libstdcpp6
+Version: 14.3.0-r5
+Provides: libstdcpp, libstdcpp-any
+Source: feeds/base/libs/toolchain
+License: GPL-3.0-with-GCC-exception
+URL: http://gcc.gnu.org/
+ABIVersion: 6
+Maintainer: Felix Fietkau <nbd@nbd.name>
+Architecture: aarch64_generic
+Installed-Size: 2097632
+Description: GNU Standard C++ Library v3
+
+Package: mtd
+Version: 27
+Depends: libc, libubox20260213
+Provides: mtd-any
+Source: feeds/base/system/mtd
+License: GPL-2.0+
+Architecture: aarch64_generic
+Installed-Size: 24614
+Description: This package contains an utility useful to upgrade from other firmware or older OpenWrt releases.
+

@@ -1,0 +1,28 @@
+{
+  "version": 2,
+  "architecture": "aarch64_generic",
+  "packages": {
+    "asterisk": "23.1.0-r1",
+    "asterisk-app-audiosocket": "23.1.0-r1",
+    "asterisk-bridge-simple": "23.1.0-r1",
+    "asterisk-codec-alaw": "23.1.0-r1",
+    "asterisk-codec-ulaw": "23.1.0-r1",
+    "asterisk-func-shell": "23.1.0-r1",
+    "asterisk-pjsip": "23.1.0-r1",
+    "asterisk-res-audiosocket": "23.1.0-r1",
+    "asterisk-res-http-websocket": "23.1.0-r1",
+    "asterisk-res-pjproject": "23.1.0-r1",
+    "asterisk-res-rtp-asterisk": "23.1.0-r1",
+    "asterisk-res-sorcery": "23.1.0-r1",
+    "asterisk-res-timing-timerfd": "23.1.0-r1",
+    "libpj": "2.15.1-r1",
+    "libpjlib-util": "2.15.1-r1",
+    "libpjmedia": "2.15.1-r1",
+    "libpjnath": "2.15.1-r1",
+    "libpjsip": "2.15.1-r1",
+    "libpjsip-simple": "2.15.1-r1",
+    "libpjsip-ua": "2.15.1-r1",
+    "libpjsua": "2.15.1-r1",
+    "libpjsua2": "2.15.1-r1"
+  }
+}
