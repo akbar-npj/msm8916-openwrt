@@ -2,9 +2,11 @@
 
 > **Status (test branch):** this is the shared-firmware prototype. Board
 > manifests drive runtime profiles, OpenWrt device blocks, the lk2nd control
-> DTB and an ext2/extlinux boot partition. The production `main` branch and
-> per-board release artifacts remain unchanged until this is validated on
-> hardware.
+> DTB and an ext2/extlinux boot partition. Boot path validated on a spare
+> MF601STC_V02 (2026-12-29): Android-to-OpenWrt migration, extlinux DTB
+> selection via `/extlinux/board-id`, runtime MF601 cmdline, EDL boot key
+> GPIO34, recovery partition boot, clean reboot and sysupgrade. Other boards
+> still need hardware validation before release.
 
 ## Why
 
@@ -127,9 +129,9 @@ boards fail closed with a non-zero exit status.
 
 ## Next stages
 
-1. Hardware-validate the ext2/extlinux boot partition, persistent board-id
-   and per-board boot key/failover selection on at least one board with a
-   recovery partition and one batteryless stick.
+1. MF601STC_V02 validated. Validate on one more recovery-key board (for
+   example mf800b-lcd, GPIO23) and one batteryless stick to cover the other
+   boot-key and fastboot-failover paths.
 2. Add hardware probes to lk2nd for boards that share the same stock cmdline
    so the automatic fallback can identify them without a board-id file.
 3. Move `build-all` to a single universal bootfs artifact and shared rootfs,
