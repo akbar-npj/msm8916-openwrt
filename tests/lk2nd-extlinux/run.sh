@@ -131,6 +131,14 @@ else
     bad "sysupgrade tar writes the extlinux bootfs to the boot partition"
 fi
 
+# Every board keeps stock sbl1/rpm; firmware bundles only aboot/hyp/tz.
+if ! grep -Eq 'dragonboard-410c-bootloader-emmc-linux-176/(rpm|sbl1)\.mbn' \
+    "$ROOT/msm89xx/image/generate_firmware.sh"; then
+    ok "firmware bundle omits DragonBoard sbl1/rpm (stock preserved on every board)"
+else
+    bad "firmware bundle omits DragonBoard sbl1/rpm (stock preserved on every board)"
+fi
+
 # The lk2nd patch stack must apply cleanly to the checked-out source when
 # present (developer environment only; CI may not have the download cache).
 LK2ND_SRC="$ROOT/openwrt/dl/msm8916-firmware/lk2nd"

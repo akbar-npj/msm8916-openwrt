@@ -6,8 +6,8 @@
 #    from the selected control DTB node (no per-board compile-time GPIO)
 # 2. The patch stack reads /extlinux/board-id before device matching
 # 3. Board manifests generate the per-board boot-key/failover properties:
-#    MF601 -> EDL GPIO34 + recovery failover; mf800b/mifib-v12 -> recovery
-#    GPIO102; mf800b-lcd -> recovery GPIO23; the rest -> no key, fastboot
+#    every board with a reset button maps it to EDL at runtime (different
+#    GPIOs/polarities per board); jz02 has no software-visible reset button
 # 4. Build system sets BOOT_FAILOVER_COUNT=3
 # 5. generate_firmware.sh builds one universal lk2nd and injects the
 #    generated control DTS instead of per-board compile-time key macros
@@ -45,11 +45,21 @@ check() {
 
 ALL_PATCHES="$(cat "$PATCH_DIR"/*.patch 2>/dev/null)"
 DTS_OUT="$(python3 "$GEN_SCRIPT_OF_BOARDS" lk2nd-dts 2>/dev/null || true)"
-DTS_MF601="$(printf '%s\n' "$DTS_OUT" | sed -n '/^\tmf601stc-v02 {$/,/^\t};$/p')"
-DTS_MF800B_LCD="$(printf '%s\n' "$DTS_OUT" | sed -n '/^\tmf800b-lcd {$/,/^\t};$/p')"
-DTS_MF800B="$(printf '%s\n' "$DTS_OUT" | sed -n '/^\tmf800b {$/,/^\t};$/p')"
-DTS_MIFIB="$(printf '%s\n' "$DTS_OUT" | sed -n '/^\tmifib-v12 {$/,/^\t};$/p')"
-DTS_UFI001B="$(printf '%s\n' "$DTS_OUT" | sed -n '/^\tufi001b {$/,/^\t};$/p')"
+node_dts() { printf '%s\n' "$DTS_OUT" | sed -n "/^\t$1 {$/,/^\t};$/p"; }
+DTS_MF601="$(node_dts mf601stc-v02)"
+DTS_MF800B_LCD="$(node_dts mf800b-lcd)"
+DTS_MF800B="$(node_dts mf800b)"
+DTS_MIFIB="$(node_dts mifib-v12)"
+DTS_UFI001B="$(node_dts ufi001b)"
+DTS_HMUF02="$(node_dts hmuf02v5)"
+DTS_UFI003="$(node_dts ufi003)"
+DTS_JZ0145="$(node_dts jz0145)"
+DTS_UF02="$(node_dts uf02)"
+DTS_UZ801="$(node_dts uz801)"
+DTS_UF896="$(node_dts uf896)"
+DTS_MIFID="$(node_dts mifid)"
+DTS_JZ08C="$(node_dts jz08c-v50)"
+DTS_JZ02="$(node_dts jz02)"
 
 # 1. Runtime patch implementation
 if printf '%s' "$ALL_PATCHES" | grep -q 'lk2nd,boot-key' &&
@@ -85,26 +95,46 @@ else
     check "mf601stc-v02 maps reset button GPIO34 to EDL and failover to recovery" 1
 fi
 
-if printf '%s' "$DTS_MF800B_LCD" | grep -q 'lk2nd,boot-key = "recovery";' &&
+if printf '%s' "$DTS_MF800B_LCD" | grep -q 'lk2nd,boot-key = "edl";' &&
    printf '%s' "$DTS_MF800B_LCD" | grep -q 'lk2nd,boot-key-gpios = <&tlmm 23 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;'; then
-    check "mf800b-lcd maps reset button GPIO23 to recovery" 0
+    check "mf800b-lcd maps reset button GPIO23 to EDL" 0
 else
-    check "mf800b-lcd maps reset button GPIO23 to recovery" 1
+    check "mf800b-lcd maps reset button GPIO23 to EDL" 1
 fi
 
-if printf '%s' "$DTS_MF800B" | grep -q 'lk2nd,boot-key = "recovery";' &&
+if printf '%s' "$DTS_MF800B" | grep -q 'lk2nd,boot-key = "edl";' &&
    printf '%s' "$DTS_MF800B" | grep -q 'lk2nd,boot-key-gpios = <&tlmm 102 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;' &&
-   printf '%s' "$DTS_MIFIB" | grep -q 'lk2nd,boot-key-gpios = <&tlmm 102 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;'; then
-    check "mf800b and mifib-v12 map reset button GPIO102 to recovery" 0
+   printf '%s' "$DTS_MIFIB" | grep -q 'lk2nd,boot-key-gpios = <&tlmm 102 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;' &&
+   printf '%s' "$DTS_MIFID" | grep -q 'lk2nd,boot-key-gpios = <&tlmm 102 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;' &&
+   printf '%s' "$DTS_JZ08C" | grep -q 'lk2nd,boot-key-gpios = <&tlmm 102 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;'; then
+    check "mf800b/mifib-v12/mifid/jz08c-v50 map GPIO102 to EDL" 0
 else
-    check "mf800b and mifib-v12 map reset button GPIO102 to recovery" 1
+    check "mf800b/mifib-v12/mifid/jz08c-v50 map GPIO102 to EDL" 1
 fi
 
-if printf '%s' "$DTS_UFI001B" | grep -q 'lk2nd,boot-key' ||
-   printf '%s' "$DTS_UFI001B" | grep -q 'lk2nd,failover'; then
-    check "ufi001b keeps no boot key and default fastboot failover" 1
+if printf '%s' "$DTS_UFI001B" | grep -q 'lk2nd,boot-key = "edl";' &&
+   printf '%s' "$DTS_UFI001B" | grep -q 'lk2nd,boot-key-gpios = <&tlmm 37 (GPIO_ACTIVE_HIGH | GPIO_PULL_DOWN)>;' &&
+   printf '%s' "$DTS_HMUF02" | grep -q 'lk2nd,boot-key-gpios = <&tlmm 37 (GPIO_ACTIVE_HIGH | GPIO_PULL_DOWN)>;' &&
+   printf '%s' "$DTS_UFI003" | grep -q 'lk2nd,boot-key-gpios = <&tlmm 37 (GPIO_ACTIVE_HIGH | GPIO_PULL_DOWN)>;' &&
+   printf '%s' "$DTS_JZ0145" | grep -q 'lk2nd,boot-key-gpios = <&tlmm 37 (GPIO_ACTIVE_HIGH | GPIO_PULL_DOWN)>;'; then
+    check "GPIO37 active-high reset boards map reset to EDL" 0
 else
-    check "ufi001b keeps no boot key and default fastboot failover" 0
+    check "GPIO37 active-high reset boards map reset to EDL" 1
+fi
+
+if printf '%s' "$DTS_UF02" | grep -q 'lk2nd,boot-key-gpios = <&tlmm 23 (GPIO_ACTIVE_HIGH | GPIO_PULL_DOWN)>;' &&
+   printf '%s' "$DTS_UZ801" | grep -q 'lk2nd,boot-key-gpios = <&tlmm 23 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;' &&
+   printf '%s' "$DTS_UF896" | grep -q 'lk2nd,boot-key-gpios = <&tlmm 35 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;'; then
+    check "uf02, uz801 and uf896 map their reset GPIOs to EDL" 0
+else
+    check "uf02, uz801 and uf896 map their reset GPIOs to EDL" 1
+fi
+
+if printf '%s' "$DTS_JZ02" | grep -q 'lk2nd,boot-key' ||
+   printf '%s' "$DTS_JZ02" | grep -q 'lk2nd,failover'; then
+    check "jz02 (no software-visible reset) keeps no boot key and fastboot failover" 1
+else
+    check "jz02 (no software-visible reset) keeps no boot key and fastboot failover" 0
 fi
 
 if printf '%s' "$DTS_OUT" | grep -q "lk2nd,cmdline = \"earlycon ignore_loglevel panic=5"; then

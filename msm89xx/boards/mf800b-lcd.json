@@ -45,11 +45,11 @@
     "recovery": true
   },
   "boot": {
-    "key_kind": "recovery",
+    "key_kind": "edl",
     "key_gpio": 23,
     "key_active_low": true,
     "failover": "fastboot",
-    "keep_stock_sbl1_rpm": false
+    "keep_stock_sbl1_rpm": true
   },
   "runtime": {
     "lcd_colour_order": "rgb",

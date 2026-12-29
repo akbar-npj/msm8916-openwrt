@@ -240,6 +240,8 @@ def validate_manifest(alias, doc, root, mk, errors, check_mk=True):
             err("boot.failover must be fastboot or recovery")
         if not isinstance(boot["keep_stock_sbl1_rpm"], bool):
             err("boot.keep_stock_sbl1_rpm must be a boolean")
+        elif boot["keep_stock_sbl1_rpm"] is not True:
+            err("boot.keep_stock_sbl1_rpm must be true: all boards keep the unit's stock sbl1 and rpm")
 
     runtime_doc = doc.get("runtime", {})
     if not isinstance(runtime_doc, dict):

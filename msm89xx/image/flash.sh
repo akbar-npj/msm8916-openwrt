@@ -310,18 +310,6 @@ board_token() {
     printf '%s\n' "$base"
 }
 
-# MF601 keeps its stock SBL1 and RPM.  The DragonBoard 410c copies in
-# firmware.zip are required by the other boards, but MF601's early-boot
-# corruption was tied to non-stock bootloader images.  Only tz/hyp/aboot are
-# replaced there; existing sbl1 and rpm are saved and restored untouched.
-# Scoped to MF601 only.
-keeps_stock_sbl1_rpm() {
-    case "${BOARD_TOKEN:-}" in
-        mf601stc-v02|generic-mf601stc-v02) return 0 ;;
-        *) return 1 ;;
-    esac
-}
-
 # Like find_image but silent when absent (the recovery image only exists for
 # boards whose GPT has the 'recovery' partition).
 find_optional_image() {
@@ -463,7 +451,7 @@ extract_firmware() {
     else
         echo "[!] No firmware ZIP found in the current directory"
         echo "=== Qualcomm Firmware Directory (fallback) ==="
-        read -e -r -p "Drag the folder with .mbn files (aboot, hyp, rpm, sbl1, tz): " firmware_dir
+        read -e -r -p "Drag the folder with .mbn files (aboot, hyp, tz): " firmware_dir
         firmware_dir="${firmware_dir//\"/}"
         firmware_dir="${firmware_dir//\'/}"
         firmware_dir="${firmware_dir// /}"
@@ -479,9 +467,6 @@ extract_firmware() {
 verify_mbn() {
     echo "[*] Verifying firmware partitions..."
     local parts=(aboot hyp tz) part missing=false
-    if ! keeps_stock_sbl1_rpm; then
-        parts+=(rpm sbl1)
-    fi
     for part in "${parts[@]}"; do
         if [[ ! -f "$firmware_dir/${part}.mbn" ]]; then
             echo "[-] ${part}.mbn not found"
@@ -637,15 +622,13 @@ describe_saved_unit() { # <dir>
 # untouched. Each read is validated (exit code AND a non-empty file) so a
 # "successful" but empty/truncated read can never slip through to the restore
 # step after the eMMC has been repartitioned.
-# On MF601, capture this unit's stock sbl1/rpm BEFORE rewriting the GPT.  The
-# OpenWrt layout places those partitions at different offsets, so skipping the
-# writes after repartitioning would leave stale data there and the bootloader
-# would fail to start.  The saved copies are written back by flash_bootloader().
-# Other boards keep flashing the DragonBoard sbl1/rpm from firmware.zip.
+# Capture this unit's stock sbl1/rpm BEFORE rewriting the GPT.  The OpenWrt
+# layout places those partitions at different offsets, so skipping the writes
+# after repartitioning would leave stale data there and the bootloader would
+# fail to start.  The saved copies are written back by flash_bootloader().
 backup_stock_bootloader() {
-    keeps_stock_sbl1_rpm || return 0
     echo
-    echo "=== Stock Bootloader Backup (EDL, MF601) ==="
+    echo "=== Stock Bootloader Backup (EDL) ==="
     mkdir -p saved
     local n tmp fsz
     for n in sbl1 rpm; do
@@ -1067,23 +1050,18 @@ flash_bootloader() {
     echo "=== Flashing Bootloader (EDL) ==="
     edl w aboot "$firmware_dir/aboot.mbn" || die "flashing aboot"
     edl w hyp   "$firmware_dir/hyp.mbn"   || die "flashing hyp"
-    if keeps_stock_sbl1_rpm; then
-        local n len fsz
-        for n in rpm sbl1; do
-            [[ -s "saved/$n.bin" ]] || die "missing saved stock $n image (saved/$n.bin); refusing to write the bootloader"
-            len=$(gpt_field "$n" Length)
-            fsz=$(wc -c < "saved/$n.bin")
-            if [[ -n "$len" ]] && (( fsz > 0x$len )); then
-                die "saved/$n.bin is $fsz bytes but the '$n' partition is $((0x$len)) bytes; refusing to write it"
-            fi
-        done
-        echo "[*] MF601: restoring stock sbl1 and rpm saved from this device"
-        edl w rpm   "saved/rpm.bin"  || die "flashing stock rpm"
-        edl w sbl1  "saved/sbl1.bin" || die "flashing stock sbl1"
-    else
-        edl w rpm   "$firmware_dir/rpm.mbn"  || die "flashing rpm"
-        edl w sbl1  "$firmware_dir/sbl1.mbn" || die "flashing sbl1"
-    fi
+    local n len fsz
+    for n in rpm sbl1; do
+        [[ -s "saved/$n.bin" ]] || die "missing saved stock $n image (saved/$n.bin); refusing to write the bootloader"
+        len=$(gpt_field "$n" Length)
+        fsz=$(wc -c < "saved/$n.bin")
+        if [[ -n "$len" ]] && (( fsz > 0x$len )); then
+            die "saved/$n.bin is $fsz bytes but the '$n' partition is $((0x$len)) bytes; refusing to write it"
+        fi
+    done
+    echo "[*] restoring stock sbl1 and rpm saved from this device"
+    edl w rpm   "saved/rpm.bin"  || die "flashing stock rpm"
+    edl w sbl1  "saved/sbl1.bin" || die "flashing stock sbl1"
     edl w tz    "$firmware_dir/tz.mbn"   || die "flashing tz"
 }
 

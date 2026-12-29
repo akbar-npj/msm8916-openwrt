@@ -45,10 +45,10 @@
     "recovery": false
   },
   "boot": {
-    "key_kind": "none",
-    "key_gpio": null,
-    "key_active_low": false,
+    "key_kind": "edl",
+    "key_gpio": 35,
+    "key_active_low": true,
     "failover": "fastboot",
-    "keep_stock_sbl1_rpm": false
+    "keep_stock_sbl1_rpm": true
   }
 }

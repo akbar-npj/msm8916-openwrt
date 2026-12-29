@@ -325,9 +325,11 @@ frozen and re-attached unchanged to every release by the release workflow
 
 `mf800b` and `jz02` also set `GPT_RECOVERY=1` but have **no frozen image
 yet**; those units are not ready to freeze one. `mf601stc-v02` uses the frozen
-recovery image listed above (hardware-verified on 2026-12-27); its stock
-`sbl1`/`rpm` must be preserved by `flash.sh --mode migrate`. The release flasher
-refuses repartitioning without an image for the selected board.
+recovery image listed above (hardware-verified on 2026-12-27). All boards keep
+their unit's stock `sbl1`/`rpm`: `flash.sh --mode migrate` backs them up before
+repartitioning and writes them back; the firmware ZIP supplies only
+`aboot`, `hyp` and `tz`. The release flasher refuses repartitioning without a
+recovery image for the selected board when its GPT has a recovery partition.
 
 **`jz0145` — read this before trusting its row.** The 2026-11-11 build that was
 verified on hardware (11 921 408 bytes, `22c7ce0d…`) was never published: the
@@ -586,61 +588,56 @@ verified on mifib-v12: 20 s hold from the running system, then recovery at
 `192.168.10.1` with USB **and** WiFi working and `reboot-edl` available.
 
 The entry therefore comes from the bootloader's hard-reboot-reason handling
-(the PON reason of a power-key reset), not from the recovery-key patch: the
-shipped aboot contains the failover code but **no** `recovery key pressed`
-string, i.e. `RECOVERY_KEY_GPIO` was never compiled into it. That is also why
-the GPIO102 key is **not needed** on mifib-v12 - it stays in the tree for
-mf800b and for anyone who wants a shorter hold than 20 s (enabling it means
-reflashing `aboot`, the one write that can brick the boot chain).
+(the PON reason of a power-key reset), not from the reset GPIO: on mifib-v12
+the reset button now maps to EDL at power-on, while the long power-button hold
+remains a separate path into recovery.
 
 Note the side effect on a tethered board: the same hard reset fires on a long
 hold while USB is plugged in, and VBUS re-powers the SoC, so a "power off"
 hold reads as a reboot into recovery rather than an off state.
 
-### mf601stc-v02: the reset button enters EDL (9008)
+### Reset button entry: EDL on every board with a reset button
 
-On `mf601stc-v02` the reset button (TLMM GPIO 34, active-low) is the **EDL**
-key, not recovery: `generate_firmware.sh` auto-selects
-`EDL_KEY_GPIO=34` / `EDL_KEY_ACTIVE_LOW=1`, and lk2nd patch `001` posts both
-`KEY_VOLUMEUP` and `KEY_VOLUMEDOWN` when it is held while powering on, so
-aboot enters Qualcomm **9008 EDL**. Recovery on this board is reachable via
-the WPS key (GPIO 107), the 3-strike boot failover (MF601 is built with
-`BOOT_FAILOVER_TARGET_RECOVERY=1`, so it boots recovery), or
-`reboot recovery` / `reboot-recovery`. From recovery, the web UI
-**Reboot to Fastboot** button or `/sbin/reboot-bootloader` returns to
-fastboot; `/sbin/reboot-edl` enters EDL.
+Holding the reset button while powering on now enters Qualcomm **EDL (9008)**
+on every board that has a software-visible reset button. The board manifest
+sets `boot.key_kind = "edl"` with the board's `key_gpio` and
+`key_active_low`; `scripts/board-profiles.py lk2nd-dts` emits those into the
+lk2nd control DTB and lk2nd posts `KEY_VOLUMEUP` + `KEY_VOLUMEDOWN` when the
+button is held, which aboot handles as Emergency Download mode. Boards whose
+reset is wired to the GPIO37 `FORCE_USB_BOOT` strap (`hmuf02v5`, `ufi001b`,
+`ufi003`, `jz0145`) enter EDL in the PCL/PBL before lk2nd runs; the control
+node carries the same software fallback.
 
-### The three software triggers
+`mf601stc-v02` (GPIO34), `mf800b`/`mifib-v12`/`mifid`/`jz08c-v50` (GPIO102),
+`mf800b-lcd`/`uz801` (GPIO23 active-low), `uf02` (GPIO23 active-high) and
+`uf896` (GPIO35) use the lk2nd runtime key. `jz02` has no software-visible
+reset button (power button only); use `reboot-edl` or the fastboot path.
+Recovery is still reachable through `reboot-recovery` / `reboot recovery`,
+`fastboot reboot recovery`, and the 3-strike failover (MF601's failover target
+is recovery; other boards default to fastboot). On `mf601stc-v02`, holding WPS
+(GPIO107) at power-on still reports Volume Up and boots recovery.
+
+### Three software triggers
 
 All three are handled by lk2nd (the aboot replacement built by
 `generate_firmware.sh`):
 
-1. **Hold the reset button at power-on** (only if aboot was built with the
-   key - check with `strings /dev/disk/by-partlabel/aboot | grep 'recovery key'`).
-   Both gated boards wire the reset button to TLMM GPIO 102 (active low,
-   unused on every other board in this project). lk2nd reports it as
-   VOLUMEUP, which its stock key handling maps to "boot the recovery
-   partition". Enabled by `RECOVERY_KEY_GPIO=102` /
-   `RECOVERY_KEY_ACTIVE_LOW=1`. Not present in the aboot shipped on the
-   mifib-v12 test unit.
+1. **Hold the reset button at power-on** — enters EDL as described above.
 2. **`reboot-recovery` from a running system.** Same infrastructure as
    `reboot-edl`: it sets the PON reboot reason to recovery, which lk2nd's
    `check_reboot_mode()` honours on the next boot. Works whenever OpenWrt is
    alive enough to run a command (SSH, serial, failsafe shell).
 3. **Automatic boot failover.** lk2nd counts consecutive boots that never
    reach userspace in the last 512-byte block of the `misc` partition and
-   boots **recovery** once the count reaches `BOOT_FAILOVER_COUNT` (3) on
-   boards built with `BOOT_FAILOVER_TARGET_RECOVERY=1` (`mf601stc-v02`), or
-   **fastboot** on other boards (the default). `generate_firmware.sh` selects
-   the target per board and accepts `BOOT_FAILOVER_TARGET=recovery|fastboot`
-   as an override. OpenWrt clears the cookie in `S99recovery-bootcount`
-   (reboot-edl package) as soon as userspace is up, so routine reboots of a
-   healthy system never trip it. The recovery initramfs clears the same cookie
-   at startup and before rebooting, so a rescue boot does not count toward
-   failover. This is the automatic rescue path for a board whose boot
-   partition is broken. From recovery, the web UI “Reboot to Fastboot” button
-   or `/sbin/reboot-bootloader` returns to fastboot; `/sbin/reboot-edl` enters
-   EDL.
+   boots the target from the selected board node's `lk2nd,failover` once the
+   count reaches `BOOT_FAILOVER_COUNT` (3): **recovery** on `mf601stc-v02`,
+   otherwise **fastboot** by default. OpenWrt clears the cookie in
+   `S99recovery-bootcount` (reboot-edl package) as soon as userspace is up, so
+   routine reboots of a healthy system never trip it. The recovery initramfs
+   clears the same cookie at startup and before rebooting, so a rescue boot
+   does not count toward failover. From recovery, the web UI “Reboot to
+   Fastboot” button or `/sbin/reboot-bootloader` returns to fastboot;
+   `/sbin/reboot-edl` enters EDL.
 
 Bootloader patches live in `msm89xx/image/lk2nd-patches/` and are applied by
 `generate_firmware.sh`, which also prepends the `DEFINES` to

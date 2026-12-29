@@ -41,7 +41,7 @@ One JSON file per supported board lives in `msm89xx/boards/<alias>.json`:
     "key_gpio": 23,
     "key_active_low": true,
     "failover": "fastboot",
-    "keep_stock_sbl1_rpm": false
+    "keep_stock_sbl1_rpm": true
   }
 }
 ```
@@ -62,7 +62,12 @@ Fields:
   `modem_factory_mode_fix`, `modem_keepalive`, `pwrkey_hold_actions`.
 - `gpt` — eMMC sector count and whether the 17-partition recovery layout is
   used.
-- `boot` — lk2nd boot key/failover and whether stock `sbl1`/`rpm` are kept.
+- `boot` — lk2nd boot key/failover. `keep_stock_sbl1_rpm` is `true` on every
+  board: `flash.sh` saves this unit's stock `sbl1`/`rpm` and writes them back
+  after rewriting the GPT; firmware bundles contain only `aboot`, `hyp` and
+  `tz` overrides. Every board with a software-visible reset button uses
+  `key_kind = "edl"` so holding reset at power-on enters EDL; `jz02` has no
+  software-visible reset button (`key_kind = "none"`).
 
 `python3 scripts/board-profiles.py write` regenerates the shell database at
 `msm89xx/base-files/usr/share/board-profiles.sh` and the marked device-block

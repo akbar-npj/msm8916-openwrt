@@ -195,9 +195,11 @@ t_lk2nd_dts() {
         || bad "lk2nd-dts maps MF601 EDL key, failover and cmdline"
 
     printf '%s\n' "$out" | grep -q 'lk2nd,boot-key-gpios = <&tlmm 23 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;' &&
-    printf '%s\n' "$out" | grep -q 'lk2nd,boot-key-gpios = <&tlmm 102 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;' \
-        && ok "lk2nd-dts maps per-board recovery key GPIOs" \
-        || bad "lk2nd-dts maps per-board recovery key GPIOs"
+    printf '%s\n' "$out" | grep -q 'lk2nd,boot-key-gpios = <&tlmm 102 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;' &&
+    printf '%s\n' "$out" | grep -q 'lk2nd,boot-key-gpios = <&tlmm 37 (GPIO_ACTIVE_HIGH | GPIO_PULL_DOWN)>;' &&
+    printf '%s\n' "$out" | grep -q 'lk2nd,boot-key-gpios = <&tlmm 35 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;' \
+        && ok "lk2nd-dts maps per-board reset button GPIOs to EDL" \
+        || bad "lk2nd-dts maps per-board reset button GPIOs to EDL"
 
     printf '%s\n' "$out" | grep -q 'lk2nd,match-cmdline = "\* mdss_mdp.panel=1:dsi:0:qcom,mdss_dsi_jdi_1080p_video";' &&
     printf '%s\n' "$out" | grep -q 'lk2nd,match-cmdline = "\* mdss_mdp.panel=1:dsi:0:qcom,mdss_dsi_st7796s_320p_video";' \

@@ -45,6 +45,6 @@
     "key_gpio": null,
     "key_active_low": false,
     "failover": "fastboot",
-    "keep_stock_sbl1_rpm": false
+    "keep_stock_sbl1_rpm": true
   }
 }

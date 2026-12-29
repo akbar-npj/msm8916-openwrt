@@ -650,7 +650,7 @@ def manifest_doc(slug, info, vendor, root, ref, packages):
             "key_gpio": None,
             "key_active_low": False,
             "failover": "fastboot",
-            "keep_stock_sbl1_rpm": False,
+            "keep_stock_sbl1_rpm": True,
         },
     }
 

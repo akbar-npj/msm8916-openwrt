@@ -2,10 +2,10 @@
 
 Status: **PORT WORKS / SHIPPED IN REBUILT 25.12.7-r1 (2026-12-28)** — board
 bring-up, USB NCM/ACM, Wi-Fi AP, LCD dashboard, modem, battery and cpufreq
-200/400/800 MHz all work. **MF601 requires the unit's own stock `sbl1` and
-`rpm`**: `flash.sh --mode migrate` saves them before repartitioning, writes
-them back, replaces only `tz`/`hyp`/`aboot`, and backs up/restores the radio
-partitions. Latest bench check (2026-12-28): the unit ran 17 h 34 m with
+200/400/800 MHz all work. **Every board, including MF601, keeps the unit's own
+stock `sbl1` and `rpm`**: `flash.sh --mode migrate` saves them before
+repartitioning, writes them back, replaces only `tz`/`hyp`/`aboot`, and backs
+up/restores the radio partitions. Latest bench check (2026-12-28): the unit ran 17 h 34 m with
 `bootstatus=0`, zero panic/Oops/WARNING signatures in the current boot, and
 live `sbl1`/`rpm` hashes matching the saved stock copies; the
 hardware-verified `recovery-mf601stc-v02.img` (`4318bb32…`) is included in the
@@ -786,10 +786,10 @@ key is **GPIO107** (`key-wps`, active-low).
 Holding reset while plugging USB enters EDL only if the bootloader maps it that
 way. Our lk2nd build does:
 
-- **Implemented for MF601STC_V02** (`EDL_KEY_GPIO=34`,
-  `EDL_KEY_ACTIVE_LOW=1` in `generate_firmware.sh` + lk2nd patch 001): lk2nd
-  samples GPIO34 at power-on and, when held, posts both `KEY_VOLUMEUP` and
-  `KEY_VOLUMEDOWN`. `aboot` takes that pair as the `dload mode key sequence`
+- **Implemented for MF601STC_V02** (`boot.key_kind=edl`, `key_gpio=34`,
+  `key_active_low=true` in `msm89xx/boards/mf601stc-v02.json`, emitted into the
+  lk2nd control DTB and sampled at runtime): lk2nd samples GPIO34 at power-on
+  and, when held, posts both `KEY_VOLUMEUP` and `KEY_VOLUMEDOWN`. `aboot` takes that pair as the `dload mode key sequence`
   and calls `reboot_device(EMERGENCY_DLOAD)` → `05c6:9008` EDL. So hold the
   reset button (or short the `RES` pad to ground) while plugging USB.
   The same convention is used by Null-Spectra's
