@@ -458,12 +458,12 @@ jobs:
             echo "::error::recovery-mf800b-lcd.img is missing or empty on $RECOVERY_SOURCE_TAG."
             exit 1
           fi
-          echo "a5ca870c4654ced0e5c7d70624e90371a549b3dce25354aaced9a6bcf54514cb  $BIN/recovery-mf800b-lcd.img" | sha256sum -c -
+          echo "68972c629ce14f5bd2a70735b5975a8921f3c1ba628ef0577f8f7be2bd796710  $BIN/recovery-mf800b-lcd.img" | sha256sum -c -
           if [ ! -s "$BIN/recovery-mf601stc-v02.img" ]; then
             echo "::error::recovery-mf601stc-v02.img is missing or empty on $RECOVERY_SOURCE_TAG."
             exit 1
           fi
-          echo "1cd618511e2c3cbe43a4e32ebe56179ab0844a51a3cf4d8b9ca59b2c65e268c5  $BIN/recovery-mf601stc-v02.img" | sha256sum -c -
+          echo "e68e1a919ff20b101c896b619b4fa265e1b0fc95f2e468e72f9ece2ded07cb56  $BIN/recovery-mf601stc-v02.img" | sha256sum -c -
           sha256sum "$BIN"/recovery-*.img
 
       - name: Package Offline Kmod Bundle & Compute Checksums

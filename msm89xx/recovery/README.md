@@ -317,12 +317,18 @@ frozen and re-attached unchanged to every release by the release workflow
 
 | Board | File | Size | sha256 | kernel from | Hardware-verified |
 | :---- | :--- | ---: | :----- | :---------- | :---------------- |
-| `mifib-v12` | `mifib-v12.img` | 11 862 016 | `9edfc760d169a114868f3bc46663f593a318d1eda45d2f8a7fd1e6a2ba52c91f` | its own `boot.img` (2026-11-01 build) | 2026-11-01 — p17 boot + `fastboot boot`; SSH, web UI, **WiFi AP `OpenWrt-Recovery` on wlan0** |
-| `hmuf02v5` | `hmuf02v5.img` | 11 986 944 | `538397cd4392ace6553adb0335628978d186e6d422161faedab534a69256677f` | the device's own p13 (25.12.6-r2 kernel) | 2026-11-01 — `fastboot boot` + p17 boot; SSH, web UI, `reboot-edl`, **WiFi AP `OpenWrt-Recovery` on wlan0 (hostapd, ch 6)** |
-| `jz0145` | `jz0145.img` | 11 919 360 | `117828ac3635adc1caa81ed38f63bf21675bf6ee913da503e8f0c7cc90eeedea` | its own production `boot.img` (2026-11-09 build) | 2026-11-09 — attached by the board contributor in #79; **not re-verified by the maintainer** (see below) |
-| `mifid` | `mifid.img` | 12 675 072 | `4c3d09dc5023d8af87d547aedad439389b8108124bc4455e93c488b90a6f28f5` | its own production `boot.img` (2026-11-28 build) | built on the bench unit; frozen on `v25.12.6-r4` (added 2026-12-12) |
-| `mf800b-lcd` | `mf800b-lcd.img` | 12 177 408 | `a5ca870c4654ced0e5c7d70624e90371a549b3dce25354aaced9a6bcf54514cb` | its own production `boot.img` (2026-12-15 build) | 2026-12-15 — p17 boot; SSH `root@192.168.10.1`, web UI served, reboot back to production; frozen on `v25.12.6-r4` (uploaded 2026-12-29) |
-| `mf601stc-v02` | `mf601stc-v02.img` | 12 767 232 | `1cd618511e2c3cbe43a4e32ebe56179ab0844a51a3cf4d8b9ca59b2c65e268c5` | its own production `boot.img` (25.12.7-r2 build, 2026-12-29) | 2026-12-27 — p17 boot/cold reset; **2026-12-30 — rebuilt with Reset to defaults, booted on MF601 via USB, web UI served, POST `/cgi-bin/reset` wiped `rootfs_data` and rebooted to clean r2 firmware with firmware unchanged and test marker/settings gone**; frozen on `v25.12.6-r4` (updated 2026-12-30) |
+| `mifib-v12` | `mifib-v12.img` | 11 864 064 | `cfb6c8b9ff9e74d200e6e7882a81251a164089975cc5e084729501c21fdacc4b` | its own `boot.img` (2026-11-01 build) | 2026-11-01 — p17 boot + `fastboot boot`; SSH, web UI, **WiFi AP `OpenWrt-Recovery` on wlan0**; 2026-12-30 Reset-to-defaults web UI added (kernel/DTB/initramfs otherwise unchanged) |
+| `hmuf02v5` | `hmuf02v5.img` | 11 986 944 | `bd98365559144920e875bb8d86187137b40907e82c47be7b220e7d979b294d6f` | the device's own p13 (25.12.6-r2 kernel) | 2026-11-01 — `fastboot boot` + p17 boot; SSH, web UI, `reboot-edl`, **WiFi AP `OpenWrt-Recovery` on wlan0 (hostapd, ch 6)**; 2026-12-30 Reset-to-defaults web UI added (otherwise unchanged) |
+| `jz0145` | `jz0145.img` | 11 905 024 | `2f3292e28924d197f4525b32fb7cd3adabc730442ff0af38787515b3146368f6` | its own production `boot.img` (2026-11-09 build) | 2026-11-09 — attached by the board contributor in #79; **not re-verified by the maintainer** (see below); 2026-12-30 Reset-to-defaults web UI added (otherwise unchanged) |
+| `mifid` | `mifid.img` | 12 675 072 | `be080ada41c53dfedc8a458904cf17756eb2d1d8013ede93c8cee7320844bd0b` | its own production `boot.img` (2026-11-28 build) | built on the bench unit; frozen on `v25.12.6-r4` (added 2026-12-12); 2026-12-30 Reset-to-defaults web UI added (otherwise unchanged) |
+| `mf800b-lcd` | `mf800b-lcd.img` | 12 163 072 | `68972c629ce14f5bd2a70735b5975a8921f3c1ba628ef0577f8f7be2bd796710` | its own production `boot.img` (2026-12-15 build) | 2026-12-15 — p17 boot; SSH `root@192.168.10.1`, web UI served, reboot back to production; frozen on `v25.12.6-r4` (uploaded 2026-12-29); 2026-12-30 Reset-to-defaults web UI added (otherwise unchanged) |
+| `mf601stc-v02` | `mf601stc-v02.img` | 12 752 896 | `e68e1a919ff20b101c896b619b4fa265e1b0fc95f2e468e72f9ece2ded07cb56` | its own production `boot.img` (25.12.7-r1 build, 2026-12-26) | 2026-12-27 — p17 boot/cold reset; **2026-12-30 — Reset-to-defaults web UI added and hardware-tested on MF601STC_V02 via USB: p17 boot, web UI served, POST `/cgi-bin/reset` erased `rootfs_data` and rebooted to clean r2 firmware with firmware unchanged and the test marker/settings gone**; frozen on `v25.12.6-r4` (updated 2026-12-30) |
+
+All six frozen images now carry the **Reset to defaults** web UI (added by
+replacing `/www/index.html` and adding `/www/cgi-bin/reset`; the board-specific
+kernel, DTB, modules and WiFi blobs are unchanged). The reset path was
+hardware-verified on MF601STC_V02 over USB; the other images need only their
+normal board smoke test when next on the bench.
 
 `mf800b`, `jz02` and `jz08c-v50` set `GPT_RECOVERY=1` but have **no frozen
 image yet**. `flash.sh --mode migrate` and `--mode repartition` refuse them by
