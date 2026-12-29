@@ -1,0 +1,15 @@
+{
+  "build": "25.12.7-r2",
+  "hotfixes": [
+    {
+      "id": "2026-12-29-base-files",
+      "package": "base-files",
+      "version": "1727~be3d18fc70",
+      "title": "Recover persistent carrier IPv4 black-hole with bounded SSR",
+      "restart": [
+        "modem-bearer-watchdog"
+      ],
+      "published": "2026-12-29"
+    }
+  ]
+}
