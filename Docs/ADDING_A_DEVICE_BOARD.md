@@ -217,7 +217,7 @@ A manifest must contain:
     "key_kind": "edl",
     "key_gpio": 102,
     "key_active_low": true,
-    "failover": "fastboot",
+    "failover": "recovery",
     "keep_stock_sbl1_rpm": true
   }
 }
@@ -238,8 +238,9 @@ Key fields (full schema in [BOARD_PROFILES.md](BOARD_PROFILES.md)):
 - `gpt.sectors` — eMMC size in 512-byte sectors; `gpt.recovery: true` adds
   `misc` + `recovery` (17-partition layout).
 - `boot` — lk2nd/unified boot selection: `key_kind` (`edl`, `recovery`,
-  `none`), `key_gpio`, `key_active_low`, `failover` (`fastboot`/`recovery`),
-  and `keep_stock_sbl1_rpm: true` (all boards; `flash.sh` preserves the unit's
+  `none`), `key_gpio`, `key_active_low`, `failover` (`recovery` when
+  `gpt.recovery` is `true`, otherwise `fastboot`), and
+  `keep_stock_sbl1_rpm: true` (all boards; `flash.sh` preserves the unit's
   own stock `sbl1`/`rpm`).
 - Optional: `cmdline` (override; no current board uses one),
   `runtime` (`lcd_colour_order`, `lcd_icon_set`, `lcd_timeout`, `lcd_level`,
@@ -341,7 +342,9 @@ package) and update that catalogue plus `Kernel-Modules.md` if you add a kmod.
   `/extlinux/extlinux.conf` and `/extlinux/board-id`; unified lk2nd selects the
   DTB/cmdline/recovery/EDL/failover data from the manifest-generated control
   DTB. No manual boot.img or per-board kernel is needed.
-- **Recovery partition:** set `gpt.recovery` and `boot.key_kind` correctly. A
+- **Recovery partition:** set `gpt.recovery` and `boot.key_kind` correctly,
+  and set `boot.failover` to `recovery` when `gpt.recovery` is true or
+  `fastboot` when the board has no recovery partition. A
   frozen `recovery-<board>.img` is required for stock migration/repartition;
   add its size/sha256/verification to
   [`msm89xx/recovery/README.md`](../msm89xx/recovery/README.md) and the source
@@ -472,6 +475,7 @@ unverified features marked as such in the board page.
 - [ ] **DTB registration** in patch 801 and **queued in `series`**
 - [ ] **Manifest** `msm89xx/boards/<alias>.json`
   - [ ] identity, packages, features, gpt.sectors/recovery, boot key/failover
+        (`recovery` if `gpt.recovery` else `fastboot`)
   - [ ] `keep_stock_sbl1_rpm: true`
   - [ ] `python3 scripts/board-profiles.py write` run; generated files committed
 - [ ] **Runtime gates** use `board-profile` for every shared feature; no stale

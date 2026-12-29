@@ -130,11 +130,25 @@ else
     check "uf02, uz801 and uf896 map their reset GPIOs to EDL" 1
 fi
 
-if printf '%s' "$DTS_JZ02" | grep -q 'lk2nd,boot-key' ||
-   printf '%s' "$DTS_JZ02" | grep -q 'lk2nd,failover'; then
-    check "jz02 (no software-visible reset) keeps no boot key and fastboot failover" 1
+if printf '%s' "$DTS_JZ02" | grep -q 'lk2nd,boot-key'; then
+    check "jz02 (no software-visible reset) keeps no boot key" 1
+elif printf '%s' "$DTS_JZ02" | grep -q 'lk2nd,failover = "recovery";'; then
+    check "jz02 (no software-visible reset) keeps no boot key and recovery failover" 0
 else
-    check "jz02 (no software-visible reset) keeps no boot key and fastboot failover" 0
+    check "jz02 (no software-visible reset) keeps no boot key and recovery failover" 1
+fi
+
+failover_bad=0
+for b in hmuf02v5 jz0145 jz02 jz08c-v50 mf601stc-v02 mf800b mf800b-lcd mifib-v12 mifid; do
+    printf '%s\n' "$(node_dts "$b")" | grep -q 'lk2nd,failover = "recovery";' || failover_bad=1
+done
+for b in uf02 uf896 ufi001b ufi003 uz801; do
+    printf '%s\n' "$(node_dts "$b")" | grep -q 'lk2nd,failover = "fastboot";' || failover_bad=1
+done
+if [ "$failover_bad" -eq 0 ]; then
+    check "recovery-partition boards fail over to recovery; boards without recovery use fastboot" 0
+else
+    check "recovery-partition boards fail over to recovery; boards without recovery use fastboot" 1
 fi
 
 if printf '%s' "$DTS_OUT" | grep -q "lk2nd,cmdline = \"earlycon console=tty0 console=ttyMSM0,115200" &&

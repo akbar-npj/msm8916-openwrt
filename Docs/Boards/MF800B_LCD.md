@@ -129,8 +129,8 @@ releasing the hold after the overlay mounts wipes settings (factory
 reset). Holding the button at power-on enters bootloader recovery
 instead. A recovery menu entry or partition is not evidence that a
 bootable image is installed. Do not flash a recovery image for
-another board. The current default boot-count failover for this board
-targets fastboot.
+another board. The default boot-count failover for this board targets
+recovery (this board has a verified frozen recovery image).
 
 ### Troubleshoot LTE and prepare a report
 

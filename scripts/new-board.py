@@ -649,7 +649,7 @@ def manifest_doc(slug, info, vendor, root, ref, packages):
             "key_kind": "none",
             "key_gpio": None,
             "key_active_low": False,
-            "failover": "fastboot",
+            "failover": "recovery" if gpt.get("recovery") else "fastboot",
             "keep_stock_sbl1_rpm": True,
         },
     }

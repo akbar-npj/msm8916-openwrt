@@ -20,7 +20,8 @@
   and the voice kernel stack (patch 873).
 - SIM hot-swap line (`sim_hotplug`, GPIO114) and raw QMI tooling (`qmi_raw`).
 - 17-partition GPT (`misc` + `recovery`); reset-to-EDL boot key GPIO102,
-  active-low; failover target fastboot; stock `sbl1`/`rpm` preserved.
+  active-low; recovery-partition failover target `recovery`; stock
+  `sbl1`/`rpm` preserved.
 
 ## Verification status
 

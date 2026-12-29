@@ -55,7 +55,7 @@
     "key_kind": "edl",
     "key_gpio": 102,
     "key_active_low": true,
-    "failover": "fastboot",
+    "failover": "recovery",
     "keep_stock_sbl1_rpm": true
   }
 }

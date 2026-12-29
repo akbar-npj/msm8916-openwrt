@@ -29,7 +29,7 @@ This guide covers upgrading an existing **25.12.7-r1** installation to
 | Rootfs (`p14`) | per-board build | one shared rootfs package set for all boards (runtime `board-profile` gates board features) |
 | Bootloader | per-board lk2nd; reset enters recovery on some boards | unified lk2nd with runtime board ID, reset button → EDL on every board that has a reset button |
 | `sbl1`/`rpm` policy | MF601 preserved stock copies; other boards wrote DragonBoard copies | **all boards** preserve the unit's own stock `sbl1`/`rpm`; `firmware.zip` contains only `aboot.mbn`, `hyp.mbn` and `tz.mbn` |
-| Boot failover | per-board targets | unified failover (fastboot by default; recovery on MF601) |
+| Boot failover | per-board targets | unified failover: recovery on boards with a recovery partition, fastboot on boards without one (the original r2 build shipped fastboot except MF601; updating the bootloader with `--mode bootloader` applies the current default) |
 | Recovery partition (`p17`) | old rescue image | updated rescue image when installed through EDL (`--mode bootloader` or `--mode migrate`) |
 | GPT | 17-partition single-boot where enabled | **same partition numbers and sizes** for r2 single boot |
 
@@ -41,7 +41,9 @@ entry in r2's boot partition, so a normal `sysupgrade` from r1 can stay on the
 r1 bootloader if you do not need the new bootloader features. The
 `board-id`/runtime boot-key properties are visible from fastboot as
 `lk2nd:board-id-source=extlinux`, `lk2nd:boot-key=edl` and
-`lk2nd:failover=fastboot` (or `recovery` on MF601).
+`lk2nd:failover=recovery` on boards with a recovery partition (or `fastboot`
+on boards without one; original r2 bootloaders before the failover correction
+showed `fastboot` unless the board was MF601).
 
 ---
 
@@ -190,8 +192,9 @@ fastboot getvar lk2nd:failover
 ```
 
 Expected on a board with a reset button: `board-id-source=extlinux`,
-`boot-key=edl`, and `failover=fastboot` (MF601 uses `recovery`). Then reboot
-normally with `fastboot reboot`.
+`boot-key=edl`, and `failover=recovery` on recovery-partition boards
+(`fastboot` only on the five boards without a recovery partition). Then
+reboot normally with `fastboot reboot`.
 
 Physically resetting a board with a reset button: unplug USB, hold reset, plug
 USB back in, keep holding for a few seconds and release. The device should
@@ -303,4 +306,4 @@ a GPT image to `sysupgrade` or LuCI.
 | Clean install comes up on a different IP than expected | `sysupgrade -n` / migration uses factory defaults (`192.168.8.1`); a restored config keeps its configured address |
 | Bootloader check shows no `lk2nd:...` variables | The bootloader was not updated; do Path B (normal sysupgrade leaves the old lk2nd) |
 | Recovery did not change after `--mode bootloader` | The release directory had no matching `recovery-<board>.img`; extract the complete release and rerun, or flash recovery via EDL |
-| Need to recover a broken boot | Use `reboot-edl` / EDL button, fastboot failover, or the `p17` recovery image; full dump can restore the whole unit |
+| Need to recover a broken boot | Use `reboot-edl` / EDL button, the three-strike recovery failover (fastboot on boards without a recovery partition), or the `p17` recovery image; full dump can restore the whole unit |
