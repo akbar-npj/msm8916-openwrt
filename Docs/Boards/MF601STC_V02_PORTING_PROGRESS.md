@@ -2198,3 +2198,8 @@ changed):
   `l3_device` traffic/IP tracking, plus `tests/lcd-dashboard-timing` and
   `tests/lcd-dashboard-modem`. The timing fixture now stubs `board-profile`
   for the r2 shared-rootfs `has lcd` gate.
+- **PR #287 merged (lcd-dashboard r20):** `gh pr merge 287` (`951f6b5c`)
+  adds short-write failure handling so a truncated view file fails the
+  collection instead of publishing a partial view, and stops save/restore from
+  reporting success after a failed publication. Merged cleanly into r2 on top
+  of the r2 test-branch additions.

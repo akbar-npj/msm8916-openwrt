@@ -57,7 +57,9 @@
   green with a red `W0`/client count at zero clients, and VPN has three
   colours: blue off, green connected, red enabled-but-disconnected. Also
   includes PR #283: decimal save/restore of live intervals, robust redraw
-  rescheduling, and traffic/IP tracking of the active modem `l3_device`.
+  rescheduling, and traffic/IP tracking of the active modem `l3_device`;
+  PR #287: truncated view writes fail publication instead of showing a
+  partial/stale dashboard.
 - 📞 **MF601 voice stack and optional AmneziaWG feed** — r2 includes the MF601
   `ufi-voice`/Asterisk voice stack (PR #285) and the optional AmneziaWG feed
   packages `kmod-amneziawg`, `amneziawg-tools` and `luci-proto-amneziawg`
