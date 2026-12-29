@@ -130,8 +130,34 @@ battery=$(cat /sys/class/power_supply/pm8916-bms-vm/capacity 2>/dev/null)
 charging=0
 [ "$(cat /sys/class/power_supply/pm8916-bms-vm/status 2>/dev/null)" = "Charging" ] && charging=1
 
-# WAN/LAN IP.
-ipaddr=$(ip -4 addr show dev wwan0 2>/dev/null | awk '/inet /{print $2; exit}' | cut -d/ -f1)
+# WAN/LAN IP and traffic: follow the active modem l3_device from netifd.
+modem_status=$(safe ubus -t 2 call network.interface.modem status)
+wan_dev=''
+rx_now=0
+tx_now=0
+if [ -n "$modem_status" ]; then
+	modem_up=$(printf '%s\n' "$modem_status" | jsonfilter -e '@.up' 2>/dev/null)
+	dev=$(printf '%s\n' "$modem_status" | jsonfilter -e '@["l3_device"]' 2>/dev/null)
+	if [ "$modem_up" = true ]; then
+		case "$dev" in ''|*[!a-zA-Z0-9_.-]*) dev='' ;; esac
+		[ "${#dev}" -le 15 ] || dev=''
+		if [ -n "$dev" ]; then
+			rx_candidate=$(cat "/sys/class/net/$dev/statistics/rx_bytes" 2>/dev/null)
+			tx_candidate=$(cat "/sys/class/net/$dev/statistics/tx_bytes" 2>/dev/null)
+			case "$rx_candidate" in ''|*[!0-9]*) rx_candidate='' ;; esac
+			case "$tx_candidate" in ''|*[!0-9]*) tx_candidate='' ;; esac
+			if [ -n "$rx_candidate" ] && [ -n "$tx_candidate" ]; then
+				wan_dev=$dev
+				rx_now=$rx_candidate
+				tx_now=$tx_candidate
+			fi
+		fi
+	fi
+fi
+ipaddr=''
+if [ -n "$wan_dev" ]; then
+	ipaddr=$(ip -4 addr show dev "$wan_dev" 2>/dev/null | awk '/inet /{print $2; exit}' | cut -d/ -f1)
+fi
 [ -z "$ipaddr" ] && ipaddr=$(uci -q get network.lan.ipaddr 2>/dev/null)
 [ -z "$ipaddr" ] && ipaddr=NONE
 
@@ -162,30 +188,44 @@ for z in /sys/class/thermal/thermal_zone*; do
 	fi
 done
 
-# Data traffic: compare byte counters to the previous sample.  The tile's
-# value is the current combined throughput in bytes/s over the elapsed time
-# between collector runs; arrows still show RX/TX activity.
-rx_now=$(cat /sys/class/net/wwan0/statistics/rx_bytes 2>/dev/null || echo 0)
-tx_now=$(cat /sys/class/net/wwan0/statistics/tx_bytes 2>/dev/null || echo 0)
-case "$rx_now" in ''|*[!0-9]*) rx_now=0 ;; esac
-case "$tx_now" in ''|*[!0-9]*) tx_now=0 ;; esac
+# Data traffic: compare byte counters to the previous sample on the same link.
 now_ms=$(awk '{ printf "%.0f", $1 * 1000 }' /proc/uptime 2>/dev/null)
 case "$now_ms" in ''|*[!0-9]*) now_ms=0 ;; esac
-prev_ms=0; rx_prev=$rx_now; tx_prev=$tx_now
-if [ -r "$RUN/net_prev" ]; then
-	read -r prev_ms rx_prev tx_prev < "$RUN/net_prev" 2>/dev/null || true
+if [ -n "$wan_dev" ]; then
+	ifindex=$(cat "/sys/class/net/$wan_dev/ifindex" 2>/dev/null)
+	case "$ifindex" in ''|*[!0-9]*) ifindex=none ;; esac
+	ident="$wan_dev:$ifindex"
+else
+	ident=''
 fi
-case "$prev_ms" in ''|*[!0-9]*) prev_ms=$now_ms ;; esac
-case "$rx_prev" in ''|*[!0-9]*) rx_prev=$rx_now ;; esac
-case "$tx_prev" in ''|*[!0-9]*) tx_prev=$tx_now ;; esac
-rx_delta=$((rx_now - rx_prev)); [ "$rx_delta" -ge 0 ] || rx_delta=0
-tx_delta=$((tx_now - tx_prev)); [ "$tx_delta" -ge 0 ] || tx_delta=0
-elapsed_ms=$((now_ms - prev_ms)); [ "$elapsed_ms" -ge 100 ] || elapsed_ms=100
-speed=$(((rx_delta + tx_delta) * 1000 / elapsed_ms))
-rx_active=0; tx_active=0
-[ "$rx_delta" -gt 0 ] && rx_active=1
-[ "$tx_delta" -gt 0 ] && tx_active=1
-printf '%s %s %s\n' "$now_ms" "$rx_now" "$tx_now" > "$RUN/net_prev"
+speed=0
+rx_active=0
+tx_active=0
+prev_ms=''; prev_rx=''; prev_tx=''; prev_ident=''
+if [ -r "$RUN/net_prev" ]; then
+	read -r prev_ms prev_rx prev_tx prev_ident < "$RUN/net_prev" 2>/dev/null || true
+fi
+case "$prev_ms" in ''|*[!0-9]*) prev_ms='' ;; esac
+case "$prev_rx" in ''|*[!0-9]*) prev_rx='' ;; esac
+case "$prev_tx" in ''|*[!0-9]*) prev_tx='' ;; esac
+if [ -n "$ident" ] && [ -n "$prev_ident" ] && [ "$prev_ident" = "$ident" ] && \
+   [ -n "$prev_ms" ] && [ -n "$prev_rx" ] && [ -n "$prev_tx" ] && \
+   [ "$now_ms" -gt "$prev_ms" ] && [ "$rx_now" -ge "$prev_rx" ] && \
+   [ "$tx_now" -ge "$prev_tx" ]; then
+	rx_delta=$((rx_now - prev_rx))
+	tx_delta=$((tx_now - prev_tx))
+	elapsed_ms=$((now_ms - prev_ms))
+	[ "$elapsed_ms" -ge 100 ] || elapsed_ms=100
+	speed=$(((rx_delta + tx_delta) * 1000 / elapsed_ms))
+	[ "$rx_delta" -gt 0 ] && rx_active=1
+	[ "$tx_delta" -gt 0 ] && tx_active=1
+fi
+if [ -n "$ident" ]; then
+	printf '%s %s %s %s\n' "$now_ms" "$rx_now" "$tx_now" "$ident" > "$RUN/net_prev.$$"
+	mv -f "$RUN/net_prev.$$" "$RUN/net_prev"
+else
+	rm -f "$RUN/net_prev"
+fi
 echo "$rx_now" > "$RUN/rx_prev"
 echo "$tx_now" > "$RUN/tx_prev"
 

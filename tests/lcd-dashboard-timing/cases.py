@@ -376,7 +376,7 @@ def test_long_to_short(tmp):
     commit = ctl_collect[0]
     assert len(ctl_collect) == 1, ctl_collect
     assert auto[0] == 100, auto
-    assert auto[1] <= commit + 5 + 1, (commit, auto)
+    assert len(auto) > 1 and auto[1] <= commit + 5 + 1, (commit, auto)
     assert auto[1:] == list(range(auto[1], 130, 5)), auto
     assert fx.events("ctl_render") == [commit], fx.events("ctl_render")
 
