@@ -129,11 +129,13 @@ and are **not** committed. Pull them from a board that already runs OpenWrt
 with a working AP:
 
 ```sh
+./msm89xx/recovery/fetch-device-blobs.sh <board> --live   # over ADB
 ./msm89xx/recovery/fetch-device-blobs.sh <board> root@<running-box>
 ```
 
-They land in `msm89xx/recovery/blobs/<board>/` (git-ignored). Skip this and
-step 2 stops with *"No WiFi blobs for ..."*.
+They land in `msm89xx/recovery/<board>/` (git-ignored). Skip this and
+step 2 stops with *"No WiFi blobs for ..."* (or fetches them itself
+over ADB when a device is attached).
 
 ### 2. Build
 
@@ -468,11 +470,11 @@ and the `hostapd` binary + its shared libs are **device-specific and must not
 be committed**, they are copied from a live device before building:
 
 ```sh
-./msm89xx/recovery/fetch-device-blobs.sh <board> <user@device>
+./msm89xx/recovery/fetch-device-blobs.sh <board> --live
 ./build-recovery.sh <board>
 ```
 
-The blobs are stored per board under `blobs/<board>/` (git-ignored) and
+The blobs are stored per board under `<board>/` (git-ignored) and
 `build-recovery.sh` copies **only that board's** directory into `irfs/`
 before the build, deleting the previous board's firmware and libs first.
 `wcnss.mdt` and the calibrated wlan NV are not interchangeable

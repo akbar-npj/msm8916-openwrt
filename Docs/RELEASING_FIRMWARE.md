@@ -352,7 +352,7 @@ gh api repos/akbar-npj/msm8916-openwrt/actions/runs/<run-id>/jobs \
 
 The job does **not** build `recovery-<board>.img`: the image embeds the WCNSS
 firmware and the calibrated wlan NV, which are git-ignored
-(`msm89xx/recovery/blobs/`), so CI has nothing to build it from.  The images
+(`msm89xx/recovery/<board>/`), so CI has nothing to build it from.  The images
 are **frozen** instead — a recovery only has to bring the stick back, and one
 that has booted on hardware is better than a fresh build.
 

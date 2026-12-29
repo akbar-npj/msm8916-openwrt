@@ -1430,8 +1430,8 @@ run_builds() {
         if "$REPO_DIR/build-recovery.sh" --help 2>/dev/null | grep -qw "$BOARD" &&
            awk -v b="$BOARD" '$1=="define" && $2 ~ ("Device/.*-" b "$") {f=1} f && /GPT_RECOVERY := 1/ {ok=1} $1=="endef" && f {exit} END {exit !ok}' "$REPO_DIR/msm89xx/image/msm8916.mk"; then
             rm -f "$OPENWRT_DIR/bin/targets/msm89xx/msm8916/recovery-$BOARD.img"
-            if [ ! -d "$REPO_DIR/msm89xx/recovery/blobs/$BOARD" ]; then
-                echo "    recovery: skipped (run msm89xx/recovery/fetch-device-blobs.sh $BOARD root@<device> first)"
+            if [ ! -d "$REPO_DIR/msm89xx/recovery/$BOARD" ]; then
+                echo "    recovery: skipped (run msm89xx/recovery/fetch-device-blobs.sh $BOARD --live first)"
             else
                 rec_log=$(mktemp)
                 rec_ok=0

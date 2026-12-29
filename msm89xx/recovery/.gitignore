@@ -1,6 +1,10 @@
 # Fetched per-board at build time by fetch-device-blobs.sh.
 # These are device-specific (calibrated WiFi NV / WCNSS firmware) and the
 # hostapd binary + its shared libs; they must NOT be committed.
+# Per-board storage lives in <board>/ (one directory per board).
+*/lib/firmware/
+*/usr/sbin/
+*/lib/
 irfs/lib/firmware/
 irfs/usr/sbin/hostapd
 irfs/usr/sbin/iw
@@ -15,7 +19,6 @@ irfs/lib/libblobmsg_json*
 irfs/lib/libucode*
 irfs/lib/libjson-c*
 irfs/lib/libudebug*
-blobs/
 # Copied out of the production build by build-recovery.sh - they must match the
 # kernel that is packed into the image, so they are never committed.
 irfs/lib/modules/

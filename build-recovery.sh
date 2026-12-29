@@ -219,14 +219,24 @@ module_version() {
 # Install this board's WiFi blobs into the initramfs tree.
 #
 # wcnss.mdt / the calibrated wlan NV / hostapd are per-board and are NOT
-# interchangeable, so each board keeps its own blobs/<board>/ directory and
-# only that directory is copied in.  Anything a previous board left behind is
-# removed first - a mixed tree would silently ship the wrong firmware.
+# interchangeable, so each board keeps its own recovery/<board>/ directory
+# and only that directory is copied in.  Anything a previous board left
+# behind is removed first - a mixed tree would silently ship the wrong
+# firmware.  When the directory is missing it is fetched from a live
+# device over ADB (--live) instead of dying.
 install_blobs() {
     local b="$1"
     local src="$RECOVERY_DIR/blobs/$b"
-    [ -d "$src" ] || die "No WiFi blobs for '$b'. Run:
-       ./msm89xx/recovery/fetch-device-blobs.sh $b root@<device>"
+    if [ ! -d "$src" ]; then
+        if command -v adb >/dev/null 2>&1 &&
+           adb devices 2>/dev/null | grep -qE 'device[[:space:]]'; then
+            msg "No blobs for '$b'; fetching from a live device (--live)"
+            "$RECOVERY_DIR/fetch-device-blobs.sh" "$b" --live || die "Blob fetch failed for '$b'."
+        else
+            die "No WiFi blobs for '$b'. Run:
+       ./msm89xx/recovery/fetch-device-blobs.sh $b --live"
+        fi
+    fi
     msg "Installing '$b' blobs (WCNSS firmware, hostapd, libs) into the initramfs"
     rm -rf "$RECOVERY_DIR/irfs/lib/firmware"
     find "$RECOVERY_DIR/irfs/lib" -maxdepth 1 -name 'lib*.so*' \
