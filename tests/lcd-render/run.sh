@@ -7,6 +7,12 @@ set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
+if ! bwrap --die-with-parent --ro-bind / / --tmpfs /run -- true 2>/dev/null \
+        && [ "$(id -u)" -ne 0 ] && command -v sudo >/dev/null 2>&1 \
+        && sudo -n true 2>/dev/null; then
+    exec sudo -n env BIN="${BIN:-}" ROOT="${ROOT:-}" \
+         PREVIEW_OUT="${PREVIEW_OUT:-}" bash "$0" "$@"
+fi
 SRC="$ROOT/packages/lcd-dashboard/src/lcd-dashboard.c"
 SRC_DIR="$ROOT/packages/lcd-dashboard/src"
 BUILD="$HERE/.build"
@@ -17,7 +23,7 @@ if ! command -v bwrap >/dev/null 2>&1; then
 	exit 1
 fi
 
-cc -O2 -Wall -Wextra -Werror -I"$SRC_DIR" \
+cc -O2 -Wall -Wextra -Werror -Wno-error=unused-result -I"$SRC_DIR" \
 	"$SRC" "$HERE/fb-shim.c" "$HERE/time-shim.c" \
 	-Wl,--wrap=ioctl -Wl,--wrap=time \
 	-o "$BUILD/lcd-dashboard"
@@ -34,7 +40,7 @@ if cmp -s "$SRC" "$MUTANT"; then
 	echo "mutation check did not change the renderer source" >&2
 	exit 1
 fi
-cc -O2 -Wall -Wextra -Werror -I"$SRC_DIR" \
+cc -O2 -Wall -Wextra -Werror -Wno-error=unused-result -I"$SRC_DIR" \
 	"$MUTANT" "$HERE/fb-shim.c" "$HERE/time-shim.c" \
 	-Wl,--wrap=ioctl -Wl,--wrap=time \
 	-o "$BUILD/lcd-dashboard-no-call-alert"

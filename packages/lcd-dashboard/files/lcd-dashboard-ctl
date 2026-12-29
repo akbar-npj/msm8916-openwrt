@@ -4,6 +4,9 @@
 # by the collector.
 set -e
 
+RUN=/var/run/lcd-dashboard
+SETTINGS=$RUN/settings
+
 usage() {
 	cat >&2 <<'EOF'
 usage: lcd-dashboard-ctl <command> [args]
@@ -104,6 +107,7 @@ case "$cmd" in
 		if [ "$(cat /sys/class/backlight/backlight-lcd/brightness 2>/dev/null)" != 0 ]; then
 			/usr/sbin/lcd-dashboard
 		fi
+		printf '%s %s\n' "$(date +%s)" "$$" > "$SETTINGS"
 		echo "saved"
 		;;
 	--reset)
@@ -168,6 +172,7 @@ case "$cmd" in
 		if [ "$(cat /sys/class/backlight/backlight-lcd/brightness 2>/dev/null)" != 0 ]; then
 			/usr/sbin/lcd-dashboard
 		fi
+		printf '%s %s\n' "$(date +%s)" "$$" > "$SETTINGS"
 		echo "reset"
 		;;
 	--redraw|--collect)

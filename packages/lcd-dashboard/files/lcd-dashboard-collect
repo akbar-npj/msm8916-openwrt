@@ -250,7 +250,12 @@ mv "$TMP" "$RUN/state"
 	bpages=$(cfg bottom_pages); echo "bottom_pages=$bpages"
 	rint=$(cfg rotate_interval)
 	case "$rint" in ''|*[!0-9]*) rint=10 ;; esac
-	[ "$rint" -ge 1 ] 2>/dev/null || rint=10
+	while [ "${#rint}" -gt 1 ] && [ "${rint#0}" != "$rint" ]; do
+		rint=${rint#0}
+	done
+	if [ "${#rint}" -gt 5 ] || [ "$rint" -lt 1 ] || [ "$rint" -gt 86400 ]; then
+		rint=10
+	fi
 	echo "rotate_interval=$rint"
 	for k in color_top_bg color_top_fg color_mid_bg color_bottom_bg \
 	         color_bottom_fg color_tile_on color_tile_off color_tile_warn \

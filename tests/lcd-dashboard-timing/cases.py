@@ -1,0 +1,483 @@
+#!/usr/bin/env python3
+"""Offline timing checks for the LCD dashboard controller, collector and daemon."""
+import json
+import os
+import pathlib
+import signal
+import subprocess
+import sys
+
+ROOT = pathlib.Path(os.environ.get("ROOT", pathlib.Path(__file__).resolve().parents[2]))
+FILES = ROOT / "packages" / "lcd-dashboard" / "files"
+SH = os.environ.get("LCD_TEST_SH", "sh")
+
+SAFE_MAX = 86400
+
+FAKE_UCI = '''#!/usr/bin/env python3
+import json
+import os
+import sys
+
+path = os.environ["UCI_FAKE"]
+try:
+    with open(path) as handle:
+        data = json.load(handle)
+except FileNotFoundError:
+    data = {}
+args = sys.argv[1:]
+while args and args[0].startswith("-"):
+    option = args.pop(0)
+    if option in ("-P", "-c", "-t", "-C"):
+        args.pop(0)
+command = args[0] if args else ""
+if command == "get" and len(args) >= 2:
+    if args[1] in data:
+        print(data[args[1]])
+        sys.exit(0)
+    sys.exit(1)
+if command == "set":
+    for item in args[1:]:
+        key, _, value = item.partition("=")
+        data[key] = value
+    with open(path, "w") as handle:
+        json.dump(data, handle)
+    sys.exit(0)
+if command == "delete":
+    for name in args[1:]:
+        for key in [k for k in data if k == name or k.startswith(name + ".")]:
+            del data[key]
+    with open(path, "w") as handle:
+        json.dump(data, handle)
+    sys.exit(0)
+if command in ("commit", "show"):
+    sys.exit(0)
+sys.exit(1)
+'''
+
+FAKE_DATE = '''#!/usr/bin/env python3
+import os
+import pathlib
+print(pathlib.Path(os.environ["LCD_TEST_CLOCK"]).read_text().strip())
+'''
+
+FAKE_SLEEP = '''#!/usr/bin/env python3
+import json
+import os
+import pathlib
+import signal
+import subprocess
+import sys
+
+clock = pathlib.Path(os.environ["LCD_TEST_CLOCK"])
+old = int(clock.read_text().strip())
+duration = int(sys.argv[1])
+with open(os.environ["LCD_TEST_SLEEPS"], "a") as log:
+    log.write(f"{old} {duration}\\n")
+actions = json.loads(os.environ.get("LCD_TEST_ACTIONS", "{}"))
+for action in actions.get(str(old), []):
+    with open(os.environ["LCD_TEST_ACTION_LOG"], "a") as log:
+        interp = os.environ.get("LCD_TEST_GUEST_SH",
+                                os.environ.get("LCD_TEST_SH", "sh"))
+        result = subprocess.run([interp, os.environ["LCD_TEST_CTL"], *action],
+                                stdout=log, stderr=subprocess.STDOUT, timeout=30)
+    if result.returncode != 0:
+        sys.exit(87)
+now = old + duration
+clock.write_text(str(now) + "\\n")
+limit = int(os.environ["LCD_TEST_LIMIT"])
+if now >= limit:
+    os.kill(os.getppid(), signal.SIGTERM)
+'''
+
+FAKE_TIMEOUT = '''#!/bin/sh
+shift
+exec "$@"
+'''
+
+FAKE_EMPTY = '''#!/bin/sh
+exit 1
+'''
+
+
+PY_WRAP = os.environ.get("LCD_TEST_PY_WRAP") == "1"
+
+
+def executable(path, text):
+    if PY_WRAP:
+        bb = os.environ.get("LCD_TEST_BUSYBOX", "/bin/busybox")
+        if text.startswith("#!/usr/bin/env python3\n"):
+            py = path.with_name(path.name + ".py")
+            py.write_text(text)
+            py.chmod(0o644)
+            text = f"#!{bb} ash\nexec env python3 '{py}' \"$@\"\n"
+        elif text.startswith("#!/bin/sh\n"):
+            text = f"#!{bb} ash\n" + text.split("\n", 1)[1]
+    path.write_text(text)
+    path.chmod(0o755)
+
+
+def repath(text, run):
+    if "/var/run/lcd-dashboard/settings" in text:
+        text = text.replace("/var/run/lcd-dashboard/settings",
+                            str(run / "settings"))
+    if "/var/run/lcd-dashboard" in text:
+        text = text.replace("/var/run/lcd-dashboard", str(run))
+    return text
+
+
+class Fixture:
+    def __init__(self, tmp, clock=0, brightness=1, board="mf800b-lcd,generic"):
+        self.tmp = pathlib.Path(tmp)
+        self.tmp.mkdir(parents=True, exist_ok=True)
+        self.bin = self.tmp / "bin"
+        self.bin.mkdir()
+        self.run = self.tmp / "run"
+        self.run.mkdir()
+        self.sysnet = self.tmp / "sys-net"
+        self.sysnet.mkdir()
+        self.uptime = self.tmp / "uptime"
+        self.uptime.write_text("0.000 0\n")
+        self.clock = self.tmp / "clock"
+        self.clock.write_text(str(clock) + "\n")
+        self.brightness = self.tmp / "brightness"
+        self.brightness.write_text(str(brightness) + "\n")
+        self.board = self.tmp / "board_name"
+        self.board.write_text(board + "\n")
+        self.uci_file = self.tmp / "uci.json"
+        self.uci_file.write_text("{}")
+        self.sleeps = self.tmp / "sleeps.log"
+        self.sleeps.write_text("")
+        self.actions = self.tmp / "actions.log"
+        self.actions.write_text("")
+        self.logs = {}
+        for name in ("ctl_collect", "ctl_render", "daemon_collect",
+                     "daemon_render", "daemon_modem"):
+            path = self.tmp / (name + ".log")
+            path.write_text("")
+            self.logs[name] = path
+
+        executable(self.bin / "uci", FAKE_UCI)
+        executable(self.bin / "date", FAKE_DATE)
+        executable(self.bin / "sleep", FAKE_SLEEP)
+        executable(self.bin / "timeout", FAKE_TIMEOUT)
+        for tool in ("ubus", "jsonfilter", "mmcli", "qmicli", "iw", "ip"):
+            executable(self.bin / tool, FAKE_EMPTY)
+
+        self.env = dict(os.environ,
+                        PATH=str(self.bin) + ":" + os.environ["PATH"],
+                        UCI_FAKE=str(self.uci_file),
+                        LCD_TEST_CLOCK=str(self.clock),
+                        LCD_TEST_SLEEPS=str(self.sleeps),
+                        LCD_TEST_ACTION_LOG=str(self.actions))
+
+        self.collector = self.build_collector()
+        self.ctl = self.build_ctl()
+        self.daemon = self.build_daemon()
+        self.env["LCD_TEST_CTL"] = str(self.ctl)
+
+    def logger(self, name, target):
+        log = self.logs[name]
+        script = self.tmp / (name + "-wrapper")
+        text = (f"#!/bin/sh\n"
+                f"printf '%s\\n' \"$(cat '{self.clock}')\" >> '{log}'\n"
+                f"exec '{target}' \"$@\"\n")
+        return script, text
+
+    def build_collector(self):
+        source = (FILES / "lcd-dashboard-collect").read_text()
+        source = repath(source, self.run)
+        source = source.replace("/sys/class/net", str(self.sysnet))
+        source = source.replace("/proc/uptime", str(self.uptime))
+        path = self.tmp / "lcd-dashboard-collect"
+        executable(path, source)
+        return path
+
+    def build_ctl(self):
+        source = (FILES / "lcd-dashboard-ctl").read_text()
+        for name, target in (("ctl_collect", self.collector),
+                             ("ctl_render", self.renderer_stub())):
+            log, text = self.logger(name, target)
+            executable(log, text)
+            old = "/usr/sbin/lcd-dashboard-collect" if name == "ctl_collect" else "/usr/sbin/lcd-dashboard\n"
+            new = str(log) if name == "ctl_collect" else str(log) + "\n"
+            assert source.count(old) == 3, (old, source.count(old))
+            source = source.replace(old, new)
+        assert source.count("/sys/class/backlight/backlight-lcd/brightness") == 3
+        source = source.replace("/sys/class/backlight/backlight-lcd/brightness",
+                                str(self.brightness))
+        assert source.count("/tmp/sysinfo/board_name") == 1
+        source = source.replace("/tmp/sysinfo/board_name", str(self.board))
+        source = repath(source, self.run)
+        path = self.tmp / "lcd-dashboard-ctl"
+        executable(path, source)
+        return path
+
+    def renderer_stub(self):
+        path = self.tmp / "lcd-dashboard-render"
+        executable(path, "#!/bin/sh\nexit 0\n")
+        return path
+
+    def build_daemon(self):
+        source = (FILES / "lcd-dashboardd").read_text()
+        for name, target in (("daemon_collect", self.collector),
+                             ("daemon_render", self.renderer_stub())):
+            log, text = self.logger(name, target)
+            executable(log, text)
+            old = "/usr/sbin/lcd-dashboard-collect" if name == "daemon_collect" else "/usr/sbin/lcd-dashboard"
+            assert source.count(old) == 1, (old, source.count(old))
+            source = source.replace(old, str(log))
+        source = source.replace("BL=/sys/class/backlight/backlight-lcd/brightness",
+                                "BL=" + str(self.brightness))
+        assert source.count("/var/run/lcd-dashboardd.pid") == 1
+        source = source.replace("/var/run/lcd-dashboardd.pid", str(self.tmp / "pid"))
+        source = source.replace("/dev/kmsg", "/dev/null")
+        source = repath(source, self.run)
+        path = self.tmp / "lcd-dashboardd"
+        executable(path, source)
+        return path
+
+    def uci_set(self, data):
+        self.uci_file.write_text(json.dumps(data))
+
+    def uci_get(self, key):
+        result = subprocess.run([str(self.bin / "uci"), "-q", "get", key],
+                                env=self.env, stdout=subprocess.PIPE,
+                                stderr=subprocess.DEVNULL)
+        if result.returncode:
+            return None
+        return result.stdout.decode().strip()
+
+    def run_ctl(self, *args, env=None):
+        result = subprocess.run([SH, str(self.ctl), *args],
+                                env=dict(self.env, **(env or {})),
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                timeout=30)
+        return result.returncode, result.stdout.decode(errors="replace")
+
+    def events(self, name):
+        return [int(line) for line in self.logs[name].read_text().splitlines()
+                if line.strip()]
+
+    def daemon_run(self, limit, actions=None, clock=None, uci=None):
+        if clock is not None:
+            self.clock.write_text(str(clock) + "\n")
+        if uci is not None:
+            self.uci_set(uci)
+        env = dict(self.env,
+                   LCD_TEST_LIMIT=str(limit),
+                   LCD_TEST_ACTIONS=json.dumps(actions or {}))
+        result = subprocess.run([SH, str(self.daemon)], env=env,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                timeout=90)
+        output = result.stdout.decode(errors="replace")
+        return result.returncode, output
+
+    def view(self):
+        values = {}
+        path = self.run / "view"
+        if path.is_file():
+            for line in path.read_text().splitlines():
+                if "=" in line:
+                    key, value = line.split("=", 1)
+                    values[key] = value
+        return values
+
+
+def assert_clean_daemon(name, rc, output):
+    assert rc in (-signal.SIGTERM, 128 + signal.SIGTERM), (name, rc, output)
+    for bad in ("arithmetic syntax error", "Illegal number", "bad number"):
+        assert bad not in output, (name, bad, output)
+
+
+def test_decimal_rotation(tmp):
+    cases = [("8", 8), ("08", 8), ("10", 10), ("010", 10)]
+    results = {}
+    for saved, expected in cases:
+        name = "rot-" + saved
+        fx = Fixture(tmp / name, clock=100)
+        fx.uci_set({"lcd-dashboard.main.refresh": "900",
+                    "lcd-dashboard.main.tile_rotate": "1",
+                    "lcd-dashboard.main.tile_pages": "sim,wifi;traffic,battery;sms,vpn"})
+        code, out = fx.run_ctl("--set", "rotate_interval=" + saved,
+                           "refresh=900", "tile_rotate=1",
+                           "tile_pages=sim,wifi;traffic,battery;sms,vpn")
+        assert code == 0, (name, out)
+        view = fx.view()
+        assert view.get("rotate_interval") == str(expected), (name, view)
+        first = 100 + expected - 100 % expected
+        limit = first + 3 * expected + 1
+        rc, out = fx.daemon_run(limit=limit, clock=100)
+        assert_clean_daemon(name, rc, out)
+        renders = fx.events("daemon_render")
+        collects = fx.events("daemon_collect")
+        assert renders == [100, first, first + expected,
+                           first + 2 * expected, first + 3 * expected], (name, renders)
+        assert collects == [100], (name, collects)
+        results[saved] = (renders, collects)
+    assert results["8"] == results["08"], results
+    assert results["10"] == results["010"], results
+    assert results["8"] != results["10"], results
+
+    fx = Fixture(tmp / "rot-stored", clock=100)
+    fx.uci_set({"lcd-dashboard.main.refresh": "900",
+                "lcd-dashboard.main.tile_rotate": "1",
+                "lcd-dashboard.main.tile_pages": "sim,wifi;traffic,battery",
+                "lcd-dashboard.main.rotate_interval": "08"})
+    rc, out = fx.daemon_run(limit=117, clock=100)
+    assert_clean_daemon("rot-stored-08", rc, out)
+    assert fx.events("daemon_render") == [100, 104, 112], fx.events("daemon_render")
+    print("ok decimal-rotation")
+
+
+def test_invalid_timing(tmp):
+    cases = [({}, "5", "10"), ({"refresh": ""}, "5", "10"),
+             ({"refresh": "0", "rotate_interval": "000"}, "5", "10"),
+             ({"refresh": "abc", "rotate_interval": "x"}, "5", "10"),
+             ({"refresh": "99999999999999999999",
+               "rotate_interval": "99999999999999999999"}, "5", "10"),
+             ({"refresh": "08", "rotate_interval": "010"}, "8", "10")]
+    for index, (values, refresh, interval) in enumerate(cases):
+        refresh = int(refresh)
+        interval = str(interval)
+        name = f"invalid-{index}"
+        fx = Fixture(tmp / name, clock=100)
+        fx.uci_set({("lcd-dashboard.main." + k): v for k, v in values.items()})
+        rc, out = fx.daemon_run(limit=100 + 3 * refresh + 1, clock=100)
+        assert_clean_daemon(name, rc, out)
+        first = fx.events("daemon_collect")
+        expected = list(range(100, 100 + 3 * refresh + 1, refresh))
+        assert first == expected, (name, first, expected)
+        code, out = fx.run_ctl("--set", "refresh=1", "rotate_interval=10")
+        assert code == 0, (name, out)
+        view = fx.view()
+        assert view["rotate_interval"] == "10", (name, view)
+        assert 1 <= refresh <= SAFE_MAX and 1 <= int(interval) <= SAFE_MAX
+    fx = Fixture(tmp / "bad-cli", clock=100)
+    fx.uci_set({"lcd-dashboard.main.refresh": "900"})
+    code, out = fx.run_ctl("--set", "refresh=bad")
+    assert code != 0 and "bad value" in out, out
+    assert fx.events("ctl_collect") == [], fx.events("ctl_collect")
+    assert fx.events("ctl_render") == [], fx.events("ctl_render")
+    assert not (fx.run / "settings").exists()
+    rc, out = fx.daemon_run(limit=120, clock=100)
+    assert_clean_daemon("bad-cli", rc, out)
+    assert fx.events("daemon_collect") == [100], fx.events("daemon_collect")
+    print("ok invalid-timing")
+
+
+def test_long_to_short(tmp):
+    fx = Fixture(tmp / "long-to-short", clock=100)
+    fx.uci_set({"lcd-dashboard.main.refresh": "900"})
+    actions = {"100": [["--set", "refresh=5"]]}
+    rc, out = fx.daemon_run(limit=130, clock=100, actions=actions)
+    assert_clean_daemon("long-to-short", rc, out)
+    ctl_collect = fx.events("ctl_collect")
+    auto = fx.events("daemon_collect")
+    commit = ctl_collect[0]
+    assert len(ctl_collect) == 1, ctl_collect
+    assert auto[0] == 100, auto
+    assert auto[1] <= commit + 5 + 1, (commit, auto)
+    assert auto[1:] == list(range(auto[1], 130, 5)), auto
+    assert fx.events("ctl_render") == [commit], fx.events("ctl_render")
+
+    fx = Fixture(tmp / "fresh-short", clock=100)
+    fx.uci_set({"lcd-dashboard.main.refresh": "5"})
+    rc, out = fx.daemon_run(limit=121, clock=100)
+    assert_clean_daemon("fresh-short", rc, out)
+    assert fx.events("daemon_collect") == list(range(100, 121, 5)), fx.events("daemon_collect")
+
+    fx = Fixture(tmp / "unchanged-long", clock=100)
+    fx.uci_set({"lcd-dashboard.main.refresh": "900"})
+    rc, out = fx.daemon_run(limit=120, clock=100)
+    assert_clean_daemon("unchanged-long", rc, out)
+    assert fx.events("daemon_collect") == [100], fx.events("daemon_collect")
+    print("ok long-to-short")
+
+
+def test_reverse_and_reset(tmp):
+    fx = Fixture(tmp / "reverse", clock=100)
+    fx.uci_set({"lcd-dashboard.main.refresh": "5"})
+    actions = {"100": [["--set", "refresh=900"]]}
+    rc, out = fx.daemon_run(limit=130, clock=100, actions=actions)
+    assert_clean_daemon("reverse", rc, out)
+    assert fx.events("daemon_collect") == [100], fx.events("daemon_collect")
+
+    fx = Fixture(tmp / "reset", clock=100)
+    fx.uci_set({"lcd-dashboard.main.refresh": "900"})
+    actions = {"100": [["--reset"]]}
+    rc, out = fx.daemon_run(limit=125, clock=100, actions=actions)
+    assert_clean_daemon("reset", rc, out)
+    assert fx.events("ctl_collect") == [100], fx.events("ctl_collect")
+    assert fx.events("daemon_collect")[:3] == [100, 106, 111], fx.events("daemon_collect")
+    assert fx.uci_get("lcd-dashboard.main.colour_order") == "rgb"
+    assert fx.uci_get("lcd-dashboard.main.icon_set") == "modern"
+    assert fx.uci_get("lcd-dashboard.main.layout") == "standard"
+    assert fx.uci_get("lcd-dashboard.main.refresh") == "5"
+
+    fx = Fixture(tmp / "rotation-toggle", clock=100)
+    fx.uci_set({"lcd-dashboard.main.refresh": "900",
+                "lcd-dashboard.main.tile_rotate": "1",
+                "lcd-dashboard.main.tile_pages": "sim,wifi;traffic,battery",
+                "lcd-dashboard.main.rotate_interval": "4"})
+    rc, out = fx.daemon_run(limit=112, clock=100)
+    assert_clean_daemon("rotation-toggle", rc, out)
+    assert fx.events("daemon_render") == [100, 104, 108], fx.events("daemon_render")
+    assert fx.events("daemon_collect") == [100], fx.events("daemon_collect")
+
+    fx = Fixture(tmp / "rapid-saves", clock=100)
+    fx.uci_set({"lcd-dashboard.main.refresh": "900"})
+    actions = {"100": [["--set", "refresh=3"], ["--set", "refresh=7"]]}
+    rc, out = fx.daemon_run(limit=125, clock=100, actions=actions)
+    assert_clean_daemon("rapid-saves", rc, out)
+    assert fx.events("daemon_collect")[:3] == [100, 108, 115], fx.events("daemon_collect")
+    print("ok reverse-and-reset")
+
+
+def test_panel_and_lifecycle(tmp):
+    fx = Fixture(tmp / "blank", clock=100, brightness=0)
+    fx.uci_set({"lcd-dashboard.main.refresh": "900"})
+    actions = {"100": [["--set", "refresh=5"]]}
+    rc, out = fx.daemon_run(limit=120, clock=100, actions=actions)
+    assert_clean_daemon("blank", rc, out)
+    assert fx.events("ctl_render") == [], fx.events("ctl_render")
+    assert fx.events("daemon_render") == [100], fx.events("daemon_render")
+    assert fx.events("daemon_collect")[:2] == [100, 106], fx.events("daemon_collect")
+    assert fx.brightness.read_text().strip() == "0"
+    fx.brightness.write_text("1\n")
+    code, out = fx.run_ctl("--redraw")
+    assert code == 0 and len(fx.events("ctl_render")) == 1, out
+    assert fx.events("ctl_render")[0] == int(fx.clock.read_text().strip())
+
+    fx = Fixture(tmp / "stale-marker", clock=100)
+    (fx.run / "settings").write_text("999\n")
+    fx.uci_set({"lcd-dashboard.main.refresh": "900"})
+    rc, out = fx.daemon_run(limit=120, clock=100)
+    assert_clean_daemon("stale-marker", rc, out)
+    assert fx.events("daemon_collect") == [100], fx.events("daemon_collect")
+
+    fx = Fixture(tmp / "idle", clock=100)
+    fx.uci_set({"lcd-dashboard.main.refresh": "5"})
+    rc, out = fx.daemon_run(limit=120, clock=100)
+    assert_clean_daemon("idle", rc, out)
+    assert fx.events("daemon_collect") == list(range(100, 120, 5)), fx.events("daemon_collect")
+    assert fx.events("daemon_render") == list(range(100, 120, 5)), fx.events("daemon_render")
+    sleeps = [line.split() for line in fx.sleeps.read_text().splitlines() if line.strip()]
+    assert all(int(duration) <= 1 for _, duration in sleeps), sleeps[-5:]
+    print(f"idle wake cost: {len(sleeps)} sleeps with duration <= 1s, "
+          f"{len(fx.events('daemon_collect'))} collects, "
+          f"{len(fx.events('daemon_render'))} renders in 20s")
+    print("ok panel-and-lifecycle")
+
+
+def main():
+    tmp = pathlib.Path(os.environ["LCD_TEST_TMP"])
+    test_decimal_rotation(tmp)
+    test_invalid_timing(tmp)
+    test_long_to_short(tmp)
+    test_reverse_and_reset(tmp)
+    test_panel_and_lifecycle(tmp)
+    print("timing checks passed")
+
+
+if __name__ == "__main__":
+    main()
