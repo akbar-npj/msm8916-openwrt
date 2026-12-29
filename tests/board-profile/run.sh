@@ -268,7 +268,12 @@ else
             file = $3; sub(/^a\//, "", file)
             # rc.d entries are symlinks: no place for a marker, and the mode
             # check already proves the target exists.
-            shared = (file ~ /^msm89xx\/base-files\// && file !~ /\/etc\/rc\.d\//)
+            # board-profiles.sh is generated from every board manifest and
+            # validated by scripts/board-profiles.py check; its per-board BP_*
+            # lines are inherently board-specific, so exempt the generated DB
+            # from the diff-scoped shared-file gate.
+            shared = (file ~ /^msm89xx\/base-files\// && file !~ /\/etc\/rc\.d\// &&
+                      file !~ /\/usr\/share\/board-profiles\.sh$/)
             added = 0; gated = 0; first = ""
             next
         }
