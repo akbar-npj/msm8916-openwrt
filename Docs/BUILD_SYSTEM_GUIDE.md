@@ -6,7 +6,7 @@ This guide details the architecture, operational workflow, script lifecycle, and
 
 ## 1. Overview & Architectural Principles
 
-The build system automates OpenWrt firmware generation for Qualcomm Snapdragon 410/412 (MSM8916/MSM8916v2) based 4G LTE USB dongles, mobile routers, and development boards (such as `hmu05`, `uf02`, `ufi001b`, `ufi003`, `uz801`, `mf800b`).
+The build system automates OpenWrt firmware generation for Qualcomm Snapdragon 410/412 (MSM8916/MSM8916v2) based 4G LTE USB dongles, mobile routers, and development boards. Run `./build.sh list` for the 14 supported board targets (from `diffconfigs/` and `msm89xx/boards/*.json`).
 
 ### Three-Tier Script Architecture
 
@@ -208,7 +208,7 @@ Primarily called by `build.sh` inside Docker, but can also be invoked manually i
    ```bash
    ./build.sh menuconfig <board>
    ```
-   *Example:* `./build.sh menuconfig hmu05`
+   *Example:* `./build.sh menuconfig hmuf02v5`
 
 2. **Make Changes**:
    Select desired kernel modules, packages, or drivers in the interactive ncurses UI and select `< Save >` -> `< Exit >`.
@@ -233,13 +233,21 @@ register and select the board-specific DTB:
 
 1. Add a board DTS patch under `msm89xx/patches/`.
 2. Register its DTB in the Qualcomm `arch/arm64/boot/dts/qcom/Makefile` patch.
-3. Add a `Device/<profile>` entry to `msm89xx/image/msm8916.mk` with an
-   explicit `DEVICE_DTS`, unique `SUPPORTED_DEVICES`, appropriate packages,
-   and any board-specific GPT sector count.
-4. Add `diffconfigs/<board>` selecting the new profile.
-5. Verify the board RAM map, GPIO states, and eMMC/GPT geometry.
-6. Build with `./build.sh build <board>` and inspect the generated boot image
-   and embedded DTB before flashing.
+3. Add the board manifest `msm89xx/boards/<alias>.json` with identity,
+   `packages`, `features`, `gpt`, `boot` and optional `runtime`/`cmdline`
+   fields. Do not hand-edit the generated device blocks in
+   `msm89xx/image/msm8916.mk`.
+4. Run `python3 scripts/board-profiles.py write` to regenerate
+   `msm89xx/base-files/usr/share/board-profiles.sh` and the marked device
+   blocks in `msm8916.mk`.
+5. Add `diffconfigs/<board>` selecting the new profile and update
+   `.github/workflows/build.yml` board list.
+6. Verify the board RAM map, GPIO states, and eMMC/GPT geometry.
+7. Run `./build.sh guard`, `./build.sh build-all` and the board-profile/docs
+   tests (`tests/board-profiles`, `tests/board-profile`, `tests/shared-rootfs`,
+   `tests/docs-coverage`). See
+   [ADDING_A_DEVICE_BOARD.md](ADDING_A_DEVICE_BOARD.md) for the full
+   manifest-driven procedure and the legacy r1 appendix.
 
 The tag release and selective rebuild workflows discover boards through
 `diffconfigs/`. The legacy manually dispatched `build.yml` still has a fixed

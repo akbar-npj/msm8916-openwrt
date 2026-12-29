@@ -92,6 +92,29 @@ ifdown clat
 Or delete the interface; the uci-defaults only recreates it on a factory reset
 (`uci-defaults` scripts do not re-run on an existing config).
 
+## Dual-stack bearer with IPv4 black-holed
+
+Some carriers hand out a dual-stack bearer (the modem has both an IPv4 and an
+IPv6 address) but the **IPv4 path is black-holed upstream**: IPv4 TX increases
+while IPv4 RX stays at zero, while IPv6 continues to work. On that bearer the
+automatic hotplug handler leaves the CLAT down because an IPv4 address is
+present. The watchdog can engage a fallback explicitly when it confirms the
+carrier-side IPv4 outage:
+
+```sh
+uci set modem-watchdog.recovery.clat_fallback='1'
+# only if the carrier runs NAT64 without DNS64:
+uci set modem-watchdog.recovery.clat_prefix='64:ff9b::/96'
+uci commit modem-watchdog
+/etc/init.d/modem-bearer-watchdog restart
+```
+
+With `clat_fallback=1`, the watchdog brings up `network.clat`, removes the
+black-holed native IPv4 default while CLAT is active, and releases the CLAT
+when the native IPv4 path answers again. This is opt-in because it requires a
+carrier NAT64 gateway; if `ipv4only.arpa` has no AAAA answer and the network
+does not route a configured prefix, leave it off.
+
 ## Notes and limits
 
 - **NAT64 is not dual-stack.** IPv4 throughput goes through the operator's

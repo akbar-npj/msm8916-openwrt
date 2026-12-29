@@ -1,19 +1,11 @@
 # Physical SIM Hot-Swap
 
-**Status:** implemented and live-verified on **HMUF02-V5 only**.
-**Other boards:** **HM-MIFIB-V12 defines the same line** (patch 853, TLMM
-GPIO114) but is unverified; the remaining boards do not define it, so the
-service stays inert there. See
-[Testing on another board](#testing-on-another-board).
-**Service:** `sim-hotplug` (`/etc/init.d/sim-hotplug`, `/usr/sbin/sim-hotplug`).
-
-> **Board scope.** Hot-swap is **verified only on HMUF02-V5**, whose device tree
-> exposes the `sim_hotplug` line (TLMM GPIO114) as a
-> userspace-controllable `gpio-leds` node. **HM-MIFIB-V12's DTS defines the
-> same node** (patch 853) but has not been verified on hardware. The other
-> boards' DTS does not define it, so the service disables itself there.
-> **Device owners should verify it** with the procedure below before assuming
-> hot-swap is unsupported on their board.
+**Status:** implemented and live-verified end-to-end on **HMUF02-V5**.
+**Other supported DTS nodes:** **HM-MIFIB-V12**, **MIFID** and **JZ08C-V50**
+define the same `sim_hotplug` line (TLMM GPIO114) but are not yet hardware
+verified; the other boards have no node, so the service stays inert there.
+See [Testing on another board](#testing-on-another-board).
+**Service:** `sim-hotplug` (`/etc/init.d/sim-hotplug`, `/usr/sbin/sim-hotplug`)
 
 ## Why this exists
 
@@ -110,16 +102,15 @@ re-initialise UIM when data fails.
 | :--- | :--- | :--- |
 | `hmuf02v5` (HMUF02-V5) | **yes** — patch 805, `&tlmm 114` | **implemented + verified** |
 | `mifib-v12` (HM-MIFIB-V12) | **yes** — patch 853, `&tlmm 114` | **implemented, unverified** |
-| `uz801` | not in current patch | **untested — verify** |
-| `ufi001b` | not in current patch | **untested — verify** |
-| `ufi003` | not in current patch | **untested — verify** |
-| `uf02` | not in current patch | **untested — verify** |
-| `mf800b` | not in current patch | **untested — verify** |
-| `mf800b-lcd` | not in current patch | **not supported: no `sim_hotplug` node; insert the SIM before boot** |
+| `mifid` (HM-MIFIB-V18) | **yes** — patch 877, `&tlmm 114` | **implemented, unverified** |
+| `jz08c-v50` (JZ08C V50) | **yes** — patch 882, `&tlmm 114` | **implemented, unverified** |
+| all other boards (`uz801`, `ufi001b`, `ufi003`, `uf02`, `mf800b`, `mf800b-lcd`, `jz02`, `jz0145`, `mf601stc-v02`, `uf896`) | no `sim_hotplug` node | **not supported; insert the SIM before boot** |
 
-Patches **805** (hmuf02v5) and **853** (mifib-v12) define
-`/sim-presence/sim_hotplug` (`gpios = <&tlmm 114 GPIO_ACTIVE_HIGH>`). The
-service ships in the shared `base-files` and is `enabled 1` on every board.
+Patches **805** (hmuf02v5), **853** (mifib-v12), **877** (mifid) and **882**
+(jz08c-v50) define `/sim-presence/sim_hotplug`
+(`gpios = <&tlmm 114 GPIO_ACTIVE_HIGH>`). The service ships in the shared
+image and gates on the board profile/feature (`board-profile has sim_hotplug`)
+plus the node check; it is `enabled 1` by default.
 
 > **Node gate (shipped).** `sim-hotplug` gates itself on the node: when
 > `/sys/class/leds/sim_hotplug/brightness` is absent or not writable, the init

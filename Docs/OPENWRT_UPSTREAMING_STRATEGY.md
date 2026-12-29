@@ -214,7 +214,7 @@ Verify that every patch in `msm89xx/patches/` has:
 
    Commit body:
    * Hardware description (Snapdragon 410 / MSM8916 quad-core Cortex-A53).
-   * List of supported boards (UZ801, UFI001B, UFI003, HMUF02, MF800B, MIFIB-V12).
+   * List of supported boards (UZ801, UFI001B, UFI003, HMUF02-V5, MF800B, MF800B-LCD, MIFIB-V12, MIFID, MF601STC_V02, JZ02, JZ0145, JZ08C-V50, UF896).
    * Confirmation of tested features (Boot, eMMC rootfs, USB gadget networking, Wi-Fi AP/STA, LTE modem data call, Sysupgrade).
    * Mandatory line: `Signed-off-by: Your Name <your.email@example.com>`.
 

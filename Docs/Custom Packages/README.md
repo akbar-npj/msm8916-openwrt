@@ -1,8 +1,10 @@
 # Custom Packages
 
-Beyond the upstream OpenWrt tree, this project ships **40 packages** under
-[`packages/`](../../packages/) — the tools, daemons and LuCI apps that make an
-MSM8916 USB dongle usable as a headless router with a Qualcomm baseband.
+Beyond the upstream OpenWrt tree, this project ships **39 package source
+directories** under [`packages/`](../../packages/) — the tools, daemons and
+LuCI apps that make an MSM8916 USB dongle usable as a headless router with a
+Qualcomm baseband. The tables below list **41 installable packages**, because
+`km1590mf` builds the driver, SANE backend and eSCL shim from one directory.
 
 They fall into two groups:
 
@@ -33,12 +35,19 @@ They fall into two groups:
 | [`qcom-carrier-autocfg`](../../packages/qcom-carrier-autocfg/) | Automatic **SIM detection, carrier-profile matching, APN provisioning** and a dynamic connection manager for the MSM8916 Snapdragon modem. |
 | [`qcom-time-daemon`](../../packages/qcom-time-daemon/) | **QMI Time synchronization** daemon: syncs host time with the modem's ATS/TOD and provides periodic keepalives to keep the modem DRX sleep state machine stable. |
 | [`reboot-edl`](../../packages/reboot-edl/) | Safely quiesces background services, remounts filesystems read-only, and reboots the device into **EDL (9008), DLOAD (9006), bootloader or recovery**. |
-| [`luci-app-battery`](../../packages/luci-app-battery/) | Battery status, **charge limit** and battery LEDs for the two battery boards (mifib-v12, mf800b): a LuCI page with capacity/voltage/temperature/health and the battery session, the 85 %/80 % charge-limit monitor (`charge_enabled` on the PM8916 LBC), the green/red LED monitor, and `battery-ctl`. Installed only where a pack exists. |
+| [`lcd-dashboard`](../../packages/lcd-dashboard/) | Colour **ST7735R LCD status dashboard** (`/usr/sbin/lcd-dashboard`, collector, daemon and boot logo): signal/SIM, Wi-Fi mode and client count, battery, data traffic, VPN state, CPU temperature, SMS/call status, SSID/IP and custom text. Runtime-gated by the board `lcd` profile; coexists with `lcd-control` and supports classic, modern and status-strip layouts and RGB/BGR colour order. |
+| [`luci-app-lcd-dashboard`](../../packages/luci-app-lcd-dashboard/) | LuCI page for configuring the LCD dashboard: source selection per band, colours, icon set, custom text and notification popups. |
+| [`luci-app-clients`](../../packages/luci-app-clients/) | LuCI page listing associated Wi-Fi clients (read-only): signal, TX/RX rates, connected time and power-save state. |
+| [`luci-app-cups`](../../packages/luci-app-cups/) | LuCI page linking to the CUPS printer, job and administration pages. |
+| [`luci-app-led-setup`](../../packages/luci-app-led-setup/) | LuCI LED role and pattern setup: assign physical LEDs to Wi-Fi/LTE/fault/battery roles, identify a lamp, and tune per-scenario blink patterns. |
+| [`luci-app-ufi-voice`](../../packages/luci-app-ufi-voice/) | LuCI page for VoLTE calling: SIP accounts, call routing, audio tuning and live IMS/registration status. |
+| [`ufi-voice`](../../packages/ufi-voice/) | **VoLTE and call audio stack** for MSM8916 sticks: `imsdcm` IMS PDN service, `ufi-voiced` call handling, DSP voice routing, Bluetooth HFP/SCO, Asterisk SIP phones (`ufi-voice-asterisk`), EFS IMS profile setup and low-latency `voicebridge`. Included in voice-capable board manifests; services gate on `board-profile has voice`. |
+| [`luci-app-battery`](../../packages/luci-app-battery/) | Battery status, **charge limit** and battery LEDs for the seven battery-capable boards (`mifib-v12`, `mf800b`, `mf800b-lcd`, `mifid`, `jz02`, `jz08c-v50`, `mf601stc-v02`): a LuCI page with capacity/voltage/temperature/health and the battery session, the 85 %/80 % charge-limit monitor (`charge_enabled` on the PM8916 LBC), the green/red LED monitor, and `battery-ctl`. In the shared rootfs its page/services gate on `board-profile has battery`; temperature is reported only where a pack thermistor is wired. |
 | [`msm89xx-scripts`](../../packages/msm89xx-scripts/) | The **userspace half of the board support** as a package: the modem and Wi-Fi LED monitors with their procd services, the boot blink (`led-boot`), the Wi-Fi station (repeater) helpers that `luci-app-wifi-sta` drives, and `time-sync` (clock restore + timezone, see below). These used to live in the target's `base-files`, which meant an LED or station fix cost a full firmware flash; as a package they can be pushed through the signed feed (see [Shipping a package without a reflash](#shipping-a-package-without-a-reflash)). Boot-critical pieces deliberately stay in `base-files`: `/etc/diag.sh`, the `/lib/preinit` hooks and `/lib/batteryless.sh`. |
 | [`msm89xx-firmware-upgrade`](../../packages/msm89xx-firmware-upgrade/) | The **in-device firmware upgrade engine**. `firmware-upgrade check` reads `firmware.json` — the manifest the release pipeline publishes next to the images — and prints availability as JSON for this board; `download` fetches the image and verifies its SHA-256; `apply [--no-keep]` hands it to `sysupgrade` (keeping the configuration, or wiping it with `-n`); `upgrade` does all three. `apply` detaches with `setsid`, because rpcd's 30 s timeout is shorter than a 35 MB LTE download. |
 | [`luci-app-firmware-upgrade`](../../packages/luci-app-firmware-upgrade/) | LuCI page for the above — *System → Firmware Upgrade*. Shows the running version, the published version for this board, the image size and the release notes, then downloads, verifies and flashes, with a **Keep settings** box (default on; untick for a clean install). Ships in `DEFAULT_PACKAGES`, so every board has it from r3 on. |
 | [`luci-app-wifi-sta`](../../packages/luci-app-wifi-sta/) | LuCI support for **Station Mode** (concurrent AP+STA): configures the late-brought-up station interface of the wcn36xx radio without touching the wireless config. |
-| [`luci-app-modem-watchdog`](../../packages/luci-app-modem-watchdog/) | LuCI web UI for the **modem bearer watchdog** — status banner, enable/disable, the automatic `auto_mobile` handover profile (on by default) plus the manual `mobile_optimized` force mode, stall-timeout/check-interval, keepalive and recovery-escalation settings. |
+| [`luci-app-modem-watchdog`](../../packages/luci-app-modem-watchdog/) | LuCI web UI for the **modem bearer watchdog** — status banner, enable/disable, the automatic `auto_mobile` handover profile (on by default) plus the manual `mobile_optimized` force mode, stall-timeout/check-interval, keepalive, voice-aware hold and recovery-escalation settings (including carrier IPv4/CLAT fallback). |
 | [`luci-app-update-notify`](../../packages/luci-app-update-notify/) | Dashboard notice for **available package updates**. A small daemon runs `apk update` every 6 h and writes `/tmp/update-notify.json`; the LuCI dashboard include renders "N package updates are available" with a link to the package manager, and nothing at all when the device is current. Counts the `Upgrading` lines of `apk upgrade --simulate`, so the version-pinned `base-files`/`kernel`/`libc` — and anything else pinned in `/etc/apk/world` — are never advertised. (`apk list --upgradable --world` looked right but is not: `--world` only adds world packages to the selection, so a pinned package still counted.) A **Dismiss** button stores the count that was on screen in `update-notify.settings.dismissed_count`, so the banner stays away until a *different* number of updates is pending — silence for this batch on a metered SIM, but a new batch still speaks up. |
 
 ## Vendored
@@ -48,8 +57,8 @@ They fall into two groups:
 | [`cups`](../../packages/cups/) | **CUPS 2.4.20** print server (`cupsd`) with IPP, raw socket and web administration on port 631. Built with DNS-SD and TLS off, so it does not advertise Bonjour and has no IPPS; clients add queues by IPP URI. |
 | [`ghostscript`](../../packages/ghostscript/) | Ghostscript with the **`cups` raster device**, plus a small `pdftoraster` filter and the `.convs` rule that routes `application/pdf` to it. CUPS dropped its own `pdftoraster` back in 1.6 (2012) — it lives in `cups-filters`, which this feed does not carry — so this is the PDF interpreter the host-based GDI printers need. Bundled lcms2mt/jbig2dec/openjpeg avoid missing feed packages. |
 | [`km1590mf`](../../packages/km1590mf/) | Open-source **Konica Minolta pagepro 1590MF / 1580MF / bizhub 15 / 16** driver: the `rastertokm1590mf` CUPS filter (CUPS raster → Brother 1030 + PJL) and four PPDs. Network printers only — every board is a USB peripheral. See [`Docs/Printing.md`](../Printing.md). |
-| [`km1590mf-sane`](../../packages/km1590mf-sane/) | SANE backend for the scanner half of the 1590MF series, over the network brscan protocol on TCP 54921. Post-install enables it in `dll.conf`. |
-| [`km1590mf-escl`](../../packages/km1590mf-escl/) | **eSCL / AirScan** shim: exposes the networked scanner to iOS, macOS and other AirScan clients, with its own mDNS responder (no Avahi needed). Configured in `/etc/config/escl_shim`. |
+| [`km1590mf-sane`](../../packages/km1590mf/) | SANE backend for the scanner half of the 1590MF series, over the network brscan protocol on TCP 54921. Post-install enables it in `dll.conf`. |
+| [`km1590mf-escl`](../../packages/km1590mf/) | **eSCL / AirScan** shim: exposes the networked scanner to iOS, macOS and other AirScan clients, with its own mDNS responder (no Avahi needed). Configured in `/etc/config/escl_shim`. |
 | [`qrtr`](../../packages/qrtr/) | Qualcomm **IPC Router** userspace — `libqrtr` plus `qrtr-utils` (tools and nameservice daemon). |
 | [`rmtfs`](../../packages/rmtfs/) | Qualcomm **Remote Filesystem service** daemon — serves the modem's remote-filesystem requests from the AP. |
 | [`luci-app-cpu-perf`](../../packages/luci-app-cpu-perf/) | LuCI page for CPU performance information and management. |
@@ -57,6 +66,8 @@ They fall into two groups:
 | [`luci-app-usb-gadget`](../../packages/luci-app-usb-gadget/) | Web interface for managing **USB gadget** functions (RNDIS, ECM, NCM, ACM, Mass Storage). |
 | [`luci-theme-feelgood`](../../packages/luci-theme-feelgood/) | The **Feelgood** LuCI theme, carried in-tree and locally patched (the login-page cascade is shipped unminified — `csstidy` mis-orders the rules and covers the login form). |
 | [`uci-usb-gadget`](../../packages/uci-usb-gadget/) | **UCI-based USB gadget manager** built on the kernel configfs interface. Configures the device as a USB peripheral and integrates the USB-Ethernet interface into the LAN bridge; auto-detects the UDC controller. |
+| [`dongie-ims`](../../packages/dongie-ims/) | Vendored userspace **IMS/VoWiFi** daemon (`derpyspike/dongie-ims`, Go, VoWiFi-only mode). Disabled by default (`dongie-ims.main.enabled=0`); optional and separate from the VoLTE `ufi-voice` stack. |
+| [`qmi-raw`](../../packages/qmi-raw/) | Development tool for sending arbitrary raw QMI requests through `libqmi`/GLib. |
 | [`kmod-amneziawg`](../../packages/kmod-amneziawg/) | Out-of-tree **AmneziaWG kernel module** (obfuscated WireGuard-compatible VPN). Optional feed package (`=m`), not installed in default images. |
 | [`amneziawg-tools`](../../packages/amneziawg-tools/) | AmneziaWG userspace control program (`awg`), netifd protocol helper and re-resolve watchdog. Optional feed package. |
 | [`luci-proto-amneziawg`](../../packages/luci-proto-amneziawg/) | LuCI protocol/status UI for AmneziaWG VPN. Optional feed package. |
@@ -112,10 +123,9 @@ Some on-device programs ship in `msm89xx/base-files/` rather than as a package
 | :--- | :--- |
 | `sim-hotplug` | Detects a physical SIM swap and re-announces the card to the baseband (`/etc/init.d/sim-hotplug`, `rescan` command). |
 | `himi-ok-guard` | Rewrites the modem NV `HiMI_OK` marker after every modem boot. |
-| `modem-bearer-watchdog` | Watches the modem/bearer, performs pre-emptive SSR and zombie recovery (logs as `modem-stall-watchdog`). |
+| `modem-bearer-watchdog` | Passively watches the modem/data bearer RX counters, verifies stalls with active probes, re-drives stuck bearers, recovers zombie bearers/ModemManager and uses async SSR as the last rung (logs as `modem-stall-watchdog`); also carries the mobility profile, voice-aware hold and carrier IPv4/CLAT fallback. |
 | `apk-key-refresh` | Re-syncs the pinned APK feed signing key at boot. |
 | `apk-overlay-heal` | Repairs the overlay after a flash that kept the configuration: clears whiteouts hiding files the image ships, drops packages built for another kernel and overlay copies of package files the image now ships in a different version, and merges the stale `/etc/apk/world` and package database with the image's. Runs from preinit; see [Shipping a package without a reflash](#shipping-a-package-without-a-reflash). |
-| `battery-led-monitor` | Drives the battery pair (charge state and faults only). Ships with `luci-app-battery`. |
 
 The LED monitors, the boot blink and the Wi-Fi station helpers used to be listed
 here too; they now ship as the [`msm89xx-scripts`](../../packages/msm89xx-scripts/)
@@ -172,8 +182,8 @@ diag_nv --help
 | Layer | File | Scope |
 | :--- | :--- | :--- |
 | `DEFAULT_PACKAGES` | [`msm89xx/Makefile`](../../msm89xx/Makefile) | every board — all shared packages |
-| `DEVICE_PACKAGES` | [`msm8916.mk`](../../msm89xx/image/msm8916.mk) | per device |
-| `diffconfigs/<board>` | [`diffconfigs/`](../../diffconfigs/) | per board: the `=m` driver feed, option symbols, failsafe tuning, the device line, board-only packages |
+| Board manifest `packages`/`features` | [`msm89xx/boards/*.json`](../../msm89xx/boards/) | per-board package list and runtime feature flags; rendered into the generated `DEVICE_PACKAGES` in [`msm8916.mk`](../../msm89xx/image/msm8916.mk) and installed in the r2 shared-rootfs package union |
+| `diffconfigs/<board>` | [`diffconfigs/`](../../diffconfigs/) | per board: the `=m` driver feed, option symbols, failsafe tuning and device selection |
 
 Everything identical across all boards used to be hand-copied into each
 `diffconfigs/<board>`; it now lives in `DEFAULT_PACKAGES`, so a new board
@@ -200,32 +210,44 @@ apk update
 apk upgrade msm89xx-scripts   # 'apk add' if the package is not installed yet
 ```
 
-This only works for files that belong to a **package**. The kernel, a driver, a
-preinit hook or `base-files` are baked into the image and can only change with a
-firmware release — which devices then install themselves through *System →
-Firmware Upgrade* (see [Releases & Hotfixes](https://github.com/akbar-npj/msm8916-openwrt/wiki/How-Releases-and-Hotfixes-Work)).
+This normally works for files that belong to a **package**. The kernel, a
+driver and preinit hooks are baked into the image and need a firmware release,
+installed through *System → Firmware Upgrade* (see [Releases & Hotfixes](https://github.com/akbar-npj/msm8916-openwrt/wiki/How-Releases-and-Hotfixes-Work)).
+`base-files` is world-pinned and has a special target-package hotfix path:
+publish it with `target_package=true`, a `pkg_release` above the published
+high-water mark, `scope=revision` and a `hotfix_title`; users install it with
+`apk add 'base-files=<version>'` (not `apk upgrade`). The full checklist is in
+[`Docs/HOTFIX_CHECKLIST.md`](../HOTFIX_CHECKLIST.md).
 
 ### Dispatch
 
 ```sh
 # bump PKG_RELEASE, build, publish (the usual case)
-gh workflow run publish-package.yml --ref main -f package=msm89xx-scripts
+gh workflow run publish-package.yml --ref main \
+  -f package=msm89xx-scripts -f hotfix_title="one line for the LuCI page"
 
 # rebuild the same version (e.g. after a failed publish)
 gh workflow run publish-package.yml --ref main \
-  -f package=msm89xx-scripts -f bump=false
+  -f package=msm89xx-scripts -f bump=false -f hotfix_title="one line for the LuCI page"
 
-# a different feed base (defaults to ./version, minus the -rN suffix)
+# base-files target-package hotfix (world-pinned)
 gh workflow run publish-package.yml --ref main \
-  -f package=luci-app-wifi-sta -f base=25.12.6
+  -f package=base-files -f target_package=true -f pkg_release=1727 \
+  -f scope=revision -f hotfix_title="one line for the LuCI page" \
+  -f hotfix_restart=modem-bearer-watchdog
 ```
 
 | Input | Default | Meaning |
 | :--- | :--- | :--- |
-| `package` | — | directory name under `packages/` |
+| `package` | — | directory name under `packages/` (or `base-files` with `target_package=true`) |
 | `base` | `./version` minus `-rN` | which `releases/<base>/` feed to publish into |
 | `board` | `hmuf02v5` | build config; only matters for `kmod-*` (vermagic) |
 | `bump` | `true` | increment `PKG_RELEASE` first |
+| `target_package` | `false` | target package (e.g. `base-files`) — requires `pkg_release` |
+| `pkg_release` | — | explicit release for a target package, above the published high-water mark |
+| `scope` | `all` | `all` writes shared `releases/<base>`; `revision` writes only `releases/<version>` (required for pinned packages) |
+| `hotfix_title` | — | required for package publishes; written to `hotfix.json` |
+| `hotfix_restart` | — | services to restart after install (e.g. `modem-bearer-watchdog`) |
 
 ### What the job does
 
@@ -275,7 +297,7 @@ therefore restores the published tree first and asserts the count never shrinks.
   then quietly disappears.
 - **A kmod installed from the feed outlives its kernel.** A kernel module's
   record pins the kernel build it was compiled against —
-  `D:kernel=6.12.112~<vermagic>-r1` — and the vermagic changes with every kernel
+  `D:kernel=<kernel-version>~<vermagic>-r1` — and the vermagic changes with every kernel
   build. After a flash that record can no longer be satisfied, so **every** apk
   transaction fails with `breaks: kmod-x[kernel=...]`, and the module could not
   load anyway. This is the one that stops `apk upgrade` and the LuCI firmware

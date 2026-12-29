@@ -197,3 +197,6 @@ jobs:
             args+=(--base-ref "origin/$BASE_REF")
           fi
           bash tests/board-profile/run.sh "${args[@]}"
+
+      - name: docs-coverage
+        run: bash tests/docs-coverage/run.sh --self-check

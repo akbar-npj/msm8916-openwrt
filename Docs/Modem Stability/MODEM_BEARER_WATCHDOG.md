@@ -1,10 +1,11 @@
 # Modem Bearer Watchdog & Mobility Profile
 
 The `modem-bearer-watchdog` daemon keeps the LTE data bearer healthy on these
-MSM8916 dongles. It detects genuine user-plane stalls (eNodeB DRB
-de-scheduling / RF freeze) by watching `wwan0` RX counters, performs a
-pre-emptive modem subsystem restart (SSR) when needed, and recovers a
-"zombie" bearer/ModemManager without a cold reboot.
+MSM8916 dongles. It passively watches the data interface's RX counters, uses
+active probes to confirm a genuine user-plane stall (eNodeB DRB de-scheduling /
+RF freeze) before acting, re-drives a stuck bearer, recovers a "zombie"
+bearer/ModemManager, and uses an async modem subsystem restart (SSR) as the
+last rung without a cold reboot.
 
 On top of that, it has a **mobility profile**: it automatically switches to a
 handover-safe stall configuration while the device is moving, and back to the
@@ -82,6 +83,8 @@ Section `recovery` (read on every check, no restart needed):
 | Option | Default | Meaning |
 | :--- | :--- | :--- |
 | `ssr_enabled` | `1` | Allow the last-resort modem subsystem restart. |
+| `clat_fallback` | `0` | Opt-in 464XLAT/CLAT fallback when the carrier black-holes native IPv4 while IPv6 works (requires carrier NAT64/DNS64). |
+| `clat_prefix` | `""` | Optional explicit NAT64 prefix (e.g. `64:ff9b::/96`) when the carrier runs NAT64 without DNS64. |
 | `bearer_down_recover_secs` | `30` | Re-drive a netifd interface still down this long after a rebuild. |
 | `zombie_nudge_secs` | `60` | Seconds without a modem object before the `online` nudge (0 = off). |
 | `voice_alive` | `0` | Opt-in voice-aware hold. When enabled, skip the ladder for a missing downlink while a call is in progress, or, for a voice-only SIM, while the modem is alive for voice (IMS registered, or registered with live serving-cell measurements). |
@@ -128,8 +131,8 @@ uci commit modem-watchdog
 
 ## 3. Web UI (LuCI)
 
-Install `luci-app-modem-watchdog` (already selected in the five board
-diffconfigs). It adds **Services → Modem Watchdog** with:
+`luci-app-modem-watchdog` is part of the shared rootfs package union and
+shows **Services → Modem Watchdog** on every board. It adds:
 
 - a daemon status banner,
 - enable/disable,

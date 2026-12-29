@@ -1,7 +1,7 @@
 # Patches & Packaging — the complete map
 
 *How every change to this firmware is organised, where each kind lives, and how
-to add one yourself.  Written against the tree as of 2026-10-25.*
+to add one yourself.  Updated for the 25.12.7-r2 shared-rootfs release.*
 
 There is a layman's version of this on the wiki (*The Patches Explained*); this
 document is the reference you implement from.
@@ -17,7 +17,7 @@ document is the reference you implement from.
 | an upstream OpenWrt package (hostapd, …) | `openwrt-overlay/package/<feed-path>/patches/NNN-*.patch` | that package's build (quilt) |
 | the OpenWrt tree itself (rare) | `openwrt-patches/*.patch` | `build.sh` (`patch -p1`, dry-run guarded) |
 | ship a new program/app | `packages/<name>/` | copied to `package/msm8916/` by `build.sh` |
-| the image (files, defaults, package selection) | `msm89xx/base-files/`, `msm89xx/Makefile`, `msm89xx/image/`, `diffconfigs/` | the image build |
+| the image (files, defaults, package selection) | `msm89xx/base-files/`, `msm89xx/Makefile`, `msm89xx/image/`, `msm89xx/boards/*.json`, `diffconfigs/` | the image build |
 
 Nothing is edited inside `openwrt/` — that directory is a build artifact (it is
 git-ignored).  `build.sh` re-syncs the tracked sources into it on every run, so
@@ -61,7 +61,7 @@ sources — run it when a build behaves as if it used an old patch set.
 
 ## 3. Kernel patches (`msm89xx/patches/`)
 
-53 patches, numbered `8xx` for this project (the `9xx` range is reserved for
+88 patches, numbered `8xx` for this project (the `9xx` range is reserved for
 generic fixes).  They are ordinary quilt-format patches against the kernel
 source; the kernel build applies everything in this directory in name order.
 
@@ -186,18 +186,23 @@ Two Makefile flavours:
   `PKG_VERSION`, and a `Build/Compile` (or `PKG_SOURCE*` when building
   upstream source, e.g. `packages/rmtfs`).
 
-Packages are installed into images by adding them to `DEFAULT_PACKAGES` in
-`msm89xx/Makefile` (every board) or to a board's `DEVICE_PACKAGES` in
-`msm89xx/image/msm8916.mk`.  The diffconfig guard rejects a `=m` line in
-`diffconfigs/` that duplicates a `DEFAULT_PACKAGES` entry — kernel modules
-selected by default must not also appear in the per-board config.
+Packages are installed into images through `DEFAULT_PACKAGES` in
+`msm89xx/Makefile` (every board) or a board manifest's `packages` list in
+`msm89xx/boards/<alias>.json` (rendered into `DEVICE_PACKAGES` by
+`scripts/board-profiles.py write`). In the r2 shared rootfs build the package
+union is installed on every board, so board-specific services must gate at
+runtime through `board-profile has <feature>`. The diffconfig guard rejects a
+`=m` line in `diffconfigs/` that duplicates a `DEFAULT_PACKAGES` entry — kernel
+modules selected by default must not also appear in the per-board config.
 
 ### Adding a package
 
 1. `packages/<name>/Makefile` + `root/` (or `htdocs/`).
-2. Add to `DEFAULT_PACKAGES` (`msm89xx/Makefile`) or `DEVICE_PACKAGES`.
-3. `./build.sh build <board>`; confirm the files landed in the image
-   (`unsquashfs` + `ls`, section 8).
+2. Add to `DEFAULT_PACKAGES` (`msm89xx/Makefile`) or to the board manifest's
+   `packages`/`features`; regenerate with `scripts/board-profiles.py write`.
+3. `./build.sh build-all` (or `./build.sh build <board>` for a quick local
+   check); confirm the files landed in the image (`unsquashfs` + `ls`,
+   section 8) and that board-specific services check `board-profile`.
 4. LuCI apps also need an ACL file
    (`/usr/share/rpcd/acl.d/<name>.json`) — verify it with a **restricted**
    login, never root: root's `read '*'/write '*'` bypasses ACLs entirely.
@@ -289,12 +294,13 @@ LuCI afterwards.
 
 ## 10. Commit flow
 
-1. Work on `test/<topic>` (never `main`).
+1. Work on a topic branch and keep private experimental work on `private` under
+   `test/*`; publish only an explicit, deliberate branch off `origin/main`
+   (e.g. `docs/<topic>` or `fix/<topic>`).
 2. One concern per commit; the message states the evidence (what was measured,
    on which board) — these messages are the audit trail.
-3. `git merge --no-ff` into `staging-main` and push `staging-main`.
-4. `main` is branch-protected: land a change there with a minimal PR off
-   `origin/main` (cherry-pick) and `gh pr merge --admin` — GitHub refuses
-   self-approval, so an ordinary merge is blocked.
-5. Update the matching doc under `Docs/` in the same commit series; the wiki
-   gets the layman's summary.
+3. Open a PR against protected `main`; the required `Shell test suites` check
+   must pass (and the PR must be up to date with `main`). There is no direct
+   push to `main`.
+4. Update the matching doc under `Docs/` — and the wiki page when user-facing
+   behaviour changed — in the same change series.

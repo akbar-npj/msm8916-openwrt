@@ -7,25 +7,27 @@ This project maintains changes in **five** categories. The first three are sourc
 
 | Set | Location | Count | Applied to |
 | :-- | :------- | :---- | :--------- |
-| **Kernel patches** | [`msm89xx/patches/`](../../msm89xx/patches/) | 53 | The Linux kernel source, via OpenWrt's `target/linux/msm89xx/patches/` |
-| **OpenWrt source patches** | [`openwrt-patches/`](../../openwrt-patches/) | 4 | The OpenWrt build tree itself (package recipes and build scripts) |
-| **OpenWrt package patches** | [`openwrt-overlay/`](../../openwrt-overlay/) | 11 | Individual OpenWrt packages and host tools (mac80211/wcn36xx, hostapd, libqmi, fstools, elfutils) |
-| **Custom packages** | [`packages/`](../../packages/) | 21 | Userspace apps and LuCI modules copied to `package/msm8916/` |
+| **Kernel patches** | [`msm89xx/patches/`](../../msm89xx/patches/) | 88 | The Linux kernel source, via OpenWrt's `target/linux/msm89xx/patches/` |
+| **OpenWrt source patches** | [`openwrt-patches/`](../../openwrt-patches/) | 6 | The OpenWrt build tree itself (package recipes and build scripts) |
+| **OpenWrt package patches** | [`openwrt-overlay/`](../../openwrt-overlay/) | 32 | Individual OpenWrt packages and host tools (mac80211/wcn36xx, hostapd, libqmi, ModemManager, fstools, elfutils) |
+| **Custom packages** | [`packages/`](../../packages/) | 39 | Userspace apps and LuCI modules copied to `package/msm8916/`; canonical descriptions in [`Docs/Custom Packages/README.md`](../Custom%20Packages/README.md) |
 | **BSP / board support** | [`msm89xx/`](../../msm89xx/) | -- | Base-files, image, kernel config, modules, recovery shipped to the rootfs |
 
-> **Board support scope.** The board device trees target seven MSM8916 devices:
-> **HMUF02-V5** (formerly HMU05), **UF02**, **UFI001B**, **UFI003_MB_V02**,
-> **MF800B**, **HM-MIFIB-V12** and the upstream **YiMing UZ801V3**.
+> **Board support scope.** The board device trees and manifests cover 14
+> MSM8916 devices: **HMUF02-V5** (formerly HMU05), **UF02**, **UFI001B**,
+> **UFI003_MB_V02**, **MF800B**, **MF800B-LCD**, **HM-MIFIB-V12**,
+> **HM-MIFIB-V18 / MIFID**, **MF601STC_V02**, **JZ02**, **JZ0145**,
+> **JZ08C-V50**, **UF896** and the upstream **YiMing UZ801V3**.
 
 ---
 
 ## 1. Patches Overview
 
-### 1.1 Device Tree — board enablement (801–807, 852, 853, 867)
+### 1.1 Device Tree — board enablement (801–807, 852, 853, 867, 868, 872, 877, 882, 883, 889, 893)
 
 | Patch | Targets | Description |
 | :---- | :------ | :---------- |
-| [`801-arm64-dts-qcom-add-devices-makefile.patch`](../../msm89xx/patches/801-arm64-dts-qcom-add-devices-makefile.patch) | `arch/arm64/boot/dts/qcom/Makefile` | Registers all project DTBs (`hmuf02v5`, `uf02`, `ufi001b`, `ufi003_mb_v02`, `mf800b`, `mifib-v12`, `uf896`) in the kernel build. |
+| [`801-arm64-dts-qcom-add-devices-makefile.patch`](../../msm89xx/patches/801-arm64-dts-qcom-add-devices-makefile.patch) | `arch/arm64/boot/dts/qcom/Makefile` | Registers all 14 project DTBs (all boards listed in the scope note above) in the kernel build. |
 | [`802-arm64-dts-qcom-msm8916-label-reserved-memory.patch`](../../msm89xx/patches/802-arm64-dts-qcom-msm8916-label-reserved-memory.patch) | `msm8916.dtsi` | Adds the `reserved_memory:` label so board DTS files can append `ramoops` regions. |
 | [`803-arm64-dts-qcom-uz801-leds-and-button.patch`](../../msm89xx/patches/803-arm64-dts-qcom-uz801-leds-and-button.patch) | `msm8916-yiming-uz801v3.dts` | Gives the UZ801V3 LEDs standard `LED_FUNCTION_WLAN` / `LED_FUNCTION_WAN` roles; preserves the reset button's active-low/pull-up mapping (GPIO23 idles high). |
 | [`804-arm64-dts-qcom-add-msm8916-generic-uf02.patch`](../../msm89xx/patches/804-arm64-dts-qcom-add-msm8916-generic-uf02.patch) | `msm8916-generic-uf02.dts` | Full board DTS for the UF02 stick (buttons, LEDs). |
@@ -35,8 +37,15 @@ This project maintains changes in **five** categories. The first three are sourc
 | [`852-arm64-dts-qcom-add-msm8916-generic-ufi003.patch`](../../msm89xx/patches/852-arm64-dts-qcom-add-msm8916-generic-ufi003.patch) | `msm8916-generic-ufi003_mb_v02.dts` | Full board DTS for the UFI003_MB_V02 stick (SIM/eSIM GPIO hogs, tri-colour LEDs, reset button, ramoops). |
 | [`853-arm64-dts-qcom-add-msm8916-generic-mifib-v12.patch`](../../msm89xx/patches/853-arm64-dts-qcom-add-msm8916-generic-mifib-v12.patch) | `msm8916-generic-mifib-v12.dts` | Full board DTS for the HM-MIFIB-V12 dongle: 4.2 V battery + PM8916 LBC charger + VM-BMS with pack thermistor, 4-bar battery LEDs, dual-colour WLAN/WAN LEDs, thermal mitigation and the A2 pin. |
 | [`867-arm64-dts-qcom-add-msm8916-generic-uf896.patch`](../../msm89xx/patches/867-arm64-dts-qcom-add-msm8916-generic-uf896.patch) | `msm8916-generic-uf896.dts` | Full board DTS for the UF896 (v1.1) 4G router: ramoops, reset button GPIO 35, tri-colour status LEDs plus six extra indicator LEDs (charger / network / Wi-Fi / data-link). SIM slot 1 is the default and needs no userspace help; selection is **not** an AP GPIO. Also sets `qcom,a2-pin` on `&bam_dmux`: r4 shipped without it on the assumption the board does not hit the A2 quiesce wedge, but field logs show `a2_power.c:1216` aborting the remoteproc at ~930 s of uptime and then crash-looping every 70–130 s. |
+| [`868-arm64-dts-qcom-add-msm8916-generic-jz02.patch`](../../msm89xx/patches/868-arm64-dts-qcom-add-msm8916-generic-jz02.patch) | `msm8916-generic-jz02.dts` | Full board DTS for the JZ02 three-SIM battery MiFi (SIM switch lines, battery/charger, LEDs, ramoops, A2 pin; no software-visible reset key). |
+| [`872-arm64-dts-qcom-add-msm8916-generic-jz0145.patch`](../../msm89xx/patches/872-arm64-dts-qcom-add-msm8916-generic-jz0145.patch) | `msm8916-generic-jz0145.dts` | Full board DTS for the JZ0145 V33 stick (LEDs, reset button, ramoops, voice/A2 wiring). |
+| [`877-arm64-dts-qcom-add-msm8916-generic-mifid.patch`](../../msm89xx/patches/877-arm64-dts-qcom-add-msm8916-generic-mifid.patch) | `msm8916-generic-mifid.dts` | Full board DTS for the HM-MIFIB-V18 (MIFID): 128x128 ST7735S panel, PMIC MPP4 backlight, battery/charger, SIM hot-swap line, voice, qmi-raw and A2 pin. |
+| [`882-arm64-dts-qcom-add-msm8916-generic-jz08c-v50.patch`](../../msm89xx/patches/882-arm64-dts-qcom-add-msm8916-generic-jz08c-v50.patch) | `msm8916-generic-jz08c-v50.dts` | Full board DTS for the JZ08C V50 battery MiFi: ST7735S SPI4 LCD, LEDs/keys, SIM hot-swap line, ramoops and A2 pin. |
+| [`883-arm64-dts-qcom-add-msm8916-generic-mf800b-lcd.patch`](../../msm89xx/patches/883-arm64-dts-qcom-add-msm8916-generic-mf800b-lcd.patch) | `msm8916-generic-mf800b-lcd.dts` | Full board DTS for the MF800B-LCD: ST7735S SPI5 panel (o32 window), GPIO36 backlight, 3650 mAh battery/charger, LEDs, ramoops and A2 pin. |
+| [`889-arm64-dts-qcom-add-msm8916-generic-mf601stc-v02.patch`](../../msm89xx/patches/889-arm64-dts-qcom-add-msm8916-generic-mf601stc-v02.patch) | `msm8916-generic-mf601stc-v02.dts` | Full board DTS for the THWC MF601STC_V02 (second HM-MIFIB-V18 variant): ST7735S SPI3 panel, PMIC MPP4 backlight, 3000 mAh battery, keys/LEDs, voice and A2 pin. |
+| [`893-arm64-dts-qcom-add-ramoops-to-uf02-uz801.patch`](../../msm89xx/patches/893-arm64-dts-qcom-add-ramoops-to-uf02-uz801.patch) | `msm8916-generic-uf02.dts`, `msm8916-yiming-uz801v3.dts` | Adds the standard ramoops reserved-memory region to the UF02 and UZ801 DTBs so recovery can expose the previous boot log. |
 
-### 1.2 BAM-DMUX network driver (808–812, 814, 820, 821, 825, 828, 831–833, 848, 850)
+### 1.2 BAM-DMUX network driver (808–812, 814, 820, 821, 825, 828, 831–833, 848, 850, 874, 895)
 
 The `qcom_bam_dmux` driver bridges the modem's BAM DMA channels to Linux network
 interfaces (`wwan0`, `rmnet*`). This is the largest cluster — it carries the
@@ -59,6 +68,8 @@ fixes for the AP↔modem data path across modem restarts and A2 power collapses.
 | [`833-bam-dmux-down-ack-serialisation.patch`](../../msm89xx/patches/833-bam-dmux-down-ack-serialisation.patch) | Android-parity: resume waits for the modem to ack the down vote before voting up. **Board-gated to HMUF02-V5.** |
 | [`848-bam-dmux-a2-pin.patch`](../../msm89xx/patches/848-bam-dmux-a2-pin.patch) | Driver support for the `qcom,a2-pin` DT property — holds the modem A2 power domain alive (`pm_runtime_forbid()`). |
 | [`850-bam-dmux-reattach-on-already-open.patch`](../../msm89xx/patches/850-bam-dmux-reattach-on-already-open.patch) | Re-attaches the netdev when the modem re-issues `CMD_OPEN` without a matching `CMD_CLOSE` (internal restart the AP did not see as an SSR). |
+| [`874-bam-dmux-pc-irq-recheck-state-under-lock.patch`](../../msm89xx/patches/874-bam-dmux-pc-irq-recheck-state-under-lock.patch) | Re-checks `pc_state` under `state_lock` in `pc_irq`, closing a race between the IRQ and the state machine. |
+| [`895-bam-dmux-ack-notoggle-pc-reconcile.patch`](../../msm89xx/patches/895-bam-dmux-ack-notoggle-pc-reconcile.patch) | If the modem misses a vote and the ACK never toggles, trusts the live PC pin over the stale cached edge and processes the power-down direction. |
 
 ### 1.3 Remoteproc / modem subsystem (815, 826, 827)
 
@@ -68,21 +79,23 @@ fixes for the AP↔modem data path across modem restarts and A2 power collapses.
 | [`826-remoteproc-q6v5-mss-msm-subsys-restart.patch`](../../msm89xx/patches/826-remoteproc-q6v5-mss-msm-subsys-restart.patch) | Android-parity `/sys/kernel/debug/msm_subsys/modem` restart lever; also fixes the `rproc->power` refcount so `rproc_shutdown` actually cycles the modem. |
 | [`827-remoteproc-q6v5-mss-gfmux-clk-src-switch-ovr.patch`](../../msm89xx/patches/827-remoteproc-q6v5-mss-gfmux-clk-src-switch-ovr.patch) | Forces the clock on during the GFMUX source switch, matching the downstream/Android power-up path. |
 
-### 1.4 RPMSG (819, 822, 823)
+### 1.4 RPMSG (819, 822, 823, 887)
 
 | Patch | Description |
 | :---- | :---------- |
 | [`819-rpmsg-char-guard-null-eptdev.patch`](../../msm89xx/patches/819-rpmsg-char-guard-null-eptdev.patch) | Guards `rpmsg_char` against a NULL endpoint device. |
 | [`822-rpmsg-smd-drain-pollers-before-free.patch`](../../msm89xx/patches/822-rpmsg-smd-drain-pollers-before-free.patch) | Drains outstanding pollers before freeing SMD channels, closing a poll use-after-free that could reset the AP. |
 | [`823-rpmsg-wwan-ctrl-no-smd-poll-registration.patch`](../../msm89xx/patches/823-rpmsg-wwan-ctrl-no-smd-poll-registration.patch) | Reports the endpoint TX state without registering the caller in the SMD wait queue (module-level instance of the 822 bug). |
+| [`887-rpmsg-qcom_smd-size-bounce-buffer-to-fifo.patch`](../../msm89xx/patches/887-rpmsg-qcom_smd-size-bounce-buffer-to-fifo.patch) | Sizes the `qcom_smd` bounce buffer to the RX FIFO so larger RPMSG frames are not truncated. |
 
-### 1.5 Power, reset & EDL (813)
+### 1.5 Power, reset & EDL (813, 890)
 
 | Patch | Description |
 | :---- | :---------- |
 | [`813-msm8916-reboot-to-edl-support.patch`](../../msm89xx/patches/813-msm8916-reboot-to-edl-support.patch) | Kernel support for warm-reboot into Emergency Download (EDL / 9008) mode, matching the `lk2nd` reset sequence. |
+| [`890-arm64-dts-qcom-msm8916-ufi-reserve-peripheral-mem.patch`](../../msm89xx/patches/890-arm64-dts-qcom-msm8916-ufi-reserve-peripheral-mem.patch) | Reserves the vendor 6 MiB `peripheral` memory carve-out in `msm8916-ufi.dtsi` so Linux does not allocate into memory the bootloader removed from the map. |
 
-### 1.6 Power rail, CPR & CPU (818, 824, 834, 838, 841–846, 849, 851)
+### 1.6 Power rail, CPR, CPU & interconnects (818, 824, 834, 838, 841–846, 849, 851, 860, 894)
 
 | Patch | Description |
 | :---- | :---------- |
@@ -98,6 +111,8 @@ fixes for the AP↔modem data path across modem restarts and A2 power collapses.
 | [`846-arm64-dts-qcom-msm8916-cpr-attach-cpus.patch`](../../msm89xx/patches/846-arm64-dts-qcom-msm8916-cpr-attach-cpus.patch) | Attaches the CPUs to the CPR genpd and sets their OPP fuse levels. |
 | [`849-arm64-dts-qcom-hmuf02v5-a2-pin.patch`](../../msm89xx/patches/849-arm64-dts-qcom-hmuf02v5-a2-pin.patch) | HMUF02-V5 DTS half of the A2 pin (848): sets `qcom,a2-pin` on `&bam_dmux` so the driver holds the modem A2 powered. |
 | [`851-arm64-dts-qcom-uf02-uz801-a2-pin.patch`](../../msm89xx/patches/851-arm64-dts-qcom-uf02-uz801-a2-pin.patch) | UF02 + UZ801 DTS half of the A2 pin (848): sets `qcom,a2-pin` on `&bam_dmux` on the other two HiMI-baseband boards. |
+| [`860-interconnect-qcom-msm8916-add-sync-state.patch`](../../msm89xx/patches/860-interconnect-qcom-msm8916-add-sync-state.patch) | Adds `icc_sync_state` to the MSM8916 interconnect provider so the AP releases its initial bandwidth votes at handoff (Android parity for DDR clocking). |
+| [`894-opp-cpufreq-silence-eprobe-defer.patch`](../../msm89xx/patches/894-opp-cpufreq-silence-eprobe-defer.patch) | Uses `dev_err_probe()` in `qcom-cpufreq-nvmem` so normal `-EPROBE_DEFER` retries do not spam the boot log. |
 
 ### 1.7 Thermal (861, 999)
 
@@ -106,7 +121,7 @@ fixes for the AP↔modem data path across modem restarts and A2 power collapses.
 | [`861-arm64-dts-qcom-msm8916-ufi-thermal-mitigation.patch`](../../msm89xx/patches/861-arm64-dts-qcom-msm8916-ufi-thermal-mitigation.patch) | Thermal zones and cooling maps for Wi-Fi (65 °C) and PMIC (90 °C), added to the **shared** `msm8916-ufi.dtsi` so every board in the target gets them. |
 | [`999-tsens-propagate-eprobe-defer.patch`](../../msm89xx/patches/999-tsens-propagate-eprobe-defer.patch) | Propagates `-EPROBE_DEFER` from TSENS NV calibration so the thermal sensor probes when QFPROM arrives late. |
 
-### 1.8 Power supply & battery (854–859)
+### 1.8 Power supply & battery (854–866, 886, 891, 896–898)
 
 The PM8916 voltage-mode BMS (`pm8916_bms_vm`) and linear charger (`pm8916_lbc`)
 are the fuel gauge and charger of the battery-equipped boards (MF800B,
@@ -122,10 +137,35 @@ the system rail — these six patches add all three.
 | [`857-power-supply-pm8916-lbc-add-charge-enabled.patch`](../../msm89xx/patches/857-power-supply-pm8916-lbc-add-charge-enabled.patch) | Adds the writable `CHARGE_ENABLED` property: writing 0 clears `CHG_EN` while `PSTG_EN` stays on, so the stick runs from VBUS with the battery held instead of charged. |
 | [`858-power-supply-pm8916-bms-vm-sample-temperature-on-demand.patch`](../../msm89xx/patches/858-power-supply-pm8916-bms-vm-sample-temperature-on-demand.patch) | Fixes the temperature read: `iio_read_channel_processed()` returns `IIO_VAL_INT` (1) on success, so the old non-zero test threw away every good sample and left 25 °C. |
 | [`859-power-supply-pm8916-bms-vm-report-honest-charge-status.patch`](../../msm89xx/patches/859-power-supply-pm8916-bms-vm-report-honest-charge-status.patch) | Reports `NOT_CHARGING` when the charger's `CHARGE_ENABLED` is off, instead of claiming `Charging` for any online VBUS. |
+| [`862-power-supply-pm8916-bms-vm-clear-fifo-latch.patch`](../../msm89xx/patches/862-power-supply-pm8916-bms-vm-clear-fifo-latch.patch) | Clears the BMS FIFO latch after draining a sample so a stale conversion cannot lock the next read. |
+| [`863-power-supply-pm8916-bms-vm-vendor-vbat-lsb.patch`](../../msm89xx/patches/863-power-supply-pm8916-bms-vm-vendor-vbat-lsb.patch) | Uses the vendor VM-BMS VBAT LSB step (`293 µV`, not `300 µV`) for correct battery voltage/capacity. |
+| [`864-power-supply-pm8916-lbc-report-battery-presence.patch`](../../msm89xx/patches/864-power-supply-pm8916-lbc-report-battery-presence.patch) | Makes the linear charger report battery presence honestly instead of treating a missing pack as present. |
+| [`866-power-supply-pm8916-bms-vm-clear-fifo-latch-at-probe.patch`](../../msm89xx/patches/866-power-supply-pm8916-bms-vm-clear-fifo-latch-at-probe.patch) | Clears the BMS FIFO latch during probe as well, preventing a stale sample from the bootloader being consumed. |
+| [`886-power-supply-pm8916-bms-vm-ignore-zero-ocv.patch`](../../msm89xx/patches/886-power-supply-pm8916-bms-vm-ignore-zero-ocv.patch) | Ignores a zero OCV sample and uses live voltage instead, so a cold boot does not report 0 % capacity. |
+| [`891-power-supply-pm8916-zero-tmp-before-16bit-bulk-read.patch`](../../msm89xx/patches/891-power-supply-pm8916-zero-tmp-before-16bit-bulk-read.patch) | Zeros the temporary buffer before the charger's 16-bit bulk register read, avoiding stale upper-byte bits in the temperature/status value. |
+| [`896-power-supply-pm8916-lbc-use-constant-charge-voltage.patch`](../../msm89xx/patches/896-power-supply-pm8916-lbc-use-constant-charge-voltage.patch) | Makes the PM8916 linear charger use the pack's constant-charge voltage setting instead of a hardcoded limit. |
 | [`897-power-supply-pm8916-bms-vm-stabilize-capacity.patch`](../../msm89xx/patches/897-power-supply-pm8916-bms-vm-stabilize-capacity.patch) | Subtracts charging IR drop (`I * R_internal`) before the OCV->capacity lookup, limits capacity changes to 1 % per FIFO update, and blocks upward drift while not charging; stops 20 % jumps and charge-limit oscillation. |
 | [`898-arm64-dts-qcom-mf601stc-v02-battery-resistance.patch`](../../msm89xx/patches/898-arm64-dts-qcom-mf601stc-v02-battery-resistance.patch) | Adds the measured MF601 pack internal resistance (`176000` µΩ) to its `simple-battery` node for patch 897. |
 
-### 1.9 Other SoC (816)
+### 1.9 Display, media, audio & networking additions
+
+| Patch | Description |
+| :---- | :---------- |
+| [`870-media-venus-venc-gate-h264-8x8-transform-on-v4-v6.patch`](../../msm89xx/patches/870-media-venus-venc-gate-h264-8x8-transform-on-v4-v6.patch) | Gates the Venus encoder's H.264 8x8 transform capability to firmware versions that support it. |
+| [`871-media-videobuf2-allow-selecting-vmalloc-allocator.patch`](../../msm89xx/patches/871-media-videobuf2-allow-selecting-vmalloc-allocator.patch) | Allows selecting the vmalloc video-buffer allocator in Kconfig for the MSM8916 Venus stack. |
+| [`873-asoc-qcom-msm8916-voice.patch`](../../msm89xx/patches/873-asoc-qcom-msm8916-voice.patch) | ASoC MSM8916 call-audio stack: q6voice, internal Bluetooth SCO, and in-call record/playback paths. |
+| [`875-arm64-dts-qcom-mifib-v12-enable-voice.patch`](../../msm89xx/patches/875-arm64-dts-qcom-mifib-v12-enable-voice.patch) | Enables the voice/call-audio sound card on the HM-MIFIB-V12 DTS. |
+| [`876-net-sched-act-mirred-do-not-push-mac-header-on-l3-ingress.patch`](../../msm89xx/patches/876-net-sched-act-mirred-do-not-push-mac-header-on-l3-ingress.patch) | Prevents `act_mirred` from pushing an Ethernet header for L3-ingress traffic. |
+| [`878-drm-tiny-st7735r-add-128x128-offset.patch`](../../msm89xx/patches/878-drm-tiny-st7735r-add-128x128-offset.patch) | Adds the 128x128 ST7735S panel variant and clears the full 132x162 GRAM to avoid border noise (mifid offsets 2/1). |
+| [`879-leds-pm8916-mpp-lcd-backlight.patch`](../../msm89xx/patches/879-leds-pm8916-mpp-lcd-backlight.patch) | Adds the PM8916 MPP current-sink LED/backlight driver used by the MIFID/MF601 LCDs. |
+| [`880-net-sched-act-mirred-guard-l3-pull.patch`](../../msm89xx/patches/880-net-sched-act-mirred-guard-l3-pull.patch) | Guards the `act_mirred` L3 pull path and keys it off the skb layout. |
+| [`881-net-ifb-do-not-pull-unpushed-mac-header.patch`](../../msm89xx/patches/881-net-ifb-do-not-pull-unpushed-mac-header.patch) | Stops the IFB driver from pulling a MAC header that was never pushed. |
+| [`884-drm-tiny-st7735r-add-128x128-o32-variant.patch`](../../msm89xx/patches/884-drm-tiny-st7735r-add-128x128-o32-variant.patch) | Adds the `o32` 128x128 ST7735S panel variant for the MF800B-LCD window offset. |
+| [`885-drm-st7735r-add-mf800b-lcd-vendor-init.patch`](../../msm89xx/patches/885-drm-st7735r-add-mf800b-lcd-vendor-init.patch) | Adds the MF800B-LCD vendor panel init sequence (frame rate, power, VCOM, gamma). |
+| [`888-asoc-qcom-q6asm-dai-fix-stream-teardown-race.patch`](../../msm89xx/patches/888-asoc-qcom-q6asm-dai-fix-stream-teardown-race.patch) | Fixes the q6asm-dai stream teardown race with the event handler. |
+| [`892-drm-tiny-st7735r-drop-spi-id-table-match.patch`](../../msm89xx/patches/892-drm-tiny-st7735r-drop-spi-id-table-match.patch) | Drops the SPI ID-table match requirement so the ST7735R driver binds through the DT compatible. |
+
+### 1.9.1 Other SoC fixes
 
 | Patch | Description |
 | :---- | :---------- |
@@ -139,6 +179,8 @@ the system rail — these six patches add all three.
 | [`809-mac80211-enable-wcn36xx.patch`](../../openwrt-patches/809-mac80211-enable-wcn36xx.patch) | `package/kernel/mac80211/ath.mk` | Enables the `wcn36xx` (and `ath10k-sdio`) kernel modules on the `msm89xx` target. |
 | [`810-rstrip-skip-carrier-mcfg.patch`](../../openwrt-patches/810-rstrip-skip-carrier-mcfg.patch) | `scripts/rstrip.sh` | Excludes the bundled carrier MCFG blobs from `rstrip` — they are modem firmware (`\x7fELF`), not AP executables, and stripping corrupts them. |
 | [`811-wifi-sta-guard-phy-restart.patch`](../../openwrt-patches/811-wifi-sta-guard-phy-restart.patch) | `package/network/config/wifi-scripts/` — **both** `files/lib/netifd/wireless/mac80211.sh` (shell) and `files-ucode/lib/netifd/wireless/mac80211.sh` (ucode) | **Makes a radio restart safe while Station Mode is up.** `setup()` brackets the driver bring-up with `wifi-sta-guard down` … `wifi-sta-guard up`, and `teardown()` calls `wifi-sta-guard down`. Station Mode is not a `wifi-iface`, so netifd used to restart the phy underneath a live `wpa_supplicant` and crash the WCNSS firmware (`boot_exception_c_handlers.c:108: Data Abort Exception at 0x8b6b301c`). **Both drivers are patched** because wifi-scripts installs `files-ucode/` over `files/` when `CONFIG_WIFI_SCRIPTS_UCODE=y` (the default, and what this target builds) — patching only the shell driver would silently do nothing. See [Docs/WiFi/](../WiFi/). |
+| [`812-base-files-release-floor.patch`](../../openwrt-patches/812-base-files-release-floor.patch) | `package/base-files/Makefile` | Floors `base-files` `PKG_RELEASE` at the release-floor value so a new image always supersedes hotfixed/rebuilt base-files packages. |
+| [`813-mac80211-kmod-release.patch`](../../openwrt-patches/813-mac80211-kmod-release.patch) | `package/kernel/mac80211/Makefile` | Pins the mac80211 kmod package release for the shipped backports set. |
 
 ---
 
@@ -162,6 +204,24 @@ be deleted from the prepared tree by hand (see `Docs/PATCHES_AND_PACKAGING.md` s
 | [`458-wcn36xx-bmps-concurrency-guard.patch`](../../openwrt-overlay/package/kernel/mac80211/patches/ath/458-wcn36xx-bmps-concurrency-guard.patch) | Guards the BMPS (power-save) state machine against concurrent enable/disable. |
 | [`459-wcn36xx-rx-survey-null-band.patch`](../../openwrt-overlay/package/kernel/mac80211/patches/ath/459-wcn36xx-rx-survey-null-band.patch) | **Fixes a kernel PANIC** (NULL deref in the RX survey path when `wiphy->bands[band]` is NULL on a 2.4 GHz-only WCN with a stale chandef at vif teardown). **LIVE-VERIFIED**, flashed `c1216b14`, zero panics since. |
 | [`460-wcn36xx-scan-timeout.patch`](../../openwrt-overlay/package/kernel/mac80211/patches/ath/460-wcn36xx-scan-timeout.patch) | **Fixes a permanent station outage**: `wcn->scan_req` was only cleared by a firmware scan indication, so one unanswered scan made every later scan return `-EBUSY` (wpa_supplicant: `CTRL-EVENT-SCAN-FAILED ret=-16` forever) until the module was reloaded. Clears it on start failure, adds a 15 s timeout that completes the scan itself, and cancels on the indication / in `wcn36xx_stop()`. See `Docs/WiFi/WCN36XX_MEMORY_CORRUPTION_INVESTIGATION.md` §7. |
+| [`461-wcn36xx-scan-learn-band-guard.patch`](../../openwrt-overlay/package/kernel/mac80211/patches/ath/461-wcn36xx-scan-learn-band-guard.patch) | Only tags scan-learn frames as 5 GHz when that band exists, avoiding a NULL band use on 2.4 GHz-only WCN3620. |
+| [`462-wcn36xx-drop-scan-ind-after-timeout.patch`](../../openwrt-overlay/package/kernel/mac80211/patches/ath/462-wcn36xx-drop-scan-ind-after-timeout.patch) | Drops a late firmware scan indication after the scan-timeout path already completed the scan. |
+| [`463-wcn36xx-retry-delete-bss-and-drop-the-handle.patch`](../../openwrt-overlay/package/kernel/mac80211/patches/ath/463-wcn36xx-retry-delete-bss-and-drop-the-handle.patch) | Retries DELETE_BSS and drops the BSS handle so a failed teardown does not wedge the next join. |
+| [`464-wcn36xx-ra-start-rate.patch`](../../openwrt-overlay/package/kernel/mac80211/patches/ath/464-wcn36xx-ra-start-rate.patch) | Adds the rate-adaptation start-rate module parameter (shared default `135`/MCS 7 on r2). |
+| [`465-wcn36xx-recal-debugfs.patch`](../../openwrt-overlay/package/kernel/mac80211/patches/ath/465-wcn36xx-recal-debugfs.patch) | Adds the `debugfs` recal knob that re-sends the rate-adaptation config to firmware. |
+| [`466-wcn36xx-raw-stats-debugfs.patch`](../../openwrt-overlay/package/kernel/mac80211/patches/ath/466-wcn36xx-raw-stats-debugfs.patch) | Adds the `debugfs` raw firmware statistics dump (summary/class/station blocks). |
+| [`467-cfg80211-flush-stale-scan-msg.patch`](../../openwrt-overlay/package/kernel/mac80211/patches/ath/467-cfg80211-flush-stale-scan-msg.patch) | Flushes stale scan messages when an interface is removed, preventing a later scan from consuming old results. |
+| [`468-wcn36xx-ampdu-latch.patch`](../../openwrt-overlay/package/kernel/mac80211/patches/ath/468-wcn36xx-ampdu-latch.patch) | Releases the A-MPDU start latch when a Block-ACK start fails. |
+| [`469-wcn36xx-cfgwrite-debugfs.patch`](../../openwrt-overlay/package/kernel/mac80211/patches/ath/469-wcn36xx-cfgwrite-debugfs.patch) | Exposes a `debugfs` config-write path for power-save/RA experiments. |
+| [`470-wcn36xx-tx-pwr-ctrl-close-loop-params.patch`](../../openwrt-overlay/package/kernel/mac80211/patches/ath/470-wcn36xx-tx-pwr-ctrl-close-loop-params.patch) | Adds tx-power-control closed-loop module parameters. |
+| [`471-wcn36xx-keep-ap-group-key-in-software.patch`](../../openwrt-overlay/package/kernel/mac80211/patches/ath/471-wcn36xx-keep-ap-group-key-in-software.patch) | Keeps the AP group key in software so broadcast/multicast traffic works reliably. |
+| [`472-wcn36xx-rx-decryption-flags-only-when-decrypted.patch`](../../openwrt-overlay/package/kernel/mac80211/patches/ath/472-wcn36xx-rx-decryption-flags-only-when-decrypted.patch) | Sets RX decryption flags only when the frame was actually decrypted. |
+| [`473-wcn36xx-validate-hal-message-length.patch`](../../openwrt-overlay/package/kernel/mac80211/patches/ath/473-wcn36xx-validate-hal-message-length.patch) | Validates the HAL message length in the RX callback. |
+| [`474-wcn36xx-platform-get-resources-put-smem-refs.patch`](../../openwrt-overlay/package/kernel/mac80211/patches/ath/474-wcn36xx-platform-get-resources-put-smem-refs.patch) | Fixes SMEM reference leaks in the WCN36xx platform-resource path. |
+| [`475-wcn36xx-release-platform-resources-on-error.patch`](../../openwrt-overlay/package/kernel/mac80211/patches/ath/475-wcn36xx-release-platform-resources-on-error.patch) | Releases platform resources on probe/error paths. |
+| [`476-wcn36xx-do-not-force-irq-trigger-type.patch`](../../openwrt-overlay/package/kernel/mac80211/patches/ath/476-wcn36xx-do-not-force-irq-trigger-type.patch) | Does not force the IRQ trigger type, respecting the platform's configured interrupt. |
+| [`477-wcn36xx-stop-waiting-on-dead-firmware-on-remove.patch`](../../openwrt-overlay/package/kernel/mac80211/patches/ath/477-wcn36xx-stop-waiting-on-dead-firmware-on-remove.patch) | Stops waiting on dead firmware during remove, avoiding a teardown hang. |
+| [`478-wcn36xx-disable-wcn3620-powersave.patch`](../../openwrt-overlay/package/kernel/mac80211/patches/ath/478-wcn36xx-disable-wcn3620-powersave.patch) | Disables WCN3620 station power-save by default to avoid the degraded-link/throughput failure mode. |
 
 #### 1.11.2 Other package / host-tool patches
 
@@ -172,40 +232,17 @@ be deleted from the prepared tree by hand (see `Docs/PATCHES_AND_PACKAGING.md` s
 | [`100-aarch64-use-sys-uio.patch`](../../openwrt-overlay/tools/elfutils/patches/100-aarch64-use-sys-uio.patch) | `tools/elfutils` | Build fix: include `<sys/uio.h>` on aarch64. |
 | [`001-fix-pdc-load-config-segfault.patch`](../../openwrt-overlay/feeds/packages/libs/libqmi/patches/001-fix-pdc-load-config-segfault.patch) | `libqmi` | Fixes a segfault when loading a PDC (carrier) config. |
 | [`002-qmicli-pdc-chunk-256.patch`](../../openwrt-overlay/feeds/packages/libs/libqmi/patches/002-qmicli-pdc-chunk-256.patch) | `libqmi` | Splits PDC config upload into 256-byte chunks (interop with the modem PDC loader). |
+| [`0005-broadband-modem-qmi-fall-back-to-uim-on-uninitialized.patch`](../../openwrt-overlay/feeds/packages/net/modemmanager/patches/0005-broadband-modem-qmi-fall-back-to-uim-on-uninitialized.patch) | `modemmanager` | Falls back to the UIM path when QMI reports an uninitialized SIM/IMSI during boot. |
+| [`100-iface-modem-voice-dont-match-different-index-by-number.patch`](../../openwrt-overlay/feeds/packages/net/modemmanager/patches/100-iface-modem-voice-dont-match-different-index-by-number.patch) | `modemmanager` | Prevents voice calls with different indexes from being matched by number. |
 
 ### 1.12 Custom packages (`packages/`)
 
-26 userspace apps and LuCI modules. `build.sh` copies each `packages/<name>/` into
-`openwrt/package/msm8916/<name>/` (and any `packages/<name>/patches/` into the matching
-upstream package). All are **downstream-only** unless noted.
-
-| Package | Purpose |
-| :------ | :------ |
-| `ats-probe` | Reads the modem ATS_RTC uptime via QMI (true modem uptime) -- feeds SSR/watchdog detection. |
-| `bt-spp` | Bluetooth Serial Port Profile (SPP) server/client for serial-over-BT access. |
-| `bt-ssp-guard` | Guards the WCNSS Bluetooth Secure Simple Pairing feature bit. |
-| `cups` | Common UNIX Printing System server daemon (`cupsd`) for USB printers. |
-| `diag-bind` | Binds the SMD DIAG endpoints to `rpmsg_chrdev` (creates `/dev/rpmsg0`, `/dev/rpmsg1`). |
-| `diag-efs` | Reads/writes the modem EFS (decrypted on the fly) over the SMD DIAG channel. |
-| `diag-logtool` | Qualcomm DIAG client: F3 log masks, capture and listen over SMD DIAG. |
-| `luci-app-battery` | LuCI: battery status, charge limit and battery LED. |
-| `luci-app-cpu-perf` | LuCI: CPU performance information and management. |
-| `luci-app-firmware-upgrade` | LuCI: in-device firmware upgrade page (checks `firmware.json`, downloads, verifies, flashes; keep-settings or `-n`). |
-| `luci-app-modem-watchdog` | LuCI support for the Modem Watchdog. |
-| `luci-app-sms-manager` | LuCI SMS management via ModemManager. |
-| `luci-app-update-notify` | LuCI: dashboard notice when `apk` has package updates (6 h poll, respects pins). |
-| `luci-app-usb-gadget` | LuCI for the USB Gadget Manager. |
-| `luci-theme-feelgood` | The Feelgood LuCI theme (login-page CSS shipped unminified). |
-| `luci-app-wifi-sta` | LuCI for concurrent Station Mode (AP+STA). |
-| `msm-firmware-dumper` | Qualcomm firmware partition dump utility (modem/WCNSS). |
-| `msm89xx-firmware-upgrade` | CLI behind the upgrade page: `check`/`download`/`apply [--no-keep]`/`upgrade`. |
-| `msm89xx-scripts` | Userspace board support: modem/Wi-Fi LED monitors, boot blink, station-mode helpers. |
-| `qcom-carrier-autocfg` | SIM Carrier Auto-Provisioning Engine -- selects/activates the MCFG/PDC carrier config from the inserted SIM (Jio/MCFG work). |
-| `qcom-time-daemon` | QMI Time Synchronization Daemon -- sets system time from the cellular network. |
-| `qrtr` | Qualcomm IPC Router userspace library (transport for DIAG/RMTFS/tqft). |
-| `reboot-edl` | Safely reboots the SoC into EDL / DLOAD / Fastboot modes (wraps the kernel EDL support). |
-| `rmtfs` | Qualcomm Remote Filesystem service daemon (serves the modem EFS over QRTR). |
-| `uci-usb-gadget` | UCI-based USB gadget manager (configures ethernet/serial USB functions). |
+39 userspace apps, daemons and LuCI modules live in `packages/`, copied by
+`build.sh` into `openwrt/package/msm8916/`. The canonical table, descriptions
+and shared-rootfs runtime gating notes are in
+[`Docs/Custom Packages/README.md`](../Custom%20Packages/README.md), with kernel
+modules in [`Kernel-Modules.md`](../Custom%20Packages/Kernel-Modules.md). The
+patch catalogue does not duplicate that table.
 
 ### 1.13 BSP / board support (`msm89xx/`)
 
@@ -215,16 +252,18 @@ copies into `target/linux/msm89xx` (and merges `base-files/` into the rootfs). I
 | Component | Role |
 | :-------- | :--- |
 | `patches/` | The kernel patches documented in section 1.1-1.9 (copied to `target/linux/msm89xx/patches/`). |
-| `base-files/` | Files shipped into the rootfs: `etc/apk/repositories.d/customfeeds.list` (upstream 25.12.x feeds), `etc/apk/keys/*` (our signing key + `openwrt-25.12.pem`), init scripts (`himi-ok-guard`, `modem-bearer-watchdog`), failsafe USB gadget, and commit hooks. |
-| `image/` | Image generation (supported boards, recovery image assembly). |
-| `config-6.12` | Kernel config for the production build. `config-6.12-recovery` is **legacy/unused**: the recovery image no longer builds a kernel, it reuses the production one (see `build-recovery.sh`). |
-| `modules.mk` | Kernel-package (`kmod-*`) definitions for the target. |
+| `boards/` | One JSON manifest per board — identity, packages, features, GPT layout, boot key/failover and optional runtime defaults; drives the generated profile database and device blocks. |
+| `base-files/` | Files shipped into the rootfs: shared preinit/init scripts, `board-profile` runtime helper, failsafe USB gadget, `himi-ok-guard`, `modem-bearer-watchdog`, APK feed config and keys. |
+| `image/` | Image generation (manifest-driven device blocks, extlinux bootfs generation, shared rootfs/system image, recovery assembly, flash/firmware scripts). |
+| `config-6.12` | Kernel config for the production build. `config-6.12-recovery` is **legacy/unused**: the recovery image no longer builds a kernel; it reuses the production kernel (`build-recovery.sh`). |
+| `modules.mk` | Kernel-package (`kmod-*`) definitions for the target (12 kernel-module packages, each with a `description` definition). |
 | `msm8916/` | Shared SoC-level DTS/build fragments. |
-| `recovery/` | The headless recovery initramfs (USB gadget + dnsmasq + dropbear). |
-| `Makefile` | Target makefile (device/profile definitions). |
+| `recovery/` | The headless recovery initramfs (USB gadget + dnsmasq + dropbear + dashboard) and frozen-image policy/table. |
+| `Makefile` | Target makefile (`DEFAULT_PACKAGES` and image build). |
 
-> The device trees themselves (801-807, 852, 853) are kernel patches in `msm89xx/patches/`,
-> not part of this BSP directory.
+> The board device trees (801–807, 852, 853, 867, 868, 872, 877, 882, 883,
+> 889) are kernel patches in `msm89xx/patches/`, not part of this BSP directory.
+> The JSON manifests in `msm89xx/boards/` are the board metadata source of truth.
 
 ---
 
