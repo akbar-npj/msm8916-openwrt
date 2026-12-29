@@ -23,9 +23,9 @@ $EDITOR RELEASE_NOTES.md
 ./build.sh build mifib-v12
 
 # 4. promote through a PR -- direct push to main is rejected (see §6)
-git checkout -b test/release-r8 origin/main && git add -A
-git commit -m "release: 25.12.6-r8" && git push -u origin test/release-r8
-gh pr create --base main --head test/release-r8 --title 'release: 25.12.6-r8' --body-file /tmp/pr.md
+git checkout -b release/25.12.6-r8 origin/main && git add -A
+git commit -m "release: 25.12.6-r8" && git push -u origin release/25.12.6-r8
+gh pr create --base main --head release/25.12.6-r8 --title 'release: 25.12.6-r8' --body-file /tmp/pr.md
 gh pr merge --merge
 
 # 5. build a TEST release (see §7) -- a prerelease; no device is offered it
@@ -42,24 +42,22 @@ gh workflow run promote-release.yml --ref main -f tag=v25.12.6-r4
 
 | Branch | Role |
 |---|---|
-| `test/firmware-upgrade` | Where work lands. Every commit goes here first. |
-| `staging-main` | Integration. `test` is merged in with `--no-ff`. |
-| `main` | Released. Receives `staging-main` by **fast-forward only**. CI releases from here. |
+| Private `test/*` branches | Experimental work pushed to the private remote only; never pushed to the public repo. |
+| Topic / integration branches (`fix/*`, `feat/*`, `docs/*`, `release/*`) | Branches on the public repo for review. Every change reaches `main` through a PR. |
+| `main` | Released. Branch-protected; CI releases from here. Direct pushes are rejected for everyone. |
 
-The fast-forward is not cosmetic — it is the invariant that `main` is always an
-ancestor of `staging-main`, so promotion can never silently drop a commit or
-create a merge commit that later diverges. Two rules keep it true:
-
-* Never commit directly on `main`. Its only commits arrive by FF from
-  `staging-main`.
-* If `main` gains a commit from somewhere else (a PR merged on GitHub, a hotfix),
-  `git merge main` **into `staging-main`** before promoting. Cherry-picking the
-  commit onto staging does *not* restore the fast-forward: a cherry-pick is a new
-  hash with a different parent, so `main` is still not an ancestor.
+`staging-main` is not on the release path; it is an optional integration branch
+and is not kept in lockstep with `main`. Do not try to fast-forward one from the
+other or push commits from the private branches directly to a public branch;
+open a deliberate publication PR (see [PRIVATE_BRANCHES.md](PRIVATE_BRANCHES.md))
+and let the required CI checks run.
 
 ```sh
-git rev-list --left-right --count main...staging-main   # want: 0   0
-git merge-base --is-ancestor main staging-main && echo ff_ok
+git fetch origin main
+git checkout -b release/<version> origin/main
+# ... commits ...
+gh pr create --base main --head release/<version> --title 'release: <version>'
+gh pr merge --merge
 ```
 
 ## 2. The version
@@ -267,14 +265,14 @@ the same way as any other change, through a PR that has to pass
 updated by merging the PR.
 
 ```sh
-git checkout -b test/release-r8 origin/main
+git checkout -b release/25.12.6-r8 origin/main
 printf '25.12.6-r8\n' > version        # §2
 $EDITOR RELEASE_NOTES.md               # §4
-./build.sh guard && ./build.sh build mifib-v12   # §5
+./build.sh guard && ./build.sh build-all   # §5
 git add -A && git commit -m "release: 25.12.6-r8"
-git push -u origin test/release-r8
+git push -u origin release/25.12.6-r8
 
-gh pr create --base main --head test/release-r8 --title 'release: 25.12.6-r8' --body-file /tmp/pr.md
+gh pr create --base main --head release/25.12.6-r8 --title 'release: 25.12.6-r8' --body-file /tmp/pr.md
 gh pr merge --merge                    # after the check is green
 ```
 
@@ -488,8 +486,8 @@ manifest lands.
 - [ ] `./build.sh build-all` succeeds and emits one shared system image
 - [ ] image `DISTRIB_RELEASE` matches `version` (check a shared-rootfs unpack too)
 - [ ] flashed and smoke-tested on the bench
-- [ ] `test` → `staging-main` merged `--no-ff`, `main` fast-forwarded
-- [ ] both branches pushed
+- [ ] release PR opened from a clean publication branch and merged to `main` (no direct push, no private-branch bypass)
+- [ ] `./build.sh build-all` and CI visible; `main` up to date with the release commit
 - [ ] CI run green, release not a draft, all boards + kmods attached
 - [ ] `recovery-*.img` present on the release and matching the frozen table (§7.1)
 - [ ] manifest `sha256` matches the uploaded asset

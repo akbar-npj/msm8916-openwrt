@@ -37,12 +37,13 @@ is silently overwritten. Change the source in layer 1 instead.
 | `build-recovery.sh` | Builds the per-board recovery/rescue boot image (host-side). |
 | `devenv/` | Docker **builder** definition: `Dockerfile`, `docker-compose.yml`, `dependencies.sh`, `.env`. |
 | `msm89xx/` | **BSP source of truth** — the OpenWrt `target/linux/msm89xx` target, kernel patches, kernel config, base-files, image + recovery recipes, `Makefile` (`DEFAULT_PACKAGES`), `modules.mk`. |
-| `openwrt-patches/` | 4 patches applied **to the OpenWrt tree itself** (`include/package-pack.mk`, mac80211 `ath.mk`, `rstrip.sh`, netifd's wifi driver — `wifi-scripts` shell **and** ucode `mac80211.sh`). |
+| `openwrt-patches/` | 6 patches applied **to the OpenWrt tree itself** (`include/package-pack.mk`, mac80211 `ath.mk`/kmod release, `rstrip.sh`, netifd's wifi driver — `wifi-scripts` shell **and** ucode `mac80211.sh`, base-files release floor). |
 | `openwrt-overlay/` | Per-package / per-feed **source patches** merged into `openwrt/` via `cp -a` before the build (wcn36xx, hostapd, libqmi, modemmanager, …). |
-| `packages/` | 21 custom userspace apps + LuCI modules; copied to `package/msm8916/`. |
-| `diffconfigs/` | 7 per-board kernel/package configs (`hmuf02v5`, `uf02`, `ufi001b`, `ufi003`, `uz801`, `mf800b`, `mifib-v12`). |
+| `packages/` | 39 custom userspace apps + LuCI modules; copied to `package/msm8916/`. |
+| `diffconfigs/` | 14 per-board kernel/package configs (`hmuf02v5`, `jz0145`, `jz02`, `jz08c-v50`, `mf601stc-v02`, `mf800b`, `mf800b-lcd`, `mifib-v12`, `mifid`, `uf02`, `uf896`, `ufi001b`, `ufi003`, `uz801`). |
+| `msm89xx/boards/` | 14 board manifests — source of truth for identity, packages, features, GPT and boot policy; drives runtime profiles and generated device blocks. |
 | `openwrt/` | The **prepared OpenWrt tree** (clone + patches + overlays). Build artifact — do not edit, do not commit. |
-| `version` | Release version string (e.g. `25.12.6-r3`); source of truth for `sync-version.sh`. |
+| `version` | Release version string (e.g. `25.12.7-r2`); source of truth for `sync-version.sh`. |
 | `tests/` | Test harness (e.g. `tests/himi-ok-guard/run.sh`). |
 | `TBR/` | "To-be-reviewed" packages staged but not yet promoted into `packages/`. |
 | `Docs/` | This documentation tree. |
@@ -216,4 +217,4 @@ Selective subcommands (`kernel`, `package`, `kmod`) reuse the same
 | Build the recovery image | `build-recovery.sh` (§4) |
 
 ---
-*Written 2026-10-25. Reflects `build.sh` as of commit `79d102e` (guard-the-patch-tree) and the `v25.12.5` pinned tree.*
+*Updated 2026-12-29 for the 25.12.7-r2 shared-rootfs / extlinux release. Reflects `build.sh` and the manifest-driven board profiles; see [BOARD_PROFILES.md](BOARD_PROFILES.md) and [ADDING_A_DEVICE_BOARD.md](ADDING_A_DEVICE_BOARD.md).*

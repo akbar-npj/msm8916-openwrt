@@ -152,7 +152,7 @@ sequenceDiagram
     participant Docker as Docker Engine
     participant Cont as Container (openwrt-builder)
 
-    Dev->>Script: ./build.sh build hmu05
+    Dev->>Script: ./build.sh build hmuf02v5
     Script->>Script: check_requirements() (docker, git, daemon)
     Script->>Docker: builder_image_exists() (inspect devenv-builder)
     alt Image does not exist
@@ -194,19 +194,19 @@ All interaction is handled through `./build.sh`. You rarely need to call `docker
 ./build.sh prepare
 
 # 3. Compile firmware for a specific board
-./build.sh build hmu05
+./build.sh build hmuf02v5
 
-# 4. Compile firmware for all supported boards (hmu05, ufi001b, uz801, uf02, mf800b)
-./build.sh build all
+# 4. Release build: one shared rootfs for all supported boards
+./build.sh build-all
 
-# 5. Clean and rebuild
-./build.sh rebuild hmu05
+# 5. Clean and rebuild one board
+./build.sh rebuild hmuf02v5
 
 # 6. Run interactive menuconfig inside the container
-./build.sh menuconfig hmu05
+./build.sh menuconfig hmuf02v5
 
 # 7. Save updated kernel/package config back to board diffconfig
-./build.sh saveconfig hmu05
+./build.sh saveconfig hmuf02v5
 
 # 8. Open an interactive shell inside the running builder container
 ./build.sh shell

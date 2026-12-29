@@ -172,7 +172,7 @@ The practical consequences on a cellular link:
 
 | File | Change |
 | :--- | :--- |
-| `msm89xx/config-6.12` (the target kernel config, shared by all 7 boards) | `CONFIG_TCP_CONG_BBR=m` — builds `net/ipv4/tcp_bbr.ko` as a module |
+| `msm89xx/config-6.12` (the target kernel config, shared by all 14 boards) | `CONFIG_TCP_CONG_BBR=m` — builds `net/ipv4/tcp_bbr.ko` as a module |
 | `msm89xx/modules.mk` | `KernelPackage/sched-bbr` → package `kmod-sched-bbr`, ships `tcp_bbr.ko`, `AUTOLOAD := $(call AutoLoad,30,tcp_bbr)` |
 | `msm89xx/Makefile` | `kmod-sched-bbr` in `DEFAULT_PACKAGES` — preinstalled on every image |
 | `msm89xx/base-files/etc/sysctl.d/10-bbr.conf` | `net.ipv4.tcp_congestion_control = bbr` — makes it the **default** |
