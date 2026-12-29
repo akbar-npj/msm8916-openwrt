@@ -288,7 +288,10 @@ jobs:
             cd /repo/openwrt
             for p in cups-daemon cups-client ghostscript \
                      km1590mf km1590mf-sane km1590mf-escl \
-                     lcd-dashboard luci-app-lcd-dashboard luci-app-battery; do
+                     lcd-dashboard luci-app-lcd-dashboard luci-app-battery \
+                     kmod-amneziawg amneziawg-tools luci-proto-amneziawg \
+                     kmod-nft-queue kmod-nft-socket kmod-nft-tproxy kmod-nft-fib \
+                     kmod-nfnetlink-queue kmod-sched-cake; do
               grep -q \"^CONFIG_PACKAGE_\$p=\" .config || echo \"CONFIG_PACKAGE_\$p=m\" >> .config
             done
             make defconfig
@@ -298,6 +301,10 @@ jobs:
                  package/msm8916/lcd-dashboard/compile \
                  package/msm8916/luci-app-lcd-dashboard/compile \
                  package/msm8916/luci-app-battery/compile \
+                 package/msm8916/kmod-amneziawg/compile \
+                 package/msm8916/amneziawg-tools/compile \
+                 package/msm8916/luci-proto-amneziawg/compile \
+                 package/kernel/linux/compile \
                  package/index V=s
           "
 

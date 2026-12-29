@@ -808,6 +808,9 @@ apk add kmod-usb-net-rtl8152
 # Install WireGuard VPN
 apk add luci-app-wireguard
 
+# Install AmneziaWG VPN (optional feed packages, matching kernel module)
+apk add kmod-amneziawg amneziawg-tools luci-proto-amneziawg
+
 # Install the modem bearer watchdog web UI
 apk add luci-app-modem-watchdog
 ```

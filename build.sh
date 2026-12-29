@@ -1130,7 +1130,18 @@ select_package_symbols() {
 
     # Only the real definitions: "define Package/foo", not
     # "define Package/foo/install" or "define Package/foo/Default".
-    names="$(sed -n 's/^define Package\/\([A-Za-z0-9._-]*\)$/\1/p' "$mk")"
+    # An external kernel module "define KernelPackage/foo" becomes the
+    # package name "kmod-foo".
+    names="$(
+        sed -n 's/^define Package\/\([A-Za-z0-9._-]*\)$/\1/p' "$mk"
+        sed -n 's/^define KernelPackage\/\([A-Za-z0-9._-]*\)$/kmod-\1/p' "$mk"
+    )"
+    # LuCI packages get their Package/ definition from luci.mk; the directory
+    # name is the package name (nothing literal in the Makefile to grep).
+    if grep -q '/luci.mk' "$mk"; then
+        names="$names
+$(basename "$(dirname "$mk")")"
+    fi
 
     [ -n "$names" ] || return 0
 
