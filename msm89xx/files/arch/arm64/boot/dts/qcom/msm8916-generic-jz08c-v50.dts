@@ -27,88 +27,22 @@
 #include <dt-bindings/input/linux-event-codes.h>
 #include <dt-bindings/leds/common.h>
 
+#include "msm8916-battery-4p35.dtsi"
+
+battery: battery {
+	charge-full-design-microamp-hours = <3000000>;
+};
+
+&pm8916_bms {
+	io-channels = <&pm8916_vadc VADC_LR_MUX1_BAT_THERM>;
+	io-channel-names = "batt-therm";
+};
+
 / {
 	model = "JZ08C V50 4G LTE MiFi";
 	compatible = "jz08c-v50,generic", "qcom,msm8916";
 
-	/*
-	 * 3000 mAh 3.8 V (11.4 Wh, 4.35 V max charge) Li-ion pack per the
-	 * physical cell label. OCV curves scaled to 4.35 V (same approach as
-	 * jz02) so voltage-mode BMS reports sensible state-of-charge.
-	 */
-	battery: battery {
-		compatible = "simple-battery";
-		device-chemistry = "lithium-ion-polymer";
 
-		voltage-min-design-microvolt = <3350000>;
-		/* 4.40 V design max leaves headroom for charger tolerance;
-		 * actual charge limit stays at 4.35 V. */
-		voltage-max-design-microvolt = <4400000>;
-		charge-full-design-microamp-hours = <3000000>;
-		charge-term-current-microamp = <100000>;
-
-		constant-charge-current-max-microamp = <1000000>;
-		constant-charge-voltage-max-microvolt = <4350000>;
-
-		factory-internal-resistance-micro-ohms = <140000>;
-
-		ocv-capacity-celsius = <(-20) 0 25 40 60>;
-
-		/* -20 C */
-		ocv-capacity-table-0 =
-			<4300000 100>, <4264000 95>, <4223000 90>, <4181000 85>,
-			<4140000 80>, <4062000 75>, <4010000 70>, <3960000 65>,
-			<3915000 60>, <3895000 55>, <3882000 50>, <3869000 45>,
-			<3856000 40>, <3831000 35>, <3807000 30>, <3783000 25>,
-			<3742000 20>, <3671000 16>, <3627000 13>, <3603000 11>,
-			<3591000 10>, <3564000 9>, <3552000 8>, <3516000 7>,
-			<3481000 6>, <3457000 5>, <3421000 4>, <3398000 3>,
-			<3374000 2>, <3362000 1>, <3350000 0>;
-
-		/* 0 C */
-		ocv-capacity-table-1 =
-			<4300000 100>, <4270000 95>, <4229000 90>, <4199000 85>,
-			<4148000 80>, <4109000 75>, <4061000 70>, <4006000 65>,
-			<3976000 60>, <3928000 55>, <3896000 50>, <3871000 45>,
-			<3856000 40>, <3831000 35>, <3807000 30>, <3783000 25>,
-			<3742000 20>, <3671000 16>, <3627000 13>, <3603000 11>,
-			<3591000 10>, <3564000 9>, <3552000 8>, <3516000 7>,
-			<3481000 6>, <3457000 5>, <3421000 4>, <3398000 3>,
-			<3374000 2>, <3362000 1>, <3350000 0>;
-
-		/* 25 C */
-		ocv-capacity-table-2 =
-			<4300000 100>, <4270000 95>, <4229000 90>, <4199000 85>,
-			<4148000 80>, <4109000 75>, <4061000 70>, <4006000 65>,
-			<3976000 60>, <3928000 55>, <3896000 50>, <3871000 45>,
-			<3856000 40>, <3831000 35>, <3807000 30>, <3783000 25>,
-			<3742000 20>, <3671000 16>, <3627000 13>, <3603000 11>,
-			<3591000 10>, <3564000 9>, <3552000 8>, <3516000 7>,
-			<3481000 6>, <3457000 5>, <3421000 4>, <3398000 3>,
-			<3374000 2>, <3362000 1>, <3350000 0>;
-
-		/* 40 C */
-		ocv-capacity-table-3 =
-			<4300000 100>, <4270000 95>, <4229000 90>, <4199000 85>,
-			<4148000 80>, <4109000 75>, <4061000 70>, <4006000 65>,
-			<3976000 60>, <3928000 55>, <3896000 50>, <3871000 45>,
-			<3856000 40>, <3831000 35>, <3807000 30>, <3783000 25>,
-			<3742000 20>, <3671000 16>, <3627000 13>, <3603000 11>,
-			<3591000 10>, <3564000 9>, <3552000 8>, <3516000 7>,
-			<3481000 6>, <3457000 5>, <3421000 4>, <3398000 3>,
-			<3374000 2>, <3362000 1>, <3350000 0>;
-
-		/* 60 C */
-		ocv-capacity-table-4 =
-			<4299000 100>, <4270000 95>, <4229000 90>, <4199000 85>,
-			<4148000 80>, <4109000 75>, <4061000 70>, <4006000 65>,
-			<3976000 60>, <3928000 55>, <3896000 50>, <3871000 45>,
-			<3856000 40>, <3831000 35>, <3807000 30>, <3783000 25>,
-			<3742000 20>, <3671000 16>, <3627000 13>, <3603000 11>,
-			<3591000 10>, <3564000 9>, <3552000 8>, <3516000 7>,
-			<3481000 6>, <3457000 5>, <3421000 4>, <3398000 3>,
-			<3374000 2>, <3362000 1>, <3350000 0>;
-	};
 
 	/* Backlight on PMIC MPP4: patch 879 exposes 5..40 mA and led-backlight
 	 * maps eight sysfs levels onto /sys/class/backlight/backlight-lcd. */
@@ -195,14 +129,7 @@
 	status = "disabled";
 };
 
-&pm8916_charger {
-	monitored-battery = <&battery>;
 
-	qcom,fast-charge-safe-voltage = <4350000>;
-	qcom,fast-charge-safe-current = <1000000>;
-
-	status = "okay";
-};
 
 &usb {
 	dr_mode = "peripheral";
@@ -213,15 +140,7 @@
 	extcon = <&pm8916_charger>;
 };
 
-&pm8916_bms {
-	monitored-battery = <&battery>;
-	power-supplies = <&pm8916_charger>;
 
-	io-channels = <&pm8916_vadc VADC_LR_MUX1_BAT_THERM>;
-	io-channel-names = "batt-therm";
-
-	status = "okay";
-};
 
 &pm8916_vadc {
 	channel@30 {

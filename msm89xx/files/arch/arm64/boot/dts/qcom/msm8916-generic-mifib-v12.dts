@@ -8,97 +8,22 @@
 #include <dt-bindings/iio/qcom,spmi-vadc.h>
 #include <dt-bindings/leds/common.h>
 
+#include "msm8916-battery-4p2.dtsi"
+
+battery: battery {
+	charge-full-design-microamp-hours = <2150000>;
+};
+
+&pm8916_bms {
+	io-channels = <&pm8916_vadc VADC_LR_MUX1_BAT_THERM>;
+	io-channel-names = "batt-therm";
+};
+
 / {
 	model = "HM-MIFIB-V12 4G LTE USB WiFi Dongle";
 	compatible = "mifib-v12,generic", "qcom,msm8916";
 
-	/*
-	 * 4.2 V Li-ion pack, per the stock Android DT:
-	 *   qcom,battery-type   = "qrd_4v2_2000mah"
-	 *   qcom,max-voltage-uv = 4200000
-	 *   qcom,v-cutoff-uv    = 3350000
-	 *   qcom,fcc-mah        = 2150
-	 * Do NOT copy the mf800b 4.35 V values: this is a 4.2 V cell.
-	 */
-	battery: battery {
-		compatible = "simple-battery";
-		device-chemistry = "lithium-ion-polymer";
 
-		voltage-min-design-microvolt = <3350000>;
-		voltage-max-design-microvolt = <4200000>;
-		charge-full-design-microamp-hours = <2150000>;
-		charge-term-current-microamp = <100000>;
-
-		constant-charge-current-max-microamp = <1000000>;
-		constant-charge-voltage-max-microvolt = <4200000>;
-
-		factory-internal-resistance-micro-ohms = <140000>;
-
-		/*
-		 * OCV -> state-of-charge curves taken verbatim from the stock
-		 * Android DT (qcom,pc-temp-ocv-lut: 5 temperatures x 31 points,
-		 * 100 % down to 0 %).  Mainline parses these into
-		 * struct power_supply_battery_info.  pm8916_bms_vm does not use
-		 * them yet, so they are carried here so a SoC-capable driver has
-		 * the data.
-		 */
-		ocv-capacity-celsius = <(-20) 0 25 40 60>;
-
-		/* -20 C */
-		ocv-capacity-table-0 =
-			<4150000 100>, <4120000 95>, <4085000 90>, <4050000 85>,
-			<4015000 80>, <3950000 75>, <3906000 70>, <3864000 65>,
-			<3826000 60>, <3809000 55>, <3798000 50>, <3787000 45>,
-			<3776000 40>, <3755000 35>, <3735000 30>, <3715000 25>,
-			<3680000 20>, <3620000 16>, <3583000 13>, <3563000 11>,
-			<3553000 10>, <3533000 9>, <3520000 8>, <3490000 7>,
-			<3460000 6>, <3440000 5>, <3410000 4>, <3390000 3>,
-			<3370000 2>, <3360000 1>, <3350000 0>;
-
-		/* 0 C */
-		ocv-capacity-table-1 =
-			<4150000 100>, <4125000 95>, <4090000 90>, <4065000 85>,
-			<4022000 80>, <3989000 75>, <3949000 70>, <3902000 65>,
-			<3877000 60>, <3837000 55>, <3810000 50>, <3789000 45>,
-			<3776000 40>, <3755000 35>, <3735000 30>, <3715000 25>,
-			<3680000 20>, <3620000 16>, <3583000 13>, <3563000 11>,
-			<3553000 10>, <3533000 9>, <3520000 8>, <3490000 7>,
-			<3460000 6>, <3440000 5>, <3410000 4>, <3390000 3>,
-			<3370000 2>, <3360000 1>, <3350000 0>;
-
-		/* 25 C */
-		ocv-capacity-table-2 =
-			<4150000 100>, <4125000 95>, <4090000 90>, <4065000 85>,
-			<4022000 80>, <3989000 75>, <3949000 70>, <3902000 65>,
-			<3877000 60>, <3837000 55>, <3810000 50>, <3789000 45>,
-			<3776000 40>, <3755000 35>, <3735000 30>, <3715000 25>,
-			<3680000 20>, <3620000 16>, <3583000 13>, <3563000 11>,
-			<3553000 10>, <3533000 9>, <3520000 8>, <3490000 7>,
-			<3460000 6>, <3440000 5>, <3410000 4>, <3390000 3>,
-			<3370000 2>, <3360000 1>, <3350000 0>;
-
-		/* 40 C */
-		ocv-capacity-table-3 =
-			<4150000 100>, <4125000 95>, <4090000 90>, <4065000 85>,
-			<4022000 80>, <3989000 75>, <3949000 70>, <3902000 65>,
-			<3877000 60>, <3837000 55>, <3810000 50>, <3789000 45>,
-			<3776000 40>, <3755000 35>, <3735000 30>, <3715000 25>,
-			<3680000 20>, <3620000 16>, <3583000 13>, <3563000 11>,
-			<3553000 10>, <3533000 9>, <3520000 8>, <3490000 7>,
-			<3460000 6>, <3440000 5>, <3410000 4>, <3390000 3>,
-			<3370000 2>, <3360000 1>, <3350000 0>;
-
-		/* 60 C */
-		ocv-capacity-table-4 =
-			<4149000 100>, <4125000 95>, <4090000 90>, <4065000 85>,
-			<4022000 80>, <3989000 75>, <3949000 70>, <3902000 65>,
-			<3877000 60>, <3837000 55>, <3810000 50>, <3789000 45>,
-			<3776000 40>, <3755000 35>, <3735000 30>, <3715000 25>,
-			<3680000 20>, <3620000 16>, <3583000 13>, <3563000 11>,
-			<3553000 10>, <3533000 9>, <3520000 8>, <3490000 7>,
-			<3460000 6>, <3440000 5>, <3410000 4>, <3390000 3>,
-			<3370000 2>, <3360000 1>, <3350000 0>;
-	};
 };
 
 /* Persistent kernel log (ramoops) -- same region as every other board. */
@@ -270,25 +195,9 @@
 	status = "disabled";
 };
 
-&pm8916_charger {
-	monitored-battery = <&battery>;
 
-	qcom,fast-charge-safe-voltage = <4200000>;
-	qcom,fast-charge-safe-current = <1000000>;
 
-	status = "okay";
-};
 
-&pm8916_bms {
-	monitored-battery = <&battery>;
-	power-supplies = <&pm8916_charger>;
-
-	/* Pack NTC, sampled through the PMIC VADC rather than the BMS block. */
-	io-channels = <&pm8916_vadc VADC_LR_MUX1_BAT_THERM>;
-	io-channel-names = "batt-therm";
-
-	status = "okay";
-};
 
 /*
 /*
