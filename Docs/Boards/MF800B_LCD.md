@@ -4,6 +4,149 @@ OpenWrt profile and hardware notes for the **MF800B-LCD** 4G LTE battery MiFi:
 an MF800B / H807 Pro variant on the HM-MIFIB-V18 PCB with a 128x128 SPI LCD
 and no discrete status LEDs.
 
+## Owner guide
+
+The sections below cover identifying the board, upgrading,
+day-to-day use, recovery and LTE troubleshooting. The rest of this
+page is hardware and bench detail.
+
+### Identify your board and download the right file
+
+Three names identify this board:
+
+- `mf800b-lcd`: the build alias and download prefix
+- `generic-mf800b-lcd`: the OpenWrt device profile
+- `mf800b-lcd,generic`: the board compatible reported at runtime
+
+Stock product names alone (H807 Pro, MF800B-E) do not identify a safe
+image: plain `mf800b` is a different target with a different device
+tree. If OpenWrt is already running, check the board name first:
+
+```sh
+cat /tmp/sysinfo/board_name
+```
+
+It must read `mf800b-lcd,generic`. On stock firmware, use the board
+and panel identifiers in the hardware notes below instead.
+
+Two different downloads exist, and they are not interchangeable:
+
+- OpenWrt upgrade: the `*-squashfs-sysupgrade.bin` file, for a
+  device already running OpenWrt.
+- Stock migration: `flash.sh` run in one directory with the full
+  matching set for this board, `firmware.zip` (bootloader blobs),
+  `*-squashfs-gpt_both0.bin` (GPT), `*-squashfs-boot.img` (boot),
+  `*-squashfs-system.img` (system) and `recovery-mf800b-lcd.img`.
+  The flasher stops before writing anything if any of them is
+  missing or is for a different board.
+
+Stock migration is unavailable on `v25.12.7-r1`, checked
+2026-12-28: the release includes the GPT, boot and system images,
+`firmware.zip` and `flash.sh`, but omits only
+`recovery-mf800b-lcd.img` from the required set. Do not substitute a
+sibling file (`recovery-mf800b.img` is a different board) and do not
+run the migration with the recovery step skipped. The OTA manifest
+for the release lists `mf800b-lcd,generic`; that only confirms the
+sysupgrade target, it does not supply a migration or recovery image.
+Verify downloads against the published SHA-256 checksums, and keep
+backups of the original device's stock and radio data private.
+
+### Choose the right upgrade or reset
+
+Two ways to update an OpenWrt device, plus a reset that is not an
+update:
+
+- OTA: LuCI **System → Firmware Upgrade** installs a newer published
+  image for this board. The **Keep settings** box stays ticked to
+  keep settings; untick it for a clean upgrade (`sysupgrade -n`).
+- File upload: LuCI **System → Backup / Flash Firmware** accepts a
+  downloaded `*-squashfs-sysupgrade.bin` file. The **Keep settings
+  and retain the current configuration** box makes the same keep or
+  wipe choice. Or run `sysupgrade <file>` by hand, with `-n` for a
+  clean upgrade.
+- Factory reset: restores factory defaults; this is not a firmware
+  update.
+
+Back up OpenWrt settings before upgrading, and never use
+`sysupgrade -F` to override a board mismatch: a mismatch means the
+wrong file.
+
+Package reinstall is separate from firmware upgrades. The package
+build change has merged, so the LCD and battery packages build into
+the shared feed, but the checked `v25.12.7-r1` feeds still lack the
+three packages.
+
+### Use it day to day
+
+Connect with a USB data cable: the board enumerates as CDC NCM and
+LuCI is at `https://192.168.8.1`. See [HTTPS guidance](../HTTPS.md)
+for the certificate, and set a root password first.
+
+A blank display is not necessarily a dead router. The power button:
+
+- short press (under 2 s) toggles the LCD
+- double press reboots
+- hold of 2 to under 4 s does nothing
+- hold of 4 s or more requests poweroff while still held
+
+With USB power still connected the board starts again after
+poweroff, so unplug USB first if it must stay off. Plain `mf800b`
+behaves differently: a long press on VBUS reboots cleanly.
+
+LuCI pages: **System → LCD Dashboard** and
+**Status → Battery & Charge Limit**. Fresh flashes default the
+dashboard to `rgb` and `modern` icons, the backlight is binary, and
+the idle timeout is 86,400 seconds. **Restore defaults** resets
+dashboard preferences only; it does not reset the backlight policy
+or router settings.
+
+Battery defaults are 85 % stop and 80 % resume. The board has no
+thermistor and no discrete status LEDs, so prefer LuCI charge
+status over any LED instructions. The default dashboard can show
+the Wi-Fi key, so hide it before posting screenshots.
+
+### Recover without choosing the wrong reset path
+
+Normal OpenWrt is at `https://192.168.8.1`. The two rescue
+environments both use `192.168.10.1`, and they are not the same
+thing:
+
+- OpenWrt pre-init failsafe: `192.168.10.1`, entered by a single
+  short press of the reset button within the first 7 seconds of
+  boot. See [Failsafe](../Failsafe/README.md).
+- p17 recovery image: also `192.168.10.1`, entered by holding the
+  reset button at power-on; GPIO 23, active-low, is the bootloader
+  recovery key. See [Recovery](../RECOVERY/README.md).
+
+There is no status LED, so tell them apart by the USB device name:
+failsafe presents as `OpenWrt Failsafe`, recovery as
+`OpenWrt Recovery`. The historical "held through power-on" SSH
+observation does not prove which environment booted, so check the
+USB name before assuming. A five-second hold is a different action
+again, not the bootloader recovery path: once OpenWrt has booted,
+releasing the hold after the overlay mounts wipes settings (factory
+reset). Holding the button at power-on enters bootloader recovery
+instead. A recovery menu entry or partition is not evidence that a
+bootable image is installed. Do not flash a recovery image for
+another board. The current default boot-count failover for this board
+targets fastboot.
+
+### Troubleshoot LTE and prepare a report
+
+Insert the SIM before boot. Attach and retry are tested; hot-swap
+is not supported: this board has no `sim_hotplug` node for the
+shared live-swap service. Check USB access, the SIM, carrier/APN
+and modem status before recommending a reflash. APN guidance is
+in [Custom SIM Carrier Installation](../../README.md#custom-sim-carrier-installation);
+the board-specific retry sign-off is in [Sign-off status](#sign-off-status).
+
+Optional settings one owner applied are listed under
+[Post-flash user settings](#post-flash-user-settings).
+
+For a report, include the board ID, image or revision and the
+relevant state transitions, with identifiers, credentials, Wi-Fi
+keys, backups and calibration data removed.
+
 ## Build identity and storage
 
 - Build alias: `mf800b-lcd`
@@ -114,7 +257,10 @@ Rotating pages are off by default, so `tile1` to `tile4` and `bottom1` to
   `max_brightness`, otherwise a restore writes 8, gets `EINVAL` and leaves
   the panel dark.
 - Restart/failsafe button reuses the stock `key_reset` line (GPIO23, active
-  low). Holding it through power-on lands in failsafe at `192.168.10.1`.
+  low). The same line is the bootloader recovery key (see the owner guide);
+  a press during OpenWrt's pre-init window is the failsafe path at
+  `192.168.10.1`, which is a different path from holding the button at
+  power-on.
 - Single micro-SIM slot. GPIO12/112/114/119 are unclaimed; GPIO119 reads low
   on this unit and the modem still sees the SIM in slot 1, so the `sim*_en`
   hogs used on `mifid` are not needed here.
@@ -140,7 +286,8 @@ OpenWrt 25.12.6-r10, kernel 6.12.112):
   2026-12-17: classic and modern icons, SIM present and absent, client counts,
   active and idle traffic, charging, alert badges and rotated pages
 - battery gauge, 85 % charge limit, 4.2 V charge voltage
-- failsafe: reset held through power-on lands on `192.168.10.1`; SSH answers
+- rescue entry: reset held through power-on landed on `192.168.10.1`
+  and SSH answered, without identifying which rescue environment booted
 - three cold boots bring LTE back in about a minute via
   `base-files/etc/init.d/modem-autoconnect` and netifd
 - dashboard arrows and operator label fit the top band; `lcd-control` clamps
@@ -164,7 +311,9 @@ Open:
 
 ## Post-flash user settings
 
-These are not in the image; a fresh flash returns to the defaults:
+These are not in the image, and a fresh flash returns to the
+defaults. They are one owner's optional settings, not required
+defaults: DoH, disabling IPv6 and Wi-Fi tuning are examples only.
 
 - `https-dns-proxy` (Quad9 DoH on 127.0.0.1:5053/5054, `force_dns_port=53`
   only), dnsmasq `noresolv=1` and IPv4-only `filter_aaaa=1`

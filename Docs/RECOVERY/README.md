@@ -58,7 +58,7 @@ So: unplug USB, hold the reset button, plug in USB, keep holding ~2 seconds.
 | `hmuf02v5`, `ufi001b`, `ufi003`, `jz0145` | 37 | active-high, pull-down | hardware `FORCE_USB_BOOT` strap enters PBL EDL; the control node also carries the same software fallback |
 | `mf601stc-v02` | 34 | active-low, pull-up | lk2nd runtime boot key |
 | `mf800b`, `mifib-v12`, `mifid`, `jz08c-v50` | 102 | active-low, pull-up | lk2nd runtime boot key |
-| `mf800b-lcd`, `uz801` | 23 | active-low, pull-up | lk2nd runtime boot key |
+| `mf800b-lcd`, `uz801` | 23 | active-low, pull-up | lk2nd runtime boot key; on `mf800b-lcd` a press during the OpenWrt pre-init window enters failsafe instead (see the [MF800B-LCD owner guide](../Boards/MF800B_LCD.md)) |
 | `uf02` | 23 | active-high, pull-down | lk2nd runtime boot key |
 | `uf896` | 35 | active-low, pull-up | lk2nd runtime boot key |
 | `jz02` | — | — | no software-visible reset button; use `reboot-edl` or fastboot fallback |
