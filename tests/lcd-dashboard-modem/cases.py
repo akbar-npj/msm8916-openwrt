@@ -5,6 +5,7 @@ import os
 import pathlib
 import subprocess
 import sys
+import time
 
 ROOT = pathlib.Path(os.environ.get("ROOT", pathlib.Path(__file__).resolve().parents[2]))
 FILES = ROOT / "packages" / "lcd-dashboard" / "files"
@@ -53,7 +54,9 @@ with open(tmp / "ubus.log", "a") as log:
     log.write(" ".join(sys.argv[1:]) + "\\n")
 if (tmp / "ubus.fail").exists():
     sys.exit(124)
-text = (tmp / "ubus.json").read_text() if (tmp / "ubus.json").exists() else ""
+status = os.environ.get("LCD_TEST_UBUS_FILE")
+path = pathlib.Path(status) if status else (tmp / "ubus.json")
+text = path.read_text() if path.exists() else ""
 if text:
     sys.stdout.write(text)
 '''
@@ -91,9 +94,18 @@ import json
 import os
 import pathlib
 import sys
+import time
 
 args = sys.argv[1:]
 tmp = pathlib.Path(os.environ["LCD_TEST_TMP"])
+gate = os.environ.get("LCD_TEST_IP_GATE")
+if gate:
+    pathlib.Path(gate).write_text("entered" + chr(10))
+    release = os.environ.get("LCD_TEST_IP_RELEASE")
+    for _ in range(300):
+        if release and pathlib.Path(release).exists():
+            break
+        time.sleep(0.05)
 if "-brief" in args:
     sys.exit(0)
 if "-4" in args and "show" in args and "dev" in args:
@@ -201,11 +213,15 @@ class Fixture:
             (base / "ifindex").unlink(missing_ok=True)
 
     def collect(self, uptime):
-        self.uptime.write_text(f"{uptime:.3f} 0\n")
+        if uptime is not None:
+            self.uptime.write_text(f"{uptime:.3f} 0\n")
         result = subprocess.run([str(self.collector)], env=self.env,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 timeout=30)
         assert result.returncode == 0, result.stdout.decode(errors="replace")
+        return self.read_state()
+
+    def read_state(self):
         state = {}
         for line in (self.run / "state").read_text().splitlines():
             if "=" in line:
@@ -449,6 +465,104 @@ def test_query_limits(tmp):
     print(f"ok query-limits ({len(calls)} ubus calls for 2 collections)")
 
 
+def test_overlap_disconnect_order(tmp):
+    fx = Fixture(tmp / "overlap-disconnect")
+    fx.uci_set({"network.lan.ipaddr": "192.168.8.1"})
+    fx.set_ips({"wwan1": "100.64.9.7"})
+    fx.set_net("wwan1", 4000, 2000, ifindex=9)
+    fx.set_modem({"up": True, "device": "wwan0", "l3_device": "wwan1"})
+    state, prev = fx.collect(100.0)
+    assert state["ip"] == "100.64.9.7" and prev == "100000 4000 2000 wwan1:9", (state, prev)
+    fx.set_net("wwan1", 9000, 7000, ifindex=9)
+    state, prev = fx.collect(105.0)
+    assert state["speed"] == "2000" and prev == "105000 9000 7000 wwan1:9", (state, prev)
+
+    up_file = tmp / "overlap-disconnect" / "ubus-up.json"
+    down_file = tmp / "overlap-disconnect" / "ubus-down.json"
+    up_file.write_text(json.dumps({"up": True, "device": "wwan0", "l3_device": "wwan1"}))
+    down_file.write_text(json.dumps({"up": False, "device": "wwan0", "l3_device": "wwan1"}))
+    gate = tmp / "overlap-disconnect" / "old-entered-ip"
+    release = tmp / "overlap-disconnect" / "release-old"
+    old_env = dict(fx.env, LCD_TEST_UBUS_FILE=str(up_file),
+                   LCD_TEST_IP_GATE=str(gate), LCD_TEST_IP_RELEASE=str(release))
+    old = subprocess.Popen([str(fx.collector)], env=old_env,
+                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    for _ in range(200):
+        if gate.exists():
+            break
+        time.sleep(0.05)
+    assert gate.exists(), "older collector never reached the IPv4 lookup"
+    down_env = dict(fx.env, LCD_TEST_UBUS_FILE=str(down_file))
+    newer = subprocess.Popen([str(fx.collector)], env=down_env,
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    time.sleep(0.3)
+    release.write_text("go" + chr(10))
+    old_out, _ = old.communicate(timeout=30)
+    assert old.returncode == 0, old_out.decode(errors="replace")
+    newer_out, _ = newer.communicate(timeout=30)
+    assert newer.returncode == 0, newer_out.decode(errors="replace")
+    state, prev = fx.read_state()
+    assert state["ip"] == "192.168.8.1", (state, prev)
+    check_traffic(state, 0, 0, 0)
+    assert prev is None, ("newer disconnect overwritten by older sample", prev)
+
+    fx.set_modem({"up": True, "device": "wwan0", "l3_device": "wwan1"})
+    fx.set_net("wwan1", 10000, 8000, ifindex=9)
+    state, prev = fx.collect(115.0)
+    assert state["ip"] == "100.64.9.7" and prev == "115000 10000 8000 wwan1:9", (state, prev)
+    check_traffic(state, 0, 0, 0)
+    fx.set_net("wwan1", 15000, 13000, ifindex=9)
+    state, prev = fx.collect(120.0)
+    check_traffic(state, 2000, 1, 1)
+    print("ok overlap-disconnect-order")
+
+
+def test_missing_rx_keeps_wan_ip(tmp):
+    fx = Fixture(tmp / "missing-rx")
+    fx.uci_set({"network.lan.ipaddr": "192.168.8.1"})
+    fx.set_ips({"wwan1": "100.64.9.7"})
+    fx.set_net("wwan1", 4000, 2000, ifindex=9)
+    fx.set_modem({"up": True, "device": "wwan0", "l3_device": "wwan1"})
+    state, prev = fx.collect(100.0)
+    assert state["ip"] == "100.64.9.7" and prev == "100000 4000 2000 wwan1:9", (state, prev)
+    (fx.sysnet / "wwan1" / "statistics" / "rx_bytes").unlink()
+    state, prev = fx.collect(105.0)
+    assert state["ip"] == "100.64.9.7", ("active WAN IP lost", state)
+    check_traffic(state, 0, 0, 0)
+    assert prev is None, ("unusable baseline retained", prev)
+    fx.set_net("wwan1", 4000, 2000, ifindex=9)
+    state, prev = fx.collect(110.0)
+    assert state["ip"] == "100.64.9.7" and prev == "110000 4000 2000 wwan1:9", (state, prev)
+    check_traffic(state, 0, 0, 0)
+    fx.set_net("wwan1", 9000, 7000, ifindex=9)
+    state, prev = fx.collect(115.0)
+    check_traffic(state, 2000, 1, 1)
+    print("ok missing-rx-keeps-wan-ip")
+
+
+def test_invalid_uptime(tmp):
+    fx = Fixture(tmp / "invalid-uptime")
+    fx.set_ips({"wwan1": "100.64.9.7"})
+    fx.set_net("wwan1", 4000, 2000, ifindex=9)
+    fx.set_modem({"up": True, "device": "wwan0", "l3_device": "wwan1"})
+    state, prev = fx.collect(100.0)
+    assert state["ip"] == "100.64.9.7" and prev == "100000 4000 2000 wwan1:9", (state, prev)
+    fx.uptime.write_text("not-a-number\n")
+    fx.set_net("wwan1", 9000, 7000, ifindex=9)
+    state, prev = fx.collect(None)
+    assert state["ip"] == "100.64.9.7", (state, prev)
+    check_traffic(state, 0, 0, 0)
+    assert prev is None, ("invalid uptime stored as baseline", prev)
+    state, prev = fx.collect(105.0)
+    assert prev == "105000 9000 7000 wwan1:9", (state, prev)
+    check_traffic(state, 0, 0, 0)
+    fx.set_net("wwan1", 14000, 12000, ifindex=9)
+    state, prev = fx.collect(110.0)
+    assert prev == "110000 14000 12000 wwan1:9", (state, prev)
+    check_traffic(state, 2000, 1, 1)
+    print("ok invalid-uptime")
+
+
 def main():
     tmp = pathlib.Path(os.environ["LCD_TEST_TMP"])
     test_healthy_control(tmp)
@@ -456,6 +570,9 @@ def main():
     test_disconnect_and_recover(tmp)
     test_sample_validity(tmp)
     test_query_limits(tmp)
+    test_overlap_disconnect_order(tmp)
+    test_missing_rx_keeps_wan_ip(tmp)
+    test_invalid_uptime(tmp)
     print("modem checks passed")
 
 

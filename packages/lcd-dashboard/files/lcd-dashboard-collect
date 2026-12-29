@@ -8,6 +8,8 @@
 
 RUN=/var/run/lcd-dashboard
 mkdir -p "$RUN"
+exec 9>"$RUN/collect.lock" || exit 1
+flock -x 9 || exit 1
 
 TMP="$RUN/state.$$"
 VIEW="$RUN/view.$$"
@@ -133,21 +135,21 @@ charging=0
 # WAN/LAN IP and traffic: follow the active modem l3_device from netifd.
 modem_status=$(safe ubus -t 2 call network.interface.modem status)
 wan_dev=''
-rx_now=0
-tx_now=0
+rx_now=''
+tx_now=''
 if [ -n "$modem_status" ]; then
 	modem_up=$(printf '%s\n' "$modem_status" | jsonfilter -e '@.up' 2>/dev/null)
 	dev=$(printf '%s\n' "$modem_status" | jsonfilter -e '@["l3_device"]' 2>/dev/null)
 	if [ "$modem_up" = true ]; then
 		case "$dev" in ''|*[!a-zA-Z0-9_.-]*) dev='' ;; esac
 		[ "${#dev}" -le 15 ] || dev=''
-		if [ -n "$dev" ]; then
+		if [ -n "$dev" ] && [ -d "/sys/class/net/$dev/statistics" ]; then
+			wan_dev=$dev
 			rx_candidate=$(cat "/sys/class/net/$dev/statistics/rx_bytes" 2>/dev/null)
 			tx_candidate=$(cat "/sys/class/net/$dev/statistics/tx_bytes" 2>/dev/null)
 			case "$rx_candidate" in ''|*[!0-9]*) rx_candidate='' ;; esac
 			case "$tx_candidate" in ''|*[!0-9]*) tx_candidate='' ;; esac
 			if [ -n "$rx_candidate" ] && [ -n "$tx_candidate" ]; then
-				wan_dev=$dev
 				rx_now=$rx_candidate
 				tx_now=$tx_candidate
 			fi
@@ -190,11 +192,14 @@ done
 
 # Data traffic: compare byte counters to the previous sample on the same link.
 now_ms=$(awk '{ printf "%.0f", $1 * 1000 }' /proc/uptime 2>/dev/null)
-case "$now_ms" in ''|*[!0-9]*) now_ms=0 ;; esac
-if [ -n "$wan_dev" ]; then
+case "$now_ms" in ''|*[!0-9]*) now_ms='' ;; esac
+sample_ok=0
+if [ -n "$wan_dev" ] && [ -n "$rx_now" ] && [ -n "$tx_now" ] && \
+   [ -n "$now_ms" ] && [ "$now_ms" -gt 0 ]; then
 	ifindex=$(cat "/sys/class/net/$wan_dev/ifindex" 2>/dev/null)
 	case "$ifindex" in ''|*[!0-9]*) ifindex=none ;; esac
 	ident="$wan_dev:$ifindex"
+	sample_ok=1
 else
 	ident=''
 fi
@@ -208,7 +213,7 @@ fi
 case "$prev_ms" in ''|*[!0-9]*) prev_ms='' ;; esac
 case "$prev_rx" in ''|*[!0-9]*) prev_rx='' ;; esac
 case "$prev_tx" in ''|*[!0-9]*) prev_tx='' ;; esac
-if [ -n "$ident" ] && [ -n "$prev_ident" ] && [ "$prev_ident" = "$ident" ] && \
+if [ "$sample_ok" -eq 1 ] && [ -n "$prev_ident" ] && [ "$prev_ident" = "$ident" ] && \
    [ -n "$prev_ms" ] && [ -n "$prev_rx" ] && [ -n "$prev_tx" ] && \
    [ "$now_ms" -gt "$prev_ms" ] && [ "$rx_now" -ge "$prev_rx" ] && \
    [ "$tx_now" -ge "$prev_tx" ]; then
@@ -220,14 +225,14 @@ if [ -n "$ident" ] && [ -n "$prev_ident" ] && [ "$prev_ident" = "$ident" ] && \
 	[ "$rx_delta" -gt 0 ] && rx_active=1
 	[ "$tx_delta" -gt 0 ] && tx_active=1
 fi
-if [ -n "$ident" ]; then
+if [ "$sample_ok" -eq 1 ]; then
 	printf '%s %s %s %s\n' "$now_ms" "$rx_now" "$tx_now" "$ident" > "$RUN/net_prev.$$"
 	mv -f "$RUN/net_prev.$$" "$RUN/net_prev"
 else
 	rm -f "$RUN/net_prev"
 fi
-echo "$rx_now" > "$RUN/rx_prev"
-echo "$tx_now" > "$RUN/tx_prev"
+echo "${rx_now:-0}" > "$RUN/rx_prev"
+echo "${tx_now:-0}" > "$RUN/tx_prev"
 
 # Custom text lines.
 custom1=$(cfg custom1); custom2=$(cfg custom2)
@@ -254,8 +259,8 @@ custom1=$(cfg custom1); custom2=$(cfg custom2)
 	echo "rx_active=$rx_active"
 	echo "tx_active=$tx_active"
 	echo "speed=$speed"
-	echo "rx=$rx_now"
-	echo "tx=$tx_now"
+	echo "rx=${rx_now:-0}"
+	echo "tx=${tx_now:-0}"
 	echo "custom1=$custom1"
 	echo "custom2=$custom2"
 } > "$TMP"

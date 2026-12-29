@@ -6,6 +6,7 @@ import pathlib
 import signal
 import subprocess
 import sys
+import time
 
 ROOT = pathlib.Path(os.environ.get("ROOT", pathlib.Path(__file__).resolve().parents[2]))
 FILES = ROOT / "packages" / "lcd-dashboard" / "files"
@@ -49,7 +50,11 @@ if command == "delete":
     with open(path, "w") as handle:
         json.dump(data, handle)
     sys.exit(0)
-if command in ("commit", "show"):
+if command == "commit":
+    if os.path.exists(os.environ.get("UCI_COMMIT_FAIL", "")):
+        sys.exit(1)
+    sys.exit(0)
+if command == "show":
     sys.exit(0)
 sys.exit(1)
 '''
@@ -75,13 +80,25 @@ with open(os.environ["LCD_TEST_SLEEPS"], "a") as log:
     log.write(f"{old} {duration}\\n")
 actions = json.loads(os.environ.get("LCD_TEST_ACTIONS", "{}"))
 for action in actions.get(str(old), []):
-    with open(os.environ["LCD_TEST_ACTION_LOG"], "a") as log:
-        interp = os.environ.get("LCD_TEST_GUEST_SH",
-                                os.environ.get("LCD_TEST_SH", "sh"))
-        result = subprocess.run([interp, os.environ["LCD_TEST_CTL"], *action],
-                                stdout=log, stderr=subprocess.STDOUT, timeout=30)
-    if result.returncode != 0:
-        sys.exit(87)
+    if os.environ.get("LCD_TEST_COMMIT_CLOCK"):
+        clock.write_text(os.environ["LCD_TEST_COMMIT_CLOCK"] + "\\n")
+    interp = os.environ.get("LCD_TEST_GUEST_SH",
+                            os.environ.get("LCD_TEST_SH", "sh"))
+    async_ctl = os.environ.get("LCD_TEST_ASYNC_CTL")
+    async_gate = os.environ.get("LCD_TEST_ASYNC_GATE")
+    if async_ctl and async_gate and str(old) == os.environ.get("LCD_TEST_ASYNC_AT", ""):
+        if not pathlib.Path(async_gate).exists():
+            pathlib.Path(async_gate).write_text("started" + chr(10))
+            with open(os.environ["LCD_TEST_ASYNC_LOG"], "a") as log:
+                subprocess.Popen([interp, async_ctl, "--set", "refresh=5"],
+                                 env=dict(os.environ, LCD_TEST_COMMIT_CLOCK="101"),
+                                 stdout=log, stderr=subprocess.STDOUT)
+    else:
+        with open(os.environ["LCD_TEST_ACTION_LOG"], "a") as log:
+            result = subprocess.run([interp, os.environ["LCD_TEST_CTL"], *action],
+                                    stdout=log, stderr=subprocess.STDOUT, timeout=30)
+        if result.returncode != 0:
+            sys.exit(87)
 now = old + duration
 clock.write_text(str(now) + "\\n")
 limit = int(os.environ["LCD_TEST_LIMIT"])
@@ -258,14 +275,15 @@ class Fixture:
         return [int(line) for line in self.logs[name].read_text().splitlines()
                 if line.strip()]
 
-    def daemon_run(self, limit, actions=None, clock=None, uci=None):
+    def daemon_run(self, limit, actions=None, clock=None, uci=None, extra_env=None):
         if clock is not None:
             self.clock.write_text(str(clock) + "\n")
         if uci is not None:
             self.uci_set(uci)
         env = dict(self.env,
                    LCD_TEST_LIMIT=str(limit),
-                   LCD_TEST_ACTIONS=json.dumps(actions or {}))
+                   LCD_TEST_ACTIONS=json.dumps(actions or {}),
+                   **(extra_env or {}))
         result = subprocess.run([SH, str(self.daemon)], env=env,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 timeout=90)
@@ -469,6 +487,78 @@ def test_panel_and_lifecycle(tmp):
     print("ok panel-and-lifecycle")
 
 
+def test_commit_before_redraw(tmp):
+    for cmd in ("--set", "--reset"):
+        for mode in ("healthy", "failed-redraw", "slow-redraw", "failed-commit"):
+            name = f"commit-{cmd.strip('-')}-{mode}"
+            fx = Fixture(tmp / name, clock=100)
+            fx.uci_set({"lcd-dashboard.main.refresh": "900"})
+            render_log = fx.logs["ctl_render"]
+            if mode == "failed-redraw":
+                executable(fx.tmp / "ctl_render-wrapper",
+                           f"#!/bin/sh\nprintf '%s\\n' \"$(cat '{fx.clock}')\" >> '{render_log}'\nexit 42\n")
+            elif mode == "slow-redraw":
+                executable(fx.tmp / "ctl_render-wrapper",
+                           f"#!/bin/sh\nprintf '%s\\n' \"$(cat '{fx.clock}')\" >> '{render_log}'\n/bin/sleep 2\nexit 0\n")
+            args = ["--set", "refresh=5"] if cmd == "--set" else ["--reset"]
+            actions = {"100": [args]}
+            extra = {"LCD_TEST_COMMIT_CLOCK": "101"}
+            if mode == "failed-commit":
+                fail = fx.tmp / "uci-commit-fail"
+                fail.write_text("fail\n")
+                extra["UCI_COMMIT_FAIL"] = str(fail)
+            rc, out = fx.daemon_run(limit=118, clock=100, actions=actions,
+                                    extra_env=extra)
+            assert_clean_daemon(name, rc, out)
+            marker = (fx.run / "settings").exists()
+            auto = fx.events("daemon_collect")
+            if mode in ("healthy", "failed-redraw", "slow-redraw"):
+                assert marker, (name, "successful commit did not notify")
+                assert fx.events("ctl_collect") == [101], (name, fx.events("ctl_collect"))
+                assert fx.events("ctl_render") == [101], (name, fx.events("ctl_render"))
+                assert len(auto) > 1 and auto[1] <= 107, (name, auto)
+                assert auto[1:] == list(range(auto[1], 118, 5)), (name, auto)
+            else:
+                assert not marker, (name, "failed commit notified")
+                assert fx.events("ctl_collect") == [], (name, fx.events("ctl_collect"))
+                assert auto == [100], (name, auto)
+    print("ok commit-before-redraw")
+
+
+def test_slow_redraw_async(tmp):
+    fx = Fixture(tmp / "slow-async", clock=100)
+    fx.uci_set({"lcd-dashboard.main.refresh": "900"})
+    release = fx.tmp / "release-render"
+    render_log = fx.logs["ctl_render"]
+    executable(fx.tmp / "ctl_render-wrapper",
+               f"#!/bin/sh\nprintf '%s\\n' \"$(cat '{fx.clock}')\" >> '{render_log}'\n"
+               f"for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do\n"
+               f"  [ -e '{release}' ] && break\n"
+               f"  /bin/sleep 0.05\n"
+               f"done\nexit 0\n")
+    env = dict(fx.env, LCD_TEST_LIMIT="120", LCD_TEST_ACTIONS=json.dumps({"100": [["--set", "refresh=5"]]}),
+               LCD_TEST_ASYNC_CTL=str(fx.ctl), LCD_TEST_ASYNC_GATE=str(fx.tmp / "async-started"),
+               LCD_TEST_ASYNC_AT="100", LCD_TEST_ASYNC_LOG=str(fx.tmp / "async-ctl.log"))
+    proc = subprocess.Popen([SH, str(fx.daemon)], env=env,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    marker_clock = None
+    for _ in range(200):
+        if (fx.run / "settings").exists():
+            marker_clock = int(fx.clock.read_text().strip())
+            break
+        if int(fx.clock.read_text().strip()) >= 110:
+            break
+        time.sleep(0.05)
+    release.write_text("go" + chr(10))
+    out, _ = proc.communicate(timeout=60)
+    output = out.decode(errors="replace")
+    assert marker_clock is not None and marker_clock <= 102, (marker_clock, output)
+    auto = fx.events("daemon_collect")
+    assert len(auto) > 1 and auto[1] <= 107, (marker_clock, auto, output)
+    assert len(fx.events("ctl_render")) == 1, fx.events("ctl_render")
+    print(f"ok slow-redraw-async (marker at {marker_clock}, auto at {auto[1]})")
+
+
 def main():
     tmp = pathlib.Path(os.environ["LCD_TEST_TMP"])
     test_decimal_rotation(tmp)
@@ -476,6 +566,8 @@ def main():
     test_long_to_short(tmp)
     test_reverse_and_reset(tmp)
     test_panel_and_lifecycle(tmp)
+    test_commit_before_redraw(tmp)
+    test_slow_redraw_async(tmp)
     print("timing checks passed")
 
 

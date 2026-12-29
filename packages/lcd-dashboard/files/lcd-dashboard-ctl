@@ -103,11 +103,11 @@ case "$cmd" in
 		[ $# -ge 1 ] || usage
 		for kv in "$@"; do set_one "$kv"; done
 		uci commit lcd-dashboard
+		printf '%s %s\n' "$(date +%s)" "$$" > "$SETTINGS"
 		/usr/sbin/lcd-dashboard-collect
 		if [ "$(cat /sys/class/backlight/backlight-lcd/brightness 2>/dev/null)" != 0 ]; then
 			/usr/sbin/lcd-dashboard
 		fi
-		printf '%s %s\n' "$(date +%s)" "$$" > "$SETTINGS"
 		echo "saved"
 		;;
 	--reset)
@@ -168,11 +168,11 @@ case "$cmd" in
 		uci set lcd-dashboard.notification.enabled=1
 		uci set lcd-dashboard.notification.duration=6
 		uci commit lcd-dashboard
+		printf '%s %s\n' "$(date +%s)" "$$" > "$SETTINGS"
 		/usr/sbin/lcd-dashboard-collect
 		if [ "$(cat /sys/class/backlight/backlight-lcd/brightness 2>/dev/null)" != 0 ]; then
 			/usr/sbin/lcd-dashboard
 		fi
-		printf '%s %s\n' "$(date +%s)" "$$" > "$SETTINGS"
 		echo "reset"
 		;;
 	--redraw|--collect)
