@@ -291,7 +291,8 @@ jobs:
                      lcd-dashboard luci-app-lcd-dashboard luci-app-battery \
                      kmod-amneziawg amneziawg-tools luci-proto-amneziawg \
                      kmod-nft-queue kmod-nft-socket kmod-nft-tproxy kmod-nft-fib \
-                     kmod-nfnetlink-queue kmod-sched-cake; do
+                     kmod-nfnetlink-queue kmod-nf-conntrack-netlink \
+                     kmod-sched-cake; do
               grep -q \"^CONFIG_PACKAGE_\$p=\" .config || echo \"CONFIG_PACKAGE_\$p=m\" >> .config
             done
             make defconfig

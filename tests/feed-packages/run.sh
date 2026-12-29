@@ -62,7 +62,8 @@ static_suite() { # static_suite <workflow>
 		lcd-dashboard luci-app-lcd-dashboard luci-app-battery \
 		kmod-amneziawg amneziawg-tools luci-proto-amneziawg \
 		kmod-nft-queue kmod-nft-socket kmod-nft-tproxy kmod-nft-fib \
-		kmod-nfnetlink-queue kmod-sched-cake; do
+		kmod-nfnetlink-queue kmod-nf-conntrack-netlink \
+		kmod-sched-cake; do
 		assert_grep "selects $name" "(^|[^A-Za-z0-9_-])$name([^A-Za-z0-9_-]|$)" "$step"
 	done
 	for name in cups ghostscript km1590mf lcd-dashboard luci-app-lcd-dashboard luci-app-battery \

@@ -149,7 +149,7 @@ board_profile_load() {
             BP_MODEL='MF601STC_V02'
             BP_DTS='msm8916-generic-mf601stc-v02'
             BP_COMPATIBLES='mf601stc-v02,generic'
-            BP_PACKAGES='msm89xx-scripts wpad-basic-wolfssl rmtfs uci-usb-gadget block-mount f2fs-tools tar msm-firmware-dumper reboot-edl qcom-carrier-autocfg 464xlat kmod-nat46 diag-efs diag-logtool msm89xx-firmware-upgrade luci-app-update-notify luci-app-led-setup luci-app-battery lcd-dashboard luci-app-lcd-dashboard qmi-raw wcn36xx-mf601 kmod-drm-panel-mipi-dbi kmod-sound-msm8916-voice alsa-utils ufi-voice ufi-voice-asterisk luci-app-ufi-voice -ip-tiny ip-full'
+            BP_PACKAGES='msm89xx-scripts wpad-basic-wolfssl rmtfs uci-usb-gadget block-mount f2fs-tools tar msm-firmware-dumper reboot-edl qcom-carrier-autocfg 464xlat kmod-nat46 diag-efs diag-logtool msm89xx-firmware-upgrade luci-app-update-notify luci-app-led-setup luci-app-battery lcd-dashboard luci-app-lcd-dashboard qmi-raw wcn36xx-mf601 kmod-drm-panel-mipi-dbi kmod-nf-conntrack-netlink kmod-sound-msm8916-voice alsa-utils ufi-voice ufi-voice-asterisk luci-app-ufi-voice -ip-tiny ip-full'
             BP_FEATURES='battery lcd qmi_raw voice'
             BP_GPT_SECTORS='7634944'
             BP_GPT_RECOVERY='1'

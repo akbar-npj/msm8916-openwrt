@@ -317,7 +317,6 @@ CONFIG_PACKAGE_kmod-ip6-vti=m
 CONFIG_PACKAGE_kmod-sctp=m
 CONFIG_PACKAGE_kmod-netlink-diag=m
 CONFIG_PACKAGE_kmod-inet-diag=m
-CONFIG_PACKAGE_kmod-nf-conntrack-netlink=m
 CONFIG_PACKAGE_kmod-nfnetlink-log=m
 CONFIG_PACKAGE_kmod-nft-bridge=m
 CONFIG_PACKAGE_kmod-nft-netdev=m

@@ -32,6 +32,7 @@
     "qmi-raw",
     "wcn36xx-mf601",
     "kmod-drm-panel-mipi-dbi",
+    "kmod-nf-conntrack-netlink",
     "kmod-sound-msm8916-voice",
     "alsa-utils",
     "ufi-voice",
