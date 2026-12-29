@@ -32,13 +32,13 @@ Features a modern **Linux 6.12 mainline kernel**, **ModemManager 1.24**, **Qualc
 Every download link below resolves to the **latest release**, so you do not
 need to scroll through the release page's asset list. Download the **fresh
 install** set for a first-time flash, or the **OpenWrt upgrade** image for
-`sysupgrade` / LuCI. The fresh install set is board specific: `mf800b-lcd`,
-`mf800b`, `jz02` and `jz08c-v50` have a recovery partition but no frozen
-`recovery-<board>.img` yet. Stock migration still works with
-`flash.sh --allow-missing-recovery`, which leaves the recovery partition
-without a rescue system until a verified image is flashed later; without that
-flag the flasher refuses rather than substituting another board's image. See
-the
+`sysupgrade` / LuCI. The fresh install set is board specific: `mf800b`, `jz02`
+and `jz08c-v50` have a recovery partition but no frozen `recovery-<board>.img`
+yet; `mf800b-lcd`'s verified recovery image is attached. Stock migration still
+works for the boards without an image with `flash.sh --allow-missing-recovery`,
+which leaves the recovery partition without a rescue system until a verified
+image is flashed later; without that flag the flasher refuses rather than
+substituting another board's image. See the
 [MF800B-LCD owner guide](Docs/Boards/MF800B_LCD.md#identify-your-board-and-download-the-right-file)
 and the [r1 → r2 migration guide](Docs/MIGRATION_25.12.7-r1_TO_25.12.7-r2.md).
 On the current release, *System → Firmware Upgrade* or

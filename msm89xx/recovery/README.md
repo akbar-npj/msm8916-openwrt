@@ -320,18 +320,17 @@ frozen and re-attached unchanged to every release by the release workflow
 | `mifib-v12` | `mifib-v12.img` | 11 862 016 | `9edfc760d169a114868f3bc46663f593a318d1eda45d2f8a7fd1e6a2ba52c91f` | its own `boot.img` (2026-11-01 build) | 2026-11-01 — p17 boot + `fastboot boot`; SSH, web UI, **WiFi AP `OpenWrt-Recovery` on wlan0** |
 | `hmuf02v5` | `hmuf02v5.img` | 11 986 944 | `538397cd4392ace6553adb0335628978d186e6d422161faedab534a69256677f` | the device's own p13 (25.12.6-r2 kernel) | 2026-11-01 — `fastboot boot` + p17 boot; SSH, web UI, `reboot-edl`, **WiFi AP `OpenWrt-Recovery` on wlan0 (hostapd, ch 6)** |
 | `jz0145` | `jz0145.img` | 11 919 360 | `117828ac3635adc1caa81ed38f63bf21675bf6ee913da503e8f0c7cc90eeedea` | its own production `boot.img` (2026-11-09 build) | 2026-11-09 — attached by the board contributor in #79; **not re-verified by the maintainer** (see below) |
-| `mf800b-lcd` | `mf800b-lcd.img` | 12 177 408 | `a5ca870c4654ced0e5c7d70624e90371a549b3dce25354aaced9a6bcf54514cb` | its own production `boot.img` (2026-12-15 build) | 2026-12-15 — p17 boot; SSH `root@192.168.10.1`, web UI served, reboot back to production; staged on the fork release `v25.12.6-r4`, pending upstream tag upload |
+| `mf800b-lcd` | `mf800b-lcd.img` | 12 177 408 | `a5ca870c4654ced0e5c7d70624e90371a549b3dce25354aaced9a6bcf54514cb` | its own production `boot.img` (2026-12-15 build) | 2026-12-15 — p17 boot; SSH `root@192.168.10.1`, web UI served, reboot back to production; frozen on `v25.12.6-r4` (uploaded 2026-12-29) |
 | `mf601stc-v02` | `mf601stc-v02.img` | 12 752 896 | `4318bb3253e5150b219a50781cee7af3c8ebb7a06f9b6fb2a5cde0bdab572801` | its own production `boot.img` (25.12.7-r1 build, 2026-12-26) | 2026-12-27 — p17 boot via `reboot-recovery -f`; SSH `192.168.10.1`, web UI (`Reboot to Fastboot`), fb0, **WiFi AP `OpenWrt-Recovery` on wlan0**, `reboot-edl`, fastboot from recovery (`/sbin/reboot-bootloader` + web action) and `fastboot reboot` back to production (`warn=0`) |
 
-`mf800b`, `mf800b-lcd`, `jz02` and `jz08c-v50` set `GPT_RECOVERY=1` but have
-**no frozen image yet**; `mf800b-lcd`'s staged image is still pending a
-hardware-verified upload to the frozen source release. `flash.sh --mode migrate`
-and `--mode repartition` refuse them by default when no matching
+`mf800b`, `jz02` and `jz08c-v50` set `GPT_RECOVERY=1` but have **no frozen
+image yet**. `flash.sh --mode migrate` and `--mode repartition` refuse them by
+default when no matching
 `recovery-<board>.img` is present. They accept `--allow-missing-recovery` to
 create the recovery partition without flashing a rescue image; flash a verified
 `recovery-<board>.img` later with `--mode bootloader` when it becomes available.
-Never substitute another board's recovery image. `mf601stc-v02` uses the frozen
-recovery image listed above (hardware-verified on 2026-12-27). All boards keep
+Never substitute another board's recovery image. `mf601stc-v02` and
+`mf800b-lcd` use the frozen recovery images listed above. All boards keep
 their unit's stock `sbl1`/`rpm`: `flash.sh --mode migrate` backs them up before
 repartitioning and writes them back; the firmware ZIP supplies only
 `aboot`, `hyp` and `tz`.
@@ -383,10 +382,8 @@ mixed pair**.  Two ways to satisfy it:
 record. The images themselves live as assets of the `v25.12.6-r4` release and
 the workflow copies them onto every new release (`RECOVERY_SOURCE_TAG`), so a
 normal release needs no manual upload.  Replacing one means uploading it to
-that tag with `--clobber` and updating this table.  The `mf800b-lcd` image is
-the exception: it is staged on the fork release `v25.12.6-r4` only, pending
-the one-file upload to the upstream tag, and the workflow verifies its frozen
-sha256 before any checksum or upload.
+that tag with `--clobber` and updating this table.  The workflow verifies the
+pinned `mf800b-lcd` sha256 before any checksum or asset upload.
 
 Rebuild **only** on purpose, never "because there is a new release":
 

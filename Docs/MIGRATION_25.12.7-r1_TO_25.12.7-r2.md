@@ -278,7 +278,7 @@ board's firmware or another unit's dump.
 | `recovery-<board>.img` | EDL `migrate`/`repartition`/`bootloader` | Recovery partition image (only boards with a frozen verified image; see `--allow-missing-recovery` below for boards without one) |
 
 > **Boards with a GPT recovery partition but no frozen `recovery-<board>.img`**
-> (`mf800b`, `mf800b-lcd`, `jz02`, `jz08c-v50`): `--mode migrate` and
+> (`mf800b`, `jz02`, `jz08c-v50`; `mf800b-lcd`'s verified image is attached): `--mode migrate` and
 > `--mode repartition` refuse by default before writing anything because they
 > cannot fill the recovery partition. Do not substitute another board's image.
 > Pass `--allow-missing-recovery` to proceed anyway: the partition is created

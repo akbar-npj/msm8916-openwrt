@@ -42,16 +42,16 @@ Two different downloads exist, and they are not interchangeable:
   `--allow-missing-recovery` is passed to `--mode migrate`/`--mode
   repartition`.
 
-`recovery-mf800b-lcd.img` is boot-tested (`a5ca870c…`) but still pending
-upload to the frozen upstream release tag. If it is not in your release
-directory yet, use `flash.sh --mode migrate --allow-missing-recovery` so
-migration can complete while leaving the recovery partition without a working
-rescue system; flash the verified image later with `--mode bootloader`. Do not
-substitute a sibling file (`recovery-mf800b.img` is a different board). The
-OTA manifest lists `mf800b-lcd,generic`; that only confirms the sysupgrade
-target, not a migration or recovery image. Verify downloads against the
-published SHA-256 checksums, and keep backups of the original device's stock
-and radio data private.
+`recovery-mf800b-lcd.img` is the boot-tested frozen image (`a5ca870c…`)
+attached to the release. If you run `flash.sh` from an incomplete local
+directory without it, the flasher refuses by default; passing
+`--allow-missing-recovery` lets migration complete while leaving the recovery
+partition without a working rescue system, and the verified image can be
+flashed later with `--mode bootloader`. Do not substitute a sibling file
+(`recovery-mf800b.img` is a different board). The OTA manifest lists
+`mf800b-lcd,generic`; that only confirms the sysupgrade target. Verify
+downloads against the published SHA-256 checksums, and keep backups of the
+original device's stock and radio data private.
 
 ### Choose the right upgrade or reset
 
@@ -305,9 +305,6 @@ OpenWrt 25.12.6-r10, kernel 6.12.112):
 
 Open:
 
-- upload of `recovery-mf800b-lcd.img` to the upstream release tag (the asset
-  is staged on the fork release `v25.12.6-r4`; the upstream upload needs
-  maintainer rights)
 - longer term modem stability beyond the 20 minute soak
 
 ## Post-flash user settings

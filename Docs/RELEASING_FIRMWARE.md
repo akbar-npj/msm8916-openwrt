@@ -357,9 +357,7 @@ release (`RECOVERY_SOURCE_TAG` at the top of that step).  They are listed in
 
 The workflow verifies `recovery-mf800b-lcd.img` against the frozen sha256 in
 `msm89xx/recovery/README.md` before checksums are computed, and stops the
-release if the asset is missing, empty or mismatched.  Until the frozen LCD
-image is on the upstream `v25.12.6-r4` release, every release run stops at
-the attach step.
+release if the asset is missing, empty or mismatched.
 
 The hashes and the verified-on dates live in `msm89xx/recovery/README.md`
 § "Shipped (frozen) images" — that table, not the asset, is the record.

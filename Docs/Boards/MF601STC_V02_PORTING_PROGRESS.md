@@ -2221,3 +2221,8 @@ changed):
 - `tests/flash-gpt/run.sh --self-check` passes 128/0 plus self-check
   (migrate/repartition with flag, empty file treated as missing, warning text,
   no recovery write, and flag rejected for other modes).
+- Follow-up before r2 release: merged PR #288 and uploaded the verified
+  `recovery-mf800b-lcd.img` to `v25.12.6-r4` (downloaded back; size
+  12,177,408 B and sha256 `a5ca870c…` matched). r2 now ships that image too;
+  only `mf800b`, `jz02` and `jz08c-v50` remain without frozen recovery
+  images.
