@@ -10,6 +10,7 @@ COLLECT=/usr/sbin/lcd-dashboard-collect
 RENDER=/usr/sbin/lcd-dashboard
 PIDFILE=/var/run/lcd-dashboardd.pid
 SETTINGS=$RUN/settings
+VIEW_READY=$RUN/view.ready
 MAX_INTERVAL=86400
 
 mkdir -p "${PIDFILE%/*}"
@@ -113,6 +114,7 @@ load_rotation
 set_next_rot
 skip_render=1
 last_marker=$(cat "$SETTINGS" 2>/dev/null) || last_marker=''
+last_view=$(cat "$VIEW_READY" 2>/dev/null) || last_view=''
 
 while true; do
 	now=$(date +%s)
@@ -120,8 +122,12 @@ while true; do
 	if [ "$marker" != "$last_marker" ]; then
 		last_marker=$marker
 		load_refresh
-		load_rotation
 		next_collect=$((now + refresh))
+	fi
+	view_marker=$(cat "$VIEW_READY" 2>/dev/null) || view_marker=''
+	if [ "$view_marker" != "$last_view" ]; then
+		last_view=$view_marker
+		load_rotation
 		set_next_rot "$now"
 	fi
 	if [ "$next_collect" -eq 0 ] || [ "$now" -ge "$next_collect" ]; then

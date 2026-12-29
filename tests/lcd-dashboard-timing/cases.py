@@ -6,6 +6,7 @@ import pathlib
 import signal
 import subprocess
 import sys
+import threading
 import time
 
 ROOT = pathlib.Path(os.environ.get("ROOT", pathlib.Path(__file__).resolve().parents[2]))
@@ -179,6 +180,7 @@ class Fixture:
         self.actions.write_text("")
         self.logs = {}
         for name in ("ctl_collect", "ctl_render", "daemon_collect",
+                     "daemon_collect_start", "daemon_collect_done",
                      "daemon_render", "daemon_modem"):
             path = self.tmp / (name + ".log")
             path.write_text("")
@@ -247,13 +249,22 @@ class Fixture:
 
     def build_daemon(self):
         source = (FILES / "lcd-dashboardd").read_text()
-        for name, target in (("daemon_collect", self.collector),
-                             ("daemon_render", self.renderer_stub())):
-            log, text = self.logger(name, target)
-            executable(log, text)
-            old = "/usr/sbin/lcd-dashboard-collect" if name == "daemon_collect" else "/usr/sbin/lcd-dashboard"
-            assert source.count(old) == 1, (old, source.count(old))
-            source = source.replace(old, str(log))
+        start_log = self.logs["daemon_collect_start"]
+        done_log = self.logs["daemon_collect_done"]
+        collect_log = self.logs["daemon_collect"]
+        collector, text = self.logger("daemon_collect", self.collector)
+        executable(collector,
+                   f"#!/bin/sh\nprintf '%s\\n' \"$(cat '{self.clock}')\" >> '{start_log}'\n"
+                   f"printf '%s\\n' \"$(cat '{self.clock}')\" >> '{collect_log}'\n"
+                   f"'{self.collector}' \"$@\"\nrc=$?\n"
+                   f"printf '%s\\n' \"$(cat '{self.clock}')\" >> '{done_log}'\n"
+                   f"exit $rc\n")
+        assert source.count("/usr/sbin/lcd-dashboard-collect") == 1
+        source = source.replace("/usr/sbin/lcd-dashboard-collect", str(collector))
+        log, text = self.logger("daemon_render", self.renderer_stub())
+        executable(log, text)
+        assert source.count("/usr/sbin/lcd-dashboard") == 1
+        source = source.replace("/usr/sbin/lcd-dashboard", str(log))
         source = source.replace("BL=/sys/class/backlight/backlight-lcd/brightness",
                                 "BL=" + str(self.brightness))
         assert source.count("/var/run/lcd-dashboardd.pid") == 1
@@ -299,14 +310,31 @@ class Fixture:
         executable(wrapper,
                    f"#!/bin/sh\nprintf '%s\\n' \"$(cat '{self.clock}')\" >> '{self.logs['ctl_collect']}'\n"
                    f"'{staged}'\n"
-                   f"for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 "
-                   f"21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 "
-                   f"41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60; do\n"
+                   f"for i in {' '.join(str(i) for i in range(1, 601))}; do\n"
                    f"  [ -e '{gate}' ] && break\n"
+                   f"  [ \"$(cat '{self.clock}')\" -ge 120 ] && break\n"
                    f"  /bin/sleep 0.1\n"
                    f"done\n"
                    f"cp '{stage}/view' '{self.run}/view'\n"
                    f"cp '{stage}/state' '{self.run}/state'\n")
+
+    def slow_collector_until(self, gate):
+        source = (FILES / "lcd-dashboard-collect").read_text()
+        source = repath(source, self.run)
+        source = source.replace("/sys/class/net", str(self.sysnet))
+        source = source.replace("/proc/uptime", str(self.uptime))
+        hold = (f"for i in {' '.join(str(i) for i in range(1, 601))}; do\n"
+                f"  [ -e '{gate}' ] && break\n"
+                f"  [ \"$(cat '{self.clock}')\" -ge 110 ] && break\n"
+                f"  /bin/sleep 0.1\n"
+                f"done\n")
+        assert source.count('mv "$VIEW" "$RUN/view"') == 1
+        source = source.replace('mv "$VIEW" "$RUN/view"', hold + 'mv "$VIEW" "$RUN/view"')
+        slow = self.tmp / "lcd-dashboard-collect-slow"
+        executable(slow, source)
+        executable(self.tmp / "ctl_collect-wrapper",
+                   f"#!/bin/sh\nprintf '%s\\n' \"$(cat '{self.clock}')\" >> '{self.logs['ctl_collect']}'\n"
+                   f"exec '{slow}' \"$@\"\n")
 
     def daemon_run(self, limit, actions=None, clock=None, uci=None, extra_env=None):
         if clock is not None:
@@ -638,6 +666,68 @@ def test_delayed_view_rotation(tmp):
     print("ok delayed-view-rotation")
 
 
+def test_delayed_publication_refresh(tmp):
+    for cmd in ("--set", "--reset"):
+        for mode in ("delayed", "failed-commit"):
+            name = f"delayed-pub-{cmd.strip('-')}-{mode}"
+            fx = Fixture(tmp / name, clock=100)
+            fx.uci_set({"lcd-dashboard.main.refresh": "900"})
+            gate = fx.tmp / "publish-gate"
+            fx.slow_collector_until(gate)
+            args = ["--set", "refresh=5"] if cmd == "--set" else ["--reset"]
+            extra = {"LCD_TEST_LIMIT": "130", "LCD_TEST_TICK_DELAY": "1.5",
+                     "LCD_TEST_ACTIONS": "{}",
+                     "LCD_TEST_ASYNC_CTL": str(fx.ctl),
+                     "LCD_TEST_ASYNC_GATE": str(fx.tmp / "async-started"),
+                     "LCD_TEST_ASYNC_AT": "100",
+                     "LCD_TEST_ASYNC_CLOCK": "101",
+                     "LCD_TEST_ASYNC_ARGS": json.dumps({"100": args}),
+                     "LCD_TEST_ASYNC_LOG": str(fx.tmp / "async-ctl.log")}
+            if mode == "failed-commit":
+                fail = fx.tmp / "uci-commit-fail"
+                fail.write_text("fail\n")
+                extra["UCI_COMMIT_FAIL"] = str(fail)
+            start_log = fx.logs["daemon_collect_start"]
+
+            def release():
+                for _ in range(400):
+                    if len(start_log.read_text().splitlines()) >= 2:
+                        break
+                    time.sleep(0.05)
+                fx.clock.write_text("110" + chr(10))
+                gate.write_text("go" + chr(10))
+
+            helper = None
+            if mode == "delayed":
+                helper = threading.Thread(target=release)
+                helper.start()
+            proc = subprocess.Popen([SH, str(fx.daemon)], env=dict(fx.env, **extra),
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            out, _ = proc.communicate(timeout=120)
+            if helper is not None:
+                helper.join(timeout=5)
+            output = out.decode(errors="replace")
+            assert proc.returncode in (-signal.SIGTERM,
+                                       128 + signal.SIGTERM), (name, proc.returncode, output)
+            starts = fx.events("daemon_collect_start")
+            dones = fx.events("daemon_collect_done")
+            if mode == "delayed":
+                assert fx.events("ctl_collect") == [101], (name, fx.events("ctl_collect"))
+                assert starts[0] == 100 and len(starts) > 1 and starts[1] <= 107, (name, starts)
+                assert len(dones) > 1 and dones[1] > starts[1], (name, starts, dones)
+                settings = (fx.run / "settings").read_text().split()[0]
+                assert settings == "101", (name, settings)
+                ready = fx.run / "view.ready"
+                published = ready.read_text().split()[0] if ready.exists() else str(fx.events("ctl_render")[0])
+                assert int(published) >= 110, (name, published)
+                print(f"ok {name} (commit {settings}, start {starts[1]}, "
+                      f"done {dones[1]}, publish {published})")
+            else:
+                assert not (fx.run / "settings").exists(), (name, "failed commit rescheduled")
+                assert starts == [100], (name, starts)
+    print("ok delayed-publication-refresh")
+
+
 def main():
     tmp = pathlib.Path(os.environ["LCD_TEST_TMP"])
     test_decimal_rotation(tmp)
@@ -648,6 +738,7 @@ def main():
     test_commit_before_redraw(tmp)
     test_slow_redraw_async(tmp)
     test_delayed_view_rotation(tmp)
+    test_delayed_publication_refresh(tmp)
     print("timing checks passed")
 
 
