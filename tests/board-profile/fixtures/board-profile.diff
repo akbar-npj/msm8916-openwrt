@@ -1,0 +1,8 @@
+diff --git a/msm89xx/base-files/etc/uci-defaults/96-lcd-example b/msm89xx/base-files/etc/uci-defaults/96-lcd-example
+new file mode 100755
+index 00000000..00000001
+--- /dev/null
++++ b/msm89xx/base-files/etc/uci-defaults/96-lcd-example
+@@ -0,0 +1,2 @@
++#!/bin/sh
++board-profile has lcd 2>/dev/null || exit 0

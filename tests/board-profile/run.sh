@@ -277,8 +277,9 @@ else
             # A gate is a board test in the code or a marker in the file.  The
             # compatible-string grep is listed explicitly: it is the gate that
             # works in preinit and in hotplug handlers, where board_name is not
-            # available yet, so boards legitimately use it instead.
-            if ($0 ~ /board_name|board_match|device-tree\/compatible|BOARDS:/) gated = 1
+            # available yet, so boards legitimately use it instead.  Shared
+            # rootfs hooks query the runtime board profile through board-profile.
+            if ($0 ~ /board_name|board_match|board-profile|device-tree\/compatible|BOARDS:/) gated = 1
             else if (first == "") {
                 first = substr($0, 2)
                 if (first ~ /^[ \t]*$/) first = "(blank line)"
@@ -451,6 +452,7 @@ if [ "$SELF_CHECK" -eq 1 ]; then
 
     accept "compatible-string grep" "$HERE/fixtures/compatible.diff"
     accept "board_name check"       "$HERE/fixtures/gated.diff"
+    accept "board-profile check"    "$HERE/fixtures/board-profile.diff"
     accept "# BOARDS: marker"       "$HERE/fixtures/marker.diff"
 fi
 
