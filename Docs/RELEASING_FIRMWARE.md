@@ -365,7 +365,9 @@ gh release upload v25.12.6-r4 /tmp/rel/recovery-*.img --clobber
 ```
 
 Update the table in `msm89xx/recovery/README.md` (size, sha256, verified date)
-in the same commit. If `RECOVERY_SOURCE_TAG` is ever repointed, upload all
+in the same commit.  The frozen table is the record for the expected hash:
+update it and the matching pin in `.github/workflows/build-and-release.yml`
+in the same commit, so the two cannot drift apart. If `RECOVERY_SOURCE_TAG` is ever repointed, upload all
 frozen images to the new tag first: the workflow fails the release if it cannot
 download them.
 ### 7.2 Promote to production

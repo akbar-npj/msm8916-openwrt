@@ -415,6 +415,8 @@ jobs:
             gh release download "$RECOVERY_SOURCE_TAG" -p "recovery-$b.img" \
               -O "$BIN/recovery-$b.img" --clobber
           done
+          # Expected hash: the frozen table in msm89xx/recovery/README.md.
+          # Update that table and this pin in the same commit on any rebuild.
           if [ ! -s "$BIN/recovery-mf800b-lcd.img" ]; then
             echo "::error::recovery-mf800b-lcd.img is missing or empty on $RECOVERY_SOURCE_TAG."
             exit 1

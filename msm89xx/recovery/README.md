@@ -390,7 +390,9 @@ Rebuild **only** on purpose, never "because there is a new release":
 
 After rebuilding, boot it on hardware, confirm SSH, `reboot-edl` **and the WiFi
 AP** (`iw dev` → `wlan0`, type AP, SSID `OpenWrt-Recovery`), and update the
-table.  `build-recovery.sh` refuses to build without
+table.  The frozen table is the record for the expected hash: update it and
+the matching pin in `.github/workflows/build-and-release.yml` in the same
+commit, so the two cannot drift apart.  `build-recovery.sh` refuses to build without
 `blobs/<board>/` (WCNSS firmware + calibrated wlan NV), which is why this is a
 local step and not a CI one.
 
