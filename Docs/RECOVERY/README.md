@@ -53,7 +53,7 @@ reports it as **VOLUMEUP**, which is exactly what the stock bootloader treats as
 | Board | Recovery key |
 | :---- | :----------- |
 | `mf800b`, `mifib-v12` | reset button, GPIO 102, active-low |
-| `mf800b-lcd` | reset button, GPIO 23, active-low |
+| `mf800b-lcd` | reset button, GPIO 23, active-low. A press during OpenWrt's pre-init window enters failsafe instead; see the [MF800B-LCD owner guide](../Boards/MF800B_LCD.md) |
 | `mf601stc-v02` | **WPS button, GPIO 107, active-low** — its reset button (GPIO 34) is wired to EDL instead (see below) |
 | `hmuf02v5` | **none** — its reset button is GPIO 37, which is also the EDL strap: holding it at power-on drops the SoC into EDL before `lk2nd` runs |
 
