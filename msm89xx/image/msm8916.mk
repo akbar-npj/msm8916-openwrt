@@ -338,7 +338,7 @@ define Device/generic-mf601stc-v02
 		diag-efs diag-logtool msm89xx-firmware-upgrade luci-app-update-notify luci-app-led-setup \
 		luci-app-battery lcd-dashboard luci-app-lcd-dashboard \
 		qmi-raw wcn36xx-mf601 kmod-drm-panel-mipi-dbi \
-		kmod-sound-msm8916-voice alsa-utils \
+		kmod-sound-msm8916-voice alsa-utils ufi-voice ufi-voice-asterisk luci-app-ufi-voice \
 		-ip-tiny ip-full
 endef
 TARGET_DEVICES += generic-mf601stc-v02

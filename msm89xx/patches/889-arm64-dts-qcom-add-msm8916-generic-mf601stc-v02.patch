@@ -1,6 +1,6 @@
 --- /dev/null
 +++ b/arch/arm64/boot/dts/qcom/msm8916-generic-mf601stc-v02.dts
-@@ -0,0 +1,520 @@
+@@ -0,0 +1,521 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * MF601STC_V02 - Generic MSM8916 board.
@@ -18,6 +18,7 @@
 +/dts-v1/;
 +
 +#include "msm8916-ufi.dtsi"
++#include "msm8916-ufi-voice.dtsi"
 +
 +#include <dt-bindings/gpio/gpio.h>
 +#include <dt-bindings/leds/common.h>
