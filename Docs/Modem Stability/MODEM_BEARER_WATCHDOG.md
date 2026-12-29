@@ -108,7 +108,7 @@ uci commit modem-watchdog
 
 Set `data_plan='auto'` only when you explicitly want SIM-plan inference from downlink history. A data SIM remains classified as a data SIM with the default `data_plan='1'`.
 
-The same recovery controls are available on the LuCI Modem Watchdog page. Saving its form requests a watchdog restart so the changed settings take effect.
+Most recovery controls are on the LuCI Modem Watchdog page; `carrier_v4_recover_secs` is currently UCI-only (listed by `modem-bearer-watchdog --help`). Saving the LuCI form requests a watchdog restart so changed settings take effect.
 
 ### Carrier IPv4 black-hole recovery
 
@@ -154,6 +154,12 @@ uci commit modem-watchdog
 # Tune the grace window / poll rate
 uci set modem-watchdog.general.mobile_grace_secs='120'
 uci set modem-watchdog.general.cell_poll_secs='10'
+uci commit modem-watchdog
+/etc/init.d/modem-bearer-watchdog restart
+
+# Change the confirmed native-IPv4-outage threshold before bounded SSR
+# (default 120 s; 0 disables the IPv4 recovery path)
+uci set modem-watchdog.recovery.carrier_v4_recover_secs='120'
 uci commit modem-watchdog
 /etc/init.d/modem-bearer-watchdog restart
 ```
