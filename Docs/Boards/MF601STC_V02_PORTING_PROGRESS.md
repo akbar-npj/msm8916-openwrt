@@ -2203,3 +2203,21 @@ changed):
   collection instead of publishing a partial view, and stops save/restore from
   reporting success after a failed publication. Merged cleanly into r2 on top
   of the r2 test-branch additions.
+
+### T52 — 2026-12-29: clean migration path when no frozen recovery exists
+
+- Added `flash.sh --allow-missing-recovery` for `--mode migrate` and
+  `--mode repartition`. Default behavior still refuses when the GPT has a
+  recovery partition and `recovery-<board>.img` is absent; with the explicit
+  flag the migration/repartition completes but warns that the recovery
+  partition contains no working rescue image. The verified recovery image can
+  be flashed later with `--mode bootloader` when available.
+- Rejected the cross-board recovery placeholder idea (e.g. flashing
+  mifib-v12/mifid images under other boards' names); a mismatched recovery
+  carries the donor DTB/kernel/WiFi NV and is not a trustworthy rescue system.
+  Updated `RELEASE_NOTES.md`, `README.md`, migration guide, recovery README
+  and MF800B-LCD owner guide to document the flag and the four boards without
+  frozen recovery assets (`mf800b`, `mf800b-lcd`, `jz02`, `jz08c-v50`).
+- `tests/flash-gpt/run.sh --self-check` passes 128/0 plus self-check
+  (migrate/repartition with flag, empty file treated as missing, warning text,
+  no recovery write, and flag rejected for other modes).

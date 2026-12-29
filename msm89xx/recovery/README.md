@@ -325,14 +325,16 @@ frozen and re-attached unchanged to every release by the release workflow
 
 `mf800b`, `mf800b-lcd`, `jz02` and `jz08c-v50` set `GPT_RECOVERY=1` but have
 **no frozen image yet**; `mf800b-lcd`'s staged image is still pending a
-hardware-verified upload to the frozen source release. Those units cannot use
-`--mode migrate`/`--mode repartition` from the release alone until a verified
-`recovery-<board>.img` is provided. `mf601stc-v02` uses the frozen recovery
-image listed above (hardware-verified on 2026-12-27). All boards keep
+hardware-verified upload to the frozen source release. `flash.sh --mode migrate`
+and `--mode repartition` refuse them by default when no matching
+`recovery-<board>.img` is present. They accept `--allow-missing-recovery` to
+create the recovery partition without flashing a rescue image; flash a verified
+`recovery-<board>.img` later with `--mode bootloader` when it becomes available.
+Never substitute another board's recovery image. `mf601stc-v02` uses the frozen
+recovery image listed above (hardware-verified on 2026-12-27). All boards keep
 their unit's stock `sbl1`/`rpm`: `flash.sh --mode migrate` backs them up before
 repartitioning and writes them back; the firmware ZIP supplies only
-`aboot`, `hyp` and `tz`. The release flasher refuses repartitioning without a
-recovery image for the selected board when its GPT has a recovery partition.
+`aboot`, `hyp` and `tz`.
 
 **`jz0145` — read this before trusting its row.** The 2026-11-11 build that was
 verified on hardware (11 921 408 bytes, `22c7ce0d…`) was never published: the
@@ -400,7 +402,10 @@ local step and not a CI one.
 
 `flash.sh --mode repartition` rewrites the GPT, adds `misc` + `recovery`,
 installs the rescue image and wipes the overlay. It deliberately leaves
-`boot`, `rootfs`, the bootloader and the radio partitions untouched.
+`boot`, `rootfs`, the bootloader and the radio partitions untouched. With
+`--allow-missing-recovery` it creates the partitions without installing a
+rescue image; flash the verified `recovery-<board>.img` later with `--mode
+bootloader`.
 
 That is enough for `reboot recovery` (aboot's stock BCB handling), but **not
 enough for the 3-strike failover**, which also needs:

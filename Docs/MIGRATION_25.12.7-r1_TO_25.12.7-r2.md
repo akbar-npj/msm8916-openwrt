@@ -275,14 +275,18 @@ board's firmware or another unit's dump.
 | `...-squashfs-boot.img` | EDL `migrate`/`update` | Per-board ext2 extlinux boot partition image |
 | `...-shared-squashfs-system.img` | EDL `migrate`/`update` | One shared Squashfs rootfs image for every board |
 | `...-squashfs-gpt*.bin` | EDL `migrate`/`repartition` | GPT for the board/eMMC size |
-| `recovery-<board>.img` | EDL `migrate`/`repartition`/`bootloader` | Recovery partition image (only boards with a frozen verified image) |
+| `recovery-<board>.img` | EDL `migrate`/`repartition`/`bootloader` | Recovery partition image (only boards with a frozen verified image; see `--allow-missing-recovery` below for boards without one) |
 
 > **Boards with a GPT recovery partition but no frozen `recovery-<board>.img`**
-> (`mf800b`, `mf800b-lcd`, `jz02`, `jz08c-v50`): the release flasher refuses
-> `--mode migrate` and `--mode repartition` before writing anything because it
+> (`mf800b`, `mf800b-lcd`, `jz02`, `jz08c-v50`): `--mode migrate` and
+> `--mode repartition` refuse by default before writing anything because they
 > cannot fill the recovery partition. Do not substitute another board's image.
+> Pass `--allow-missing-recovery` to proceed anyway: the partition is created
+> but left without a working rescue system; flash a verified
+> `recovery-<board>.img` later with `--mode bootloader` when it is available.
 > Existing OpenWrt installs can still use `sysupgrade` and `--mode update`;
-> `--mode bootloader` updates `aboot`/`hyp`/`tz` and leaves recovery untouched.
+> `--mode bootloader` updates `aboot`/`hyp`/`tz` and leaves recovery untouched
+> when no matching recovery image is present.
 
 **Never** feed `firmware.zip`, `boot.img`, `system.img`/shared rootfs image or
 a GPT image to `sysupgrade` or LuCI.

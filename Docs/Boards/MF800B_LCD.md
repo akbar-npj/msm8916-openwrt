@@ -38,18 +38,20 @@ Two different downloads exist, and they are not interchangeable:
   `*-squashfs-gpt_both0.bin` (GPT), `*-squashfs-boot.img` (boot),
   the shared `*-shared-squashfs-system.img` (system) and
   `recovery-mf800b-lcd.img`.  The flasher stops before writing anything
-  if any of them is missing or is for a different board.
+  if any of them is missing or is for a different board, unless
+  `--allow-missing-recovery` is passed to `--mode migrate`/`--mode
+  repartition`.
 
-Stock migration is unavailable in `v25.12.7-r1` and still requires a
-verified `recovery-mf800b-lcd.img`: the release includes the GPT, boot
-and shared system images, `firmware.zip` and `flash.sh`, but omits
-only that recovery image from the required set. Do not substitute a
-sibling file (`recovery-mf800b.img` is a different board) and do not
-run the migration with the recovery step skipped. The OTA manifest
-for the release lists `mf800b-lcd,generic`; that only confirms the
-sysupgrade target, it does not supply a migration or recovery image.
-Verify downloads against the published SHA-256 checksums, and keep
-backups of the original device's stock and radio data private.
+`recovery-mf800b-lcd.img` is boot-tested (`a5ca870c…`) but still pending
+upload to the frozen upstream release tag. If it is not in your release
+directory yet, use `flash.sh --mode migrate --allow-missing-recovery` so
+migration can complete while leaving the recovery partition without a working
+rescue system; flash the verified image later with `--mode bootloader`. Do not
+substitute a sibling file (`recovery-mf800b.img` is a different board). The
+OTA manifest lists `mf800b-lcd,generic`; that only confirms the sysupgrade
+target, not a migration or recovery image. Verify downloads against the
+published SHA-256 checksums, and keep backups of the original device's stock
+and radio data private.
 
 ### Choose the right upgrade or reset
 

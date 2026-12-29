@@ -46,6 +46,7 @@ MODE=""
 ERASE_CONFIG=""      # update only: "keep" or "erase"
 ASSUME_YES=false
 REFRESH_BACKUP=false   # --refresh-backup: re-read saved/ even if complete
+ALLOW_MISSING_RECOVERY=false  # migrate/repartition: allow no recovery-<board>.img
 # Written by restore_radio() before the first radio write and removed by a
 # successful do_migrate().  Its presence means ./saved/ belongs to THIS unit
 # and a restore of it was interrupted, so it must not be replaced.
@@ -102,6 +103,13 @@ Options:
   --erase-config     Update mode: wipe the rootfs_data overlay (factory clean).
   --keep-config      Update mode: keep /etc, packages and dumped firmware.
   --yes              Skip the interactive confirmation. Requires --mode.
+  --allow-missing-recovery
+                     With --mode migrate or --mode repartition: allow the
+                     board's recovery-<board>.img to be absent and leave the
+                     recovery partition without a rescue image. Useful for
+                     boards whose frozen recovery image is not available yet;
+                     flash a verified recovery-<board>.img later with
+                     --mode bootloader when it becomes available.
   --refresh-backup   Re-read the 7 radio partitions into ./saved/ even when a
                      complete backup is already there (default: keep it).
   --board <name>     Use this board's images, e.g. --board mifib-v12.
@@ -217,6 +225,8 @@ parse_args() {
                 saw_keep=true; ERASE_CONFIG="keep"; shift ;;
             --yes)
                 ASSUME_YES=true; shift ;;
+            --allow-missing-recovery)
+                ALLOW_MISSING_RECOVERY=true; shift ;;
             --refresh-backup)
                 REFRESH_BACKUP=true; shift ;;
             --board)
@@ -252,6 +262,10 @@ parse_args() {
     fi
     if [[ "$ASSUME_YES" == true && -z "$MODE" ]]; then
         die "--yes requires --mode (refusing to guess in unattended mode)"
+    fi
+    if [[ "$ALLOW_MISSING_RECOVERY" == true && -n "$MODE" && \
+          "$MODE" != "migrate" && "$MODE" != "repartition" ]]; then
+        die "--allow-missing-recovery is only valid with --mode migrate or --mode repartition"
     fi
 }
 
@@ -392,9 +406,17 @@ detect_images_migrate() {
     select_gpt
 
     if gpt_has_partition "$gpt_path" recovery && [[ ! -s "${recovery_path:-}" ]]; then
-        die "this image's GPT has a 'recovery' partition but no matching recovery
+        if [[ "$ALLOW_MISSING_RECOVERY" != true ]]; then
+            die "this image's GPT has a 'recovery' partition but no matching recovery
     image was found in the current directory.
-    Get recovery-${BOARD_TOKEN}.img from the release and re-run the script."
+    Get recovery-${BOARD_TOKEN}.img from the release and re-run the script.
+    To migrate without a recovery image (leaving the recovery partition
+    without a working rescue system), pass --allow-missing-recovery."
+        fi
+        echo "[!] WARNING: recovery-${BOARD_TOKEN}.img was not found; continuing because" >&2
+        echo "    --allow-missing-recovery was given. The recovery partition will NOT" >&2
+        echo "    contain a working rescue image. Install a verified recovery-${BOARD_TOKEN}.img" >&2
+        echo "    later (for example with '--mode bootloader' once it is available)." >&2
     fi
 
     echo "[+] GPT:      $(basename "$gpt_path") (${TOT_SECTORS} sectors)"
@@ -471,9 +493,17 @@ detect_images_repartition() {
     (msm89xx/image/msm8916.mk)."
     fi
     if [[ ! -s "${recovery_path:-}" ]]; then
-        die "no recovery image found in $(pwd) (expected: recovery-${BOARD_TOKEN}.img).
+        if [[ "$ALLOW_MISSING_RECOVERY" != true ]]; then
+            die "no recovery image found in $(pwd) (expected: recovery-${BOARD_TOKEN}.img).
     Repartitioning would create an empty 'recovery' partition.
-    Get recovery-${BOARD_TOKEN}.img from the release and re-run the script."
+    Get recovery-${BOARD_TOKEN}.img from the release and re-run the script.
+    To repartition without a recovery image (leaving the recovery partition
+    without a working rescue system), pass --allow-missing-recovery."
+        fi
+        echo "[!] WARNING: recovery-${BOARD_TOKEN}.img was not found; continuing because" >&2
+        echo "    --allow-missing-recovery was given. The new recovery partition will" >&2
+        echo "    NOT contain a working rescue image. Install a verified" >&2
+        echo "    recovery-${BOARD_TOKEN}.img later (for example with '--mode bootloader')." >&2
     fi
 
     echo "[+] GPT:      $(basename "$gpt_path") (${TOT_SECTORS} sectors)"
@@ -1242,9 +1272,17 @@ flash_recovery() {
     fi
     if [[ ! -s "${recovery_path:-}" ]]; then
         if [[ "$required" == "required" ]]; then
+            if [[ "$ALLOW_MISSING_RECOVERY" == true ]]; then
+                echo "[!] WARNING: no recovery-${BOARD_TOKEN}.img found; the recovery"
+                echo "    partition will be left WITHOUT a working rescue image"
+                echo "    (--allow-missing-recovery). Flash a verified recovery-${BOARD_TOKEN}.img"
+                echo "    later with '--mode bootloader' when it becomes available."
+                return 0
+            fi
             die "this image's GPT has a 'recovery' partition but no usable recovery
     image was found in the current directory.
-    Get recovery-${BOARD_TOKEN}.img from the release and re-run the script."
+    Get recovery-${BOARD_TOKEN}.img from the release and re-run the script.
+    To continue without a recovery image, pass --allow-missing-recovery."
         fi
         echo "[!] WARNING: recovery partition present but no usable *recovery*.img
     found in the current directory - the rescue image was NOT updated."
@@ -1423,6 +1461,11 @@ main() {
 
     if [[ -z "$MODE" ]]; then
         show_menu
+    fi
+
+    if [[ "$ALLOW_MISSING_RECOVERY" == true && \
+          "$MODE" != "migrate" && "$MODE" != "repartition" ]]; then
+        die "--allow-missing-recovery is only valid with --mode migrate or --mode repartition"
     fi
 
     # Resolve before touching the device: a directory holding several boards'

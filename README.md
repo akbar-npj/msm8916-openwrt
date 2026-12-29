@@ -34,8 +34,11 @@ need to scroll through the release page's asset list. Download the **fresh
 install** set for a first-time flash, or the **OpenWrt upgrade** image for
 `sysupgrade` / LuCI. The fresh install set is board specific: `mf800b-lcd`,
 `mf800b`, `jz02` and `jz08c-v50` have a recovery partition but no frozen
-`recovery-<board>.img` yet, so stock migration is unavailable for them until a
-verified recovery image ships; see the
+`recovery-<board>.img` yet. Stock migration still works with
+`flash.sh --allow-missing-recovery`, which leaves the recovery partition
+without a rescue system until a verified image is flashed later; without that
+flag the flasher refuses rather than substituting another board's image. See
+the
 [MF800B-LCD owner guide](Docs/Boards/MF800B_LCD.md#identify-your-board-and-download-the-right-file)
 and the [r1 → r2 migration guide](Docs/MIGRATION_25.12.7-r1_TO_25.12.7-r2.md).
 On the current release, *System → Firmware Upgrade* or
@@ -427,6 +430,11 @@ change the running firmware:
 ./openwrt-msm89xx-msm8916-<board>-flash.sh --mode repartition --yes
 ./openwrt-msm89xx-msm8916-<board>-flash.sh --mode update --keep-config --yes
 ```
+
+If `recovery-<board>.img` is not available yet for a board with a recovery
+partition, add `--allow-missing-recovery` to `migrate` or `repartition` to
+create the partition without a rescue image; flash the verified image later
+with `--mode bootloader` when it becomes available.
 
 See the wiki for the full recovery layout, the per-board key, and the 3-strike
 failover.

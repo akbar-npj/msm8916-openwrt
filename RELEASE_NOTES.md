@@ -83,10 +83,14 @@
 - **Frozen recovery images are still partial.** `recovery-<board>.img` is
   attached for `hmuf02v5`, `jz0145`, `mifib-v12`, `mifid` and `mf601stc-v02`.
   `mf800b`, `mf800b-lcd`, `jz02` and `jz08c-v50` use the 17-partition GPT but
-  have no frozen recovery image yet, so `flash.sh --mode migrate` and
-  `--mode repartition` refuse them before writing anything (do not substitute a
-  sibling board's image). Existing OpenWrt installs can still use `sysupgrade`
-  and `--mode update`.
+  have no frozen recovery image yet. `flash.sh --mode migrate` and
+  `--mode repartition` refuse them by default (do not substitute a sibling
+  board's image), but both modes accept `--allow-missing-recovery` to complete
+  the migration/repartition while leaving the recovery partition without a
+  working rescue image. Flash a verified `recovery-<board>.img` later with
+  `--mode bootloader` when one is available. Existing OpenWrt installs can
+  still use `sysupgrade` and `--mode update`; `mf800b-lcd`'s boot-tested
+  recovery image is staged pending upstream upload.
 - **JZ02 boot regression on the 25.12.7 kernel** was reported by the JZ02
   maintainer in PR #83 and is not confirmed fixed in r2; JZ02 owners should
   keep a known-booting image or wait for a dedicated JZ02 fix. The JZ02 battery

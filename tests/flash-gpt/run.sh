@@ -702,6 +702,50 @@ t_recovery_missing() {
         || bad "no write stage runs before the refusal" "$out"
 }
 
+t_recovery_missing_allowed() {
+    local d="$TMP/rec-missing-allowed" out rc
+    new_recovery_dir "$d" mf800b-lcd gated
+
+    out=$(run_flash_mode "$d" migrate "$TMP/dump-gated" --allow-missing-recovery); rc=$?
+    [ "$rc" = 0 ] && ok "migrate allows a missing recovery with --allow-missing-recovery" \
+        || bad "migrate allows a missing recovery with --allow-missing-recovery" "rc=$rc $out"
+    grep -Fq 'allow-missing-recovery' <<<"$out" \
+        && ok "migrate warns that recovery is missing" \
+        || bad "migrate warns that recovery is missing" "$out"
+    grep -Fq 'will NOT' <<<"$out" \
+        && ok "migrate warns the rescue system will not work" \
+        || bad "migrate warns the rescue system will not work" "$out"
+    ! grep -q '^w recovery ' "$EDL_CALLS" \
+        && ok "migrate with --allow-missing-recovery does not flash recovery" \
+        || bad "migrate with --allow-missing-recovery does not flash recovery" "$(cat "$EDL_CALLS")"
+    grep -qx 'milestone:flash_bootloader' <<<"$out" \
+        && grep -qx 'milestone:flash_boot_rootfs' <<<"$out" \
+        && ok "migrate with --allow-missing-recovery completes other stages" \
+        || bad "migrate with --allow-missing-recovery completes other stages" "$out"
+
+    out=$(run_flash_mode "$d" repartition "$TMP/dump-gated" --allow-missing-recovery); rc=$?
+    [ "$rc" = 0 ] && ok "repartition allows a missing recovery with --allow-missing-recovery" \
+        || bad "repartition allows a missing recovery with --allow-missing-recovery" "rc=$rc $out"
+    ! grep -q '^w recovery ' "$EDL_CALLS" \
+        && ok "repartition with --allow-missing-recovery does not flash recovery" \
+        || bad "repartition with --allow-missing-recovery does not flash recovery" "$(cat "$EDL_CALLS")"
+    grep -qx 'milestone:flash_gpt' <<<"$out" \
+        && ok "repartition with --allow-missing-recovery rewrites the GPT" \
+        || bad "repartition with --allow-missing-recovery rewrites the GPT" "$out"
+
+    : > "$d/recovery-mf800b-lcd.img"
+    out=$(run_flash_mode "$d" migrate "$TMP/dump-gated" --allow-missing-recovery); rc=$?
+    [ "$rc" = 0 ] && ok "empty recovery counts as missing with --allow-missing-recovery" \
+        || bad "empty recovery counts as missing with --allow-missing-recovery" "rc=$rc $out"
+    ! grep -q '^w recovery ' "$EDL_CALLS" \
+        && ok "empty recovery is not flashed with --allow-missing-recovery" \
+        || bad "empty recovery is not flashed with --allow-missing-recovery" "$(cat "$EDL_CALLS")"
+
+    out=$(run_flash_mode "$d" update "$TMP/dump-gated" --allow-missing-recovery); rc=$?
+    [ "$rc" -ne 0 ] && ok "--allow-missing-recovery is rejected outside migrate/repartition" \
+        || bad "--allow-missing-recovery is rejected outside migrate/repartition" "rc=$rc $out"
+}
+
 t_recovery_sibling_only() {
     local d="$TMP/rec-sibling" out rc
     new_recovery_dir "$d" mf800b-lcd gated
@@ -961,6 +1005,7 @@ run_suite() {
     t_radio_sec_mismatch
     t_radio_marker_name
     t_recovery_missing
+    t_recovery_missing_allowed
     t_recovery_sibling_only
     t_recovery_mixed
     t_recovery_ungated_gpt
