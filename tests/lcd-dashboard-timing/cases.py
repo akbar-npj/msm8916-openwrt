@@ -72,33 +72,44 @@ import pathlib
 import signal
 import subprocess
 import sys
+import time
 
 clock = pathlib.Path(os.environ["LCD_TEST_CLOCK"])
 old = int(clock.read_text().strip())
 duration = int(sys.argv[1])
+time.sleep(float(os.environ.get("LCD_TEST_TICK_DELAY", "0")))
 with open(os.environ["LCD_TEST_SLEEPS"], "a") as log:
     log.write(f"{old} {duration}\\n")
 actions = json.loads(os.environ.get("LCD_TEST_ACTIONS", "{}"))
+interp = os.environ.get("LCD_TEST_GUEST_SH",
+                        os.environ.get("LCD_TEST_SH", "sh"))
+async_ctl = os.environ.get("LCD_TEST_ASYNC_CTL")
+async_gate = os.environ.get("LCD_TEST_ASYNC_GATE")
+if async_ctl and async_gate and str(old) in os.environ.get("LCD_TEST_ASYNC_AT", "").split(","):
+    gate = pathlib.Path(async_gate + "." + str(old))
+    if not gate.exists():
+        gate.write_text("started" + chr(10))
+        clear = os.environ.get("LCD_TEST_ASYNC_CLEAR_GATE")
+        if clear:
+            pathlib.Path(clear).unlink(missing_ok=True)
+        args = json.loads(os.environ.get("LCD_TEST_ASYNC_ARGS", "{}")).get(str(old), [])
+        env2 = dict(os.environ)
+        if os.environ.get("LCD_TEST_ASYNC_CLOCK"):
+            env2["LCD_TEST_COMMIT_CLOCK"] = os.environ["LCD_TEST_ASYNC_CLOCK"]
+        with open(os.environ["LCD_TEST_ASYNC_LOG"], "a") as log:
+            subprocess.Popen([interp, async_ctl, *args],
+                             env=env2, stdout=log, stderr=subprocess.STDOUT)
 for action in actions.get(str(old), []):
+    if action and action[0] == "__gate__":
+        pathlib.Path(action[1]).write_text("go" + chr(10))
+        continue
     if os.environ.get("LCD_TEST_COMMIT_CLOCK"):
         clock.write_text(os.environ["LCD_TEST_COMMIT_CLOCK"] + "\\n")
-    interp = os.environ.get("LCD_TEST_GUEST_SH",
-                            os.environ.get("LCD_TEST_SH", "sh"))
-    async_ctl = os.environ.get("LCD_TEST_ASYNC_CTL")
-    async_gate = os.environ.get("LCD_TEST_ASYNC_GATE")
-    if async_ctl and async_gate and str(old) == os.environ.get("LCD_TEST_ASYNC_AT", ""):
-        if not pathlib.Path(async_gate).exists():
-            pathlib.Path(async_gate).write_text("started" + chr(10))
-            with open(os.environ["LCD_TEST_ASYNC_LOG"], "a") as log:
-                subprocess.Popen([interp, async_ctl, "--set", "refresh=5"],
-                                 env=dict(os.environ, LCD_TEST_COMMIT_CLOCK="101"),
-                                 stdout=log, stderr=subprocess.STDOUT)
-    else:
-        with open(os.environ["LCD_TEST_ACTION_LOG"], "a") as log:
-            result = subprocess.run([interp, os.environ["LCD_TEST_CTL"], *action],
-                                    stdout=log, stderr=subprocess.STDOUT, timeout=30)
-        if result.returncode != 0:
-            sys.exit(87)
+    with open(os.environ["LCD_TEST_ACTION_LOG"], "a") as log:
+        result = subprocess.run([interp, os.environ["LCD_TEST_CTL"], *action],
+                                stdout=log, stderr=subprocess.STDOUT, timeout=30)
+    if result.returncode != 0:
+        sys.exit(87)
 now = old + duration
 clock.write_text(str(now) + "\\n")
 limit = int(os.environ["LCD_TEST_LIMIT"])
@@ -274,6 +285,28 @@ class Fixture:
     def events(self, name):
         return [int(line) for line in self.logs[name].read_text().splitlines()
                 if line.strip()]
+
+    def delay_view_until(self, gate):
+        stage = self.tmp / "stage-run"
+        stage.mkdir(exist_ok=True)
+        source = (FILES / "lcd-dashboard-collect").read_text()
+        source = repath(source, stage)
+        source = source.replace("/sys/class/net", str(self.sysnet))
+        source = source.replace("/proc/uptime", str(self.uptime))
+        staged = self.tmp / "lcd-dashboard-collect-staged"
+        executable(staged, source)
+        wrapper = self.tmp / "ctl_collect-wrapper"
+        executable(wrapper,
+                   f"#!/bin/sh\nprintf '%s\\n' \"$(cat '{self.clock}')\" >> '{self.logs['ctl_collect']}'\n"
+                   f"'{staged}'\n"
+                   f"for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 "
+                   f"21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 "
+                   f"41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60; do\n"
+                   f"  [ -e '{gate}' ] && break\n"
+                   f"  /bin/sleep 0.1\n"
+                   f"done\n"
+                   f"cp '{stage}/view' '{self.run}/view'\n"
+                   f"cp '{stage}/state' '{self.run}/state'\n")
 
     def daemon_run(self, limit, actions=None, clock=None, uci=None, extra_env=None):
         if clock is not None:
@@ -536,9 +569,11 @@ def test_slow_redraw_async(tmp):
                f"  [ -e '{release}' ] && break\n"
                f"  /bin/sleep 0.05\n"
                f"done\nexit 0\n")
-    env = dict(fx.env, LCD_TEST_LIMIT="120", LCD_TEST_ACTIONS=json.dumps({"100": [["--set", "refresh=5"]]}),
+    env = dict(fx.env, LCD_TEST_LIMIT="120", LCD_TEST_ACTIONS="{}", LCD_TEST_TICK_DELAY="2.0",
                LCD_TEST_ASYNC_CTL=str(fx.ctl), LCD_TEST_ASYNC_GATE=str(fx.tmp / "async-started"),
-               LCD_TEST_ASYNC_AT="100", LCD_TEST_ASYNC_LOG=str(fx.tmp / "async-ctl.log"))
+               LCD_TEST_ASYNC_AT="100", LCD_TEST_ASYNC_CLOCK="101",
+               LCD_TEST_ASYNC_ARGS=json.dumps({"100": ["--set", "refresh=5"]}),
+               LCD_TEST_ASYNC_LOG=str(fx.tmp / "async-ctl.log"))
     proc = subprocess.Popen([SH, str(fx.daemon)], env=env,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     marker_clock = None
@@ -559,6 +594,50 @@ def test_slow_redraw_async(tmp):
     print(f"ok slow-redraw-async (marker at {marker_clock}, auto at {auto[1]})")
 
 
+def test_delayed_view_rotation(tmp):
+    fx = Fixture(tmp / "delayed-view", clock=100)
+    fx.uci_set({"lcd-dashboard.main.refresh": "900",
+                "lcd-dashboard.main.rotate_interval": "2",
+                "lcd-dashboard.main.tile_rotate": "0",
+                "lcd-dashboard.main.tile_pages": "sim,wifi;traffic,battery"})
+    gate = fx.tmp / "publish-gate"
+    fx.delay_view_until(gate)
+    env = dict(fx.env, LCD_TEST_LIMIT="130", LCD_TEST_TICK_DELAY="1.5",
+               LCD_TEST_ACTIONS=json.dumps({"103": [["__gate__", str(gate)]],
+                                            "114": [["__gate__", str(gate)]]}),
+               LCD_TEST_ASYNC_CTL=str(fx.ctl),
+               LCD_TEST_ASYNC_GATE=str(fx.tmp / "async-started"),
+               LCD_TEST_ASYNC_AT="100,111",
+               LCD_TEST_ASYNC_ARGS=json.dumps({"100": ["--set", "tile_rotate=1"],
+                                               "111": ["--set", "tile_rotate=0"]}),
+               LCD_TEST_ASYNC_CLEAR_GATE=str(gate),
+               LCD_TEST_ASYNC_LOG=str(fx.tmp / "async-ctl.log"))
+    proc = subprocess.Popen([SH, str(fx.daemon)], env=env,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    out, _ = proc.communicate(timeout=90)
+    output = out.decode(errors="replace")
+    assert proc.returncode in (-signal.SIGTERM, 128 + signal.SIGTERM), (proc.returncode, output)
+    renders = fx.events("daemon_render")
+    assert [t for t in renders if t <= 114] == [100, 106, 108, 110, 112, 114], renders
+    assert not any(t >= 116 for t in renders), ("rotation continued after disable", renders)
+    assert fx.events("daemon_collect") == [100], ("rotation-only redraw collected", fx.events("daemon_collect"))
+    assert len(fx.events("ctl_collect")) == 2, fx.events("ctl_collect")
+
+    blank = Fixture(tmp / "delayed-view-blank", clock=100, brightness=0)
+    blank.uci_set({"lcd-dashboard.main.refresh": "900",
+                   "lcd-dashboard.main.rotate_interval": "2",
+                   "lcd-dashboard.main.tile_rotate": "1",
+                   "lcd-dashboard.main.tile_pages": "sim,wifi;traffic,battery"})
+    rc, out = blank.daemon_run(limit=120, clock=100, actions={"100": [["--set", "tile_rotate=1"]]})
+    assert_clean_daemon("delayed-view-blank", rc, out)
+    assert blank.events("daemon_render") == [100], blank.events("daemon_render")
+    assert blank.events("ctl_render") == [], blank.events("ctl_render")
+    blank.brightness.write_text("1" + chr(10))
+    blank.run_ctl("--redraw")
+    assert len(blank.events("ctl_render")) == 1, blank.events("ctl_render")
+    print("ok delayed-view-rotation")
+
+
 def main():
     tmp = pathlib.Path(os.environ["LCD_TEST_TMP"])
     test_decimal_rotation(tmp)
@@ -568,6 +647,7 @@ def main():
     test_panel_and_lifecycle(tmp)
     test_commit_before_redraw(tmp)
     test_slow_redraw_async(tmp)
+    test_delayed_view_rotation(tmp)
     print("timing checks passed")
 
 
