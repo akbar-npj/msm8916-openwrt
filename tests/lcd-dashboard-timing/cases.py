@@ -336,6 +336,28 @@ class Fixture:
                    f"#!/bin/sh\nprintf '%s\\n' \"$(cat '{self.clock}')\" >> '{self.logs['ctl_collect']}'\n"
                    f"exec '{slow}' \"$@\"\n")
 
+    def arm_view_mv_failure(self, fail_at):
+        busybox = os.environ.get("LCD_TEST_BUSYBOX")
+        real_mv = (os.path.join(os.path.dirname(busybox), "mv")
+                   if busybox else "/bin/mv")
+        counter = self.tmp / "mv-view-count"
+        counter.write_text("0\n")
+        executable(self.bin / "mv",
+                   "#!/bin/sh\n"
+                   "dest=\"\"\n"
+                   "for dest; do :; done\n"
+                   f"if [ \"$dest\" != '{self.run / 'view'}' ]; then\n"
+                   f"  exec '{real_mv}' \"$@\"\n"
+                   "fi\n"
+                   f"count=$(cat '{counter}' 2>/dev/null || echo 0)\n"
+                   "count=$((count + 1))\n"
+                   f"printf '%s\\n' \"$count\" > '{counter}'\n"
+                   f"if [ \"$count\" -eq {fail_at} ]; then\n"
+                   "  echo 'qa: view rename refused' >&2\n"
+                   "  exit 1\n"
+                   "fi\n"
+                   f"exec '{real_mv}' \"$@\"\n")
+
     def daemon_run(self, limit, actions=None, clock=None, uci=None, extra_env=None):
         if clock is not None:
             self.clock.write_text(str(clock) + "\n")
@@ -728,6 +750,68 @@ def test_delayed_publication_refresh(tmp):
     print("ok delayed-publication-refresh")
 
 
+def test_failed_view_rename(tmp):
+    cases = (
+        ("set", ["--set", "refresh=5", "tile_rotate=0"]),
+        ("reset", ["--reset"]),
+    )
+    for name, args in cases:
+        fx = Fixture(tmp / f"failed-view-{name}", clock=100)
+        fx.uci_set({"lcd-dashboard.main.refresh": "900",
+                    "lcd-dashboard.main.tile_rotate": "1",
+                    "lcd-dashboard.main.tile_pages": "sim,wifi;traffic,battery",
+                    "lcd-dashboard.main.rotate_interval": "2"})
+        code, out = fx.run_ctl("--set", "refresh=900", "tile_rotate=1",
+                               "tile_pages=sim,wifi;traffic,battery",
+                               "rotate_interval=2")
+        assert code == 0, (name, out)
+        ready_before = (fx.run / "view.ready").read_text()
+        assert fx.view().get("tile_rotate") == "1", (name, fx.view())
+        fx.arm_view_mv_failure(1)
+        code, out = fx.run_ctl(*args)
+        assert code != 0, (name, out)
+        assert (fx.run / "settings").exists(), (name, "settings marker missing")
+        assert (fx.run / "view.ready").read_text() == ready_before, \
+            (name, "view.ready rewritten")
+        assert fx.view().get("tile_rotate") == "1", (name, fx.view())
+        assert fx.events("ctl_render") == [100], (name, fx.events("ctl_render"))
+        assert fx.uci_get("lcd-dashboard.main.refresh") == "5", name
+    print("ok failed-view-rename")
+
+
+def test_failed_view_cadence(tmp):
+    fx = Fixture(tmp / "failed-view-cadence", clock=100)
+    fx.uci_set({"lcd-dashboard.main.refresh": "900",
+                "lcd-dashboard.main.rotate_interval": "2",
+                "lcd-dashboard.main.tile_rotate": "1",
+                "lcd-dashboard.main.tile_pages": "sim,wifi;traffic,battery"})
+    gate = fx.tmp / "publish-gate"
+    fx.slow_collector_until(gate)
+    fx.arm_view_mv_failure(2)
+    env = dict(fx.env, LCD_TEST_LIMIT="130", LCD_TEST_TICK_DELAY="1.5",
+               LCD_TEST_ACTIONS=json.dumps({"103": [["__gate__", str(gate)]]}),
+               LCD_TEST_ASYNC_CTL=str(fx.ctl),
+               LCD_TEST_ASYNC_GATE=str(fx.tmp / "async-started"),
+               LCD_TEST_ASYNC_AT="100",
+               LCD_TEST_ASYNC_CLOCK="101",
+               LCD_TEST_ASYNC_ARGS=json.dumps(
+                   {"100": ["--set", "refresh=5", "tile_rotate=0"]}),
+               LCD_TEST_ASYNC_LOG=str(fx.tmp / "async-ctl.log"))
+    proc = subprocess.Popen([SH, str(fx.daemon)], env=env,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    out, _ = proc.communicate(timeout=90)
+    output = out.decode(errors="replace")
+    assert proc.returncode in (-signal.SIGTERM, 128 + signal.SIGTERM), \
+        (proc.returncode, output)
+    renders = fx.events("daemon_render")
+    assert renders[:3] == [100, 102, 104], renders
+    auto = fx.events("daemon_collect")
+    assert auto[0] == 100 and len(auto) > 1 and auto[1] <= 107, auto
+    assert not (fx.run / "view.ready").exists(), "failed publication wrote view.ready"
+    assert fx.events("ctl_collect") == [101], fx.events("ctl_collect")
+    print("ok failed-view-cadence")
+
+
 def main():
     tmp = pathlib.Path(os.environ["LCD_TEST_TMP"])
     test_decimal_rotation(tmp)
@@ -738,6 +822,8 @@ def main():
     test_commit_before_redraw(tmp)
     test_slow_redraw_async(tmp)
     test_delayed_view_rotation(tmp)
+    test_failed_view_rename(tmp)
+    test_failed_view_cadence(tmp)
     test_delayed_publication_refresh(tmp)
     print("timing checks passed")
 

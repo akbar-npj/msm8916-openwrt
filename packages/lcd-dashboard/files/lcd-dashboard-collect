@@ -315,7 +315,7 @@ mv "$TMP" "$RUN/state"
 		echo "$k=$(cfg $k)"
 	done
 } > "$VIEW"
-mv "$VIEW" "$RUN/view"
+mv "$VIEW" "$RUN/view" || exit 1
 
 # ---- notification tracking ----------------------------------------------
 # Counts are compared against the previous sample; an increase raises a popup
