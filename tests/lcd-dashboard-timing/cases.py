@@ -338,6 +338,20 @@ class Fixture:
                    f"#!/bin/sh\nprintf '%s\\n' \"$(cat '{self.clock}')\" >> '{self.logs['ctl_collect']}'\n"
                    f"exec '{slow}' \"$@\"\n")
 
+    def short_view_collect(self, limit=300):
+        wrapper = self.tmp / "short-collect"
+        inner = self.tmp / "ctl_collect-wrapper"
+        executable(wrapper,
+                   "#!/usr/bin/env python3\n"
+                   "import os, resource, signal\n"
+                   "signal.signal(signal.SIGXFSZ, signal.SIG_IGN)\n"
+                   f"resource.setrlimit(resource.RLIMIT_FSIZE, "
+                   f"({limit}, {limit}))\n"
+                   f"os.execv({str(inner)!r}, [{str(inner)!r}])\n")
+        text = self.ctl.read_text()
+        assert str(inner) in text
+        self.ctl.write_text(text.replace(str(inner), str(wrapper)))
+
     def arm_view_mv_failure(self, fail_at):
         busybox = os.environ.get("LCD_TEST_BUSYBOX")
         real_mv = (os.path.join(os.path.dirname(busybox), "mv")
@@ -814,6 +828,28 @@ def test_failed_view_cadence(tmp):
     print("ok failed-view-cadence")
 
 
+def test_short_view_write(tmp):
+    fx = Fixture(tmp / "short-view-write", clock=100)
+    fx.uci_set({"lcd-dashboard.main.refresh": "900",
+                "lcd-dashboard.main.tile_rotate": "1",
+                "lcd-dashboard.main.tile_pages": "sim,wifi;traffic,battery",
+                "lcd-dashboard.main.rotate_interval": "2"})
+    code, out = fx.run_ctl("--set", "refresh=900", "tile_rotate=1",
+                           "tile_pages=sim,wifi;traffic,battery",
+                           "rotate_interval=2")
+    assert code == 0, out
+    view_before = (fx.run / "view").read_text()
+    ready_before = (fx.run / "view.ready").read_text()
+    fx.short_view_collect()
+    code, out = fx.run_ctl("--set", "refresh=5", "tile_rotate=0")
+    assert code != 0, out
+    assert (fx.run / "view").read_text() == view_before
+    assert (fx.run / "view.ready").read_text() == ready_before
+    assert fx.events("ctl_render") == [100], fx.events("ctl_render")
+    assert fx.uci_get("lcd-dashboard.main.refresh") == "5"
+    print("ok short-view-write")
+
+
 def main():
     tmp = pathlib.Path(os.environ["LCD_TEST_TMP"])
     test_decimal_rotation(tmp)
@@ -826,6 +862,7 @@ def main():
     test_delayed_view_rotation(tmp)
     test_failed_view_rename(tmp)
     test_failed_view_cadence(tmp)
+    test_short_view_write(tmp)
     test_delayed_publication_refresh(tmp)
     print("timing checks passed")
 
