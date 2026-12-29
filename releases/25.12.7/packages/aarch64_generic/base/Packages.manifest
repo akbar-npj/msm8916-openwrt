@@ -9,6 +9,18 @@ Architecture: aarch64_generic
 Installed-Size: 11175
 Description: 464xlat provides support to deploy limited IPv4 access services to mobile and wireline IPv6-only edge networks without encapsulation (RFC6877)
 
+Package: amneziawg-tools
+Version: 3.1.20260812-r1
+Depends: kmod-amneziawg, libc
+Provides: amneziawg-tools-any
+Source: feeds/base/msm8916/amneziawg-tools
+License: GPL-2.0
+URL: https://amnezia.org/
+Maintainer: Amnezia Admin <admin@amnezia.org>
+Architecture: aarch64_generic
+Installed-Size: 79728
+Description: Amnezia VPN — simple and free app to run a self-hosted VPN with high privacy requirements. This package provides the userspace control program for AmneziaWG, `awg`, a netifd protocol helper, and a re-resolve watchdog script.
+
 Package: apk-mbedtls
 Version: 3.0.5-r3
 Depends: libc, libmbedtls21, wget-any, zlib
@@ -243,17 +255,17 @@ Architecture: aarch64_generic
 Installed-Size: 2272
 Description: hostapd/wpa_supplicant common support files
 
-Package: ip-tiny
+Package: ip-full
 Version: 6.18.0-r2
-Depends: libc, libnl-tiny1
-Provides: ip=6.18.0-r2, ip-tiny-any
+Depends: libbpf1, libc, libnl-tiny1
+Provides: ip=6.18.0-r2, ip-full-any
 Source: feeds/base/network/utils/iproute2
 License: GPL-2.0
 URL: http://www.linuxfoundation.org/collaborate/workgroups/networking/iproute2
 Maintainer: Russell Senior <russell@personaltelco.net>
 Architecture: aarch64_generic
-Installed-Size: 362737
-Description: Routing control utility (minimal)
+Installed-Size: 527577
+Description: Routing control utility (full)
 
 Package: iw
 Version: 6.17-r1
@@ -335,6 +347,17 @@ Architecture: aarch64_generic
 Installed-Size: 34274
 Description: Native SANE backend for the scanner half of the pagepro 1590MF series. Talks to the device over USB (libusb) or over the Brother brscan protocol on TCP 54921 for the networked models. Add "net <printer-ip>" to /etc/sane.d/km1590mf.conf to scan over the network. The backend is enabled through /etc/sane.d/dll.conf.
 
+Package: lcd-dashboard
+Version: 1.0-r20
+Depends: libc, luci-base
+Provides: lcd-dashboard-any
+Source: feeds/base/msm8916/lcd-dashboard
+License: GPL-2.0-only AND OFL-1.1
+Maintainer: OpenWrt MSM8916 Team
+Architecture: aarch64_generic
+Installed-Size: 76863
+Description: Draws an Android-style three-band status dashboard directly on the 128x128 ST7735R SPI framebuffer: signal/SIM, Wi-Fi mode and client count, battery, data traffic, VPN tunnel state, CPU temperature, SMS and live call status, SSID/key, IP and custom text. Optional compact (128x104) and status-strip (fourth VPN/CALL/SMS row) layouts fit bezels or use the full panel. Which source each zone shows, all colours and the custom lines are editable from LuCI (luci-app-lcd-dashboard) or /etc/config/lcd-dashboard. Coexists with lcd-control: it never touches the backlight and skips drawing while blanked.
+
 Package: libblkid1
 Version: 2.41.5-r1
 Depends: libc, libuuid1
@@ -359,6 +382,44 @@ Architecture: aarch64_generic
 Installed-Size: 12323
 Description: blobmsg <-> json conversion library
 
+Package: libbpf1
+Version: 1.6.2-r1
+Depends: libc, libelf1
+Provides: libbpf, libbpf-any
+Source: feeds/base/libs/libbpf
+License: LGPL-2.1 OR BSD-2-Clause
+URL: http://www.kernel.org
+ABIVersion: 1
+Maintainer: Tony Ambardar <itugrok@yahoo.com>
+Architecture: aarch64_generic
+Installed-Size: 368769
+Description: libbpf is a library for loading eBPF programs and reading and manipulating eBPF objects from user-space.
+
+Package: libbz2-1.0
+Version: 1.0.8-r1
+Depends: libc
+Provides: libbz2, libbz2-any
+Source: feeds/base/utils/bzip2
+License: bzip2-1.0.8
+URL: https://sourceware.org/bzip2/
+ABIVersion: -1.0
+Maintainer: Steven Barth <cyrus@openwrt.org>
+Architecture: aarch64_generic
+Installed-Size: 52278
+Description: bzip2 is a freely available, patent free, high-quality data compressor. This packages provides libbz2 library.
+
+Package: libcap
+Version: 2.69-r1
+Depends: libc
+Provides: libcap-any
+Source: feeds/base/libs/libcap
+License: GPL-2.0-only
+URL: https://www.kernel.org/pub/linux/libs/security/linux-privs/libcap2/
+Maintainer: Paul Wassi <p.wassi@gmx.at>
+Architecture: aarch64_generic
+Installed-Size: 36970
+Description: Linux capabilities library library
+
 Package: libcomerr0
 Version: 1.47.3-r1
 Depends: libc, libuuid1
@@ -382,6 +443,19 @@ ABIVersion: 2
 Architecture: aarch64_generic
 Installed-Size: 30518
 Description: This package contains libe2p, ext2fs userspace programs utility library bundled with e2fsprogs.
+
+Package: libelf1
+Version: 0.192-r1
+Depends: libc, zlib
+Provides: libelf, libelf-any
+Source: feeds/base/libs/elfutils
+License: GPL-2.0-or-later OR LGPL-3.0-or-later
+URL: https://fedorahosted.org/elfutils/
+ABIVersion: 1
+Maintainer: Luiz Angelo Daros de Luca <luizluca@gmail.com>
+Architecture: aarch64_generic
+Installed-Size: 94257
+Description: ELF manipulation libraries (libelf)
 
 Package: libext2fs2
 Version: 1.47.3-r1
@@ -565,6 +639,19 @@ Maintainer: Felix Fietkau <nbd@nbd.name>
 Architecture: aarch64_generic
 Installed-Size: 37475
 Description: This package contains a stripped down version of libnl
+
+Package: libopenssl3
+Version: 3.5.10-r1
+Depends: libc
+Provides: libopenssl, libopenssl-any
+Source: feeds/base/libs/openssl
+License: Apache-2.0
+URL: https://www.openssl.org/
+ABIVersion: 3
+Maintainer: Eneas U de Queiroz <cotequeiroz@gmail.com>
+Architecture: aarch64_generic
+Installed-Size: 4995865
+Description: The OpenSSL Project is a collaborative effort to develop a robust, commercial-grade, full-featured, and Open Source toolkit implementing the Transport Layer Security (TLS) protocol as well as a full-strength general-purpose cryptography library. This package contains the OpenSSL shared libraries, needed by other programs.
 
 Package: libpcre2
 Version: 10.47-r1
@@ -794,6 +881,18 @@ Architecture: aarch64_generic
 Installed-Size: 1441630
 Description: wolfSSL (formerly CyaSSL) is an SSL library optimized for small footprint, both on disk and for memory use.
 
+Package: libxml2-16
+Version: 2.15.1-r1
+Depends: libc, libpthread, zlib
+Provides: libxml2, libxml2-any
+Source: feeds/base/libs/libxml2
+License: MIT
+URL: http://xmlsoft.org/
+ABIVersion: -16
+Architecture: aarch64_generic
+Installed-Size: 1041339
+Description: A library for manipulating XML and HTML resources.
+
 Package: logd
 Version: 2025.10.30~6f78fa49-r1
 Depends: libblobmsg-json20260213, libc, libubox20260213, libubus20251202, libudebug
@@ -827,6 +926,18 @@ Maintainer: Jo-Philipp Wich <jo@mein.io>
 Architecture: aarch64_generic
 Installed-Size: 12328
 Description: Lua is a powerful light-weight programming language designed for extending applications. Lua is also frequently used as a general-purpose, stand-alone language. Lua is free software. This package contains the Lua language interpreter.
+
+Package: luci-app-battery
+Version: 1.0-r10
+Depends: libc, luci-lua-runtime, msm89xx-scripts
+Provides: luci-app-battery-any
+Source: feeds/base/msm8916/luci-app-battery
+License: GPL-2.0-only
+URL: https://github.com/openwrt/luci
+Maintainer: OpenWrt LuCI community
+Architecture: all
+Installed-Size: 35685
+Description: LuCI page and services for the PM8916 BMS/LBC: capacity, temperature and charge status, a configurable charge limit, adaptive charge-current limiting, and the battery LED monitor.
 
 Package: luci-app-clients
 Version: 1.0-r1
@@ -876,6 +987,18 @@ Architecture: all
 Installed-Size: 11959
 Description: Check for and apply published firmware upgrades from the LuCI web UI
 
+Package: luci-app-lcd-dashboard
+Version: 1.0-r8
+Depends: lcd-dashboard, libc, luci-base
+Provides: luci-app-lcd-dashboard-any
+Source: feeds/base/msm8916/luci-app-lcd-dashboard
+License: GPL-2.0-only
+URL: https://github.com/openwrt/luci
+Maintainer: OpenWrt LuCI community
+Architecture: all
+Installed-Size: 10381
+Description: Customise the colourful ST7735R LCD dashboard: pick the source for each band, every colour, custom text and notification popups.
+
 Package: luci-app-led-setup
 Version: 1.0-r6
 Depends: libc, luci-base, msm89xx-scripts, rpcd-mod-file
@@ -910,6 +1033,18 @@ Maintainer: OpenWrt LuCI community
 Architecture: all
 Installed-Size: 124091
 Description: LuCI JS interface for the SMS via ModemManager. The user interface supports SMS / USSD Codes / AT Commands.
+
+Package: luci-app-ufi-voice
+Version: 1.0-r5
+Depends: libc, ufi-voice
+Provides: luci-app-ufi-voice-any
+Source: feeds/base/msm8916/luci-app-ufi-voice
+License: GPL-2.0
+URL: https://github.com/openwrt/luci
+Maintainer: OpenWrt LuCI community
+Architecture: all
+Installed-Size: 11150
+Description: Web interface for VoLTE calling on MSM8916 sticks: SIP accounts, call routing, audio tuning and live registration status.
 
 Package: luci-app-update-notify
 Version: 1.0-r17
@@ -948,7 +1083,7 @@ Installed-Size: 19171
 Description: Configure the late-brought-up station interface of the wcn36xx radio without touching the wireless config
 
 Package: luci-i18n-cpu-perf-zh-cn
-Version: 0.261228.02757
+Version: 0.261229.61672
 Depends: libc, luci-app-cpu-perf
 Provides: luci-i18n-cpu-perf-zh-cn-any
 Source: feeds/base/msm8916/luci-app-cpu-perf
@@ -966,6 +1101,18 @@ Maintainer: Rafał Wabik <4Rafal@gmail.com>
 Architecture: all
 Installed-Size: 12553
 Description: Translation for luci-app-sms-manager - 简体中文 (Simplified Chinese)
+
+Package: luci-proto-amneziawg
+Version: 3.1.0-r1
+Depends: amneziawg-tools, libc, luci-lib-uqr, resolveip, ucode
+Provides: luci-proto-amneziawg-any
+Source: feeds/base/msm8916/luci-proto-amneziawg
+License: Apache-2.0
+URL: https://github.com/openwrt/luci
+Maintainer: OpenWrt LuCI community
+Architecture: all
+Installed-Size: 88605
+Description: Provides support and Web UI for AmneziaWG VPN
 
 Package: luci-theme-feelgood
 Version: 1-r25
@@ -1025,14 +1172,14 @@ Installed-Size: 21001
 Description: Consults the firmware.json manifest the release pipeline publishes next to the images, reports when a newer image exists for this board, and applies it via sysupgrade (config preserved). The LuCI half is luci-app-firmware-upgrade, which drives this CLI from System -> Firmware Upgrade. The backend (firmware-upgrade) is intentionally CLI-only and testable without the UI: 'firmware-upgrade check' prints availability as JSON, 'download' fetches and sha256-verifies the image, and 'upgrade' applies it.
 
 Package: msm89xx-scripts
-Version: 1.0-r32
+Version: 1.0-r35
 Depends: dbus-utils, kmod-ifb, kmod-sched-cake, libc, procd, tc-tiny
 Provides: msm89xx-scripts-any
 Source: feeds/base/msm8916/msm89xx-scripts
 License: GPL-2.0-only
 Maintainer: akbar-npj
 Architecture: all
-Installed-Size: 209758
+Installed-Size: 212293
 Description: The userspace half of the msm89xx board support: the modem and Wi-Fi LED monitors with their procd services, the boot blink, time-sync (clock restore from the last saved time plus NITZ/geo timezone detection, since these boards have no usable RTC), the Wi-Fi station (repeater) helpers that luci-app-wifi-sta drives, and the optional cake shaper for the LTE WAN. These used to be shipped inside the target's base-files, which made them unreachable without a full firmware flash. As a package they can be rebuilt and pushed through the signed package feed (PKG_RELEASE bump), so an LED or station fix no longer costs a sysupgrade. voip-qos keeps cake + outer DSCP marks on the live uplink so a call keeps the Voice tin while bulk traffic shares the Tailscale tunnel; it is opt-in (voip-qos.general.enabled). tailscale-guard restarts tailscaled when its data plane desyncs while the control plane still looks healthy; tailscale-service-sync keeps the feed tailscale service enablement in step with restored config and preserves it across sysupgrade. Boot-critical pieces deliberately stay in base-files: /etc/diag.sh, the /lib/preinit hooks and /lib/batteryless.sh, because they must exist before any package could be installed and are owned by the stock base-files.
 
 Package: mt7601u-firmware
@@ -1193,14 +1340,14 @@ Installed-Size: 16362
 Description: Px5g is a tiny standalone X.509 certificate generator. It suitable to create key files and certificates in DER and PEM format for use with stunnel, uhttpd and others.
 
 Package: qcom-carrier-autocfg
-Version: 1.0.0-r20
+Version: 1.0.0-r21
 Depends: coreutils-sha1sum, libc, libqmi, modemmanager, qmi-utils
 Provides: qcom-carrier-autocfg-any
 Source: feeds/base/msm8916/qcom-carrier-autocfg
 License: GPL-2.0-only
 Maintainer: OpenWrt Community
 Architecture: all
-Installed-Size: 1771026
+Installed-Size: 1771886
 Description: Automatic SIM detection, carrier profile matching, APN provisioning, and dynamic connection manager for Qualcomm MSM8916 Snapdragon modem devices.
 
 Package: qcom-time-daemon
@@ -1225,6 +1372,17 @@ Maintainer: Felix Fietkau <nbd@nbd.name>
 Architecture: aarch64_generic
 Installed-Size: 1031052
 Description: Firmware for the Qualcomm Venus 1.8 video encoder/decoder on MSM8916.
+
+Package: qmi-raw
+Version: 1.0-r4
+Depends: glib2, libc, libqmi
+Provides: qmi-raw-any
+Source: feeds/base/msm8916/qmi-raw
+License: GPL-2.0-or-later
+Maintainer: OpenWrt Community
+Architecture: aarch64_generic
+Installed-Size: 12314
+Description: qmi-raw sends an arbitrary QMI request -- service id, message id and a list of raw TLVs -- to a QMI device and prints the response. It exists because several interesting messages (IMS 0x008f Set IMS Services Enabled Setting, IMSDCM 0x0020 PDP Activate Request) are not implemented in libqmi 1.36.
 
 Package: qrtr-utils
 Version: 0~5923eea9-r2
@@ -1600,6 +1758,26 @@ Maintainer: Jo-Philipp Wich <jo@mein.io>
 Architecture: aarch64_generic
 Installed-Size: 24602
 Description: The uloop module allows ucode scripts to interact with OpenWrt uloop event loop implementation.
+
+Package: ufi-voice
+Version: 1.0-r33
+Depends: alsa-lib, alsa-utils, diag-efs, diag-logtool, kmod-sound-core, kmod-sound-msm8916-voice, libc, libdbus, libopenssl3, modemmanager, python3-light, qmi-utils
+Provides: ufi-voice-any
+Source: feeds/base/msm8916/ufi-voice
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 132962
+Description: imsdcm: the AP-side IMS data connection service the modem's IMS stack uses in hybrid mode (brings up the IMS PDN through ModemManager). ufi-voiced: connects modem calls to a Bluetooth headset (hfp-ag) and/or local SIP phones through Asterisk (ufi-voice-asterisk). voicectl / hostless: DSP voice path routing. voicebridge: low-latency in-call audio for the Asterisk phones. volte-setup: modem EFS items. ims-profile-setup / ims-profile-watch: create the "ims" WDS profile at every modem boot, AP boot and runtime restart alike.
+
+Package: ufi-voice-asterisk
+Version: 1.0-r33
+Depends: asterisk, asterisk-app-audiosocket, asterisk-bridge-simple, asterisk-codec-alaw, asterisk-codec-ulaw, asterisk-func-shell, asterisk-pjsip, asterisk-res-audiosocket, asterisk-res-rtp-asterisk, asterisk-res-timing-timerfd, libc, ufi-voice
+Provides: ufi-voice-asterisk-any
+Source: feeds/base/msm8916/ufi-voice
+License: GPL-2.0-only
+Architecture: aarch64_generic
+Installed-Size: 11718
+Description: Writes an Asterisk configuration once (SIP phones 100-110, outgoing calls through the mobile network, incoming calls ring the phones) and enables it.
 
 Package: uhttpd
 Version: 2026.11.05~93b05e0b-r3

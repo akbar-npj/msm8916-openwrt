@@ -1,3 +1,38 @@
+Package: alsa-lib
+Version: 1.2.11-r1
+Depends: kmod-sound-core, libc, libpthread, librt
+Provides: alsa-lib-any
+Source: feeds/packages/libs/alsa-lib
+License: LGPL-2.1-or-later
+URL: https://www.alsa-project.org/
+Maintainer: Ted Hess <thess@kitschensync.net>, Peter Wagner <tripolar@gmx.at>
+Architecture: aarch64_generic
+Installed-Size: 1166890
+Description: This is the library package for alsa, needed by some userspace programs. You must have enabled the ALSA support in the kernel.
+
+Package: alsa-ucm-conf
+Version: 1.2.11-r1
+Depends: libc
+Provides: alsa-ucm-conf-any
+Source: feeds/packages/libs/alsa-ucm-conf
+License: BSD-3-Clause
+URL: https://www.alsa-project.org/
+Architecture: all
+Installed-Size: 423343
+Description: This is a set of configuration files needed for some ALS utilities like alsactl.
+
+Package: alsa-utils
+Version: 1.2.11-r1
+Depends: alsa-lib, alsa-ucm-conf, libc, libncursesw6, libpthread
+Provides: alsa-utils-any
+Source: feeds/packages/sound/alsa-utils
+License: GPL-2.0-or-later
+URL: https://www.alsa-project.org/
+Maintainer: Ted Hess <thess@kitschensync.net>
+Architecture: aarch64_generic
+Installed-Size: 366962
+Description: ALSA (Advanced Linux Sound Architecture) utilities
+
 Package: avahi-dbus-daemon
 Version: 0.9_rc5-r1
 Depends: libavahi-dbus-support, libc, libdaemon, libexpat, librt
@@ -290,6 +325,18 @@ Architecture: aarch64_generic
 Installed-Size: 291065
 Description: Simple interprocess messaging system (library)
 
+Package: libedit
+Version: 20250104.3.1-r1
+Depends: libc, libncurses6
+Provides: libedit-any
+Source: feeds/packages/libs/libedit
+License: BSD-3-Clause
+URL: http://thrysoee.dk/editline/
+Maintainer: Daniel Salzman <daniel.salzman@nic.cz>
+Architecture: aarch64_generic
+Installed-Size: 188620
+Description: Generic line editing, history, and tokenization functions similar to GNU Readline.
+
 Package: libevdev
 Version: 1.13.4-r1
 Depends: libc
@@ -407,6 +454,19 @@ Architecture: aarch64_generic
 Installed-Size: 192608
 Description: A PNG format files handling library
 
+Package: libpython3-3.13
+Version: 3.13.18-r1
+Depends: libatomic1, libc, libpthread
+Provides: libpython3, libpython3-any
+Source: feeds/packages/lang/python/python3
+License: Python-2.0.1 0BSD
+URL: https://www.python.org/
+ABIVersion: -3.13
+Maintainer: Jeffery To <jeffery.to@gmail.com>, Alexandru Ardelean <ardeleanalex@gmail.com>
+Architecture: aarch64_generic
+Installed-Size: 4190345
+Description: Python is an interpreted, interactive, object-oriented programming language. It incorporates modules, exceptions, dynamic typing, very high level dynamic data types, and classes. It supports multiple programming paradigms beyond object-oriented programming, such as procedural and functional programming. Python combines remarkable power with very clear syntax. It has interfaces to many system calls and libraries, as well as to various window systems, and is extensible in C or C++. It is also usable as an extension language for applications that need a programmable interface. Finally, Python is portable: it runs on many Unix variants including Linux and macOS, and on Windows. This package contains only core Python library.
+
 Package: libqmi
 Version: 1.36.0-r1
 Depends: glib2, libc, libmbim, libqrtr-glib
@@ -466,6 +526,18 @@ Architecture: aarch64_generic
 Installed-Size: 53374
 Description: lm-sensors libraries
 
+Package: libsqlite3-0
+Version: 3.53.1-r1
+Depends: libc, libpthread, zlib
+Provides: libsqlite3, libsqlite3-any
+Source: feeds/packages/libs/sqlite3
+License: blessing
+URL: https://www.sqlite.org/
+ABIVersion: -0
+Architecture: aarch64_generic
+Installed-Size: 1094098
+Description: SQLite is a small C library that implements a self-contained, embeddable, zero-configuration SQL database engine. This package contains the SQLite (v3.x) shared library, used by other programs.
+
 Package: libtiff6
 Version: 4.7.1-r1
 Depends: libc, libjpeg, zlib
@@ -511,7 +583,7 @@ License: GPL-2.0-or-later
 URL: https://www.freedesktop.org/wiki/Software/ModemManager
 Maintainer: Nicholas Smith <nicholas@nbembedded.com>
 Architecture: aarch64_generic
-Installed-Size: 4213461
+Installed-Size: 4214217
 Description: ModemManager is a D-Bus-activated service which allows controlling mobile broadband modems. Add kernel modules for your modems as needed. Select Utilities/usb-modeswitch if needed.
 
 Package: mtools
@@ -573,6 +645,30 @@ Maintainer: John Audia <therealgraysky@proton.me>
 Architecture: aarch64_generic
 Installed-Size: 143495
 Description: OpenSSH SFTP server.
+
+Package: python3-base
+Version: 3.13.18-r1
+Depends: libc, libpython3-3.13
+Provides: python3-base-any
+Source: feeds/packages/lang/python/python3
+License: Python-2.0.1 0BSD
+URL: https://www.python.org/
+Maintainer: Jeffery To <jeffery.to@gmail.com>, Alexandru Ardelean <ardeleanalex@gmail.com>
+Architecture: aarch64_generic
+Installed-Size: 938954
+Description: Python is an interpreted, interactive, object-oriented programming language. It incorporates modules, exceptions, dynamic typing, very high level dynamic data types, and classes. It supports multiple programming paradigms beyond object-oriented programming, such as procedural and functional programming. Python combines remarkable power with very clear syntax. It has interfaces to many system calls and libraries, as well as to various window systems, and is extensible in C or C++. It is also usable as an extension language for applications that need a programmable interface. Finally, Python is portable: it runs on many Unix variants including Linux and macOS, and on Windows. This package contains only the interpreter and the bare minimum for the interpreter to start.
+
+Package: python3-light
+Version: 3.13.18-r1
+Depends: libbz2-1.0, libc, python3-base, zlib
+Provides: python3-light-any
+Source: feeds/packages/lang/python/python3
+License: Python-2.0.1 0BSD
+URL: https://www.python.org/
+Maintainer: Jeffery To <jeffery.to@gmail.com>, Alexandru Ardelean <ardeleanalex@gmail.com>
+Architecture: aarch64_generic
+Installed-Size: 7205816
+Description: Python is an interpreted, interactive, object-oriented programming language. It incorporates modules, exceptions, dynamic typing, very high level dynamic data types, and classes. It supports multiple programming paradigms beyond object-oriented programming, such as procedural and functional programming. Python combines remarkable power with very clear syntax. It has interfaces to many system calls and libraries, as well as to various window systems, and is extensible in C or C++. It is also usable as an extension language for applications that need a programmable interface. Finally, Python is portable: it runs on many Unix variants including Linux and macOS, and on Windows. This package installs the base interpreter package and contains the most commonly used parts of the standard library.
 
 Package: qmi-utils
 Version: 1.36.0-r1
