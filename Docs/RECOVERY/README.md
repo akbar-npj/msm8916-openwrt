@@ -64,10 +64,11 @@ So: unplug USB, hold the reset button, plug in USB, keep holding ~2 seconds.
 | `jz02` | — | — | no software-visible reset button; use `reboot-edl` or fastboot fallback |
 
 The hardware strap was tested by the maintainer on `hmuf02v5` and `ufi001b`;
-`mf601stc-v02` was tested on the spare unit via the lk2nd runtime key.
-External hardware references (OpenStick pinouts, postmarketOS wiki, OpenWrt
-forum) confirm the reset/EDL button on `ufi003`, `jz0145`, `uz801` and
-`uf896`; those still need maintainer/testers' hardware confirmation.
+`mf601stc-v02` (GPIO34) and `mifib-v12` (GPIO102) were tested on spare units
+via the lk2nd runtime key. External hardware references (OpenStick pinouts,
+postmarketOS wiki, OpenWrt forum) confirm the reset/EDL button on `ufi003`,
+`jz0145`, `uz801` and `uf896`; those still need maintainer/testers' hardware
+confirmation.
 
 Recovery is no longer booted by the reset button on boards that previously used
 it (`mf800b`, `mf800b-lcd`, `mifib-v12`). Recovery remains available through
