@@ -12,9 +12,12 @@ to confuse:
 
 Both are built from [`msm89xx/recovery/`](../../msm89xx/recovery/) — see that
 README for what is inside the image (USB NCM + ACM gadget, SSH on
-`192.168.10.1`, the browser uploader, the WiFi AP `OpenWrt-Recovery`, and the
-optional WiFi **station**).  This page is about the **partition** and how to get
-into it.
+`192.168.10.1`, the browser uploader with **Reset to defaults**, and the WiFi
+AP `OpenWrt-Recovery`). The **Reset to defaults** button erases only
+`rootfs_data` (settings and installed packages) and reboots to a clean OpenWrt
+install — no firmware is flashed, and the bootloader, kernel/rootfs and
+radio/calibration partitions stay untouched. This page is about the
+**partition** and how to get into it.
 
 ---
 

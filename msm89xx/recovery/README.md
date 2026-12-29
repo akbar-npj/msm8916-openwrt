@@ -322,7 +322,7 @@ frozen and re-attached unchanged to every release by the release workflow
 | `jz0145` | `jz0145.img` | 11 919 360 | `117828ac3635adc1caa81ed38f63bf21675bf6ee913da503e8f0c7cc90eeedea` | its own production `boot.img` (2026-11-09 build) | 2026-11-09 — attached by the board contributor in #79; **not re-verified by the maintainer** (see below) |
 | `mifid` | `mifid.img` | 12 675 072 | `4c3d09dc5023d8af87d547aedad439389b8108124bc4455e93c488b90a6f28f5` | its own production `boot.img` (2026-11-28 build) | built on the bench unit; frozen on `v25.12.6-r4` (added 2026-12-12) |
 | `mf800b-lcd` | `mf800b-lcd.img` | 12 177 408 | `a5ca870c4654ced0e5c7d70624e90371a549b3dce25354aaced9a6bcf54514cb` | its own production `boot.img` (2026-12-15 build) | 2026-12-15 — p17 boot; SSH `root@192.168.10.1`, web UI served, reboot back to production; frozen on `v25.12.6-r4` (uploaded 2026-12-29) |
-| `mf601stc-v02` | `mf601stc-v02.img` | 12 752 896 | `4318bb3253e5150b219a50781cee7af3c8ebb7a06f9b6fb2a5cde0bdab572801` | its own production `boot.img` (25.12.7-r1 build, 2026-12-26) | 2026-12-27 — p17 boot via `reboot-recovery -f`; SSH `192.168.10.1`, web UI (`Reboot to Fastboot`), fb0, **WiFi AP `OpenWrt-Recovery` on wlan0**, `reboot-edl`, fastboot from recovery (`/sbin/reboot-bootloader` + web action) and `fastboot reboot` back to production (`warn=0`) |
+| `mf601stc-v02` | `mf601stc-v02.img` | 12 767 232 | `1cd618511e2c3cbe43a4e32ebe56179ab0844a51a3cf4d8b9ca59b2c65e268c5` | its own production `boot.img` (25.12.7-r2 build, 2026-12-29) | 2026-12-27 — p17 boot/cold reset; **2026-12-30 — rebuilt with Reset to defaults, booted on MF601 via USB, web UI served, POST `/cgi-bin/reset` wiped `rootfs_data` and rebooted to clean r2 firmware with firmware unchanged and test marker/settings gone**; frozen on `v25.12.6-r4` (updated 2026-12-30) |
 
 `mf800b`, `jz02` and `jz08c-v50` set `GPT_RECOVERY=1` but have **no frozen
 image yet**. `flash.sh --mode migrate` and `--mode repartition` refuse them by
@@ -508,6 +508,7 @@ If it is ever wanted back it is in git history (`a43efba`).
 | `GET /cgi-bin/info` | JSON: kernel, uptime, free RAM, partition list |
 | `POST /cgi-bin/flash?mode=sysupgrade` | body = `*-sysupgrade.bin` (tar) |
 | `POST /cgi-bin/flash?mode=partition&target=<name>` | body = raw image |
+| `POST /cgi-bin/reset` | erase `rootfs_data` (settings/packages) and reboot to a clean OpenWrt install; no firmware flash |
 | `POST /cgi-bin/power?action=reboot\|fastboot\|edl` | reset to production, fastboot, or EDL 9008 |
 
 The upload body is the **raw request body** (`fetch`/`XHR` send the File
@@ -527,6 +528,12 @@ Safety rules in `flash`:
   `rootfs_data` so fstools formats a fresh overlay (that is what `-n` means);
 * partitions are resolved by `PARTNAME=` in `/sys/class/block/*/uevent`, so
   the code needs no udev and no hard-coded partition numbers.
+
+The **Reset to defaults** button on the web UI erases only the configuration
+overlay (`rootfs_data`) and reboots: settings and packages in the overlay are
+gone, while the OpenWrt firmware, bootloader and radio/calibration partitions
+are untouched — no firmware image is flashed. It is the same overlay wipe that
+`sysupgrade -n` performs, and recovery formats a fresh overlay on next boot.
 
 There is **no authentication** - same trust model as the passwordless SSH
 root shell. Keep the recovery box on a network you control.
