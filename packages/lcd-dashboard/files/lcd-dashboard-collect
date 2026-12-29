@@ -314,7 +314,7 @@ mv "$TMP" "$RUN/state"
 	for k in top_left top_right tile1 tile2 tile3 tile4 bottom1 bottom2; do
 		echo "$k=$(cfg $k)"
 	done
-} > "$VIEW"
+} > "$VIEW" || exit 1
 mv "$VIEW" "$RUN/view" || exit 1
 
 # ---- notification tracking ----------------------------------------------
