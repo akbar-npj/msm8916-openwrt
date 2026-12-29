@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "alias": "mifib-v12",
+  "device": "generic-mifib-v12",
+  "vendor": "Generic",
+  "model": "HM-MIFIB-V12",
+  "dts": "msm8916-generic-mifib-v12",
+  "compatibles": [
+    "mifib-v12,generic"
+  ],
+  "packages": [
+    "msm89xx-scripts",
+    "wpad-basic-wolfssl",
+    "rmtfs",
+    "uci-usb-gadget",
+    "block-mount",
+    "f2fs-tools",
+    "tar",
+    "msm-firmware-dumper",
+    "reboot-edl",
+    "qcom-carrier-autocfg",
+    "464xlat",
+    "kmod-nat46",
+    "diag-efs",
+    "diag-logtool",
+    "msm89xx-firmware-upgrade",
+    "luci-app-update-notify",
+    "luci-app-led-setup",
+    "luci-app-battery",
+    "kmod-sound-msm8916-voice",
+    "alsa-utils",
+    "ufi-voice",
+    "ufi-voice-asterisk",
+    "luci-app-ufi-voice"
+  ],
+  "features": [
+    "battery",
+    "sim_hotplug",
+    "voice"
+  ],
+  "notes": [
+    "Same eMMC size as the mf800b (0x748000 sectors).",
+    "No EDL push-button: needs the recovery + misc partitions."
+  ],
+  "gpt": {
+    "sectors": 7634944,
+    "recovery": true
+  },
+  "boot": {
+    "key_kind": "edl",
+    "key_gpio": 102,
+    "key_active_low": true,
+    "failover": "fastboot",
+    "keep_stock_sbl1_rpm": true
+  }
+}

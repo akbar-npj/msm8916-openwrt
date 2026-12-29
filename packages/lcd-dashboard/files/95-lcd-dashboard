@@ -1,4 +1,8 @@
 #!/bin/sh
+# The shared rootfs installs lcd-dashboard on every board.  Only LCD boards
+# should get the dashboard config/defaults and enabled service.
+board-profile has lcd 2>/dev/null || exit 0
+
 # MF601 dashboard defaults: network status in the top row and the second row
 # DATA / WIFI / BATTERY / TEMP.  Migrate only the old shipped tile order, so
 # a user's custom selection is kept; run once via a UCI marker.
@@ -31,6 +35,19 @@ fi
 if [ -z "$(uci -q get lcd-dashboard.main.color_tile_warn)" ]; then
 	uci set lcd-dashboard.main.color_tile_warn='#f9a825'
 	uci commit lcd-dashboard
+fi
+# MF601's ST7735S panel is RGB-wired (not BGR like the older st7735r
+# modules).  Migrate the shipped bgr default once so red/blue are not swapped;
+# a later explicit choice is left alone.
+if [ "$(cat /tmp/sysinfo/board_name 2>/dev/null)" = "mf601stc-v02,generic" ]; then
+	if [ "$(uci -q get lcd-dashboard.main.colour_order_defaults)" != "mf601-rgb" ]; then
+		cur_order="$(uci -q get lcd-dashboard.main.colour_order)"
+		if [ -z "$cur_order" ] || [ "$cur_order" = "bgr" ]; then
+			uci set lcd-dashboard.main.colour_order='rgb'
+		fi
+		uci set lcd-dashboard.main.colour_order_defaults='mf601-rgb'
+		uci commit lcd-dashboard
+	fi
 fi
 # Enable the dashboard on a fresh flash.  uci-defaults do not re-run on a
 # config-preserving sysupgrade, so the shipped rc.d symlink keeps it enabled.

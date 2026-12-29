@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "alias": "mf800b-lcd",
+  "device": "generic-mf800b-lcd",
+  "vendor": "Generic",
+  "model": "MF800B-LCD 4G MiFi",
+  "dts": "msm8916-generic-mf800b-lcd",
+  "compatibles": [
+    "mf800b-lcd,generic"
+  ],
+  "packages": [
+    "msm89xx-scripts",
+    "wpad-basic-wolfssl",
+    "rmtfs",
+    "uci-usb-gadget",
+    "block-mount",
+    "f2fs-tools",
+    "tar",
+    "msm-firmware-dumper",
+    "reboot-edl",
+    "qcom-carrier-autocfg",
+    "464xlat",
+    "kmod-nat46",
+    "diag-efs",
+    "diag-logtool",
+    "msm89xx-firmware-upgrade",
+    "luci-app-update-notify",
+    "luci-app-led-setup",
+    "luci-app-battery",
+    "lcd-dashboard",
+    "luci-app-lcd-dashboard"
+  ],
+  "features": [
+    "battery",
+    "lcd",
+    "modem_autoconnect",
+    "pwrkey_hold_actions"
+  ],
+  "notes": [
+    "No EDL push-button: needs the recovery + misc partitions.",
+    "Slightly larger eMMC than the sticks (cat /sys/block/mmcblk0/size)."
+  ],
+  "gpt": {
+    "sectors": 7634944,
+    "recovery": true
+  },
+  "boot": {
+    "key_kind": "edl",
+    "key_gpio": 23,
+    "key_active_low": true,
+    "failover": "fastboot",
+    "keep_stock_sbl1_rpm": true
+  },
+  "runtime": {
+    "lcd_colour_order": "rgb",
+    "lcd_icon_set": "modern",
+    "lcd_timeout": "86400",
+    "lcd_level": "1"
+  }
+}

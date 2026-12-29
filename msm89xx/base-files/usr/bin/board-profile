@@ -1,0 +1,148 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# board-profile - query the runtime profile for the current board.
+#
+# The profile database is generated from msm89xx/boards/*.json by
+# scripts/board-profiles.py.  Board identity comes from board_name when
+# /tmp/sysinfo/board_name is available, with /proc/device-tree/compatible
+# as the early-boot fallback.
+
+PROFILE_DB="${BOARD_PROFILE_DB:-/usr/share/board-profiles.sh}"
+BOARD_NAME_FILE="${BOARD_NAME_FILE:-/tmp/sysinfo/board_name}"
+BOARD_COMPAT_FILE="${BOARD_COMPAT_FILE:-/proc/device-tree/compatible}"
+
+usage() {
+	cat <<'EOF'
+Usage: board-profile <command> [arg]
+
+  alias | device | model | dts | compatibles | packages | features
+  show                 Print every field as key=value
+  has <feature>        Exit 0 when the board has the feature
+  get <field>          Print one field
+  -h, --help           Show this help
+
+Fields for 'get': alias, hostname, device, vendor, model, dts, compatibles, packages, features,
+gpt_sectors, gpt_recovery, boot_key_kind, boot_key_gpio,
+boot_key_active_low, boot_failover, keep_stock_sbl1_rpm,
+lcd_colour_order, lcd_icon_set, lcd_timeout, lcd_level, lcd_layout,
+lcd_tile1, lcd_tile2, lcd_tile3, lcd_tile4
+EOF
+}
+
+load_profile() {
+	local name compat
+
+	if [ -r "$BOARD_NAME_FILE" ]; then
+		name=$(sed -n '1p' "$BOARD_NAME_FILE" 2>/dev/null)
+		if [ -n "$name" ] && board_profile_load "$name"; then
+			return 0
+		fi
+	fi
+
+	if [ -r "$BOARD_COMPAT_FILE" ]; then
+		for compat in $(tr '\0' ' ' < "$BOARD_COMPAT_FILE" 2>/dev/null); do
+			[ -n "$compat" ] || continue
+			if board_profile_load "$compat"; then
+				return 0
+			fi
+		done
+	fi
+
+	return 1
+}
+
+get_field() {
+	case "$1" in
+		alias) printf '%s\n' "$BP_NAME" ;;
+		hostname) printf '%s\n' "$BP_HOSTNAME" ;;
+		device) printf '%s\n' "$BP_DEVICE" ;;
+		vendor) printf '%s\n' "$BP_VENDOR" ;;
+		model) printf '%s\n' "$BP_MODEL" ;;
+		dts) printf '%s\n' "$BP_DTS" ;;
+		compatibles) printf '%s\n' "$BP_COMPATIBLES" ;;
+		packages) printf '%s\n' "$BP_PACKAGES" ;;
+		features) printf '%s\n' "$BP_FEATURES" ;;
+		gpt_sectors) printf '%s\n' "$BP_GPT_SECTORS" ;;
+		gpt_recovery) printf '%s\n' "$BP_GPT_RECOVERY" ;;
+		boot_key_kind) printf '%s\n' "$BP_BOOT_KEY_KIND" ;;
+		boot_key_gpio) printf '%s\n' "$BP_BOOT_KEY_GPIO" ;;
+		boot_key_active_low) printf '%s\n' "$BP_BOOT_KEY_ACTIVE_LOW" ;;
+		boot_failover) printf '%s\n' "$BP_BOOT_FAILOVER" ;;
+		keep_stock_sbl1_rpm) printf '%s\n' "$BP_KEEP_STOCK_SBL1_RPM" ;;
+		lcd_colour_order) printf '%s\n' "$BP_RUNTIME_LCD_COLOUR_ORDER" ;;
+		lcd_icon_set) printf '%s\n' "$BP_RUNTIME_LCD_ICON_SET" ;;
+		lcd_timeout) printf '%s\n' "$BP_RUNTIME_LCD_TIMEOUT" ;;
+		lcd_level) printf '%s\n' "$BP_RUNTIME_LCD_LEVEL" ;;
+		lcd_layout) printf '%s\n' "$BP_RUNTIME_LCD_LAYOUT" ;;
+		lcd_tile1) printf '%s\n' "$BP_RUNTIME_LCD_TILE1" ;;
+		lcd_tile2) printf '%s\n' "$BP_RUNTIME_LCD_TILE2" ;;
+		lcd_tile3) printf '%s\n' "$BP_RUNTIME_LCD_TILE3" ;;
+		lcd_tile4) printf '%s\n' "$BP_RUNTIME_LCD_TILE4" ;;
+		*) return 1 ;;
+	esac
+}
+
+case "${1:-}" in
+	-h|--help)
+		usage
+		exit 0
+		;;
+	"")
+		usage >&2
+		exit 2
+		;;
+esac
+
+cmd="$1"
+shift
+case "$cmd" in
+	alias|device|model|dts|compatibles|packages|features|show)
+		[ "$#" -eq 0 ] || { usage >&2; exit 2; }
+		;;
+	has|get)
+		[ "$#" -eq 1 ] || { usage >&2; exit 2; }
+		;;
+	*)
+		usage >&2
+		exit 2
+		;;
+esac
+
+[ -r "$PROFILE_DB" ] || {
+	echo "board-profile: profile database $PROFILE_DB not found" >&2
+	exit 1
+}
+. "$PROFILE_DB"
+
+load_profile || {
+	echo "board-profile: unknown board" >&2
+	exit 1
+}
+
+case "$cmd" in
+	alias|device|model|dts|compatibles|packages|features)
+		get_field "$cmd"
+		;;
+	has)
+		case " $BP_FEATURES " in
+			*" $1 "*) exit 0 ;;
+			*) exit 1 ;;
+		esac
+		;;
+	get)
+		get_field "$1" || {
+			echo "board-profile: unknown field '$1'" >&2
+			exit 2
+		}
+		;;
+	show)
+		for field in alias hostname device vendor model dts compatibles packages features \
+			gpt_sectors gpt_recovery boot_key_kind boot_key_gpio \
+			boot_key_active_low boot_failover keep_stock_sbl1_rpm \
+			lcd_colour_order lcd_icon_set lcd_timeout lcd_level lcd_layout \
+			lcd_tile1 lcd_tile2 lcd_tile3 lcd_tile4; do
+			printf '%s=%s\n' "$field" "$(get_field "$field")"
+		done
+		;;
+esac

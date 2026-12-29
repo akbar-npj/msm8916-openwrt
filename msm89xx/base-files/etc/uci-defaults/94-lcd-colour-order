@@ -1,22 +1,19 @@
 #!/bin/sh
-# BOARDS: jz08c-v50 mf800b-lcd - dashboard RGB override
-# JZ08C V50 has okaya,rh128128t; MF800B-LCD also needs RGB passthrough. The
-# packaged bgr default swaps red and blue, so these boards set rgb. Others keep bgr.
+# BOARDS: all - colour/icon defaults come from the board profile runtime.
+# board_name / device-tree identifies the board; package upgrades replay this
+# script and must keep the owner's choices.
+[ "${PKG_UPGRADE:-}" = 1 ] && exit 0
 
-BOARD="$(cut -d, -f1 /tmp/sysinfo/board_name 2>/dev/null)"; [ "${PKG_UPGRADE:-}" = 1 ] && exit 0
-case "$BOARD" in
-	jz08c-v50|mf800b-lcd) ;;
-	*) exit 0 ;;
-esac
+colour="$(board-profile get lcd_colour_order 2>/dev/null)"
+if [ -n "$colour" ]; then
+	uci set lcd-dashboard.main.colour_order="$colour"
+	uci commit lcd-dashboard
+fi
 
-uci set lcd-dashboard.main.colour_order=rgb
-uci commit lcd-dashboard
-
-case "$BOARD" in
-	mf800b-lcd)
-		uci set lcd-dashboard.main.icon_set=modern
-		uci commit lcd-dashboard
-		;;
-esac
+icon_set="$(board-profile get lcd_icon_set 2>/dev/null)"
+if [ -n "$icon_set" ]; then
+	uci set lcd-dashboard.main.icon_set="$icon_set"
+	uci commit lcd-dashboard
+fi
 
 exit 0

@@ -78,6 +78,50 @@ def finish(name, w, h, img=None):
     return img
 
 
+def finish_bits(name, w, h, bits):
+    rowbytes = (w + 1) // 2
+    MASKS.append((name, w, h, rowbytes, bytes(bits)))
+
+
+def polygon_bits(w, h, pts):
+    """Rasterise a polygon directly at native pixel centres with SxS coverage.
+
+    PIL's polygon rasteriser is off by a subpixel at these tiny sizes and turns
+    even-width shafts into asymmetric soft edges.  Sampling each pixel at
+    SxS subpixel centres keeps horizontal/vertical edges fully solid and makes
+    both sides of the arrows identical.
+    """
+    def inside(x, y):
+        hit = False
+        j = len(pts) - 1
+        for i, (xi, yi) in enumerate(pts):
+            xj, yj = pts[j]
+            if ((yi > y) != (yj > y)) and \
+               (x < (xj - xi) * (y - yi) / (yj - yi) + xi):
+                hit = not hit
+            j = i
+        return hit
+
+    out = bytearray()
+    for y in range(h):
+        for x0 in range(0, w, 2):
+            vals = []
+            for x in (x0, x0 + 1):
+                if x >= w:
+                    vals.append(0)
+                    continue
+                count = 0
+                for sy in range(S):
+                    ly = y + (sy + 0.5) / S
+                    for sx in range(S):
+                        lx = x + (sx + 0.5) / S
+                        if inside(lx, ly):
+                            count += 1
+                vals.append(min(15, (count * 15 + (S * S) // 2) // (S * S)))
+            out.append((vals[0] << 4) | vals[1])
+    return bytes(out)
+
+
 def new(w, h):
     return Image.new("L", (w * S, h * S), 0)
 
@@ -144,26 +188,25 @@ def build_masks():
         finish(f"icon_wifi_devices_{state}", w, h, im)
 
     # ---- traffic arrows --------------------------------------------------
-    def arrow(up, shaft, w=10, h=15):
-        im = new(w, h)
+    # 11x16 matches the battery/thermometer height and centres cleanly in the
+    # 32px tile as a pair (4px margins, 2px gap).  The shaft is a whole number
+    # of solid pixels (3px / 5px) so the classic MF601 arrows stay crisp.
+    def arrow(up, thick, w=11, h=16):
+        half = 2.5 if thick else 1.5
+        cx = w / 2.0
+        base = 6.0
         pts_up = [
-            (5, 0.3), (9.6, 6.0), (6.0, 6.0), (6.0, 14.6),
-            (4.0, 14.6), (4.0, 6.0), (0.4, 6.0),
+            (cx, 0.0), (w, base), (cx + half, base),
+            (cx + half, h), (cx - half, h), (cx - half, base), (0.0, base),
         ]
-        if shaft > 2.5:
-            half = 2.0
-            pts_up = [
-                (5, 0.3), (9.7, 6.0), (5 + half, 6.0), (5 + half, 14.6),
-                (5 - half, 14.6), (5 - half, 6.0), (0.3, 6.0),
-            ]
         pts = pts_up if up else [(x, h - y) for x, y in pts_up]
-        polygon(im, pts)
-        finish(f"icon_arrow_{'up' if up else 'down'}_{'thick' if shaft > 2.5 else 'thin'}",
-               w, h, im)
+        finish_bits(f"icon_arrow_{'up' if up else 'down'}"
+                    f"_{'thick' if thick else 'thin'}",
+                    w, h, polygon_bits(w, h, pts))
 
     for up in (True, False):
-        arrow(up, 2.0)
-        arrow(up, 4.0)
+        arrow(up, False)
+        arrow(up, True)
 
     # ---- battery outline + fill levels -----------------------------------
     w, h = 15, 16
@@ -178,11 +221,10 @@ def build_masks():
         finish(f"icon_battery_{fill}", w, h, im)
 
     # ---- charging bolt ---------------------------------------------------
-    w, h = 8, 10
-    im = new(w, h)
-    polygon(im, [(5.3, 0.2), (1.1, 5.4), (3.8, 5.4), (2.6, 9.8),
-                 (6.9, 4.3), (4.2, 4.3)])
-    finish("icon_bolt", w, h, im)
+    # Crisp 9x12 bolt, drawn at native-pixel subpixel coverage like the arrows.
+    bolt = [(5.0, 0.0), (9.0, 6.0), (5.8, 6.0), (4.0, 12.0),
+            (3.2, 6.0), (0.0, 6.0)]
+    finish_bits("icon_bolt", 9, 12, polygon_bits(9, 12, bolt))
 
     # ---- classic padlock -------------------------------------------------
     w, h = 14, 19

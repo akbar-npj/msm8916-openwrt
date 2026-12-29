@@ -18,6 +18,7 @@ parsed in-process).
 """
 
 import argparse
+import json
 import os
 import re
 import struct
@@ -575,6 +576,11 @@ def gpt_lines(body):
     return out
 
 
+def board_compatibles(slug, info):
+    compat = [c for c in info["compat"] if not c.startswith("qcom,")]
+    return compat or ["%s,generic" % slug]
+
+
 def device_block(slug, info, vendor, reference_mk):
     """Clone the reference profile's package list, write a clean block."""
     m = re.search(r"^define Device/%s\n(.*?)^endef" % re.escape(reference_mk),
@@ -584,8 +590,8 @@ def device_block(slug, info, vendor, reference_mk):
     body = m.group(1)
     pk = re.search(r"^\tDEVICE_PACKAGES :=(.*?)(?=^\t[A-Z_]+ :=|^\Z)", body, re.S | re.M)
     packages = pk.group(1).strip() if pk else "msm89xx-scripts wpad-basic-wolfssl rmtfs uci-usb-gadget"
-    compat = [c for c in info["compat"] if not c.startswith("qcom,")]
-    supported = " ".join(compat) if compat else "%s,generic" % slug
+    compat = board_compatibles(slug, info)
+    supported = " ".join(compat)
     gpt = "".join(line + "\n" for line in gpt_lines(body))
     return (
         "define Device/generic-%s\n"
@@ -599,7 +605,54 @@ def device_block(slug, info, vendor, reference_mk):
         "endef\n"
         "TARGET_DEVICES += generic-%s\n\n" % (
             slug, vendor, info["model"] or slug, slug, supported, gpt,
-            packages, slug))
+            packages, slug), packages)
+
+
+def manifest_doc(slug, info, vendor, root, ref, packages):
+    """Safe defaults for a new board; hardware-specific fields stay off."""
+    compat = board_compatibles(slug, info)
+    pkg_list = [p for p in packages.replace("\\", " ").split() if p]
+    features = []
+    for pkg, feat in (
+        ("luci-app-battery", "battery"),
+        ("lcd-dashboard", "lcd"),
+        ("ufi-voice", "voice"),
+        ("qmi-raw", "qmi_raw"),
+        ("qmi-utils", "qmi_utils"),
+        ("qcom-time-daemon", "qcom_time"),
+    ):
+        if pkg in pkg_list:
+            features.append(feat)
+
+    ref_manifest = os.path.join(root, "msm89xx/boards", ref + ".json")
+    gpt = {"sectors": 7569408, "recovery": False}
+    if os.path.isfile(ref_manifest):
+        import json
+        ref_doc = json.load(open(ref_manifest))
+        if isinstance(ref_doc.get("gpt"), dict):
+            gpt = {
+                "sectors": int(ref_doc["gpt"].get("sectors", 7569408)),
+                "recovery": bool(ref_doc["gpt"].get("recovery", False)),
+            }
+    return {
+        "schema": 1,
+        "alias": slug,
+        "device": "generic-" + slug,
+        "vendor": vendor,
+        "model": info["model"] or slug,
+        "dts": "msm8916-generic-" + slug,
+        "compatibles": compat,
+        "packages": pkg_list,
+        "features": sorted(set(features)),
+        "gpt": gpt,
+        "boot": {
+            "key_kind": "none",
+            "key_gpio": None,
+            "key_active_low": False,
+            "failover": "fastboot",
+            "keep_stock_sbl1_rpm": True,
+        },
+    }
 
 
 def registration_rows(root, slug, info, maintainer, patch_no, patch_name):
@@ -710,10 +763,12 @@ def main():
     print("battery   %s" % ("yes" if info["battery"] else "no"))
     print("display   %s" % (", ".join(info["display"]) if info["display"] else "no"))
     print("writes    diffconfigs/%s" % slug)
+    print("          msm89xx/boards/%s.json" % slug)
     print("          msm89xx/image/msm8916.mk (Device/generic-%s)" % slug)
     print("          msm89xx/patches/%s" % patch_name)
     print("          msm89xx/patches/801-arm64-dts-qcom-add-devices-makefile.patch")
     print("          .github/workflows/build.yml")
+    print("          msm89xx/base-files/usr/share/board-profiles.sh")
     for w in warn:
         print("warning   %s" % w)
 
@@ -768,23 +823,27 @@ def main():
     byml = os.path.join(root, ".github/workflows/build.yml")
     byml_new = add_to_build_yml(open(byml).read(), slug)
 
-    mk_new = MK_TEXT
-    block = device_block(slug, info, args.vendor, ref_dev)
-    idx = mk_new.rstrip().rfind("\nendif")
-    if idx < 0:
-        die("msm8916.mk has no trailing endif")
-    mk_new = mk_new[:idx].rstrip("\n") + "\n\n" + block.rstrip("\n") + "\n\n" + mk_new[idx + 1:]
+    _, packages = device_block(slug, info, args.vendor, ref_dev)
 
+    manifest = manifest_doc(slug, info, args.vendor, root, ref, packages)
     os.makedirs(os.path.join(root, "msm89xx/patches"), exist_ok=True)
+    os.makedirs(os.path.join(root, "msm89xx/boards"), exist_ok=True)
     open(diffconfig, "w").write(conf)
+    open(os.path.join(root, "msm89xx/boards", slug + ".json"), "w").write(
+        json.dumps(manifest, indent=2) + "\n")
     open(os.path.join(root, "msm89xx/patches", patch_name), "w").write(patch)
     open(p801, "w").write(p801_new)
-    open(mk_path, "w").write(mk_new)
     open(byml, "w").write(byml_new)
+
+    profile_gen = os.path.join(root, "scripts/board-profiles.py")
+    if not os.path.exists(profile_gen):
+        die("missing scripts/board-profiles.py; cannot generate the device block")
+    if subprocess.run([sys.executable, profile_gen, "--root", root, "write"]).returncode != 0:
+        die("could not regenerate the board profile database and device blocks")
 
     extra = registration_rows(root, slug, info, args.maintainer,
                               patch_no, patch_name) if args.maintainer else []
-    print("\nwrote %d files" % (5 + len(extra)))
+    print("\nwrote %d files" % (7 + len(extra)))
 
     # ./build.sh guard compares tracked sources with the *live* OpenWrt tree.
     # This tool only touches tracked sources, so that guard always reports
@@ -793,10 +852,15 @@ def main():
         harness = os.path.join(root, "tests/board-profile/run.sh")
         if os.path.exists(harness) and subprocess.run([harness], cwd=root).returncode != 0:
             die("board harness failed; fix the failures above, then commit by hand")
+        if os.path.exists(profile_gen) and subprocess.run(
+                [sys.executable, profile_gen, "--root", root, "check"]).returncode != 0:
+            die("board profile check failed; fix the failures above, then commit by hand")
 
     if args.no_branch:
         return
-    staged = ["diffconfigs/" + slug, "msm89xx/image/msm8916.mk",
+    staged = ["diffconfigs/" + slug, "msm89xx/boards/" + slug + ".json",
+              "msm89xx/base-files/usr/share/board-profiles.sh",
+              "msm89xx/image/msm8916.mk",
               "msm89xx/patches", ".github/workflows/build.yml"] + extra
     subprocess.run(["git", "add"] + staged, cwd=root, check=True)
     subprocess.run(["git", "commit", "-m", "board: add %s support" % slug],

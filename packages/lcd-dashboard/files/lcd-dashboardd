@@ -4,6 +4,8 @@
 # blanked by lcd-control (nothing to see); collection still runs so a wake is
 # always followed by fresh data.
 
+board-profile has lcd 2>/dev/null || exit 0
+
 RUN=/var/run/lcd-dashboard
 BL=/sys/class/backlight/backlight-lcd/brightness
 COLLECT=/usr/sbin/lcd-dashboard-collect
@@ -39,6 +41,23 @@ load_refresh() {
 	refresh=$(norm_interval "$(uci -q get lcd-dashboard.main.refresh 2>/dev/null)" 5)
 }
 
+# One-shot MF601 RGB colour-order fix.  This lives in the always-started
+# daemon (not only in uci-defaults) because a config-preserving sysupgrade
+# keeps the overlay's uci-defaults whiteouts and would otherwise hide the
+# migration until a fresh flash.
+migrate_board_colour_order() {
+	[ "$(board-profile get alias 2>/dev/null)" = "mf601stc-v02" ] || return 0
+	[ "$(uci -q get lcd-dashboard.main.colour_order_defaults 2>/dev/null)" = "mf601-rgb" ] && return 0
+	local cur
+	cur=$(uci -q get lcd-dashboard.main.colour_order 2>/dev/null)
+	case "$cur" in
+		''|bgr) uci set lcd-dashboard.main.colour_order='rgb' ;;
+	esac
+	uci set lcd-dashboard.main.colour_order_defaults='mf601-rgb'
+	uci commit lcd-dashboard
+}
+
+migrate_board_colour_order
 load_refresh
 
 # console=tty0 keeps fbcon bound to fb0, and its text cursor blinks at the last

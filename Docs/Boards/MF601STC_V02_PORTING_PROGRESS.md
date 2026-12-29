@@ -2086,3 +2086,143 @@ changed):
 - README top badge is centered and the animated WebP subtitle now reads
   `BASED ON OPENWRT LATEST STABLE BRANCH`; links below it are `All releases ·
   Release notes · SHA-256 checksums`.
+
+### T49 — 2026-12-29: r2 shared-rootfs validation; MF601 `ra_start_rate=135`
+
+- I flashed the r2 shared-rootfs sysupgrade image over the r1 test install on
+  the MF601 bench (192.168.8.1, keep settings). It returned in ~50 s with
+  `DISTRIB_RELEASE='25.12.7-r2'`, board profile `mf601stc-v02,generic`, the
+  runtime cmdline intact, `ra_start_rate=-1` from the preinit hook, AP
+  `OpenWrt` up, LCD dashboard and the gated battery/voice services running,
+  and the saved configuration preserved. Backed up config:
+  `/home/shaanair/mf601-r2-test/mf601-r1-config.tar.gz`.
+- Hardware A/B of the MF601 WCN3620 RA start rate contradicted the old
+  "firmware rejects 135" claim:
+  - runtime `wifi down; echo 135 > .../ra_start_rate; wifi up` logged
+    `ra_start_rate override 135` and `phy0-ap0` came back up; no
+    `hal_start response failed`;
+  - a rebuilt image whose preinit hook wrote `ra_start_rate=135` cold-booted
+    on the MF601 through `sysupgrade -v` (keep settings) at uptime ~50 s with
+    `ra_start_rate override 135`, `ra=135`, no error, and the AP serving;
+  - throughput was measured in both directions with a spare RTL8188FTV USB
+    client (`wlu1`, static 192.168.8.50/24, never default route). The client
+    was also moved to channel 11 because channel 1 carried the host's strong
+    Home-Mifib-v12 AP; on channel 11 the client's 2.4 GHz link was still
+    noisy/short-range and rate adaptation oscillated for both values
+    (~0.5-0.7 MB/s sustained downlink, 3-5 MB/s upload), so the A/B
+    throughput difference was inconclusive. Startup and traffic worked with
+    `135`, which is the point.
+- Removed the MF601-only workaround package (`packages/wcn36xx-mf601`), its
+  manifest/DEVICE_PACKAGES entries, and the recovery `ra_start_rate=-1`
+  override. All boards now use the shared patch-464 default `135`. The old
+  T5/T9/T15/T17 claims that the MF601 firmware rejects `135` came from the
+  December bring-up stack and did not reproduce with the r2 stack on this
+  unit (same WCN3620 CRM `00110` / API 1.5.1.2).
+
+### T50 — 2026-12-29: MF601 kernel cmdline aligned; bootloader-only update validated
+
+- Removed the MF601 per-board `cmdline` override from
+  `msm89xx/boards/mf601stc-v02.json` and regenerated the profile database and
+  device blocks. MF601 now uses the shared default:
+  `earlycon console=tty0 console=ttyMSM0,115200 root=/dev/mmcblk0p14 rootfstype=squashfs rootwait`
+  Removed extras: `ignore_loglevel`, `panic=5`, `oops=panic`,
+  `init_on_alloc=1`, `init_on_free=1` (`maxcpus=1` was already gone).
+  These were console/crash-capture workarounds from the pre-stock-`sbl1`/`rpm`
+  investigation, not hardware requirements.
+- Updated `board-profiles`, `lk2nd-extlinux`, `lk2nd-fastboot-failover` and
+  `lk2nd-extlinux` static checks to expect the shared cmdline and no old
+  extras. `./build.sh build-all` (172 s), `./build.sh guard`,
+  board-profiles (73 + self-check), board-profile (105, 3 skipped +
+  self-check), lk2nd-extlinux (15), lk2nd-fastboot-failover (16),
+  shared-rootfs (33), recovery-dashboard (44) and boot-failover-clear (8) all
+  pass.
+- Hardware: `sysupgrade` updated `extlinux.conf`, but `/proc/cmdline` still
+  showed the old extras because lk2nd's extlinux loader prefers
+  `lk2nd,cmdline` from its control DTB. Ran
+  `flash.sh --mode bootloader --board mf601stc-v02 --yes` over EDL from the
+  freshly built `flash.sh` + `firmware.zip` (no recovery staged, so the
+  recovery partition was left untouched). The script's read-only check
+  reported current `sbl1`/`rpm` as non-DragonBoard and wrote only
+  `aboot`/`hyp`/`tz`.
+- After the bootloader update and reboot: `/proc/cmdline` is exactly
+  `earlycon console=tty0 console=ttyMSM0,115200 root=/dev/mmcblk0p14 rootfstype=squashfs rootwait`;
+  `DISTRIB_RELEASE='25.12.7-r2'`, `ra_start_rate=135`, AP `OpenWrt` channel 1
+  up, CPUs `0-3` online, LCD/battery/voice services up, no new Oops/panic
+  (only old pstore record remains). The host default route stayed on `wld0`
+  throughout; USB was used only for local management/EDL, never for
+  internet.
+
+### T51 — 2026-12-29: LCD dashboard colour order, icons, Wi-Fi/VPN/battery states
+
+- **MF601 panel colour order:** visual feedback showed red `tile_off` states
+  rendering blue (and blue backgrounds/tiles wrong). The panel is RGB-wired,
+  so `lcd_colour_order=rgb` is now in the MF601 runtime profile and used by
+  `94-lcd-colour-order`, `06_lcd_early_logo`, `lcd-dashboard-ctl --reset` and
+  `lcd-recovery-collect`. Existing configs migrate once via
+  `colour_order_defaults=mf601-rgb`; because a config-preserving sysupgrade
+  keeps old overlay uci-defaults whiteouts, the migration lives in the
+  always-started `lcd-dashboardd` as well as `95-lcd-dashboard`.
+- **Icons/states (`lcd-dashboard` r18):**
+  - Traffic arrows: 11x16 masks generated with exact subpixel coverage
+    (solid 3px/5px shafts), centered in the 32px tile, and always `tile_on`
+    brightness (activity uses thick arrows) so DATA is no longer faded.
+  - Battery: charging bolt drawn in classic + modern; new 9x12 cutout mask.
+    Collector reports `charging=1` when BMS is Charging/Full or any USB
+    power supply is online (`usb_online=1`), covering the 85% hold state.
+  - Wi-Fi: AP icon green while AP is healthy even with 0 clients; W0/count
+    label red at 0 clients or AP error (separate icon/label colours).
+  - VPN: `off` blue, `on` green, `down` (enabled but no tunnel up) red.
+    Collector detects tunnel iface flags correctly (`<UP,>`/`,UP,` instead of
+    the old broken `' UP '` match), plus configured WireGuard/AmneziaWG,
+    OpenVPN, Tailscale and ZeroTier enabled states.
+- **Tests:** `tests/lcd-render/run.sh` 67 previews + mutation + pipeline
+  (including new `collector-vpn` off/down/on), `lcd-dashboard` 3/3,
+  `lcd-preferences` 31/31, `lcd-timeout` 16/16, `lcd-early-boot` 17/17,
+  `lcd-control-toggle` 8/8, `lcd-panel-firmware` 9/9, `recovery-dashboard`
+  44/44, `board-profiles` 73/self-check, `board-profile` 105/self-check.
+- **Hardware (r18 sysupgrade keep settings):** booted with
+  `colour_order='rgb'` + `colour_order_defaults='mf601-rgb'`; fb capture shows
+  green data arrows/text, green Wi-Fi icon + red W0, green battery with dark
+  charging bolt (`battery=100 charging=1 usb_online=1`), blue VPN OFF.
+  Created a temporary `wg0`: `vpn=down` gave red OFF, `ifup` gave `vpn=on`
+  and green ON, deleting gave `vpn=off` and blue OFF (state restored off).
+- **Battery 100% / 85% limit:** confirmed limit active — `battery-ctl` shows
+  `limit 85`, `charge_enabled 0`, `status Not charging`, log
+  `cap 100% >= limit 85%: charging stopped (CHG_EN=0, hold 90 mA)`. The pack
+  was already above 85% so it is held at 100% until it drains to 80%; the
+  dashboard correctly shows the raw gauge capacity (100%).
+- **PR #283 merged (lcd-dashboard r19):** `gh pr merge 283` merged
+  `fix/lcd-dashboard-live-settings-wan` into `origin/main` (`75d20a5a`); it is
+  merged into the r2 test branch with `PKG_RELEASE:=19`. The PR adds live
+  interval/redraw scheduling, collector publication locking and active modem
+  `l3_device` traffic/IP tracking, plus `tests/lcd-dashboard-timing` and
+  `tests/lcd-dashboard-modem`. The timing fixture now stubs `board-profile`
+  for the r2 shared-rootfs `has lcd` gate.
+- **PR #287 merged (lcd-dashboard r20):** `gh pr merge 287` (`951f6b5c`)
+  adds short-write failure handling so a truncated view file fails the
+  collection instead of publishing a partial view, and stops save/restore from
+  reporting success after a failed publication. Merged cleanly into r2 on top
+  of the r2 test-branch additions.
+
+### T52 — 2026-12-29: clean migration path when no frozen recovery exists
+
+- Added `flash.sh --allow-missing-recovery` for `--mode migrate` and
+  `--mode repartition`. Default behavior still refuses when the GPT has a
+  recovery partition and `recovery-<board>.img` is absent; with the explicit
+  flag the migration/repartition completes but warns that the recovery
+  partition contains no working rescue image. The verified recovery image can
+  be flashed later with `--mode bootloader` when available.
+- Rejected the cross-board recovery placeholder idea (e.g. flashing
+  mifib-v12/mifid images under other boards' names); a mismatched recovery
+  carries the donor DTB/kernel/WiFi NV and is not a trustworthy rescue system.
+  Updated `RELEASE_NOTES.md`, `README.md`, migration guide, recovery README
+  and MF800B-LCD owner guide to document the flag and the four boards without
+  frozen recovery assets (`mf800b`, `mf800b-lcd`, `jz02`, `jz08c-v50`).
+- `tests/flash-gpt/run.sh --self-check` passes 128/0 plus self-check
+  (migrate/repartition with flag, empty file treated as missing, warning text,
+  no recovery write, and flag rejected for other modes).
+- Follow-up before r2 release: merged PR #288 and uploaded the verified
+  `recovery-mf800b-lcd.img` to `v25.12.6-r4` (downloaded back; size
+  12,177,408 B and sha256 `a5ca870c…` matched). r2 now ships that image too;
+  only `mf800b`, `jz02` and `jz08c-v50` remain without frozen recovery
+  images.

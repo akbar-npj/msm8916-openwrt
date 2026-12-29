@@ -14,8 +14,9 @@ RUN=/var/run/lcd-dashboard
 mkdir -p "$RUN"
 
 # Board identity for the panel colour order / icon set the production
-# defaults use (94-lcd-colour-order): RGB passthrough on the okaya panel
-# boards, BGR otherwise; modern icons only on MF800B-LCD.
+# defaults use (94-lcd-colour-order): RGB passthrough on RGB-wired panels
+# (MF601STC_V02, JZ08C V50, MF800B-LCD), BGR otherwise; modern icons only on
+# MF800B-LCD.
 dt=/proc/device-tree/compatible
 [ -r "$dt" ] || dt=/sys/firmware/devicetree/base/compatible
 board=""
@@ -26,7 +27,7 @@ fi
 colour_order=bgr
 icon_set=classic
 case "$board" in
-	jz08c-v50|mf800b-lcd) colour_order=rgb ;;
+	mf601stc-v02|jz08c-v50|mf800b-lcd) colour_order=rgb ;;
 esac
 case "$board" in
 	mf800b-lcd) icon_set=modern ;;
@@ -54,7 +55,14 @@ fi
 battery=$(cat /sys/class/power_supply/pm8916-bms-vm/capacity 2>/dev/null)
 case "$battery" in ''|*[!0-9]*) battery=0 ;; esac
 charging=0
-[ "$(cat /sys/class/power_supply/pm8916-bms-vm/status 2>/dev/null)" = Charging ] && charging=1
+case "$(cat /sys/class/power_supply/pm8916-bms-vm/status 2>/dev/null)" in
+	Charging|Full) charging=1 ;;
+esac
+for ps in /sys/class/power_supply/*; do
+	[ -d "$ps" ] || continue
+	[ "$(cat "$ps/type" 2>/dev/null)" = "USB" ] || continue
+	[ "$(cat "$ps/online" 2>/dev/null)" = "1" ] && charging=1
+done
 
 cpu_temp=-1
 for z in /sys/class/thermal/thermal_zone*; do

@@ -50,12 +50,17 @@ scratch() {
 	cp -a "$ROOT/diffconfigs" "$ROOT/version" "$T/"
 	cp "$ROOT/MAINTAINERS.md" "$ROOT/CODEOWNERS" "$ROOT/README.md" "$T/"
 	mkdir -p "$T/msm89xx" "$T/.github" "$T/scripts" "$T/tests"
-	cp -a "$ROOT/msm89xx/image" "$ROOT/msm89xx/patches" "$T/msm89xx/"
+	cp -a "$ROOT/msm89xx/image" "$ROOT/msm89xx/patches" "$ROOT/msm89xx/boards" "$T/msm89xx/"
 	install -D "$ROOT/msm89xx/base-files/etc/uci-defaults/94-lcd-colour-order" \
 		"$T/msm89xx/base-files/etc/uci-defaults/94-lcd-colour-order"
+	install -D "$ROOT/msm89xx/base-files/usr/share/board-profiles.sh" \
+		"$T/msm89xx/base-files/usr/share/board-profiles.sh"
+	install -D "$ROOT/msm89xx/base-files/usr/bin/board-profile" \
+		"$T/msm89xx/base-files/usr/bin/board-profile"
 	cp -a "$ROOT/.github/workflows" "$T/.github/"
 	cp -a "$ROOT/tests/board-profile" "$T/tests/"
 	cp "$TOOL" "$T/scripts/new-board.py"
+	cp "$ROOT/scripts/board-profiles.py" "$T/scripts/board-profiles.py"
 }
 
 # run_tool <args...> -- sets RC, LAST
@@ -161,7 +166,7 @@ t_write() {
 
 	run_tool --dtb "$DTB" --name probe --reference mifib-v12 --write --no-branch --no-validate
 	expect "a write exits 0" 0
-	has "the write reports five files" "wrote 5 files"
+	has "the write reports seven files" "wrote 7 files"
 
 	exists "wrote the diffconfig" diffconfigs/probe
 	exists "wrote the DTS patch" "$patch"
@@ -179,6 +184,24 @@ t_write() {
 		msm89xx/image/msm8916.mk "GPT_TOT_SECTORS := 7634944"
 	contains "the diffconfig selects the new device" diffconfigs/probe \
 		CONFIG_TARGET_msm89xx_msm8916_DEVICE_generic-probe=y
+	exists "wrote the board manifest" msm89xx/boards/probe.json
+	if grep -q '"alias": "probe"' "$T/msm89xx/boards/probe.json"; then
+		ok "the manifest records the new alias"
+	else
+		bad "the manifest records the new alias"
+	fi
+	if grep -q '"packages":' "$T/msm89xx/boards/probe.json"; then
+		ok "the manifest records the package list"
+	else
+		bad "the manifest records the package list"
+	fi
+	contains "the generated profile database includes the board" \
+		msm89xx/base-files/usr/share/board-profiles.sh "BP_NAME='probe'"
+	if python3 "$T/scripts/board-profiles.py" --root "$T" check >/dev/null 2>&1; then
+		ok "board-profiles validation accepts the generated board"
+	else
+		bad "board-profiles validation accepts the generated board"
+	fi
 
 	# The generated board has to satisfy the harness the tool itself runs.
 	if bash "$T/tests/board-profile/run.sh" --root "$T" >/dev/null 2>&1; then
@@ -250,7 +273,7 @@ t_maintainer() {
 	run_tool --dtb "$DTB" --name probe --reference mifib-v12 \
 		--maintainer @tester --write --no-branch --no-validate
 	expect "a maintainer write exits 0" 0
-	has "the write counts the registration files" "wrote 8 files"
+	has "the write counts the registration files" "wrote 10 files"
 	contains "MAINTAINERS gains the board" MAINTAINERS.md "\`probe\`"
 	contains "CODEOWNERS gains the board" CODEOWNERS "diffconfigs/probe"
 	contains "README gains the board" README.md "generic-probe"

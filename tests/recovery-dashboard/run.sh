@@ -30,14 +30,18 @@ for pat in \
     'lcd-recovery-collect' \
     'lcd-dashboard' \
     'lcd_banner' \
-    'panel-mipi-dbi' \
-    'ra_start_rate=-1'; do
+    'panel-mipi-dbi'; do
     if grep -Fq -- "$pat" "$INIT"; then
         ok "/init contains: $pat"
     else
         bad "/init is missing: $pat"
     fi
 done
+if grep -Fq 'ra_start_rate=-1' "$INIT"; then
+    bad "/init still forces the MF601 ra_start_rate=-1 workaround"
+else
+    ok "/init keeps the default wcn36xx RA start rate"
+fi
 
 for pat in \
     'top_left=ap' \
@@ -50,6 +54,7 @@ for pat in \
     'svc=${pstore_count}LOG' \
     'hostapd.conf' \
     'colour_order=rgb' \
+    'mf601stc-v02|jz08c-v50|mf800b-lcd) colour_order=rgb' \
     'icon_set=modern'; do
     if grep -Fq -- "$pat" "$COLLECT"; then
         ok "collector contains: $pat"
@@ -96,7 +101,9 @@ for pat in \
     'install_power' \
     'etc/rc.button/power' \
     'sbin/pwrkey-monitor' \
-    'usr/sbin/lcd-control'; do
+    'usr/sbin/lcd-control' \
+    'usr/bin/board-profile' \
+    'usr/share/board-profiles.sh'; do
     if grep -Fq -- "$pat" "$BUILD"; then
         ok "build-recovery.sh contains: $pat"
     else
@@ -105,9 +112,10 @@ for pat in \
 done
 
 LCD_CONTROL="$ROOT/msm89xx/base-files/usr/sbin/lcd-control"
-if grep -Fq 'mf601stc-v02) echo 45' "$LCD_CONTROL" &&
-   grep -Fq 'default_timeout' "$LCD_CONTROL"; then
-    ok "lcd-control falls back to 45 s for mf601stc-v02 without UCI"
+if grep -Fq 'board-profile get lcd_timeout' "$LCD_CONTROL" &&
+   grep -Fq 'default_timeout' "$LCD_CONTROL" &&
+   grep -Fq '"lcd_timeout": "45"' "$ROOT/msm89xx/boards/mf601stc-v02.json"; then
+    ok "lcd-control gets 45 s for mf601stc-v02 from the board profile"
 else
     bad "lcd-control has no 45 s recovery fallback"
 fi

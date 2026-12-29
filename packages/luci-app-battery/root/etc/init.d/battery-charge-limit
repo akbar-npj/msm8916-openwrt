@@ -10,6 +10,10 @@ STOP=10
 USE_PROCD=1
 
 start_service() {
+	# Board-profile gate: the shared rootfs carries the battery package on
+	# batteryless sticks too, where there is no charger to limit.
+	board-profile has battery 2>/dev/null || return 0
+
 	procd_open_instance
 	procd_set_param command /usr/sbin/battery-charge-limit
 	procd_set_param respawn

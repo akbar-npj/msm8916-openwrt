@@ -1,6 +1,10 @@
 # Build output
 bin/
 
+# ...but tracked base-files helper scripts may live under usr/bin/.
+!msm89xx/base-files/usr/bin/
+!msm89xx/base-files/usr/bin/*
+
 # OpenWrt source tree
 openwrt/
 

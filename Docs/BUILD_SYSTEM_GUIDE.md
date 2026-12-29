@@ -152,7 +152,9 @@ When you run `./build.sh build <board>`:
 | `prepare` | `[--force]` | Clones and prepares the OpenWrt source tree. Use `--force` to disregard `.builder-state`. |
 | `shell` | (none) | Drops directly into an interactive bash shell inside the builder container. |
 | `build` | `<board... \| all>` | Validates boards and compiles firmware. Multiple boards or `all` can be specified. |
+| `build-all` | (none) | r2 release build: one multi-profile OpenWrt invocation with the shared package union/rootfs (`TARGET_MULTI_PROFILE`, per-device rootfs disabled), emitting one shared system image plus per-board boot/sysupgrade/GPT/firmware artifacts. |
 | `rebuild` | `<board... \| all>` | Executes `make clean` before compiling firmware for specified boards. |
+| `rebuild-all` | (none) | Executes `make clean` before the shared-rootfs `build-all`. |
 | `menuconfig` | `<board>` | Loads `<board>` configuration into `.config` and launches the interactive ncurses menu. |
 | `saveconfig` | `<board>` | Extracts minimal config diff via `./scripts/diffconfig.sh` and prompts to update `diffconfigs/<board>`. |
 | `clean` | (none) | Runs `make clean` inside the OpenWrt tree (cleans target objects). |

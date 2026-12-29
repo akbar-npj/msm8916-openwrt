@@ -13,16 +13,37 @@ OUT_FILE="${1:-uz801v3-firmware.zip}"
 ###############################################################################
 
 # Respect OpenWrt-provided TMPDIR if present; otherwise create a private one.
-CLEANUP_DIR=""
+CLEANUP_DIRS=()
+cleanup() {
+    local d
+    for d in "${CLEANUP_DIRS[@]+"${CLEANUP_DIRS[@]}"}"; do
+        [ -n "$d" ] && rm -rf "$d"
+    done
+}
+trap cleanup EXIT
+
 if [ -z "${TMPDIR:-}" ]; then
     TMPDIR="$(mktemp -d)"
-    CLEANUP_DIR="$TMPDIR"
+    CLEANUP_DIRS+=("$TMPDIR")
 fi
-
-trap 'if [ -n "$CLEANUP_DIR" ]; then rm -rf "$CLEANUP_DIR"; fi' EXIT
 
 BUILDDIR="$TMPDIR/msm8916-firmware-build"
 mkdir -p "$BUILDDIR"
+
+# The shared-rootfs build invokes this script once per device in parallel.
+# Serialize the shared lk2nd/qhypstub/qtestsign build and reuse the result
+# within one make invocation; each invocation still signs into and zips from
+# its own output directory so the final artifacts cannot collide.
+exec 9>"$BUILDDIR/.lock"
+if command -v flock >/dev/null 2>&1; then
+    flock 9
+else
+    LOCKDIR="$BUILDDIR/.lockdir"
+    while ! mkdir "$LOCKDIR" 2>/dev/null; do
+        sleep 1
+    done
+    CLEANUP_DIRS+=("$LOCKDIR")
+fi
 
 ###############################################################################
 # Persistent download cache
@@ -119,13 +140,15 @@ echo "[+] Found arm toolchain: $(command -v ${ARM_CROSS}gcc)"
 # Repository cache
 ###############################################################################
 
+LK2ND_PATCHES="$(dirname "$TOPDIR")/msm89xx/image/lk2nd-patches"
+REPO_DIR="$(cd "$(dirname "$TOPDIR")" && pwd)"
+
 for repo in qhypstub:qhypstub lk2nd:lk2nd qtestsign:qtestsign; do
 
     name="${repo%:*}"
     dir="${repo#*:}"
 
     CACHE_DIR="$DL_DIR/$dir"
-    BUILD_DIR="$BUILDDIR/$dir"
 
     if [ ! -d "$CACHE_DIR/.git" ] || \
        ! git -C "$CACHE_DIR" rev-parse \
@@ -145,16 +168,43 @@ for repo in qhypstub:qhypstub lk2nd:lk2nd qtestsign:qtestsign; do
 
     fi
 
-    rm -rf "$BUILD_DIR"
-
-    cp -a "$CACHE_DIR" "$BUILD_DIR"
-
 done
+
+# Rebuild the shared lk2nd/qhypstub/qtestsign tree only when its inputs change.
+# Concurrent device recipes wait on the lock above while the first one builds.
+STAMP="$(
+    {
+        git -C "$DL_DIR/qhypstub" rev-parse HEAD
+        git -C "$DL_DIR/lk2nd" rev-parse HEAD
+        git -C "$DL_DIR/qtestsign" rev-parse HEAD
+        if [ -d "$LK2ND_PATCHES" ]; then
+            cat "$LK2ND_PATCHES"/*.patch 2>/dev/null
+        fi
+        python3 "$REPO_DIR/scripts/board-profiles.py" --root "$REPO_DIR" lk2nd-dts
+    } | sha256sum | awk '{print $1}'
+)"
+STAMP_FILE="$BUILDDIR/.build-stamp"
+NEED_BUILD=0
+if [ ! -f "$STAMP_FILE" ] || \
+   [ "$(cat "$STAMP_FILE" 2>/dev/null)" != "$STAMP" ] || \
+   [ ! -f "$BUILDDIR/qhypstub/qhypstub.elf" ] || \
+   [ ! -f "$BUILDDIR/lk2nd/build-lk1st-msm8916/emmc_appsboot.mbn" ] || \
+   [ ! -f "$BUILDDIR/qtestsign/qtestsign.py" ]; then
+    NEED_BUILD=1
+    rm -f "$STAMP_FILE"
+    for dir in qhypstub lk2nd qtestsign; do
+        rm -rf "$BUILDDIR/$dir"
+        cp -a "$DL_DIR/$dir" "$BUILDDIR/$dir"
+    done
+else
+    echo "[+] Using cached qhypstub/lk2nd build ($STAMP)"
+fi
 
 ###############################################################################
 # Build qhypstub (pure AArch64 assembly)
 ###############################################################################
 
+if [ "$NEED_BUILD" = 1 ]; then
 echo "[+] Compiling qhypstub..."
 
 if [ ! -f "$BUILDDIR/qhypstub/qhypstub.elf" ]; then
@@ -194,8 +244,7 @@ if [ ! -f "$BUILDDIR/lk2nd/build-lk1st-msm8916/emmc_appsboot.mbn" ]; then
 (
     cd "$BUILDDIR/lk2nd"
 
-    # Project patches (recovery key GPIO + boot-failover counter).
-    LK2ND_PATCHES="$(dirname "$TOPDIR")/msm89xx/image/lk2nd-patches"
+    # Project patches (runtime boot options and board-id selection).
     if [ -d "$LK2ND_PATCHES" ]; then
         for p in "$LK2ND_PATCHES"/*.patch; do
             [ -f "$p" ] || continue
@@ -204,77 +253,15 @@ if [ ! -f "$BUILDDIR/lk2nd/build-lk1st-msm8916/emmc_appsboot.mbn" ]; then
         done
     fi
 
-    # --- Per-board boot-key selection ----------------------------------------
-    # The boot key is the GPIO lk2nd samples at power-on.  Two actions exist:
-    #   * recovery: post KEY_VOLUMEUP -> aboot boots the recovery partition.
-    #   * edl:      post KEY_VOLUMEUP + KEY_VOLUMEDOWN -> aboot enters EDL
-    #               (Emergency Download / 05c6:9008).
-    # It is board-specific:
-    #   * mf800b / mifib-v12 are buttonless; their reset button is wired to
-    #     TLMM GPIO102 (active-low) and is safe to use as the recovery key.
-    #   * mf800b-lcd (H807 Pro) uses reset button GPIO23 (active-low).
-    #   * mf601stc-v02: reset button is TLMM GPIO34 (active-low); holding it
-    #     while plugging USB enters EDL (same convention as Null-Spectra's
-    #     patched lk2nd for this board).
-    #   * hmuf02v5 (== hmu05, same board) has its reset button on TLMM GPIO37,
-    #     which is ALSO the EDL strap: holding it at power-on drops the SoC
-    #     straight into EDL before lk2nd runs, so it can never act as a
-    #     recovery key.  Leave it unset there - recovery stays reachable via
-    #     `reboot recovery` and the 3-strike auto-failover.
-    # Derive the family from the firmware.zip path ($1); explicit
-    # RECOVERY_KEY_GPIO / EDL_KEY_GPIO env vars still override auto-detection.
-    # The boot-failover target defaults to fastboot for every board; MF601
-    # targets its hardware-verified recovery partition instead.
-    FW_NAME="$(basename "${OUT_FILE%.zip}")"
-    _auto_kind=""; _auto_gpio=""; _auto_low=""; _auto_failover=fastboot
-    case "$FW_NAME" in
-        *mf601stc-v02*) _auto_kind=edl; _auto_gpio=34; _auto_low=1; _auto_failover=recovery ;;
-        *mf800b-lcd*) _auto_kind=recovery; _auto_gpio=23; _auto_low=1 ;;
-        *mifib-v12*|*mf800b*) _auto_kind=recovery; _auto_gpio=102; _auto_low=1 ;;
-    esac
-    if [ -n "${EDL_KEY_GPIO:-}" ]; then
-        KEY_KIND=edl
-        KEY_GPIO="$EDL_KEY_GPIO"
-        KEY_ACTIVE_LOW="${EDL_KEY_ACTIVE_LOW:-1}"
-    elif [ -n "${RECOVERY_KEY_GPIO:-}" ]; then
-        KEY_KIND=recovery
-        KEY_GPIO="$RECOVERY_KEY_GPIO"
-        KEY_ACTIVE_LOW="${RECOVERY_KEY_ACTIVE_LOW:-1}"
-    else
-        KEY_KIND="$_auto_kind"
-        KEY_GPIO="$_auto_gpio"
-        KEY_ACTIVE_LOW="$_auto_low"
-    fi
-    if [ -n "${BOOT_FAILOVER_TARGET:-}" ]; then
-        FAILOVER_TARGET="$BOOT_FAILOVER_TARGET"
-    else
-        FAILOVER_TARGET="$_auto_failover"
-    fi
-    case "$FAILOVER_TARGET" in
-        recovery|fastboot) ;;
-        *) echo "[!] Error: BOOT_FAILOVER_TARGET must be 'recovery' or 'fastboot'" >&2; exit 1 ;;
-    esac
-    if [ -n "$KEY_KIND" ]; then
-        WANT_KEY_LINE="${KEY_KIND} gpio=${KEY_GPIO} active_low=${KEY_ACTIVE_LOW:-1} failover=${FAILOVER_TARGET}"
-    else
-        WANT_KEY_LINE="none failover=${FAILOVER_TARGET}"
-    fi
+    # The lk2nd control DTB is generated from msm89xx/boards/*.json so the
+    # manifest stays the single source of truth for board identity, kernel
+    # cmdline and per-board recovery/EDL key and failover settings.
+    python3 "$REPO_DIR/scripts/board-profiles.py" --root "$REPO_DIR" lk2nd-dts \
+        > lk2nd/device/dts/msm8916/msm8916-512mb-mtp.dts
 
-    # Force a rebuild when the boot-key setting changes between boards, so a
-    # lk2nd binary cached from a previous board is never silently reused.
-    LK_BUILDDIR="$BUILDDIR/lk2nd/build-lk1st-msm8916"
-    KEY_STAMP="$BUILDDIR/.recovery_key.stamp"
-    if [ -f "$LK_BUILDDIR/emmc_appsboot.mbn" ] && \
-       [ "$(cat "$KEY_STAMP" 2>/dev/null)" != "$WANT_KEY_LINE" ]; then
-        echo "[+] boot key setting changed ($(cat "$KEY_STAMP" 2>/dev/null || echo none) -> $WANT_KEY_LINE); forcing lk2nd rebuild"
-        rm -f "$LK_BUILDDIR/emmc_appsboot.mbn"
-    fi
-
-    # DEFINES must be set BEFORE the project include is read.
-    #
-    # Re-derive them on every run: strip any previously injected lines first,
-    # otherwise a changed setting would never take effect on a rebuild of an
-    # already-configured tree.
+    # All boards share one lk2nd/lk1st binary.  The selected board node (from
+    # /extlinux/board-id or automatic detection) supplies the boot key GPIO,
+    # failover target and kernel cmdline at runtime.
     sed -i \
         -e '/^DEFINES += RECOVERY_KEY_GPIO=/d' \
         -e '/^DEFINES += RECOVERY_KEY_ACTIVE_LOW=/d' \
@@ -284,30 +271,10 @@ if [ ! -f "$BUILDDIR/lk2nd/build-lk1st-msm8916/emmc_appsboot.mbn" ]; then
         -e '/^DEFINES += BOOT_FAILOVER_TARGET_RECOVERY=/d' \
         project/lk1st-msm8916.mk
     {
-        # The boot key is OPT-IN.  It is board-specific, and a pin that does
-        # not match the board's own DTS (or one that idles low) makes every
-        # single boot land in recovery or EDL.  Enable it per board with
-        #   RECOVERY_KEY_GPIO=<n> [RECOVERY_KEY_ACTIVE_LOW=0|1]
-        #   EDL_KEY_GPIO=<n> [EDL_KEY_ACTIVE_LOW=0|1]
-        # only after the pin has been verified from Linux on real hardware.
-        case "$KEY_KIND" in
-            recovery)
-                echo "DEFINES += RECOVERY_KEY_GPIO=${KEY_GPIO}"
-                echo "DEFINES += RECOVERY_KEY_ACTIVE_LOW=${KEY_ACTIVE_LOW:-1}"
-                ;;
-            edl)
-                echo "DEFINES += EDL_KEY_GPIO=${KEY_GPIO}"
-                echo "DEFINES += EDL_KEY_ACTIVE_LOW=${KEY_ACTIVE_LOW:-1}"
-                ;;
-        esac
         echo 'DEFINES += BOOT_FAILOVER_COUNT=3'
-        if [ "$FAILOVER_TARGET" = "recovery" ]; then
-            echo 'DEFINES += BOOT_FAILOVER_TARGET_RECOVERY=1'
-        fi
         cat project/lk1st-msm8916.mk
     } > project/lk1st-msm8916.mk.new
     mv project/lk1st-msm8916.mk.new project/lk1st-msm8916.mk
-    echo "$WANT_KEY_LINE" > "$KEY_STAMP"
 
     grep -qxF 'DEFINES += USE_TARGET_HS200_CAPS=1' \
         project/lk1st-msm8916.mk || \
@@ -318,7 +285,6 @@ if [ ! -f "$BUILDDIR/lk2nd/build-lk1st-msm8916/emmc_appsboot.mbn" ]; then
 
     make \
         LK2ND_BUNDLE_DTB="msm8916-512mb-mtp.dtb" \
-        LK2ND_COMPATIBLE="yiming,uz801-v3" \
         TOOLCHAIN_PREFIX="$ARM_CROSS" \
         lk1st-msm8916
 
@@ -330,21 +296,20 @@ else
 
 fi
 
+printf '%s\n' "$STAMP" > "$STAMP_FILE"
+
+fi
+
 ###############################################################################
-# Output directory
+# Output directory (private per invocation)
 ###############################################################################
 
-OUTDIR="$BUILDDIR/output"
+OUTDIR="$(mktemp -d "$TMPDIR/msm8916-fw-out.XXXXXX")"
+CLEANUP_DIRS+=("$OUTDIR")
 
-mkdir -p "$OUTDIR"
-
-# MF601 keeps its stock SBL1/RPM on the device, so do not bundle the
-# DragonBoard 410c copies for that board (flash.sh skips writing them too).
-# Other boards still use the full five-file DragonBoard bootloader set.
-KEEP_STOCK_SBL1_RPM=false
-case "$(basename "${OUT_FILE%.zip}")" in
-    *mf601stc-v02*) KEEP_STOCK_SBL1_RPM=true ;;
-esac
+# Every board keeps its own stock SBL1/RPM.  firmware.zip carries only the
+# aboot/hyp/tz overrides; flash.sh saves the unit's stock sbl1/rpm before
+# repartitioning and restores them afterwards.
 
 ###############################################################################
 # Qualcomm firmware
@@ -372,21 +337,12 @@ fi
 # Extract required firmware files
 ###############################################################################
 
-if [ "$KEEP_STOCK_SBL1_RPM" = true ]; then
-    echo "[+] MF601: keeping stock SBL1/RPM (only bundling tz from DragonBoard)"
-    rm -f "$OUTDIR/rpm.mbn" "$OUTDIR/sbl1.mbn"
-    unzip -o -j \
-        -d "$OUTDIR" \
-        "$FWZIP" \
-        dragonboard-410c-bootloader-emmc-linux-176/tz.mbn
-else
-    unzip -o -j \
-        -d "$OUTDIR" \
-        "$FWZIP" \
-        dragonboard-410c-bootloader-emmc-linux-176/rpm.mbn \
-        dragonboard-410c-bootloader-emmc-linux-176/sbl1.mbn \
-        dragonboard-410c-bootloader-emmc-linux-176/tz.mbn
-fi
+echo "[+] Keeping device stock SBL1/RPM (only bundling tz from DragonBoard)"
+rm -f "$OUTDIR/rpm.mbn" "$OUTDIR/sbl1.mbn"
+unzip -o -j \
+    -d "$OUTDIR" \
+    "$FWZIP" \
+    dragonboard-410c-bootloader-emmc-linux-176/tz.mbn
 
 ###############################################################################
 # Sign binaries

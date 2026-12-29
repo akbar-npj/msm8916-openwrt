@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "alias": "jz08c-v50",
+  "device": "generic-jz08c-v50",
+  "vendor": "Generic",
+  "model": "JZ08C V50 4G LTE MiFi",
+  "dts": "msm8916-generic-jz08c-v50",
+  "compatibles": [
+    "jz08c-v50,generic"
+  ],
+  "packages": [
+    "msm89xx-scripts",
+    "wpad-basic-wolfssl",
+    "rmtfs",
+    "uci-usb-gadget",
+    "block-mount",
+    "f2fs-tools",
+    "tar",
+    "msm-firmware-dumper",
+    "reboot-edl",
+    "qcom-carrier-autocfg",
+    "464xlat",
+    "kmod-nat46",
+    "diag-efs",
+    "diag-logtool",
+    "msm89xx-firmware-upgrade",
+    "luci-app-update-notify",
+    "luci-app-led-setup",
+    "luci-app-battery",
+    "lcd-dashboard",
+    "luci-app-lcd-dashboard"
+  ],
+  "features": [
+    "battery",
+    "lcd",
+    "sim_hotplug"
+  ],
+  "notes": [
+    "4 GB eMMC (0x748000 sectors, verified via /sys/block/mmcblk0/size).",
+    "Battery MiFi with misc + recovery partitions."
+  ],
+  "gpt": {
+    "sectors": 7634944,
+    "recovery": true
+  },
+  "boot": {
+    "key_kind": "edl",
+    "key_gpio": 102,
+    "key_active_low": true,
+    "failover": "fastboot",
+    "keep_stock_sbl1_rpm": true
+  },
+  "runtime": {
+    "lcd_colour_order": "rgb"
+  }
+}

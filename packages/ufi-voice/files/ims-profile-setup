@@ -12,6 +12,8 @@
 # Nothing here restarts anything -- it only has to win the race against the
 # modem's IMS bring-up.
 
+board-profile has voice 2>/dev/null || exit 0
+
 DEV=/dev/wwan0qmi0
 READY=/var/run/ims-profile-ready
 

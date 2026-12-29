@@ -4,12 +4,12 @@ These boards in this project have a power button:
 
 | Board | Power key | Reset button |
 | :---- | :-------- | :----------- |
-| `mifib-v12` | `pm8941_pwrkey` (PMIC PON) | GPIO 102, also the recovery key |
-| `mf800b` | `pm8941_pwrkey` (PMIC PON) | GPIO 102, also the recovery key |
-| `mf800b-lcd` | PMIC power key | GPIO 23, also the recovery key |
+| `mifib-v12` | `pm8941_pwrkey` (PMIC PON) | GPIO 102; held at power-on enters Qualcomm 9008 EDL |
+| `mf800b` | `pm8941_pwrkey` (PMIC PON) | GPIO 102; held at power-on enters Qualcomm 9008 EDL |
+| `mf800b-lcd` | PMIC power key | GPIO 23; held at power-on enters Qualcomm 9008 EDL |
 | `jz02` | `pm8941_pwrkey` (PMIC PON) | none software-visible (failsafe unavailable) |
 | `mf601stc-v02` | `pm8941_pwrkey` (PMIC PON) | GPIO 34; held at power-on (USB connect) enters Qualcomm 9008 EDL |
-| `hmuf02v5`, `uf02`, `ufi001b`, `ufi003`, `uz801` | none | GPIO 37 / GPIO 23 — plain reset, no power key |
+| `hmuf02v5`, `ufi001b`, `ufi003`, `jz0145`, `uf02`, `uz801`, `uf896` | none | reset GPIO; held at power-on enters Qualcomm 9008 EDL (GPIO37 strap or lk2nd runtime key; see `Docs/RECOVERY/README.md`) |
 
 On the buttonless boards `pwrkey-monitor` is not started and the handler is
 never invoked; nothing else changes.

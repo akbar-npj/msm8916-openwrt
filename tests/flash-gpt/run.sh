@@ -246,87 +246,112 @@ run_backup_stock() { # <workdir> <fake-device-dir>
     (
         cd "$dir" || exit 99
         FLASH_LIB_ONLY=1 . "$FLASH"
-        BOARD_TOKEN=mf601stc-v02
+        BOARD_TOKEN=mifib-v12
         export FAKE_DEVICE="$dev"
         backup_stock_bootloader
     ) 2>&1
 }
 
-t_bootloader_mf601_gate() {
-    local d="$TMP/fw-mf601" w="$TMP/w-fw-mf601" out rc
+run_flash_bootloader_only() { # <firmware-dir>
+    local dir="$1"
+    (
+        cd "$TMP" || exit 99
+        FLASH_LIB_ONLY=1 . "$FLASH"
+        firmware_dir="$dir"
+        : > "$EDL_CALLS"
+        flash_bootloader_only
+        echo "FLASHED"
+    ) 2>&1
+}
+
+run_backup_stock_db() { # <workdir> <fake-device-dir>
+    local dir="$1" dev="$2"
+    (
+        cd "$dir" || exit 99
+        FLASH_LIB_ONLY=1 . "$FLASH"
+        BOARD_TOKEN=mifib-v12
+        export FAKE_DEVICE="$dev"
+        DRAGONBOARD_SBL1_BYTES=8
+        DRAGONBOARD_SBL1_SHA256=$(printf '\177ELFDBs1' | sha256sum | awk '{print $1}')
+        DRAGONBOARD_RPM_BYTES=8
+        DRAGONBOARD_RPM_SHA256=$(printf '\177ELFDBrp' | sha256sum | awk '{print $1}')
+        backup_stock_bootloader
+    ) 2>&1
+}
+
+run_inspect_current() { # <fake-device-dir>
+    local dev="$1"
+    (
+        cd "$TMP" || exit 99
+        FLASH_LIB_ONLY=1 . "$FLASH"
+        export FAKE_DEVICE="$dev"
+        DRAGONBOARD_SBL1_BYTES=8
+        DRAGONBOARD_SBL1_SHA256=$(printf '\177ELFDBs1' | sha256sum | awk '{print $1}')
+        DRAGONBOARD_RPM_BYTES=8
+        DRAGONBOARD_RPM_SHA256=$(printf '\177ELFDBrp' | sha256sum | awk '{print $1}')
+        : > "$EDL_CALLS"
+        inspect_current_sbl1_rpm
+    ) 2>&1
+}
+
+t_bootloader_stock_gate() {
+    local d="$TMP/fw-stock" w="$TMP/w-fw-stock" out rc token
     mkdir -p "$d" "$w/saved"
     for p in aboot hyp tz; do : > "$d/$p.mbn"; done
     printf 'stock-sbl1\n' > "$w/saved/sbl1.bin"
     printf 'stock-rpm\n'  > "$w/saved/rpm.bin"
 
-    out=$(run_verify_mbn mf601stc-v02 "$d"); rc=$?
-    [ "$rc" -eq 0 ] && grep -q VERIFIED <<<"$out" \
-        && ok "MF601 verifies with only aboot/hyp/tz" \
-        || bad "MF601 verifies with only aboot/hyp/tz" "rc=$rc $out"
+    for token in mf601stc-v02 mifib-v12 hmuf02v5 ufi001b; do
+        out=$(run_verify_mbn "$token" "$d"); rc=$?
+        [ "$rc" -eq 0 ] && grep -q VERIFIED <<<"$out" \
+            && ok "$token verifies with only aboot/hyp/tz" \
+            || bad "$token verifies with only aboot/hyp/tz" "rc=$rc $out"
+    done
 
-    out=$(run_flash_bootloader mf601stc-v02 "$d" "$w"); rc=$?
+    out=$(run_flash_bootloader mifib-v12 "$d" "$w"); rc=$?
     [ "$rc" -eq 0 ] && grep -q FLASHED <<<"$out" \
-        && ok "MF601 bootloader flash succeeds without DragonBoard sbl1/rpm files" \
-        || bad "MF601 bootloader flash succeeds without DragonBoard sbl1/rpm files" "rc=$rc $out"
+        && ok "bootloader flash succeeds without DragonBoard sbl1/rpm files" \
+        || bad "bootloader flash succeeds without DragonBoard sbl1/rpm files" "rc=$rc $out"
     grep -q '^w aboot ' "$EDL_CALLS" && grep -q '^w hyp ' "$EDL_CALLS" \
         && grep -q '^w tz ' "$EDL_CALLS" \
-        && ok "MF601 flashes aboot, hyp and tz" \
-        || bad "MF601 flashes aboot, hyp and tz" "$(cat "$EDL_CALLS")"
+        && ok "bootloader flash writes aboot, hyp and tz" \
+        || bad "bootloader flash writes aboot, hyp and tz" "$(cat "$EDL_CALLS")"
     grep -qx 'w rpm saved/rpm.bin' "$EDL_CALLS" \
         && grep -qx 'w sbl1 saved/sbl1.bin' "$EDL_CALLS" \
-        && ok "MF601 writes back the saved stock sbl1 and rpm" \
-        || bad "MF601 writes back the saved stock sbl1 and rpm" "$(cat "$EDL_CALLS")"
-    if grep -qE '^w (rpm|sbl1) .*(rpm|sbl1)\\.mbn' "$EDL_CALLS"; then
-        bad "MF601 never writes the DragonBoard sbl1/rpm blobs" "$(cat "$EDL_CALLS")"
+        && ok "bootloader flash writes back the saved stock sbl1 and rpm" \
+        || bad "bootloader flash writes back the saved stock sbl1 and rpm" "$(cat "$EDL_CALLS")"
+    if grep -qE '^w (rpm|sbl1) .*(rpm|sbl1)\.mbn' "$EDL_CALLS"; then
+        bad "bootloader flash never writes DragonBoard sbl1/rpm blobs" "$(cat "$EDL_CALLS")"
     else
-        ok "MF601 never writes the DragonBoard sbl1/rpm blobs"
+        ok "bootloader flash never writes DragonBoard sbl1/rpm blobs"
     fi
     grep -q 'restoring stock sbl1 and rpm saved from this device' <<<"$out" \
-        && ok "MF601 says the saved stock sbl1/rpm are restored" \
-        || bad "MF601 says the saved stock sbl1/rpm are restored" "$out"
+        && ok "bootloader flash says the saved stock sbl1/rpm are restored" \
+        || bad "bootloader flash says the saved stock sbl1/rpm are restored" "$out"
 
     rm -f "$w/saved/rpm.bin"
-    out=$(run_flash_bootloader mf601stc-v02 "$d" "$w"); rc=$?
+    out=$(run_flash_bootloader mifib-v12 "$d" "$w"); rc=$?
     [ "$rc" -ne 0 ] \
-        && ok "MF601 refuses to flash the bootloader without a saved stock rpm" \
-        || bad "MF601 refuses to flash the bootloader without a saved stock rpm" "rc=$rc $out"
+        && ok "bootloader flash refuses without a saved stock rpm" \
+        || bad "bootloader flash refuses without a saved stock rpm" "rc=$rc $out"
+
+    # Even if a DragonBoard rpm/sbl1 is present, only the saved stock copy is
+    # written; the firmware directory must not override it.
+    printf 'stock-rpm\n' > "$w/saved/rpm.bin"
+    printf 'dragonboard-rpm\n' > "$d/rpm.mbn"
+    printf 'dragonboard-sbl1\n' > "$d/sbl1.mbn"
+    : > "$EDL_CALLS"
+    out=$(run_flash_bootloader hmuf02v5 "$d" "$w"); rc=$?
+    [ "$rc" -eq 0 ] && grep -qx 'w rpm saved/rpm.bin' "$EDL_CALLS" \
+        && grep -qx 'w sbl1 saved/sbl1.bin' "$EDL_CALLS" \
+        && ok "any board restores saved sbl1/rpm even when DragonBoard files exist" \
+        || bad "any board restores saved sbl1/rpm even when DragonBoard files exist" "rc=$rc $(cat "$EDL_CALLS")"
 
     rm -f "$d/tz.mbn"
-    out=$(run_verify_mbn mf601stc-v02 "$d"); rc=$?
-    [ "$rc" -ne 0 ] \
-        && ok "MF601 still requires the tz replacement" \
-        || bad "MF601 still requires the tz replacement" "rc=$rc $out"
-}
-
-t_bootloader_other_board() {
-    local d="$TMP/fw-other" out rc
-    mkdir -p "$d"
-    for p in aboot hyp tz; do : > "$d/$p.mbn"; done
-
     out=$(run_verify_mbn mifib-v12 "$d"); rc=$?
     [ "$rc" -ne 0 ] \
-        && ok "other boards still require rpm and sbl1 files" \
-        || bad "other boards still require rpm and sbl1 files" "rc=$rc $out"
-
-    for p in aboot hyp rpm sbl1 tz; do : > "$d/$p.mbn"; done
-    out=$(run_verify_mbn mifib-v12 "$d"); rc=$?
-    [ "$rc" -eq 0 ] && grep -q VERIFIED <<<"$out" \
-        && ok "other boards verify all five bootloader files" \
-        || bad "other boards verify all five bootloader files" "rc=$rc $out"
-
-    out=$(run_flash_bootloader mifib-v12 "$d"); rc=$?
-    [ "$rc" -eq 0 ] && grep -q FLASHED <<<"$out" \
-        && ok "other boards flash the five-part bootloader" \
-        || bad "other boards flash the five-part bootloader" "rc=$rc $out"
-    [ "$(grep -c '^w ' "$EDL_CALLS")" = "5" ] \
-        && grep -qE '^w (rpm) ' "$EDL_CALLS" && grep -qE '^w (sbl1) ' "$EDL_CALLS" \
-        && ok "other boards still write rpm and sbl1" \
-        || bad "other boards still write rpm and sbl1" "$(cat "$EDL_CALLS")"
-    if grep -q 'restoring stock' <<<"$out"; then
-        bad "other boards do not print the MF601 stock-restore message" "$out"
-    else
-        ok "other boards do not print the MF601 stock-restore message"
-    fi
+        && ok "bootloader verify still requires the tz replacement" \
+        || bad "bootloader verify still requires the tz replacement" "rc=$rc $out"
 }
 
 t_stock_bootloader_backup() {
@@ -341,20 +366,112 @@ t_stock_bootloader_backup() {
     [ "$rc" -eq 0 ] && [[ -s "$w/saved/sbl1.bin" ]] && [[ -s "$w/saved/rpm.bin" ]] \
         && cmp -s "$dev/sbl1.bin" "$w/saved/sbl1.bin" \
         && cmp -s "$dev/rpm.bin" "$w/saved/rpm.bin" \
-        && ok "MF601 backs up stock sbl1/rpm before repartitioning" \
-        || bad "MF601 backs up stock sbl1/rpm before repartitioning" "rc=$rc $out"
+        && ok "a board backs up stock sbl1/rpm before repartitioning" \
+        || bad "a board backs up stock sbl1/rpm before repartitioning" "rc=$rc $out"
     : > "$EDL_CALLS"
     out=$(run_backup_stock "$w" "$dev"); rc=$?
     [ "$rc" -eq 0 ] && grep -q 'Reusing saved/sbl1.bin' <<<"$out" \
         && grep -q 'Reusing saved/rpm.bin' <<<"$out" \
         && [ ! -s "$EDL_CALLS" ] \
-        && ok "MF601 reuses the saved stock sbl1/rpm on a rerun" \
-        || bad "MF601 reuses the saved stock sbl1/rpm on a rerun" "rc=$rc $out"
+        && ok "a board reuses the saved stock sbl1/rpm on a rerun" \
+        || bad "a board reuses the saved stock sbl1/rpm on a rerun" "rc=$rc $out"
 
     out=$(run_backup_stock "$w2" "$baddev"); rc=$?
     [ "$rc" -ne 0 ] && [[ ! -e "$w2/saved/sbl1.bin" ]] \
-        && ok "MF601 rejects a non-ELF sbl1 backup before repartitioning" \
-        || bad "MF601 rejects a non-ELF sbl1 backup before repartitioning" "rc=$rc $out"
+        && ok "a board rejects a non-ELF sbl1 backup before repartitioning" \
+        || bad "a board rejects a non-ELF sbl1 backup before repartitioning" "rc=$rc $out"
+}
+
+t_bootloader_update_mode() {
+    local d="$TMP/bootloader-mode" out rc
+    mkdir -p "$d"
+    printf 'placeholder\n' > "$d/msm8916-openwrt-msm89xx-msm8916-generic-mifib-v12-firmware.zip"
+    printf 'placeholder\n' > "$d/recovery-mifib-v12.img"
+    out=$(run_flash_mode "$d" bootloader "$TMP/dump-gated"); rc=$?
+    [ "$rc" = 0 ] && grep -q '^milestone:flash_bootloader_only' <<<"$out" \
+        && ok "bootloader mode updates only the bootloader" \
+        || bad "bootloader mode updates only the bootloader" "rc=$rc $out"
+    if grep -qE '^milestone:(backup_stock_bootloader|flash_gpt|zero_misc|flash_boot_rootfs|wipe_rootfs_data)' <<<"$out"; then
+        bad "bootloader mode skips GPT, radio, boot/rootfs and overlay steps" "$out"
+    else
+        ok "bootloader mode skips GPT, radio, boot/rootfs and overlay steps"
+    fi
+    grep -qx 'w recovery ./recovery-mifib-v12.img' "$EDL_CALLS" \
+        && ok "bootloader mode refreshes recovery when present" \
+        || bad "bootloader mode refreshes recovery when present" "$(cat "$EDL_CALLS")"
+    if grep -qE '^w (boot|rootfs|sbl1|rpm|aboot|hyp|tz) ' "$EDL_CALLS"; then
+        bad "bootloader mode never writes boot, rootfs or sbl1/rpm itself" "$(cat "$EDL_CALLS")"
+    else
+        ok "bootloader mode never writes boot, rootfs or sbl1/rpm itself"
+    fi
+    if grep -qE '^ws ' "$EDL_CALLS"; then
+        bad "bootloader mode makes no raw sector writes" "$(cat "$EDL_CALLS")"
+    else
+        ok "bootloader mode makes no raw sector writes"
+    fi
+}
+
+t_bootloader_only_writes() {
+    local d="$TMP/fw-only" out rc
+    mkdir -p "$d"
+    for p in aboot hyp tz; do printf 'payload-%s\n' "$p" > "$d/$p.mbn"; done
+    out=$(run_flash_bootloader_only "$d"); rc=$?
+    [ "$rc" = 0 ] && grep -q FLASHED <<<"$out" \
+        && ok "bootloader-only helper succeeds" \
+        || bad "bootloader-only helper succeeds" "rc=$rc $out"
+    [ "$(grep -c '^w ' "$EDL_CALLS")" = "3" ] \
+        && grep -q '^w aboot ' "$EDL_CALLS" \
+        && grep -q '^w hyp ' "$EDL_CALLS" \
+        && grep -q '^w tz ' "$EDL_CALLS" \
+        && ok "bootloader-only helper writes exactly aboot, hyp and tz" \
+        || bad "bootloader-only helper writes exactly aboot, hyp and tz" "$(cat "$EDL_CALLS")"
+    if grep -qE '^w (sbl1|rpm) ' "$EDL_CALLS"; then
+        bad "bootloader-only helper never writes sbl1 or rpm" "$(cat "$EDL_CALLS")"
+    else
+        ok "bootloader-only helper never writes sbl1 or rpm"
+    fi
+}
+
+t_dragonboard_detection() {
+    local dev="$TMP/dev-db" vendor="$TMP/dev-stock-simple" w="$TMP/w-db" w2="$TMP/w-simple" out rc
+    mkdir -p "$dev" "$vendor" "$w" "$w2"
+    printf '\177ELFDBs1padding\n' > "$dev/sbl1.bin"
+    printf '\177ELFDBrppadding\n' > "$dev/rpm.bin"
+    printf '\177ELFstock-sbl1\n' > "$vendor/sbl1.bin"
+    printf '\177ELFstock-rpm\n'  > "$vendor/rpm.bin"
+
+    out=$(run_backup_stock_db "$w" "$dev"); rc=$?
+    [ "$rc" -ne 0 ] && grep -qi 'matches the DragonBoard' <<<"$out" \
+        && ok "migrate refuses to treat a DragonBoard sbl1/rpm as stock" \
+        || bad "migrate refuses to treat a DragonBoard sbl1/rpm as stock" "rc=$rc $out"
+    grep -q 'mode bootloader' <<<"$out" \
+        && ok "the DragonBoard refusal points at bootloader mode" \
+        || bad "the DragonBoard refusal points at bootloader mode" "$out"
+
+    : > "$EDL_CALLS"
+    out=$(run_inspect_current "$dev"); rc=$?
+    [ "$rc" = 0 ] && grep -q 'Current sbl1 matches the DragonBoard' <<<"$out" \
+        && grep -q 'Current rpm matches the DragonBoard' <<<"$out" \
+        && ok "bootloader mode detects an old DragonBoard sbl1/rpm" \
+        || bad "bootloader mode detects an old DragonBoard sbl1/rpm" "rc=$rc $out"
+    grep -q 'does NOT write sbl1 or rpm' <<<"$out" \
+        && ok "the warning says bootloader mode leaves sbl1/rpm untouched" \
+        || bad "the warning says bootloader mode leaves sbl1/rpm untouched" "$out"
+    if grep -qE '^w ' "$EDL_CALLS"; then
+        bad "inspection is read-only" "$(cat "$EDL_CALLS")"
+    else
+        ok "inspection is read-only"
+    fi
+
+    out=$(run_inspect_current "$vendor"); rc=$?
+    [ "$rc" = 0 ] && grep -q 'do not match the known DragonBoard' <<<"$out" \
+        && ok "bootloader mode recognizes non-DragonBoard sbl1/rpm" \
+        || bad "bootloader mode recognizes non-DragonBoard sbl1/rpm" "rc=$rc $out"
+
+    out=$(run_backup_stock "$w2" "$vendor"); rc=$?
+    [ "$rc" = 0 ] && grep -q 'Stock bootloader backup complete' <<<"$out" \
+        && ok "migration still saves non-DragonBoard stock sbl1/rpm" \
+        || bad "migration still saves non-DragonBoard stock sbl1/rpm" "rc=$rc $out"
 }
 
 # --- radio backup ownership --------------------------------------------------
@@ -527,6 +644,9 @@ install_flash_stubs() {
     flash_gpt() { echo "milestone:flash_gpt"; }
     zero_misc() { echo "milestone:zero_misc"; }
     flash_bootloader() { echo "milestone:flash_bootloader"; }
+    confirm_bootloader() { :; }
+    inspect_current_sbl1_rpm() { :; }
+    flash_bootloader_only() { echo "milestone:flash_bootloader_only"; }
     restore_radio() { echo "milestone:restore_radio"; }
     flash_boot_rootfs() { echo "milestone:flash_boot_rootfs"; }
     wipe_rootfs_data() { echo "milestone:wipe_rootfs_data"; }
@@ -580,6 +700,50 @@ t_recovery_missing() {
         || bad "no mutating EDL call before the refusal" "$(mutating_edl_calls)"
     ! grep -q '^milestone:' <<<"$out" && ok "no write stage runs before the refusal" \
         || bad "no write stage runs before the refusal" "$out"
+}
+
+t_recovery_missing_allowed() {
+    local d="$TMP/rec-missing-allowed" out rc
+    new_recovery_dir "$d" mf800b-lcd gated
+
+    out=$(run_flash_mode "$d" migrate "$TMP/dump-gated" --allow-missing-recovery); rc=$?
+    [ "$rc" = 0 ] && ok "migrate allows a missing recovery with --allow-missing-recovery" \
+        || bad "migrate allows a missing recovery with --allow-missing-recovery" "rc=$rc $out"
+    grep -Fq 'allow-missing-recovery' <<<"$out" \
+        && ok "migrate warns that recovery is missing" \
+        || bad "migrate warns that recovery is missing" "$out"
+    grep -Fq 'will NOT' <<<"$out" \
+        && ok "migrate warns the rescue system will not work" \
+        || bad "migrate warns the rescue system will not work" "$out"
+    ! grep -q '^w recovery ' "$EDL_CALLS" \
+        && ok "migrate with --allow-missing-recovery does not flash recovery" \
+        || bad "migrate with --allow-missing-recovery does not flash recovery" "$(cat "$EDL_CALLS")"
+    grep -qx 'milestone:flash_bootloader' <<<"$out" \
+        && grep -qx 'milestone:flash_boot_rootfs' <<<"$out" \
+        && ok "migrate with --allow-missing-recovery completes other stages" \
+        || bad "migrate with --allow-missing-recovery completes other stages" "$out"
+
+    out=$(run_flash_mode "$d" repartition "$TMP/dump-gated" --allow-missing-recovery); rc=$?
+    [ "$rc" = 0 ] && ok "repartition allows a missing recovery with --allow-missing-recovery" \
+        || bad "repartition allows a missing recovery with --allow-missing-recovery" "rc=$rc $out"
+    ! grep -q '^w recovery ' "$EDL_CALLS" \
+        && ok "repartition with --allow-missing-recovery does not flash recovery" \
+        || bad "repartition with --allow-missing-recovery does not flash recovery" "$(cat "$EDL_CALLS")"
+    grep -qx 'milestone:flash_gpt' <<<"$out" \
+        && ok "repartition with --allow-missing-recovery rewrites the GPT" \
+        || bad "repartition with --allow-missing-recovery rewrites the GPT" "$out"
+
+    : > "$d/recovery-mf800b-lcd.img"
+    out=$(run_flash_mode "$d" migrate "$TMP/dump-gated" --allow-missing-recovery); rc=$?
+    [ "$rc" = 0 ] && ok "empty recovery counts as missing with --allow-missing-recovery" \
+        || bad "empty recovery counts as missing with --allow-missing-recovery" "rc=$rc $out"
+    ! grep -q '^w recovery ' "$EDL_CALLS" \
+        && ok "empty recovery is not flashed with --allow-missing-recovery" \
+        || bad "empty recovery is not flashed with --allow-missing-recovery" "$(cat "$EDL_CALLS")"
+
+    out=$(run_flash_mode "$d" update "$TMP/dump-gated" --allow-missing-recovery); rc=$?
+    [ "$rc" -ne 0 ] && ok "--allow-missing-recovery is rejected outside migrate/repartition" \
+        || bad "--allow-missing-recovery is rejected outside migrate/repartition" "rc=$rc $out"
 }
 
 t_recovery_sibling_only() {
@@ -719,6 +883,37 @@ t_empty_recovery() {
         || bad "repartition yields zero writes on empty recovery" "$(mutating_edl_calls)"
 }
 
+t_shared_rootfs() {
+    local d="$TMP/shared-rootfs" out rc
+    mkdir -p "$d"
+    make_gpt_parts \
+        "$d/msm8916-openwrt-msm89xx-msm8916-generic-mf800b-squashfs-gpt_both0.bin" \
+        7634944 boot rootfs rootfs_data misc recovery
+    printf 'placeholder\n' > "$d/msm8916-openwrt-msm89xx-msm8916-generic-mf800b-squashfs-boot.img"
+    printf 'shared-rootfs\n' > "$d/msm8916-openwrt-msm89xx-msm8916-shared-squashfs-system.img"
+    printf 'recovery\n' > "$d/recovery-mf800b.img"
+
+    out=$(run_flash_mode "$d" update "$TMP/dump-gated"); rc=$?
+    [ "$rc" = 0 ] && ok "update uses the shared rootfs image" \
+        || bad "update uses the shared rootfs image" "rc=$rc $out"
+    grep -Fq '[+] Rootfs: msm8916-openwrt-msm89xx-msm8916-shared-squashfs-system.img' <<<"$out" \
+        && ok "update reports the shared rootfs" \
+        || bad "update reports the shared rootfs" "$out"
+    grep -Fq '[+] Boot:   msm8916-openwrt-msm89xx-msm8916-generic-mf800b-squashfs-boot.img' <<<"$out" \
+        && ok "update still selects the board's own boot image" \
+        || bad "update still selects the board's own boot image" "$out"
+
+    out=$(run_flash_mode "$d" migrate "$TMP/dump-gated"); rc=$?
+    [ "$rc" = 0 ] && ok "migrate uses the shared rootfs image" \
+        || bad "migrate uses the shared rootfs image" "rc=$rc $out"
+    grep -Fq '[+] Rootfs:   msm8916-openwrt-msm89xx-msm8916-shared-squashfs-system.img' <<<"$out" \
+        && ok "migrate reports the shared rootfs" \
+        || bad "migrate reports the shared rootfs" "$out"
+    grep -Fq '[+] Boot:     msm8916-openwrt-msm89xx-msm8916-generic-mf800b-squashfs-boot.img' <<<"$out" \
+        && ok "migrate still selects the board's own boot image" \
+        || bad "migrate still selects the board's own boot image" "$out"
+}
+
 t_recovery_shared_helper() {
     local d="$TMP/rec-shared" out rc
     new_recovery_dir "$d" mf800b-lcd gated
@@ -770,6 +965,18 @@ t_tree() {
     [ -z "$missing" ] \
         && ok "every declared artifact is uploaded by the release" \
         || bad "every declared artifact is uploaded by the release" "missing from $(basename "$RELEASE"):$missing"
+
+    grep -q '\*-shared-squashfs-system\.img' "$RELEASE" \
+        && ok "release uploads the single shared rootfs image" \
+        || bad "release uploads the single shared rootfs image"
+    if grep -q '\*-msm89xx-msm8916-\*-squashfs-system\.img' "$RELEASE"; then
+        bad "release no longer uploads per-board rootfs duplicates"
+    else
+        ok "release no longer uploads per-board rootfs duplicates"
+    fi
+    grep -q '^[[:space:]]*run: \./build\.sh build-all$' "$RELEASE" \
+        && ok "release uses the single shared-rootfs build" \
+        || bad "release uses the single shared-rootfs build"
 }
 
 run_suite() {
@@ -785,9 +992,11 @@ run_suite() {
     t_flash_gpt_ok
     t_flash_gpt_no_rootfs
     t_flash_gpt_short
-    t_bootloader_mf601_gate
-    t_bootloader_other_board
+    t_bootloader_stock_gate
     t_stock_bootloader_backup
+    t_bootloader_update_mode
+    t_bootloader_only_writes
+    t_dragonboard_detection
     t_radio_same_unit
     t_radio_other_unit
     t_radio_interrupted
@@ -796,6 +1005,7 @@ run_suite() {
     t_radio_sec_mismatch
     t_radio_marker_name
     t_recovery_missing
+    t_recovery_missing_allowed
     t_recovery_sibling_only
     t_recovery_mixed
     t_recovery_ungated_gpt
@@ -803,6 +1013,7 @@ run_suite() {
     t_board_mixed_assets
     t_board_sibling_fallback
     t_empty_recovery
+    t_shared_rootfs
     t_recovery_shared_helper
     t_tree
     echo
@@ -880,30 +1091,30 @@ self_check() {
     fi
 
     cp "$FLASH" "$mutant"
-    sed -i 's/^        mf601stc-v02|generic-mf601stc-v02) return 0 ;;$/        mf601stc-v02|generic-mf601stc-v02) return 1 ;;/' "$mutant"
+    sed -i 's/^    local parts=(aboot hyp tz) part missing=false$/    local parts=(aboot hyp rpm sbl1 tz) part missing=false/' "$mutant"
     if FLASH="$mutant" bash "$0" >/dev/null 2>&1; then
-        echo "  FAIL mutant 'MF601 writes DragonBoard sbl1/rpm' was not caught"
+        echo "  FAIL mutant 'firmware verification still requires DragonBoard sbl1/rpm' was not caught"
         failed=$((failed + 1))
     else
-        echo "  ok   mutant 'MF601 writes DragonBoard sbl1/rpm' caught"
+        echo "  ok   mutant 'firmware verification still requires DragonBoard sbl1/rpm' caught"
     fi
 
     cp "$FLASH" "$mutant"
-    sed -i 's/^        \*) return 1 ;;$/        *) return 0 ;;/' "$mutant"
+    sed -i '/^backup_stock_bootloader() {$/a\    return 0' "$mutant"
     if FLASH="$mutant" bash "$0" >/dev/null 2>&1; then
-        echo "  FAIL mutant 'other boards also skip sbl1/rpm' was not caught"
+        echo "  FAIL mutant 'the stock sbl1/rpm backup is skipped' was not caught"
         failed=$((failed + 1))
     else
-        echo "  ok   mutant 'other boards also skip sbl1/rpm' caught"
+        echo "  ok   mutant 'the stock sbl1/rpm backup is skipped' caught"
     fi
 
     cp "$FLASH" "$mutant"
-    sed -i 's/^    keeps_stock_sbl1_rpm || return 0$/    return 0/' "$mutant"
+    sed -i 's|edl w rpm   "saved/rpm.bin"|edl w rpm "$firmware_dir/rpm.mbn"|' "$mutant"
     if FLASH="$mutant" bash "$0" >/dev/null 2>&1; then
-        echo "  FAIL mutant 'MF601 skips the stock sbl1/rpm backup' was not caught"
+        echo "  FAIL mutant 'a DragonBoard rpm is written instead of stock' was not caught"
         failed=$((failed + 1))
     else
-        echo "  ok   mutant 'MF601 skips the stock sbl1/rpm backup' caught"
+        echo "  ok   mutant 'a DragonBoard rpm is written instead of stock' caught"
     fi
 
     cp "$FLASH" "$mutant"
@@ -949,6 +1160,24 @@ self_check() {
         failed=$((failed + 1))
     else
         echo "  ok   mutant 'find_image ignores --board' caught"
+    fi
+
+    cp "$FLASH" "$mutant"
+    sed -i '/^flash_bootloader_only() {$/a\    edl w sbl1 saved/sbl1.bin' "$mutant"
+    if FLASH="$mutant" bash "$0" >/dev/null 2>&1; then
+        echo "  FAIL mutant 'bootloader-only mode writes sbl1' was not caught"
+        failed=$((failed + 1))
+    else
+        echo "  ok   mutant 'bootloader-only mode writes sbl1' caught"
+    fi
+
+    cp "$FLASH" "$mutant"
+    sed -i '/^is_dragonboard_blob() {/a\    return 1' "$mutant"
+    if FLASH="$mutant" bash "$0" >/dev/null 2>&1; then
+        echo "  FAIL mutant 'DragonBoard sbl1/rpm is accepted as stock' was not caught"
+        failed=$((failed + 1))
+    else
+        echo "  ok   mutant 'DragonBoard sbl1/rpm is accepted as stock' caught"
     fi
 
     cp "$MK" "$mutant"

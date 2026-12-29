@@ -51,6 +51,12 @@ system powered" bit upstream, so patch **857** adds one:
 * the monitor also floors `constant_charge_current` at its 90 mA minimum as a
   belt-and-braces measure;
 * when capacity falls to `resume`, charging is re-enabled.
+* if the pack is already above `limit` when the monitor starts (for example
+  after an upgrade or a period with the limit disabled), it stops charging
+  immediately and holds the pack at its present capacity; it does not force a
+  discharge down to `limit`. The dashboard/LuCI value is the real fuel-gauge
+  capacity, so it can show a number above the configured limit while the
+  charger is held off (`charge_enabled=0`).
 
 Config (`/etc/config/battery`):
 

@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "alias": "uf02",
+  "device": "generic-uf02",
+  "vendor": "Generic",
+  "model": "UF02 (250605 V0S)",
+  "dts": "msm8916-generic-uf02",
+  "compatibles": [
+    "uf02,250605v0s"
+  ],
+  "packages": [
+    "msm89xx-scripts",
+    "wpad-basic-wolfssl",
+    "rmtfs",
+    "uci-usb-gadget",
+    "block-mount",
+    "f2fs-tools",
+    "tar",
+    "msm-firmware-dumper",
+    "reboot-edl",
+    "qcom-carrier-autocfg",
+    "464xlat",
+    "kmod-nat46",
+    "diag-efs",
+    "diag-logtool",
+    "msm89xx-firmware-upgrade",
+    "luci-app-update-notify",
+    "luci-app-led-setup"
+  ],
+  "features": [],
+  "gpt": {
+    "sectors": 7569408,
+    "recovery": false
+  },
+  "boot": {
+    "key_kind": "edl",
+    "key_gpio": 23,
+    "key_active_low": false,
+    "failover": "fastboot",
+    "keep_stock_sbl1_rpm": true
+  }
+}

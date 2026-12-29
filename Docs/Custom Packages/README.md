@@ -1,19 +1,21 @@
 # Custom Packages
 
-Beyond the upstream OpenWrt tree, this project ships **25 packages** under
+Beyond the upstream OpenWrt tree, this project ships **40 packages** under
 [`packages/`](../../packages/) — the tools, daemons and LuCI apps that make an
 MSM8916 USB dongle usable as a headless router with a Qualcomm baseband.
 
 They fall into two groups:
 
-- **Authored in-repo (17)** — written for this project, specific to the MSM8916
-  modem/DIAG/Bluetooth/battery hardware.
-- **Vendored (8)** — upstream or third-party packages carried in-tree (often with
+- **In-repo** — written or maintained for this project, including the
+  MSM8916 modem/DIAG/Bluetooth/battery helpers and the project's LuCI pages.
+- **Vendored** — upstream or third-party packages carried in-tree (often with
   local patches) so the firmware build is self-contained.
 
-> Kernel modules are **not** in `packages/`; they live in
+> Most kernel modules live in
 > [`msm89xx/modules.mk`](../../msm89xx/modules.mk). See
-> [**Kernel-Modules.md**](Kernel-Modules.md).
+> [**Kernel-Modules.md**](Kernel-Modules.md). The vendored out-of-tree
+> `kmod-amneziawg` lives in `packages/` so it can be built against the release
+> kernel and installed from the feed.
 
 ---
 
@@ -55,6 +57,9 @@ They fall into two groups:
 | [`luci-app-usb-gadget`](../../packages/luci-app-usb-gadget/) | Web interface for managing **USB gadget** functions (RNDIS, ECM, NCM, ACM, Mass Storage). |
 | [`luci-theme-feelgood`](../../packages/luci-theme-feelgood/) | The **Feelgood** LuCI theme, carried in-tree and locally patched (the login-page cascade is shipped unminified — `csstidy` mis-orders the rules and covers the login form). |
 | [`uci-usb-gadget`](../../packages/uci-usb-gadget/) | **UCI-based USB gadget manager** built on the kernel configfs interface. Configures the device as a USB peripheral and integrates the USB-Ethernet interface into the LAN bridge; auto-detects the UDC controller. |
+| [`kmod-amneziawg`](../../packages/kmod-amneziawg/) | Out-of-tree **AmneziaWG kernel module** (obfuscated WireGuard-compatible VPN). Optional feed package (`=m`), not installed in default images. |
+| [`amneziawg-tools`](../../packages/amneziawg-tools/) | AmneziaWG userspace control program (`awg`), netifd protocol helper and re-resolve watchdog. Optional feed package. |
+| [`luci-proto-amneziawg`](../../packages/luci-proto-amneziawg/) | LuCI protocol/status UI for AmneziaWG VPN. Optional feed package. |
 
 **Tailscale is not vendored.** The LuCI page is the luci feed's
 `luci-app-tailscale-community`, selected in `DEFAULT_PACKAGES`; the daemon and

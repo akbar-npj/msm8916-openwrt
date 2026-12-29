@@ -838,6 +838,36 @@ prepare_config() {
     run_openwrt_make "make defconfig V=sc"
 }
 
+# Configure the release build: one OpenWrt multi-profile build for every
+# board with one shared rootfs.  TARGET_MULTI_PROFILE selects every board's
+# device profile, while TARGET_PER_DEVICE_ROOTFS is disabled so the single
+# rootfs carries the union of the device packages.  Per-board boot and
+# sysupgrade images still carry their own extlinux bootfs/board-id; the
+# target image Makefile emits one shared -shared-squashfs-system.img.
+prepare_all_config() {
+
+    local release
+
+    msg "Preparing multi-device shared-rootfs configuration for all boards..."
+
+    release="$(tr -d '[:space:]' < "$REPO_DIR/version" 2>/dev/null || true)"
+
+    if [ "${DRY_RUN:-0}" = "1" ]; then
+        warn "DRY_RUN=1 -- not writing openwrt/.config"
+    else
+        python3 "$REPO_DIR/scripts/board-profiles.py" --root "$REPO_DIR" \
+            diffconfig-all --out "$OPENWRT_DIR/.config"
+        docker_exec sh -c "
+            cd $CONTAINER_OPENWRT_DIR &&
+            if [ -n '$release' ]; then
+                sed -i 's|^CONFIG_VERSION_NUMBER=.*|CONFIG_VERSION_NUMBER=\"$release\"|' .config
+            fi
+        "
+    fi
+
+    run_openwrt_make "make defconfig V=sc"
+}
+
 # Ensure a usable .config before a selective build.
 #
 # With a board, rewrite .config from that board's diffconfig -- the same thing
@@ -952,6 +982,31 @@ build_target() {
     # -j$(nproc)+1 over-subscribes the kernel build: on the 7 GB builder box
     # gcc got OOM-killed mid-compile and the missing .o files surfaced as
     # "cannot find ... .o" link errors much later.  Keep one job per core.
+    run_openwrt_make "make -j\$(nproc) V=sc"
+}
+
+# Release build: all boards in one make invocation, sharing one rootfs and
+# package union.  It emits one shared system image plus each board's boot,
+# sysupgrade, GPT, flasher and firmware artifacts.  Per-board recovery images
+# are frozen release assets, not built from this path.
+build_all_target() {
+
+    local clean="${1:-0}"
+
+    ensure_prepared
+    prepare_all_config
+
+    if [ "$clean" -eq 1 ]; then
+        run_openwrt_make "make clean V=sc"
+    fi
+
+    # Remove per-board rootfs duplicates left by older per-board builds so the
+    # output directory contains only the shared rootfs image this path emits.
+    if [ "${DRY_RUN:-0}" != "1" ]; then
+        rm -f "$OPENWRT_DIR/bin/targets/msm89xx/msm8916"/*-squashfs-system.img \
+              "$OPENWRT_DIR/bin/targets/msm89xx/msm8916"/*-squashfs-system.img.sha256sum
+    fi
+
     run_openwrt_make "make -j\$(nproc) V=sc"
 }
 
@@ -1085,7 +1140,18 @@ select_package_symbols() {
 
     # Only the real definitions: "define Package/foo", not
     # "define Package/foo/install" or "define Package/foo/Default".
-    names="$(sed -n 's/^define Package\/\([A-Za-z0-9._-]*\)$/\1/p' "$mk")"
+    # An external kernel module "define KernelPackage/foo" becomes the
+    # package name "kmod-foo".
+    names="$(
+        sed -n 's/^define Package\/\([A-Za-z0-9._-]*\)$/\1/p' "$mk"
+        sed -n 's/^define KernelPackage\/\([A-Za-z0-9._-]*\)$/kmod-\1/p' "$mk"
+    )"
+    # LuCI packages get their Package/ definition from luci.mk; the directory
+    # name is the package name (nothing literal in the Makefile to grep).
+    if grep -q '/luci.mk' "$mk"; then
+        names="$names
+$(basename "$(dirname "$mk")")"
+    fi
 
     [ -n "$names" ] || return 0
 
@@ -1358,6 +1424,14 @@ Commands
         Build firmware for one or more boards.
         Use "all" to build firmware for all supported boards.
 
+    build-all
+        Build all boards in one OpenWrt invocation with TARGET_MULTI_PROFILE
+        and one shared rootfs (package union).  Emits one shared system image
+        and per-board boot/sysupgrade/GPT/flasher/firmware artifacts.
+
+    rebuild-all
+        Clean and rebuild with the shared-rootfs build-all path.
+
     saveconfig <board>
         Save the current OpenWrt .config back to the board diffconfig.
 
@@ -1514,6 +1588,16 @@ rebuild)
 
     shift
     run_builds 1 "$@"
+    ;;
+
+build-all)
+
+    timed build_all_target 0
+    ;;
+
+rebuild-all)
+
+    timed build_all_target 1
     ;;
 
 ###############################################################################

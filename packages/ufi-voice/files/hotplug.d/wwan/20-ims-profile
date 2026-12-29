@@ -14,5 +14,6 @@
 [ "$ACTION" = "add" ] || exit 0
 [ "$DEVTYPE" = "wwan_port" ] || exit 0
 [ "$DEVNAME" = "wwan0qmi0" ] || exit 0
+board-profile has voice 2>/dev/null || exit 0
 
 exec /usr/sbin/ims-profile-setup

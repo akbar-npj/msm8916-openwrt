@@ -44,30 +44,37 @@ stays inert.
 
 ## 2. Entering recovery
 
-### a) Hold the reset button at power-on
+### a) Hold the reset button at power-on → EDL
 
-`lk2nd` samples the board reset button before `aboot` runs and, if it is held,
-reports it as **VOLUMEUP**, which is exactly what the stock bootloader treats as
-"boot recovery".
+The reset button now enters **Qualcomm EDL (`05c6:9008`)**, not recovery, on
+every board that exposes it. The board manifest sets
+`boot.key_kind = "edl"`, `boot.key_gpio` and `boot.key_active_low`;
+`board-profiles.py lk2nd-dts` emits them into the control DTB, and lk2nd samples
+that GPIO at power-on and reports Volume Up + Volume Down so aboot enters EDL.
+So: unplug USB, hold the reset button, plug in USB, keep holding ~2 seconds.
 
-| Board | Recovery key |
-| :---- | :----------- |
-| `mf800b`, `mifib-v12` | reset button, GPIO 102, active-low |
-| `mf800b-lcd` | reset button, GPIO 23, active-low. A press during OpenWrt's pre-init window enters failsafe instead; see the [MF800B-LCD owner guide](../Boards/MF800B_LCD.md) |
-| `mf601stc-v02` | **WPS button, GPIO 107, active-low** — its reset button (GPIO 34) is wired to EDL instead (see below) |
-| `hmuf02v5` | **none** — its reset button is GPIO 37, which is also the EDL strap: holding it at power-on drops the SoC into EDL before `lk2nd` runs |
+| Board(s) | Reset GPIO | Polarity | How EDL is entered |
+| :-------- | :--------- | :------- | :----------------- |
+| `hmuf02v5`, `ufi001b`, `ufi003`, `jz0145` | 37 | active-high, pull-down | hardware `FORCE_USB_BOOT` strap enters PBL EDL; the control node also carries the same software fallback |
+| `mf601stc-v02` | 34 | active-low, pull-up | lk2nd runtime boot key |
+| `mf800b`, `mifib-v12`, `mifid`, `jz08c-v50` | 102 | active-low, pull-up | lk2nd runtime boot key |
+| `mf800b-lcd`, `uz801` | 23 | active-low, pull-up | lk2nd runtime boot key; on `mf800b-lcd` a press during the OpenWrt pre-init window enters failsafe instead (see the [MF800B-LCD owner guide](../Boards/MF800B_LCD.md)) |
+| `uf02` | 23 | active-high, pull-down | lk2nd runtime boot key |
+| `uf896` | 35 | active-low, pull-up | lk2nd runtime boot key |
+| `jz02` | — | — | no software-visible reset button; use `reboot-edl` or fastboot fallback |
 
-So: unplug, hold the button, plug in, keep holding ~2 s.  On the button
-boards you land in recovery; on hmuf02v5 you land in EDL instead (which is also
-useful, just different).
+The hardware strap was tested by the maintainer on `hmuf02v5` and `ufi001b`;
+`mf601stc-v02` (GPIO34) and `mifib-v12` (GPIO102) were tested on spare units
+via the lk2nd runtime key. External hardware references (OpenStick pinouts,
+postmarketOS wiki, OpenWrt forum) confirm the reset/EDL button on `ufi003`,
+`jz0145`, `uz801` and `uf896`; those still need maintainer/testers' hardware
+confirmation.
 
-On `mf601stc-v02`, the reset button (GPIO 34) is wired to **EDL** instead of
-recovery: hold it while plugging USB to reach `05c6:9008` (see
-`msm89xx/image/generate_firmware.sh`: `*mf601stc-v02*` selects
-`EDL_KEY_GPIO=34 active_low=1`, and lk2nd patch `001` posts
-`VOLUMEUP+VOLUMEDOWN`). Recovery is still reachable via the WPS button
-(GPIO 107), the 3-strike boot failover (MF601 now targets recovery), or
-`reboot recovery`.
+Recovery is no longer booted by the reset button on boards that previously used
+it (`mf800b`, `mf800b-lcd`, `mifib-v12`). Recovery remains available through
+the 3-strike failover target, `reboot-recovery` / `reboot recovery`, and
+`fastboot reboot recovery`. On `mf601stc-v02`, holding **WPS** (GPIO 107) at
+power-on still reports Volume Up and boots recovery.
 
 ### b) From a running system
 
@@ -91,10 +98,9 @@ magic 0x4C4B4643 ("LKFC") | count | padding to 512 bytes
 Every normal boot increments it; `S99recovery-bootcount` (from `reboot-edl`)
 clears it once userspace is up.  At `count >= 3` the bootloader clears the
 cookie and boots the configured failover target: **recovery** on MF601
-(`BOOT_FAILOVER_TARGET_RECOVERY=1`, selected automatically by
-`generate_firmware.sh` because its recovery image is hardware-verified), or
-**fastboot** on other boards (default; boards without a recovery partition
-stay inert). A healthy system resets the counter on every boot and never
+(`lk2nd,failover = "recovery"` in its control-DTB node because its recovery
+image is hardware-verified), or **fastboot** on other boards (default; boards
+without a recovery partition stay inert). A healthy system resets the counter on every boot and never
 trips it — this is the automatic rescue path for a board whose boot partition
 is broken **and** which has no recovery key.
 
@@ -130,10 +136,10 @@ rewritten.  You need:
 
 1. A `flash.sh` run with `GPT_RECOVERY=1` in the device profile (all nine
    boards above ship it that way).
-2. `aboot.mbn` built with `BOOT_FAILOVER_COUNT=3` (and
-   `BOOT_FAILOVER_TARGET_RECOVERY=1` if the failover target should be recovery
-   instead of the default fastboot; MF601 sets this automatically) —
-   `generate_firmware.sh` injects both when it builds the firmware zip.
+2. `aboot.mbn` built with `BOOT_FAILOVER_COUNT=3`; the failover target comes
+   from the selected board node's `lk2nd,failover` property (MF601 uses
+   `"recovery"`, others default to fastboot). `generate_firmware.sh` injects
+   the failover count and generates the control DTB from the board manifests.
 3. `recovery-<board>.img` flashed into `recovery`, and `reboot-edl` **r4 or
    newer** in the running rootfs (that is what provides
    `/etc/rc.d/S99recovery-bootcount`).
@@ -210,3 +216,4 @@ reasoning, and git history (`a43efba`) has the code if it is ever wanted back.
   sticks.
 * [`Docs/POWER_BUTTON.md`](../POWER_BUTTON.md) — power-key behaviour and the
   board reset buttons (including the recovery/EDL mapping per board).
+* [`Docs/MIGRATION_25.12.7-r1_TO_25.12.7-r2.md`](../MIGRATION_25.12.7-r1_TO_25.12.7-r2.md) — upgrading from r1, including the EDL bootloader-update path and stock `sbl1`/`rpm` caveats.

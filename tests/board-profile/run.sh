@@ -277,8 +277,9 @@ else
             # A gate is a board test in the code or a marker in the file.  The
             # compatible-string grep is listed explicitly: it is the gate that
             # works in preinit and in hotplug handlers, where board_name is not
-            # available yet, so boards legitimately use it instead.
-            if ($0 ~ /board_name|board_match|device-tree\/compatible|BOARDS:/) gated = 1
+            # available yet, so boards legitimately use it instead.  Shared
+            # rootfs hooks query the runtime board profile through board-profile.
+            if ($0 ~ /board_name|board_match|board-profile|device-tree\/compatible|BOARDS:/) gated = 1
             else if (first == "") {
                 first = substr($0, 2)
                 if (first ~ /^[ \t]*$/) first = "(blank line)"
@@ -299,30 +300,47 @@ EOF
 fi
 
 section "LCD dashboard colour order defaults"
-lcd_defaults=$(sed 's|/tmp/sysinfo/board_name|"$1"|' \
-    "$ROOT/msm89xx/base-files/etc/uci-defaults/94-lcd-colour-order") || exit 1
-board_file=$(mktemp) || exit 1
+lcd_src="$ROOT/msm89xx/base-files/etc/uci-defaults/94-lcd-colour-order"
+lcd_tmp=$(mktemp -d) || exit 1
+mkdir -p "$lcd_tmp/bin"
+board_file="$lcd_tmp/board_name"
+uci_log="$lcd_tmp/uci.log"
+cat > "$lcd_tmp/bin/uci" <<'LCDC_UCI'
+#!/bin/sh
+printf '%s\n' "$*" >> "$UCI_LOG"
+LCDC_UCI
+cat > "$lcd_tmp/bin/board-profile" <<LCDC_BP
+#!/bin/sh
+BOARD_PROFILE_DB="$ROOT/msm89xx/base-files/usr/share/board-profiles.sh" \
+BOARD_NAME_FILE="$board_file" \
+BOARD_COMPAT_FILE="$lcd_tmp/compat" \
+exec sh "$ROOT/msm89xx/base-files/usr/bin/board-profile" "\$@"
+LCDC_BP
+chmod +x "$lcd_tmp/bin/uci" "$lcd_tmp/bin/board-profile"
 for board in $boards unknown; do
     printf '%s,generic\n' "$board" > "$board_file"
+    : > "$uci_log"
+    UCI_LOG="$uci_log" PATH="$lcd_tmp/bin:$PATH" sh "$lcd_src"
+    rc=$?
+    got="$(cat "$uci_log")"
     case "$board" in
         mf800b-lcd)
             want=$'set lcd-dashboard.main.colour_order=rgb\ncommit lcd-dashboard\nset lcd-dashboard.main.icon_set=modern\ncommit lcd-dashboard'
             label="rgb and modern icon set"
             ;;
-        jz08c-v50)
+        jz08c-v50|mf601stc-v02)
             want=$'set lcd-dashboard.main.colour_order=rgb\ncommit lcd-dashboard'
             label="rgb override, classic icons"
             ;;
         *) want=""; label="no override" ;;
     esac
-    if got=$(sh -c 'uci() { printf "%s\n" "$*"; }
-'"$lcd_defaults" lcd-colour-defaults "$board_file") && [ "$got" = "$want" ]; then
+    if [ "$rc" -eq 0 ] && [ "$got" = "$want" ]; then
         ok "$board: $label"
     else
         bad "$board: expected $label, got ${got:-no UCI writes}"
     fi
 done
-rm -f "$board_file"
+rm -rf "$lcd_tmp"
 
 section "LCD dashboard reset defaults"
 lcd_ctl_src=$ROOT/packages/lcd-dashboard/files/lcd-dashboard-ctl
@@ -354,9 +372,9 @@ if [ -f "$lcd_ctl_src" ]; then
             mf800b-lcd) want_order=rgb; want_icons=modern; label="rgb and modern icons" ;;
             jz08c-v50)  want_order=rgb; want_icons=classic; label="rgb and classic icons" ;;
             mf601stc-v02)
-                want_order=bgr; want_icons=classic; want_layout=status
+                want_order=rgb; want_icons=classic; want_layout=status
                 want_tile1=traffic; want_tile2=wifi; want_tile3=battery; want_tile4=cpu_temp
-                label="bgr, classic, four-row status layout and DATA/WIFI/BATTERY/TEMP tiles"
+                label="rgb, classic, four-row status layout and DATA/WIFI/BATTERY/TEMP tiles"
                 ;;
             missing)    want_order=bgr; want_icons=classic; label="bgr and classic icons (missing board name)" ;;
             *)          want_order=bgr; want_icons=classic; label="bgr and classic icons" ;;
@@ -434,6 +452,7 @@ if [ "$SELF_CHECK" -eq 1 ]; then
 
     accept "compatible-string grep" "$HERE/fixtures/compatible.diff"
     accept "board_name check"       "$HERE/fixtures/gated.diff"
+    accept "board-profile check"    "$HERE/fixtures/board-profile.diff"
     accept "# BOARDS: marker"       "$HERE/fixtures/marker.diff"
 fi
 

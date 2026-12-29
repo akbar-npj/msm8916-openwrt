@@ -2,10 +2,10 @@
 
 Status: **PORT WORKS / SHIPPED IN REBUILT 25.12.7-r1 (2026-12-28)** — board
 bring-up, USB NCM/ACM, Wi-Fi AP, LCD dashboard, modem, battery and cpufreq
-200/400/800 MHz all work. **MF601 requires the unit's own stock `sbl1` and
-`rpm`**: `flash.sh --mode migrate` saves them before repartitioning, writes
-them back, replaces only `tz`/`hyp`/`aboot`, and backs up/restores the radio
-partitions. Latest bench check (2026-12-28): the unit ran 17 h 34 m with
+200/400/800 MHz all work. **Every board, including MF601, keeps the unit's own
+stock `sbl1` and `rpm`**: `flash.sh --mode migrate` saves them before
+repartitioning, writes them back, replaces only `tz`/`hyp`/`aboot`, and backs
+up/restores the radio partitions. Latest bench check (2026-12-28): the unit ran 17 h 34 m with
 `bootstatus=0`, zero panic/Oops/WARNING signatures in the current boot, and
 live `sbl1`/`rpm` hashes matching the saved stock copies; the
 hardware-verified `recovery-mf601stc-v02.img` (`4318bb32…`) is included in the
@@ -786,10 +786,10 @@ key is **GPIO107** (`key-wps`, active-low).
 Holding reset while plugging USB enters EDL only if the bootloader maps it that
 way. Our lk2nd build does:
 
-- **Implemented for MF601STC_V02** (`EDL_KEY_GPIO=34`,
-  `EDL_KEY_ACTIVE_LOW=1` in `generate_firmware.sh` + lk2nd patch 001): lk2nd
-  samples GPIO34 at power-on and, when held, posts both `KEY_VOLUMEUP` and
-  `KEY_VOLUMEDOWN`. `aboot` takes that pair as the `dload mode key sequence`
+- **Implemented for MF601STC_V02** (`boot.key_kind=edl`, `key_gpio=34`,
+  `key_active_low=true` in `msm89xx/boards/mf601stc-v02.json`, emitted into the
+  lk2nd control DTB and sampled at runtime): lk2nd samples GPIO34 at power-on
+  and, when held, posts both `KEY_VOLUMEUP` and `KEY_VOLUMEDOWN`. `aboot` takes that pair as the `dload mode key sequence`
   and calls `reboot_device(EMERGENCY_DLOAD)` → `05c6:9008` EDL. So hold the
   reset button (or short the `RES` pad to ground) while plugging USB.
   The same convention is used by Null-Spectra's
@@ -1014,9 +1014,10 @@ an oops→panic reset.
   (`&bimc`, `&pcnoc`, `&snoc { status = "disabled"; };`) so other boards keep
   their ICC wiring on the shared main config.
 - Restored the missed `packages/wcn36xx-mf601` package (`/etc/modules.d/
-  zz-wcn36xx` with `wcn36xx ra_start_rate=-1`), re-added the shared
-  diffconfig `=m` sound line so `./build.sh guard` passes its diffconfig
-  invariant, and restored `/usr/bin/tr` in the sysupgrade ramfs.
+  zz-wcn36xx` with `wcn36xx ra_start_rate=-1`; removed again in r2 after
+  hardware validation of the default `135`, see 2026-12-29 update below),
+  re-added the shared diffconfig `=m` sound line so `./build.sh guard` passes
+  its diffconfig invariant, and restored `/usr/bin/tr` in the sysupgrade ramfs.
 - Rebuilt image (883 s full kernel rebuild): sysupgrade md5
   **`9da0b4067ecbdee1011c52f3993c6acf`**, boot.img md5
   `9f73ab044e18f5ebcce76fa955df3b00`, DTB 57,254 B with
@@ -1031,7 +1032,8 @@ an oops→panic reset.
 - Recovery (p17) rebuilt with the same ICC-disabled DTB and rescue features:
   `console=tty0` + `panel-mipi-dbi` + panel firmware + backlight, pstore
   mounted at `/sys/fs/pstore` (previous-boot ramoops readable on every board),
-  and `wcn36xx ra_start_rate=-1` for the rescue WiFi AP. The recovery LCD
+  and wcn36xx RA handling for the rescue WiFi AP (default `ra_start_rate=135`
+  as of the 2026-12-29 update below). The recovery LCD
   uses the production three-band renderer with a rescue collector (no
   SIM/cellular fields): AP status + `RECOVERY`, Wi-Fi clients, battery, CPU
   temperature, pstore log count; bottom pages cycle SSID/KEY, IP/SSH+WEB,
@@ -1264,3 +1266,74 @@ Suggested path:
    test the `qcom_bam_dmux` / `wcn36xx` suspects and collect identical
    crash fingerprints across boards; (d) keep bootloader unchanged (user
    decision) unless a later controlled experiment justifies it.
+
+### Update (2026-12-29): MF601-specific `ra_start_rate=-1` workaround removed
+
+r2 shared-rootfs validation re-tested the WCN3620 RA start rate on this MF601
+unit (firmware `WCN v2.0 RadioPhy vUnknown with 19.2MHz XO`, CRM `00110`,
+API 1.5.1.2). `ra_start_rate=135` (the patch-464 default) started the MAC on a
+cold boot (`wcn36xx: ... ra_start_rate override 135`, no `hal_start` error),
+brought `phy0-ap0` up and carried bidirectional Wi-Fi traffic with a USB
+client. `ra_start_rate=-1` and `135` behaved equivalently in a controlled
+A/B throughput check with that client; neither showed a startup failure.
+
+The historical `hal_start response failed err=-5` observation from the
+December bring-up did not reproduce on the r2 stack, so the MF601-only
+`wcn36xx-mf601` package and the recovery `-1` override were removed. Every
+board now uses the shared patch-464 default `135`.
+
+### Update (2026-12-29): kernel cmdline aligned with other boards
+
+With the unit running its stock `sbl1`/`rpm`, MF601 no longer needs a
+board-specific kernel command line. It uses the same shared default as every
+other board:
+
+```
+earlycon console=tty0 console=ttyMSM0,115200 root=/dev/mmcblk0p14 rootfstype=squashfs rootwait
+```
+
+Removed from the MF601 cmdline:
+
+- `ignore_loglevel` — diagnostic console verbosity only (all kernel log levels
+  printed to the LCD/serial console); not a stability fix.
+- `panic=5` + `oops=panic` — crash-capture policy to turn an oops into a warm
+  reset and preserve ramoops; not needed once the crashes stopped.
+- `init_on_alloc=1 init_on_free=1` — heap-zeroing mitigation added while
+  investigating the memory corruption; not a hardware requirement.
+
+`maxcpus=1` was already gone from the r2 cmdline (all CPUs `0-3` are online).
+The shared recovery image retains its rescue-only cmdline defaults. The board
+DTS still carries the separate MF601 hardware deltas and the ICC-provider
+disable/interconnect workaround from patch `889`; this change only aligns the
+kernel command line.
+
+### Update (2026-12-29): LCD dashboard panel colour order and icon states
+
+- **Panel colour order:** the MF601 `panel-mipi-dbi` ST7735S is RGB-wired, not
+  BGR. The software `colour_order=bgr` default swapped red and blue (red
+  `tile_off` states appeared blue). The board profile now exposes
+  `lcd_colour_order=rgb`, used by `94-lcd-colour-order`, the early boot logo,
+  `lcd-dashboard-ctl --reset` and the recovery collector. A one-shot migration
+  (`colour_order_defaults=mf601-rgb`) in `lcd-dashboardd` and
+  `95-lcd-dashboard` updates existing configs even when a config-preserving
+  sysupgrade keeps old uci-defaults whiteouts.
+- **Data/traffic icon:** redrawn as crisp 11x16 masks with solid 3px idle /
+  5px active shafts; both arrows and the speed/DATA label now use full-bright
+  `tile_on` green like the other tiles, with activity shown by arrow weight.
+- **Battery charging:** the charging bolt is drawn in both classic and modern
+  icon sets (new 9x12 crisp cutout mask). The collector marks `charging=1`
+  when the BMS reports Charging/Full **or** a USB power supply is online, so
+  the cable/hold state at the 85 % charge limit is visible.
+- **Wi-Fi:** the AP icon is green whenever the AP is healthy, even with zero
+  clients; the client-count label (`W0` classic, `0` modern) is red at zero
+  clients (and red on an AP error).
+- **VPN:** three states are tracked: `off` (blue), connected `on` (green), and
+  enabled-but-disconnected `down` (red). The collector detects
+  `wg/awg/tun/tap/ovpn/ipsec/tailscale/zt` interfaces (fixed the interface
+  flags check so an UP WireGuard tunnel is recognised) plus WireGuard,
+  AmneziaWG, OpenVPN, Tailscale and ZeroTier enabled/config states.
+- **Battery at 100 % with limit 85 %:** `battery-charge-limit` is active
+  (`charge_enabled=0`, log `cap 100% >= limit 85%: charging stopped`); the pack
+  was already above 85 % when the limit applied, so it is held at 100 % until
+  it drains to the 80 % resume point. The dashboard shows the raw fuel-gauge
+  capacity, not a clamped limit.

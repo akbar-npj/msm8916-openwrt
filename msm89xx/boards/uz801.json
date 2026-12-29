@@ -1,0 +1,53 @@
+{
+  "schema": 1,
+  "alias": "uz801",
+  "device": "yiming-uz801v3",
+  "vendor": "YiMing",
+  "model": "uz801v3",
+  "dts": "msm8916-yiming-uz801v3",
+  "compatibles": [
+    "yiming,uz801-v3"
+  ],
+  "packages": [
+    "msm89xx-scripts",
+    "wpad-basic-wolfssl",
+    "rmtfs",
+    "uci-usb-gadget",
+    "block-mount",
+    "f2fs-tools",
+    "tar",
+    "msm-firmware-dumper",
+    "reboot-edl",
+    "qcom-carrier-autocfg",
+    "464xlat",
+    "kmod-nat46",
+    "diag-efs",
+    "diag-logtool",
+    "msm89xx-firmware-upgrade",
+    "luci-app-update-notify",
+    "luci-app-led-setup"
+  ],
+  "features": [],
+  "notes": [
+    "Some uz801v3 sticks report 7,400,000 sectors from `edl printgpt` (#173);",
+    "the other tables do not fit those and flash.sh refuses rather than",
+    "writing a backup header past the last sector."
+  ],
+  "gpt": {
+    "sectors": 7569408,
+    "recovery": false,
+    "extra_sizes": [
+      7400000
+    ]
+  },
+  "boot": {
+    "key_kind": "edl",
+    "key_gpio": 23,
+    "key_active_low": true,
+    "failover": "fastboot",
+    "keep_stock_sbl1_rpm": true
+  },
+  "autodetect": {
+    "cmdline": "* mdss_mdp.panel=1:dsi:0:qcom,mdss_dsi_jdi_1080p_video"
+  }
+}

@@ -189,6 +189,8 @@ class Fixture:
         executable(self.bin / "uci", FAKE_UCI)
         executable(self.bin / "date", FAKE_DATE)
         executable(self.bin / "sleep", FAKE_SLEEP)
+        executable(self.bin / "board-profile",
+                   "#!/bin/sh\n[ \"$1\" = has ] && [ \"$2\" = lcd ] && exit 0\nexit 1\n")
         executable(self.bin / "timeout", FAKE_TIMEOUT)
         for tool in ("ubus", "jsonfilter", "mmcli", "qmicli", "iw", "ip"):
             executable(self.bin / tool, FAKE_EMPTY)

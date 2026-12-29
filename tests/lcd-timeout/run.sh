@@ -45,6 +45,14 @@ echo "$*" >> "$UCI_LOG"
 exit 0
 EOF
 	chmod +x "$T/bin/uci"
+	cat > "$T/bin/board-profile" <<-EOF
+	#!/bin/sh
+	BOARD_PROFILE_DB="$ROOT/msm89xx/base-files/usr/share/board-profiles.sh" \\
+	BOARD_NAME_FILE="$T/tmp/sysinfo/board_name" \\
+	BOARD_COMPAT_FILE="$T/device-tree-compatible" \\
+	exec sh "$ROOT/msm89xx/base-files/usr/bin/board-profile" "\$@"
+	EOF
+	chmod +x "$T/bin/board-profile"
 	export UCI_LOG="$T/uci.log" PATH="$T/bin:$PATH"
 	# Point the script's absolute paths at the temp root.
 	sed -e "s|/tmp/sysinfo|${T}/tmp/sysinfo|g" \
@@ -91,9 +99,17 @@ assert_eq "no lcd-control writes nothing" "$(wc -l < "$OUT" | tr -d ' ')" "0"
 rm -f "$OUT"
 
 # --- boundary: timeout value is a positive integer (not 0, not negative) ---
-grep -qE "uci set lcd-control\.general\.timeout='[1-9][0-9]*'" "$SRC" \
-	&& ok "timeout is a positive integer" \
-	|| bad "timeout is a positive integer (no match in $SRC)"
+BP="$ROOT/msm89xx/base-files/usr/bin/board-profile"
+BDB="$ROOT/msm89xx/base-files/usr/share/board-profiles.sh"
+TMPB=$(mktemp /tmp/lcd-timeout-board.XXXXXX)
+printf 'mf601stc-v02,generic\n' > "$TMPB"
+timeout_val=$(BOARD_PROFILE_DB="$BDB" BOARD_NAME_FILE="$TMPB" \
+	BOARD_COMPAT_FILE=/nonexistent sh "$BP" get lcd_timeout 2>/dev/null)
+rm -f "$TMPB"
+case "$timeout_val" in
+	''|*[!0-9]*|0) bad "timeout is a positive integer (got '$timeout_val')" ;;
+	*) ok "timeout is a positive integer ($timeout_val)" ;;
+esac
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

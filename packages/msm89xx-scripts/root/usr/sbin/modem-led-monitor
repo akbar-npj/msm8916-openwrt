@@ -62,10 +62,13 @@ MODEM_INITIALIZED=0
 MODEM_INDEX=""
 
 . /lib/functions.sh 2>/dev/null || true
-case "$(board_name 2>/dev/null)" in
-        *hmu05*|*hmuf02v5*) IS_HMU05=1 ;;
-        *) IS_HMU05=0 ;;
-esac
+# board_name/device-tree profile feature: keepalive + watchdog tuning.
+if command -v board-profile >/dev/null 2>&1 &&
+   board-profile has modem_keepalive 2>/dev/null; then
+        IS_HMU05=1
+else
+        IS_HMU05=0
+fi
 
 #
 # The signal pair is a role pair: /etc/config/leds maps 'wan' and 'wan_fault'

@@ -9,6 +9,9 @@
 # Idempotent. Runs at first install (from 91-ufi-voice-asterisk) and from the
 # phone page's Apply button.
 
+# Shared-rootfs runtime gate: the package is installed on every board.
+board-profile has voice 2>/dev/null || exit 0
+
 [ -d /etc/asterisk ] || exit 0
 
 . /lib/functions.sh

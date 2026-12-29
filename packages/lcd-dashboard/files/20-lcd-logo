@@ -7,6 +7,7 @@ START=20
 STOP=90
 
 start() {
+	board-profile has lcd 2>/dev/null || return 0
 	[ -c /dev/fb0 ] || return 0
 
 	# When the dashboard is enabled (the default), S18 lcd-dashboard starts

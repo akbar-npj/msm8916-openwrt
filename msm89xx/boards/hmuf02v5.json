@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "alias": "hmuf02v5",
+  "device": "generic-hmuf02v5",
+  "vendor": "Generic",
+  "model": "HMUF02-V5",
+  "dts": "msm8916-generic-hmuf02v5",
+  "compatibles": [
+    "hmuf02v5,250605v0s",
+    "hmu05,250605v0s"
+  ],
+  "packages": [
+    "msm89xx-scripts",
+    "wpad-basic-wolfssl",
+    "rmtfs",
+    "uci-usb-gadget",
+    "block-mount",
+    "f2fs-tools",
+    "tar",
+    "msm-firmware-dumper",
+    "reboot-edl",
+    "qcom-carrier-autocfg",
+    "qcom-time-daemon",
+    "464xlat",
+    "kmod-nat46",
+    "diag-efs",
+    "diag-logtool",
+    "msm89xx-firmware-upgrade",
+    "luci-app-update-notify",
+    "luci-app-led-setup"
+  ],
+  "features": [
+    "modem_keepalive",
+    "qcom_time",
+    "sim_hotplug"
+  ],
+  "notes": [
+    "Real eMMC confirmed from the stock Android GPT: 0x748000 sectors",
+    "(userdata fills to 0xE8FFBE00 of 0xE9000000). The 7569408 default",
+    "leaves 32 MiB unused and puts the backup GPT header off the disk end.",
+    "Recovery partition enabled for testing on the safe board (EDL push",
+    "button + batteryless, so a bad failover is always recoverable).  The",
+    "button paths are unchanged: power-on -> EDL, 7 s window -> failsafe,",
+    "5 s hold -> factory reset.  Remove this line to go back to 15",
+    "partitions and reclaim ~17 MB of rootfs_data."
+  ],
+  "gpt": {
+    "sectors": 7634944,
+    "recovery": true
+  },
+  "boot": {
+    "key_kind": "edl",
+    "key_gpio": 37,
+    "key_active_low": false,
+    "failover": "fastboot",
+    "keep_stock_sbl1_rpm": true
+  }
+}

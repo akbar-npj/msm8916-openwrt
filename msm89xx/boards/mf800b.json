@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "alias": "mf800b",
+  "device": "generic-mf800b",
+  "vendor": "Generic",
+  "model": "MF800B",
+  "dts": "msm8916-generic-mf800b",
+  "compatibles": [
+    "mf800b,generic"
+  ],
+  "packages": [
+    "msm89xx-scripts",
+    "wpad-basic-wolfssl",
+    "rmtfs",
+    "uci-usb-gadget",
+    "block-mount",
+    "f2fs-tools",
+    "tar",
+    "msm-firmware-dumper",
+    "reboot-edl",
+    "qcom-carrier-autocfg",
+    "464xlat",
+    "kmod-nat46",
+    "diag-efs",
+    "diag-logtool",
+    "msm89xx-firmware-upgrade",
+    "luci-app-update-notify",
+    "luci-app-led-setup",
+    "luci-app-battery"
+  ],
+  "features": [
+    "battery"
+  ],
+  "notes": [
+    "Slightly larger eMMC than the sticks (cat /sys/block/mmcblk0/size).",
+    "No EDL push-button: needs the recovery + misc partitions."
+  ],
+  "gpt": {
+    "sectors": 7634944,
+    "recovery": true
+  },
+  "boot": {
+    "key_kind": "edl",
+    "key_gpio": 102,
+    "key_active_low": true,
+    "failover": "fastboot",
+    "keep_stock_sbl1_rpm": true
+  }
+}

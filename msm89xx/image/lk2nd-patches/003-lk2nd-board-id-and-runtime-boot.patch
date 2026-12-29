@@ -1,0 +1,534 @@
+diff --git a/Documentation/boot.md b/Documentation/boot.md
+index 4e32fc4..b863537 100644
+--- a/Documentation/boot.md
++++ b/Documentation/boot.md
+@@ -43,6 +43,21 @@ Following commands are supported:
+ > only commands listed above are considered and lk2nd will always boot the
+ > "default" label.
+ 
++### Persistent board selection
++
++If the ext2 filesystem also contains `/extlinux/board-id`, lk2nd reads the
++single line in that file before matching the bundled control device tree.
++The line is a device compatible string from the control device tree (for
++example `mf601stc-v02,generic`).  This is useful for devices that share the
++same cmdline or panel and therefore cannot be distinguished reliably from
++the previous bootloader.  If the string does not match any device node,
++lk2nd falls back to the usual automatic device matching.
++
++A device node may also provide `lk2nd,cmdline` to select board-specific
++kernel arguments when booting via extlinux.conf, replacing the label's
++`append` line.  This allows one extlinux configuration to boot the same
++kernel with different board options.
++
+ ### Example extlinux.conf
+ 
+ The example below shows a "correct" extlinux.conf that includes additional
+diff --git a/Documentation/dt-bindings.md b/Documentation/dt-bindings.md
+index a677ea4..07a24b5 100644
+--- a/Documentation/dt-bindings.md
++++ b/Documentation/dt-bindings.md
+@@ -161,6 +161,27 @@ panels. The panel is determined by a range of values.
+ 	};
+ ```
+ 
++### Boot options
++
++Optional properties select board-specific boot behaviour:
++
++```
++	lk2nd,cmdline = "console=ttyMSM0,115200";
++	lk2nd,boot-key = "recovery";
++	lk2nd,boot-key-gpios = <&tlmm 102 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;
++	lk2nd,failover = "recovery";
++```
++
++`lk2nd,cmdline` selects the kernel command line when booting from
++extlinux.conf (overriding the extlinux `append` line).  `lk2nd,boot-key` is
++checked at power-on and can be `"recovery"`
++(posts Volume Up, which aboot uses to boot the recovery partition) or `"edl"`
++(posts Volume Up + Volume Down to enter Emergency Download mode).  The GPIO
++format follows the `gpio-keys` binding with active-low and pull-up flags.
++`lk2nd,failover` selects the boot-failover target after repeated failed
++boots; the default is `"fastboot"` and `"recovery"` selects the recovery
++partition.
++
+ ### msm-id override
+ 
+ For some devices it may be needed to let lk2nd know what msm- and
+diff --git a/app/aboot/aboot.c b/app/aboot/aboot.c
+index b6ae701..69ab9ad 100644
+--- a/app/aboot/aboot.c
++++ b/app/aboot/aboot.c
+@@ -1507,9 +1507,9 @@ static void verify_signed_bootimg(uint32_t bootimg_addr, uint32_t bootimg_size)
+  * tail of the partition is unused).
+  *
+  * aboot increments the counter on every normal boot attempt and boots the
+- * configured failover target once it reaches BOOT_FAILOVER_COUNT: recovery
+- * when BOOT_FAILOVER_TARGET_RECOVERY is defined (MF601, verified recovery
+- * image), otherwise fastboot (default). OpenWrt clears the cookie once the
++ * configured failover target once it reaches BOOT_FAILOVER_COUNT. The target
++ * comes from the selected lk2nd device node ("recovery" or default fastboot).
++ * OpenWrt clears the cookie once the
+  * system is up (S99recovery-bootcount), so a healthy system resets it on
+  * every boot and never trips the failover. This is the automatic rescue
+  * path for a board whose boot partition is broken and which has no
+@@ -5756,21 +5756,22 @@ void aboot_init(const struct app_descriptor *app)
+ #if defined(BOOT_FAILOVER_COUNT) && BOOT_FAILOVER_COUNT > 0
+ 	/* Boot-failover: count consecutive boots that never reach userspace
+ 	 * (OpenWrt clears the counter in S99recovery-bootcount once the
+-	 * system is up). After BOOT_FAILOVER_COUNT attempts, boot recovery
+-	 * when BOOT_FAILOVER_TARGET_RECOVERY is defined (MF601: verified
+-	 * recovery image), otherwise fastboot (default for boards without a
+-	 * verified recovery image). This is the automatic rescue path for a
+-	 * board whose boot partition is broken and which has no dedicated
+-	 * key. Runs before the reboot-reason check so an explicit reboot
+-	 * into recovery is never counted. */
++	 * system is up). After BOOT_FAILOVER_COUNT attempts, boot the target
++	 * configured on the selected lk2nd device node: recovery for boards
++	 * with a verified recovery image, fastboot otherwise. This is the
++	 * automatic rescue path for a board whose boot partition is broken and
++	 * which has no dedicated key. Runs before the reboot-reason check so an
++	 * explicit reboot into recovery is never counted. */
+ 	if (!boot_into_recovery && !boot_into_fastboot)
+ 	{
+-		if (boot_failover_check())
+-#if defined(BOOT_FAILOVER_TARGET_RECOVERY) && BOOT_FAILOVER_TARGET_RECOVERY
+-			boot_into_recovery = 1;
+-#else
+-			boot_into_fastboot = 1;
++		if (boot_failover_check()) {
++#if WITH_LK2ND_DEVICE
++			if (lk2nd_device_failover_to_recovery())
++				boot_into_recovery = 1;
++			else
+ #endif
++				boot_into_fastboot = 1;
++		}
+ 	}
+ #endif
+ 
+diff --git a/lk2nd/boot/boot.c b/lk2nd/boot/boot.c
+index 7f37c61..27e217a 100644
+--- a/lk2nd/boot/boot.c
++++ b/lk2nd/boot/boot.c
+@@ -6,6 +6,7 @@
+ #include <lib/fs.h>
+ #include <list.h>
+ #include <stdlib.h>
++#include <string.h>
+ #include <target.h>
+ 
+ #include <lk2nd/boot.h>
+@@ -17,6 +18,96 @@
+ #define LK2ND_BOOT_MIN_SIZE (16 * 1024 * 1024)
+ #endif
+ 
++
++#define LK2ND_BOARD_ID_MAX 128
++
++static bool lk2nd_skip_booting_bdev(bdev_t *bdev)
++{
++	/* Skip top level block devices. */
++	if (!bdev->is_leaf)
++		return true;
++
++	/*
++	 * Skip partitions that are too small to have a boot fs on.
++	 *
++	 * 'boot' partition is explicitly allowed to have a small fs on it
++	 * in case one installs next stage bootloader package (i.e. u-boot)
++	 * there but still wants to make use of lk2nd's device database.
++	 */
++	if (bdev->size < LK2ND_BOOT_MIN_SIZE &&
++	    !(bdev->label && !strncmp(bdev->label, "boot", strlen("boot"))))
++		return true;
++
++	return false;
++}
++
++/**
++ * lk2nd_boot_read_board_id() - Read /extlinux/board-id from an ext2 partition
++ *
++ * Returns a newly allocated board compatible string, or NULL if no board-id
++ * file is present.  The caller owns the returned buffer.
++ */
++char *lk2nd_boot_read_board_id(void)
++{
++	struct bdev_struct *bdevs = bio_get_bdevs();
++	char mountpoint[16];
++	bdev_t *bdev;
++	char *result = NULL;
++
++	lk2nd_bdev_init();
++
++	list_for_every_entry(&bdevs->list, bdev, bdev_t, node) {
++		char path[64];
++		struct file_stat stat;
++		struct filehandle *fileh;
++		char *buf, *start, *end;
++		ssize_t n;
++		int ret;
++
++		if (lk2nd_skip_booting_bdev(bdev))
++			continue;
++
++		snprintf(mountpoint, sizeof(mountpoint), "/%s", bdev->name);
++		ret = fs_mount(mountpoint, "ext2", bdev->name);
++		if (ret < 0)
++			continue;
++
++		snprintf(path, sizeof(path), "%s/extlinux/board-id", mountpoint);
++		ret = fs_open_file(path, &fileh);
++		if (ret >= 0) {
++			if (!fs_stat_file(fileh, &stat) &&
++			    stat.size > 0 && stat.size < LK2ND_BOARD_ID_MAX) {
++				buf = malloc(stat.size + 1);
++				if (buf) {
++					n = fs_read_file(fileh, buf, 0, stat.size);
++					if (n > 0) {
++						buf[n] = '\0';
++						start = buf;
++						while (*start == ' ' || *start == '\t' ||
++						       *start == '\r' || *start == '\n')
++							start++;
++						end = start + strlen(start);
++						while (end > start &&
++						       (end[-1] == ' ' || end[-1] == '\t' ||
++							end[-1] == '\r' || end[-1] == '\n'))
++							*--end = '\0';
++						if (*start)
++							result = strdup(start);
++					}
++					free(buf);
++				}
++			}
++			fs_close_file(fileh);
++		}
++
++		fs_unmount(mountpoint);
++		if (result)
++			return result;
++	}
++
++	return NULL;
++}
++
+ /**
+  * lk2nd_scan_devices() - Scan filesystems and try to boot
+  */
+@@ -30,20 +121,7 @@ static void lk2nd_scan_devices(void)
+ 	dprintf(INFO, "boot: Trying to boot from the file system...\n");
+ 
+ 	list_for_every_entry(&bdevs->list, bdev, bdev_t, node) {
+-
+-		/* Skip top level block devices. */
+-		if (!bdev->is_leaf)
+-			continue;
+-
+-		/*
+-		 * Skip partitions that are too small to have a boot fs on.
+-		 *
+-		 * 'boot' partition is explicitly allowed to have a small fs on it
+-		 * in case one installs next stage bootloader package (i.e. u-boot)
+-		 * there but still wants to make use of lk2nd's device database.
+-		 */
+-		if (bdev->size < LK2ND_BOOT_MIN_SIZE &&
+-		    !(bdev->label && !strncmp(bdev->label, "boot", strlen("boot"))))
++		if (lk2nd_skip_booting_bdev(bdev))
+ 			continue;
+ 
+ 		snprintf(mountpoint, sizeof(mountpoint), "/%s", bdev->name);
+diff --git a/lk2nd/boot/extlinux.c b/lk2nd/boot/extlinux.c
+index 5bcf607..5cd1253 100644
+--- a/lk2nd/boot/extlinux.c
++++ b/lk2nd/boot/extlinux.c
+@@ -544,8 +544,13 @@ static void lk2nd_boot_label(struct label *label)
+ 	unsigned int kernel_size, ramdisk_size = 0;
+ 	struct load_addrs addrs;
+ 	void *kernel_scratch;
++	const char *cmdline = label->cmdline;
++	const char *board_cmdline = lk2nd_device_get_cmdline();
+ 	int ret, i = 0;
+ 
++	if (board_cmdline && board_cmdline[0])
++		cmdline = board_cmdline;
++
+ 	dprintf(INFO, "Trying to boot '%s'\n", label->name);
+ 
+ 	if (label->initramfs) {
+@@ -651,7 +656,7 @@ static void lk2nd_boot_label(struct label *label)
+ 
+ 	boot_linux(addrs.kernel,
+ 		   addrs.tags,
+-		   label->cmdline,
++		   cmdline,
+ 		   board_machtype(),
+ 		   addrs.ramdisk, ramdisk_size,
+ 		   0);
+diff --git a/lk2nd/device/device.c b/lk2nd/device/device.c
+index 9e30948..08b10c5 100644
+--- a/lk2nd/device/device.c
++++ b/lk2nd/device/device.c
+@@ -7,6 +7,7 @@
+ #include <string.h>
+ 
+ #include <libfdt.h>
++#include <lk2nd/boot.h>
+ #include <lk2nd/device.h>
+ #include <lk2nd/init.h>
+ #include <lk2nd/panel.h>
+@@ -33,6 +34,16 @@ uint32_t lk2nd_device_get_sd_mmc_slot_num(void)
+ 	return lk2nd_dev.sd_mmc_slot_number;
+ }
+ 
++const char *lk2nd_device_get_cmdline(void)
++{
++	return lk2nd_dev.boot_cmdline;
++}
++
++bool lk2nd_device_failover_to_recovery(void)
++{
++	return lk2nd_dev.failover_recovery;
++}
++
+ static int find_device_node(const void *dtb)
+ {
+ 	int lk2nd_node, node, ret;
+@@ -110,11 +121,20 @@ static void parse_dtb(const void *dtb)
+ 	const char *val;
+ 
+ 	node = find_device_node(dtb);
++	if (node < 0 && lk2nd_dev.compatible) {
++		dprintf(CRITICAL, "No device node matches '%s', trying runtime detection\n",
++			lk2nd_dev.compatible);
++		lk2nd_dev.compatible = NULL;
++		lk2nd_dev.board_id_source = "autodetect";
++		node = find_device_node(dtb);
++	}
+ 	if (node < 0) {
+ 		dprintf(CRITICAL, "Failed to find matching lk2nd device node: %d\n", node);
+ 		return;
+ 	}
+ 
++	lk2nd_dev.node = node;
++
+ 	val = fdt_getprop(dtb, node, "compatible", &len);
+ 	if (val && len > 0)
+ 		lk2nd_dev.compatible = strndup(val, len);
+@@ -132,6 +152,18 @@ static void parse_dtb(const void *dtb)
+ 	if (len < 0)
+ 		dprintf(CRITICAL, "Failed to read 'lk2nd,dtb-files': %d\n", len);
+ 
++	val = fdt_getprop(dtb, node, "lk2nd,cmdline", &len);
++	if (val && len > 0)
++		lk2nd_dev.boot_cmdline = strndup(val, len);
++
++	val = fdt_getprop(dtb, node, "lk2nd,boot-key", &len);
++	if (val && len > 0)
++		lk2nd_dev.boot_key = strndup(val, len);
++
++	val = fdt_getprop(dtb, node, "lk2nd,failover", &len);
++	if (val && len > 0 && !strncmp(val, "recovery", len))
++		lk2nd_dev.failover_recovery = true;
++
+ 	val = fdt_getprop(dtb, node, "lk2nd,single-key-navigation", &len);
+ 	if (len >= 0)
+ 		lk2nd_dev.single_key = true;
+@@ -174,6 +206,17 @@ static void lk2nd_device_init(void)
+ #endif
+ 
+ 	dtb = lk2nd_device2nd_init();
++#if WITH_LK2ND_BOOT
++	{
++		char *board_id = lk2nd_boot_read_board_id();
++
++		if (board_id) {
++			dprintf(INFO, "Board ID from extlinux: %s\n", board_id);
++			lk2nd_dev.compatible = board_id;
++			lk2nd_dev.board_id_source = "extlinux";
++		}
++	}
++#endif
+ #ifdef LK2ND_BUNDLE_DTB
+ 	dtb = lk2nd_bundled_dtb;
+ #endif
+@@ -227,5 +270,11 @@ static void lk2nd_device_fastboot_register(void)
+ 		fastboot_publish("lk2nd:battery", lk2nd_dev.battery);
+ 	if (lk2nd_dev.panel.name)
+ 		fastboot_publish("lk2nd:panel", lk2nd_dev.panel.name);
++	if (lk2nd_dev.board_id_source)
++		fastboot_publish("lk2nd:board-id-source", lk2nd_dev.board_id_source);
++	if (lk2nd_dev.boot_key)
++		fastboot_publish("lk2nd:boot-key", lk2nd_dev.boot_key);
++	fastboot_publish("lk2nd:failover",
++		lk2nd_dev.failover_recovery ? "recovery" : "fastboot");
+ }
+ FASTBOOT_INIT(lk2nd_device_fastboot_register);
+diff --git a/lk2nd/device/device.h b/lk2nd/device/device.h
+index de8d5d7..7873a10 100644
+--- a/lk2nd/device/device.h
++++ b/lk2nd/device/device.h
+@@ -25,6 +25,7 @@ struct lk2nd_menu_keys {
+ 
+ struct lk2nd_device {
+ 	const void *dtb;
++	int node;
+ 
+ 	const char *compatible;
+ 	const char *model;
+@@ -35,6 +36,12 @@ struct lk2nd_device {
+ 	struct lk2nd_menu_keys menu_keys;
+ 	uint32_t sd_mmc_slot_number;
+ 
++	/* Board-specific boot options from the selected control DTB node. */
++	const char *boot_cmdline;
++	const char *boot_key;
++	const char *board_id_source;
++	bool failover_recovery;
++
+ 	struct lk2nd_panel panel;
+ 
+ #if WITH_LK2ND_DEVICE_2ND
+diff --git a/lk2nd/device/keys.c b/lk2nd/device/keys.c
+index a36c28a..41157ea 100644
+--- a/lk2nd/device/keys.c
++++ b/lk2nd/device/keys.c
+@@ -13,7 +13,6 @@
+ 
+ #include <lk2nd/device/keys.h>
+ #include <lk2nd/hw/gpio.h>
+-#include <platform/gpio.h>
+ #include <platform/timer.h>
+ #include <lk2nd/init.h>
+ 
+@@ -85,49 +84,31 @@ static void lk2nd_keys_publish(void)
+ 		keys_post_event(published_keys[i],
+ 				lk2nd_keys_pressed(published_keys[i]));
+ 	}
+-#ifdef RECOVERY_KEY_GPIO
+-	/* Board reset button on a TLMM GPIO (selected per board with
+-	 * RECOVERY_KEY_GPIO; e.g. mf800b/mifib-v12 GPIO 102, mf800b-lcd
+-	 * GPIO 23, all active-low).  Held at power-on it is reported as
+-	 * VOLUMEUP so that aboot's stock key handling boots recovery. */
+-	gpio_tlmm_config(RECOVERY_KEY_GPIO, 0, GPIO_INPUT, GPIO_PULL_UP,
+-			 GPIO_2MA, GPIO_ENABLE);
+-
+-	/* Let the TLMM config take effect before sampling.  Without this the
+-	 * first read after the config returns 0, which the active-low test
+-	 * below reports as "pressed" - every boot would land in recovery.
+-	 * The stock target_volume_up() waits for the same reason. */
+-	udelay(10000);
+-
+-#if defined(RECOVERY_KEY_ACTIVE_LOW) && RECOVERY_KEY_ACTIVE_LOW
+-	if (!gpio_status(RECOVERY_KEY_GPIO))
+-#else
+-	if (gpio_status(RECOVERY_KEY_GPIO))
+-#endif
+-	{
+-		dprintf(ALWAYS, "recovery key pressed");
+-		keys_post_event(KEY_VOLUMEUP, 1);
+-	}
+-#endif
+-#ifdef EDL_KEY_GPIO
+-	/* Board button on a TLMM GPIO that enters EDL when held at power-on
+-	 * (mf601stc-v02: reset button = GPIO 34, active low).  aboot enters
+-	 * Emergency Download on VOLUMEUP+VOLUMEDOWN together, so post both. */
+-	gpio_tlmm_config(EDL_KEY_GPIO, 0, GPIO_INPUT, GPIO_PULL_UP,
+-			 GPIO_2MA, GPIO_ENABLE);
+-	udelay(10000);
+-
+-#if defined(EDL_KEY_ACTIVE_LOW) && EDL_KEY_ACTIVE_LOW
+-	if (!gpio_status(EDL_KEY_GPIO))
+-#else
+-	if (gpio_status(EDL_KEY_GPIO))
+-#endif
+-	{
+-		dprintf(ALWAYS, "EDL key pressed");
+-		keys_post_event(KEY_VOLUMEUP, 1);
+-		keys_post_event(KEY_VOLUMEDOWN, 1);
++
++	if (lk2nd_dev.boot_key && lk2nd_dev.dtb) {
++		struct gpiol_desc gpio;
++		int ret;
++
++		ret = gpiol_get(lk2nd_dev.dtb, lk2nd_dev.node,
++				"lk2nd,boot-key", &gpio, GPIOL_FLAGS_IN);
++		if (ret) {
++			dprintf(CRITICAL, "keys: failed to get boot key GPIO: %d\n", ret);
++		} else {
++			/* Let the TLMM configuration settle before sampling. */
++			udelay(10000);
++
++			if (gpiol_is_asserted(gpio)) {
++				if (!strcmp(lk2nd_dev.boot_key, "recovery")) {
++					dprintf(ALWAYS, "recovery key pressed\n");
++					keys_post_event(KEY_VOLUMEUP, 1);
++				} else if (!strcmp(lk2nd_dev.boot_key, "edl")) {
++					dprintf(ALWAYS, "EDL key pressed\n");
++					keys_post_event(KEY_VOLUMEUP, 1);
++					keys_post_event(KEY_VOLUMEDOWN, 1);
++				}
++			}
++		}
+ 	}
+-#endif
+ }
+ LK2ND_INIT(lk2nd_keys_publish);
+ 
+diff --git a/lk2nd/hw/bdev/bdev.c b/lk2nd/hw/bdev/bdev.c
+index b4a8510..731972c 100644
+--- a/lk2nd/hw/bdev/bdev.c
++++ b/lk2nd/hw/bdev/bdev.c
+@@ -2,6 +2,7 @@
+ /* Copyright (c) 2023 Nikita Travkin <nikita@trvn.ru> */
+ 
+ #include <compiler.h>
++#include <stdbool.h>
+ #include <lk2nd/hw/bdev.h>
+ 
+ #include "bdev.h"
+@@ -11,6 +12,13 @@
+  */
+ void lk2nd_bdev_init(void)
+ {
++	static bool initialized;
++
++	if (initialized)
++		return;
++
++	initialized = true;
++
+ 	lk2nd_wrapper_bio_register();
+ 	if (IS_ENABLED(MMC_SDHCI_SUPPORT))
+ 		lk2nd_mmc_sdhci_bio_register();
+diff --git a/lk2nd/include/lk2nd/boot.h b/lk2nd/include/lk2nd/boot.h
+index ef3e935..7f2faf1 100644
+--- a/lk2nd/include/lk2nd/boot.h
++++ b/lk2nd/include/lk2nd/boot.h
+@@ -3,6 +3,7 @@
+ #define LK2ND_BOOT_H
+ 
+ void lk2nd_boot(void);
++char *lk2nd_boot_read_board_id(void);
+ 
+ #endif /* LK2ND_BOOT_H */
+ 
+diff --git a/lk2nd/include/lk2nd/device.h b/lk2nd/include/lk2nd/device.h
+index 4c33986..9d6fb98 100644
+--- a/lk2nd/include/lk2nd/device.h
++++ b/lk2nd/include/lk2nd/device.h
+@@ -13,9 +13,13 @@ void lk2nd_device2nd_copy_atags(void *tags, const char *cmdline,
+ #if WITH_LK2ND_DEVICE
+ const char *const *lk2nd_device_get_dtb_hints(void);
+ uint32_t lk2nd_device_get_sd_mmc_slot_num(void);
++const char *lk2nd_device_get_cmdline(void);
++bool lk2nd_device_failover_to_recovery(void);
+ #else
+ static inline const char *const *lk2nd_device_get_dtb_hints(void) { return NULL; };
+ static inline uint32_t lk2nd_device_get_sd_mmc_slot_num(void) { return 0; };
++static inline const char *lk2nd_device_get_cmdline(void) { return NULL; };
++static inline bool lk2nd_device_failover_to_recovery(void) { return false; };
+ #endif
+ 
+ #endif /* LK2ND_DEVICE_H */

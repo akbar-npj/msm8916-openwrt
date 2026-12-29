@@ -71,10 +71,12 @@ done
 
 log "monitoring $DEV (pwrkey keycode 0x74 / KEY_POWER)"
 
-BOARD=$(cat /tmp/sysinfo/board_name 2>/dev/null)
-BOARD=${BOARD%%,*}
 MF800B_LCD=0
-[ "$BOARD" = "mf800b-lcd" ] && MF800B_LCD=1
+# board_name/device-tree profile feature for held-dependent power actions.
+if command -v board-profile >/dev/null 2>&1 &&
+   board-profile has pwrkey_hold_actions 2>/dev/null; then
+    MF800B_LCD=1
+fi
 
 DOWN=/var/run/pwrkey-monitor.down
 HELD=/var/run/pwrkey-monitor.held

@@ -56,15 +56,21 @@ static_suite() { # static_suite <workflow>
 	step=$(mktemp /tmp/feed-packages-step.XXXXXX)
 	extra_step "$wf" > "$step"
 	assert_eq "extra-package step found" "$(grep -c 'Compile Extra Packages' "$step")" "1"
-	assert_grep "first-board only" '^        if: matrix\.board == needs\.setup\.outputs\.first$' "$step"
+	assert_nogrep "shared build job has no per-board matrix gate" 'matrix\.board|needs\.setup\.outputs\.first' "$step"
 	assert_grep "selects as =m" 'CONFIG_PACKAGE_.*=m' "$step"
 	for name in cups-daemon cups-client ghostscript km1590mf km1590mf-sane km1590mf-escl \
-		lcd-dashboard luci-app-lcd-dashboard luci-app-battery; do
+		lcd-dashboard luci-app-lcd-dashboard luci-app-battery \
+		kmod-amneziawg amneziawg-tools luci-proto-amneziawg \
+		kmod-nft-queue kmod-nft-socket kmod-nft-tproxy kmod-nft-fib \
+		kmod-nfnetlink-queue kmod-nf-conntrack-netlink \
+		kmod-sched-cake; do
 		assert_grep "selects $name" "(^|[^A-Za-z0-9_-])$name([^A-Za-z0-9_-]|$)" "$step"
 	done
-	for name in cups ghostscript km1590mf lcd-dashboard luci-app-lcd-dashboard luci-app-battery; do
+	for name in cups ghostscript km1590mf lcd-dashboard luci-app-lcd-dashboard luci-app-battery \
+		kmod-amneziawg amneziawg-tools luci-proto-amneziawg; do
 		assert_grep "compiles package/msm8916/$name" "package/msm8916/$name/compile" "$step"
 	done
+	assert_grep "compiles the selected kernel modules" 'package/kernel/linux/compile' "$step"
 	idx_line=$(grep -n 'package/index' "$step" | head -1 | cut -d: -f1)
 	last_compile=$(grep -n '/compile' "$step" | tail -1 | cut -d: -f1)
 	if [ -n "$idx_line" ] && [ -n "$last_compile" ] && [ "$idx_line" -gt "$last_compile" ]; then
@@ -72,14 +78,16 @@ static_suite() { # static_suite <workflow>
 	else
 		bad "reindex after the compiles (index $idx_line, last compile $last_compile)"
 	fi
-	build_line=$(grep -n '^[[:space:]]*- name: Build ' "$wf" | head -1 | cut -d: -f1)
+	build_line=$(grep -n '^[[:space:]]*- name: Build shared rootfs' "$wf" | head -1 | cut -d: -f1)
 	extra_line=$(grep -n 'Compile Extra Packages' "$wf" | head -1 | cut -d: -f1)
 	stage_line=$(grep -n 'Stage Package Feed' "$wf" | head -1 | cut -d: -f1)
-	if [ "$build_line" -lt "$extra_line" ] && [ "$extra_line" -lt "$stage_line" ]; then
-		ok "extra packages after the image build, before staging"
+	if [ -n "$build_line" ] && [ "$build_line" -lt "$extra_line" ] && [ "$extra_line" -lt "$stage_line" ]; then
+		ok "extra packages after the shared-rootfs build, before staging"
 	else
-		bad "extra packages after the image build, before staging ($build_line/$extra_line/$stage_line)"
+		bad "extra packages after the shared-rootfs build, before staging ($build_line/$extra_line/$stage_line)"
 	fi
+	assert_grep "release builds the shared-rootfs path" '^        run: \./build\.sh build-all$' "$wf"
+	assert_grep "release uploads the single shared rootfs image" '\*-shared-squashfs-system\.img' "$wf"
 	rm -f "$step"
 	[ "$fail" -eq "$start_fail" ]
 }
@@ -184,7 +192,8 @@ verify_feed() {
 		|| { printf 'no index.json under %s\n' "$stage"; return 1; }
 	# Sidecars: every per-feed index.json/Packages.manifest pair must
 	# agree with the package Makefiles.
-	for name in lcd-dashboard luci-app-lcd-dashboard luci-app-battery uci-usb-gadget; do
+	for name in lcd-dashboard luci-app-lcd-dashboard luci-app-battery uci-usb-gadget \
+		amneziawg-tools luci-proto-amneziawg; do
 		want=$(pkg_version "$name")
 		feed_has_package "$stage" "$name" "$want" \
 			|| { printf '%s: missing or mismatched index/manifest/.apk (want %s)\n' "$name" "$want"; return 1; }
@@ -195,7 +204,8 @@ verify_feed() {
 	done
 	# Each package must be listed at its Makefile version in a signed
 	# index whose directory also holds the matching, real .apk.
-	for name in lcd-dashboard luci-app-lcd-dashboard luci-app-battery uci-usb-gadget; do
+	for name in lcd-dashboard luci-app-lcd-dashboard luci-app-battery uci-usb-gadget \
+		amneziawg-tools luci-proto-amneziawg; do
 		want=$(pkg_version "$name")
 		found=""
 		for adb in $(find "$stage/bin/packages" -type f -name packages.adb 2>/dev/null | sort); do
@@ -239,10 +249,20 @@ feed_has_package() { # feed_has_package <stage> <name> <want-version>
 	return 1
 }
 
+package_suite() {
+	local name
+	for name in kmod-amneziawg amneziawg-tools luci-proto-amneziawg; do
+		[ -f "$ROOT/packages/$name/Makefile" ] \
+			&& ok "package source present: $name" \
+			|| bad "package source present: $name"
+	done
+}
+
 printf '%s\n' "feed-packages"
 
 static_suite "$WF"
 profile_suite
+package_suite
 
 if [ -n "${FEED_STAGE:-}" ]; then
 	if verify_feed "$FEED_STAGE"; then
@@ -295,7 +315,8 @@ PY
 			mkdir -p "$feed"
 			{
 				printf '{\n  "version": 2,\n  "architecture": "aarch64_generic",\n  "packages": {\n'
-				for name in lcd-dashboard luci-app-lcd-dashboard luci-app-battery uci-usb-gadget; do
+				for name in lcd-dashboard luci-app-lcd-dashboard luci-app-battery uci-usb-gadget \
+					amneziawg-tools luci-proto-amneziawg; do
 					if [ "$first" -eq 1 ]; then first=0; else printf ',\n'; fi
 					printf '    "%s": "%s"' "$name" "$(pkg_version "$name")"
 					printf 'Package: %s\nVersion: %s\n\n' "$name" "$(pkg_version "$name")" >> "$feed/Packages.manifest"
@@ -307,7 +328,9 @@ PY
 				"lcd-dashboard:$(pkg_version lcd-dashboard)" \
 				"luci-app-lcd-dashboard:$(pkg_version luci-app-lcd-dashboard)" \
 				"luci-app-battery:$(pkg_version luci-app-battery)" \
-				"uci-usb-gadget:$(pkg_version uci-usb-gadget)"
+				"uci-usb-gadget:$(pkg_version uci-usb-gadget)" \
+				"amneziawg-tools:$(pkg_version amneziawg-tools)" \
+				"luci-proto-amneziawg:$(pkg_version luci-proto-amneziawg)"
 		}
 		dir=$(mktemp -d /tmp/feed-packages-fixture.XXXXXX)
 		fixture "$dir"

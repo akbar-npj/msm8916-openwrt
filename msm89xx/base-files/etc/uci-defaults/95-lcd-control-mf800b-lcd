@@ -1,7 +1,15 @@
 #!/bin/sh
-# BOARDS: mf800b-lcd
-[ "$(cat /tmp/sysinfo/board_name 2>/dev/null)" = "mf800b-lcd,generic" ] && [ "${PKG_UPGRADE:-}" != 1 ] || exit 0
-uci set lcd-control.general.level='1'
-uci set lcd-control.general.timeout='86400'
+# BOARDS: mf800b-lcd - lcd-control defaults come from the board profile runtime.
+# board_name/device-tree resolves the profile; package upgrades replay
+# uci-defaults and must keep the owner's settings.
+[ "${PKG_UPGRADE:-}" = 1 ] && exit 0
+[ "$(board-profile get alias 2>/dev/null)" = "mf800b-lcd" ] || exit 0
+
+level="$(board-profile get lcd_level 2>/dev/null)"
+timeout="$(board-profile get lcd_timeout 2>/dev/null)"
+[ -n "$level" ] && [ -n "$timeout" ] || exit 0
+
+uci set lcd-control.general.level="$level"
+uci set lcd-control.general.timeout="$timeout"
 uci commit lcd-control
 exit 0

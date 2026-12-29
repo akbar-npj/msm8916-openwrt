@@ -7,15 +7,8 @@ boot() {
 }
 
 start() {
-    . /lib/functions.sh
-    local board="$(board_name)"
-    case "$board" in
-        *uf896*)
-            ;;
-        *)
-            return 0
-            ;;
-    esac
+    # BOARDS: uf896 - board_name/device-tree profile feature gates this fix.
+    board-profile has modem_factory_mode_fix 2>/dev/null || return 0
 
     # This board's modem boots into DMS operating mode "factory-test"
     # (RF disabled, no network registration possible) instead of

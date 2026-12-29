@@ -231,8 +231,15 @@ bulleted and scannable; add a `**⚠️ Known issues**` bullet if anything is st
 
 ```sh
 ./build.sh guard                 # live openwrt/ tree matches msm89xx/ + packages/
-./build.sh build mifib-v12       # ~9-11 min, one board
+./build.sh build-all             # shared rootfs + all board boot/sysupgrade images
+# or, for a quick single-board check: ./build.sh build mifib-v12
 ```
+
+`./build.sh build-all` is the release build: one multi-profile OpenWrt
+invocation with the shared package union and one
+`*-shared-squashfs-system.img`. It emits per-board boot/sysupgrade, GPT,
+flasher and firmware artifacts from that same rootfs. Per-board system images
+(`*-squashfs-system.img`) are not generated.
 
 Then verify the artifact, not the source:
 
@@ -241,10 +248,15 @@ I=openwrt/bin/targets/msm89xx/msm8916/*mifib-v12-squashfs-sysupgrade.bin
 mkdir -p /tmp/chk && tar -xf $I -C /tmp/chk
 unsquashfs -d /tmp/chk/root /tmp/chk/sysupgrade-generic-mifib-v12/root
 grep DISTRIB_RELEASE /tmp/chk/root/etc/openwrt_release      # must match version
+# The shared system image must agree with the sysupgrade rootfs:
+S=openwrt/bin/targets/msm89xx/msm8916/*-shared-squashfs-system.img
+unsquashfs -d /tmp/chk/shared "$S" 2>/dev/null
+diff -rq /tmp/chk/root /tmp/chk/shared | head            # shared image also has metadata
 ```
 
-CI owns the full multi-board matrix — build **one** board locally, and use
-`apk add` over the feed to check a package rather than reflashing for it.
+CI owns the full multi-board build — build all locally with `build-all` (or
+**one** board for a quick check), and use `apk add` over the feed to check a
+package rather than reflashing for it.
 
 ## 6. Promote
 
@@ -287,14 +299,18 @@ Inputs (all optional):
 | `release_tag` | derived from `version` | `v25.12.6-r3` |
 | `boards` | empty = all boards | a space-separated list for a targeted fix release |
 
-With `boards` set, only those boards rebuild. Two merges keep the rest of the
-release coherent: `firmware.json` keeps the other boards' entries, and
-`sha256sums` is spliced so their checksum lines survive instead of being
-replaced by a file that only covers the rebuilt boards.
+With `boards` set, only those boards' per-board artifacts are staged (the
+shared rootfs contains the complete package union and is always rebuilt).
+Two merges keep the rest of the release coherent: `firmware.json` keeps the
+other boards' entries, and `sha256sums` is spliced so their checksum lines
+survive instead of being replaced by a file that only covers the rebuilt
+boards.
 
-The pipeline is `setup` → `build` (one runner per board, in parallel) →
-`publish`. Each board builds on its own runner, so wall-clock time is roughly
-one board's build rather than the sum of all of them.
+The pipeline is `setup` → `build` (one job running `./build.sh build-all`
+for the shared rootfs and every board's boot/sysupgrade artifacts) →
+`publish`. One build job avoids duplicating the same rootfs on a per-board
+runner; the release ships one shared `*-shared-squashfs-system.img` instead of
+dozens of per-board system images.
 
 ### A build publishes a TEST release
 
@@ -341,9 +357,7 @@ release (`RECOVERY_SOURCE_TAG` at the top of that step).  They are listed in
 
 The workflow verifies `recovery-mf800b-lcd.img` against the frozen sha256 in
 `msm89xx/recovery/README.md` before checksums are computed, and stops the
-release if the asset is missing, empty or mismatched.  Until the frozen LCD
-image is on the upstream `v25.12.6-r4` release, every release run stops at
-the attach step.
+release if the asset is missing, empty or mismatched.
 
 The hashes and the verified-on dates live in `msm89xx/recovery/README.md`
 § "Shipped (frozen) images" — that table, not the asset, is the record.
@@ -409,7 +423,9 @@ after §7.2, because the feed and `firmware.json` do not move until then.
 
 Check, in order:
 
-1. **The tag is not a draft** and carries all boards (plus `kmods-*.tar.gz`).
+1. **The tag is not a draft** and carries all boards (plus `kmods-*.tar.gz`),
+   exactly one `*-shared-squashfs-system.img`, and no per-board
+   `*-squashfs-system.img` duplicates.
 2. **The manifest agrees with the asset.** `firmware.json` publishes a `sha256`
    per board; it must equal the hash of the uploaded file:
    ```sh
@@ -457,7 +473,8 @@ manifest lands.
 | Upgrade offered but `do_upgrade` refuses | device is below `min_version` (`25.12.6-r1`) | flash manually once; the floor only moves for a genuinely un-flashable jump |
 | Feed 404 after a release | only `releases/<version>` published | the workflow publishes `releases/<base>` too — check both |
 | `gh` says the tag exists | a previous run created it before failing | `--cleanup-tag` on delete, or bump the revision |
-| Local build has old code | `./build.sh kernel` is compile-only and does not install into `root-msm89xx` | use `./build.sh build <board>` |
+| Local build has old code | `./build.sh kernel` is compile-only and does not install into `root-msm89xx` | use `./build.sh build <board>` or `./build.sh build-all` |
+| Old per-board `*-squashfs-system.img` files in `bin/` | earlier per-board build left them | `build-all` removes them and release staging skips non-shared system images |
 | Build log has hundreds of `ERROR:` lines | postinst scripts echoing `ERROR: …` | look for `*** Error N` and a missing `==> Finished in` instead; use `grep -a` (the log contains escape sequences) |
 | `apk upgrade base-files` prints `OK` but the version does not change | the image pins `base-files` in `/etc/apk/world` | `apk add 'base-files=<version>'` (§3.1) |
 | `apk` fails with `kernel-... breaks: world[kernel=...]` | a duplicate `kernel=` line left in the world by an older image | delete the stale line, or `firstboot -y` |
@@ -468,7 +485,8 @@ manifest lands.
 - [ ] `RELEASE_NOTES.md` updated with **only this release's** notes (no older entries, no dangling cross-references)
 - [ ] `PKG_RELEASE` bumped for every package whose files changed
 - [ ] `./build.sh guard` in sync
-- [ ] one board built locally, image `DISTRIB_RELEASE` matches `version`
+- [ ] `./build.sh build-all` succeeds and emits one shared system image
+- [ ] image `DISTRIB_RELEASE` matches `version` (check a shared-rootfs unpack too)
 - [ ] flashed and smoke-tested on the bench
 - [ ] `test` → `staging-main` merged `--no-ff`, `main` fast-forwarded
 - [ ] both branches pushed

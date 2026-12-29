@@ -288,6 +288,46 @@ def test_collector_sources(harness):
     print("ok collector-sources")
 
 
+FAKE_IP_VPN = '''#!/bin/sh
+if [ "$1" = "-brief" ] && [ "$2" = "link" ]; then
+    if [ "$3" = "show" ] && [ "$4" = "dev" ]; then
+        case "$FAKE_VPN_STATE" in
+            on)   echo "$5 UNKNOWN <POINTOPOINT,NOARP,UP,LOWER_UP>" ;;
+            down) echo "$5 DOWN <POINTOPOINT,NOARP>" ;;
+            *)    exit 1 ;;
+        esac
+        exit 0
+    fi
+    if [ -n "$FAKE_VPN_IFACE" ]; then
+        echo "$FAKE_VPN_IFACE UNKNOWN <POINTOPOINT,NOARP,UP,LOWER_UP>"
+    fi
+    exit 0
+fi
+exit 1
+'''
+
+
+def test_collector_vpn(harness):
+    executable(harness.bin / "ip", FAKE_IP_VPN)
+    for iface, state_name, want in (
+            ("", "", "off"),
+            ("wg0", "down", "down"),
+            ("wg0", "on", "on")):
+        env = dict(harness.env, FAKE_VPN_IFACE=iface,
+                   FAKE_VPN_STATE=state_name)
+        result = subprocess.run([str(harness.collector)], env=env,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                timeout=30)
+        assert result.returncode == 0, result.stdout
+        state = {}
+        for line in (harness.run / "state").read_text().splitlines():
+            if "=" in line:
+                key, value = line.split("=", 1)
+                state[key] = value
+        assert state.get("vpn") == want, (iface, state_name, state)
+    print("ok collector-vpn")
+
+
 DAEMON_DATE = '''#!/usr/bin/env python3
 import os
 import pathlib
@@ -347,6 +387,8 @@ def daemon_cadence(base_tmp, name, which, refresh, interval, middle_pages,
     executable(daemon_bin / "uci", FAKE_UCI)
     executable(daemon_bin / "date", DAEMON_DATE)
     executable(daemon_bin / "sleep", DAEMON_SLEEP)
+    executable(daemon_bin / "board-profile",
+               "#!/bin/sh\n[ \"$1\" = has ] && [ \"$2\" = lcd ] && exit 0\nexit 1\n")
     clock = tmp / "clock"
     clock.write_text("0\n")
     frames = tmp / "frames"
@@ -494,6 +536,8 @@ def test_daemon_live_refresh(base_tmp):
     executable(daemon_bin / "uci", FAKE_UCI)
     executable(daemon_bin / "date", DAEMON_DATE)
     executable(daemon_bin / "sleep", LIVE_SLEEP)
+    executable(daemon_bin / "board-profile",
+               "#!/bin/sh\n[ \"$1\" = has ] && [ \"$2\" = lcd ] && exit 0\nexit 1\n")
     board = tmp / "board_name"
     board.write_text("mf800b-lcd,generic\n")
     times = tmp / "times"
@@ -616,6 +660,8 @@ def test_daemon_live_refresh_saved_values(base_tmp):
         executable(daemon_bin / "uci", FAKE_UCI)
         executable(daemon_bin / "date", DAEMON_DATE)
         executable(daemon_bin / "sleep", SAVED_SLEEP)
+        executable(daemon_bin / "board-profile",
+                   "#!/bin/sh\n[ \"$1\" = has ] && [ \"$2\" = lcd ] && exit 0\nexit 1\n")
         board = tmp / "board_name"
         board.write_text("mf800b-lcd,generic\n")
         times = tmp / "times"
@@ -705,6 +751,8 @@ def daemon_rotation_interval(base_tmp, saved, interval):
     executable(daemon_bin / "uci", FAKE_UCI)
     executable(daemon_bin / "date", DAEMON_DATE)
     executable(daemon_bin / "sleep", DAEMON_SLEEP)
+    executable(daemon_bin / "board-profile",
+               "#!/bin/sh\n[ \"$1\" = has ] && [ \"$2\" = lcd ] && exit 0\nexit 1\n")
     first = 100 + interval - 100 % interval
     limit = first + 2 * interval + 1
     frames = tmp / "frames"
@@ -794,6 +842,7 @@ def main():
         test_layout_setting(harness)
         test_rotation_booleans(harness)
         test_collector_sources(harness)
+        test_collector_vpn(harness)
         test_daemon_cadence(tmp)
         test_daemon_live_refresh(tmp)
         test_daemon_live_refresh_saved_values(tmp)

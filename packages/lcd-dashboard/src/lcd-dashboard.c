@@ -95,8 +95,9 @@ static void fb_close(void)
  * issue #77).  Every colour in this file is authored as RRGGBB: UCI values via
  * parse_colour(), the tile colours, and derived dim shades of top_bg.  Convert
  * here, at the single point all pixels pass through, so all of them are fixed.
- * A module that is genuinely RGB-wired (JZ08C V50) sets colour_order=rgb and
- * the value is written through unchanged.
+ * Genuinely RGB-wired panels (JZ08C V50, MF800B-LCD and MF601STC_V02) set
+ * colour_order=rgb via their board profile and the value is written through
+ * unchanged.
  */
 static inline uint32_t rgb_to_panel(uint32_t c)
 {
@@ -544,11 +545,11 @@ static void icon_thermometer(int x, int y, uint32_t c)
 	blit_icon(x, y, &ico_temp, c);
 }
 
-static void icon_arrow(int x, int y, int up, int modern, int active, uint32_t c)
+static void icon_arrow(int x, int y, int up, int active, uint32_t c)
 {
 	const struct lcd_icon *m;
 
-	if (modern && active)
+	if (active)
 		m = up ? &ico_arrow_up_thick : &ico_arrow_down_thick;
 	else
 		m = up ? &ico_arrow_up_thin : &ico_arrow_down_thin;
@@ -997,34 +998,36 @@ int main(int argc, char **argv)
 		} else if (!strcmp(src, "wifi")) {
 			int clients = atoi_safe(S("clients", "0"), 0);
 			int connected = clients > 0;
-			ic = connected ? tile_on : tile_off;
+			int wifi_error = atoi_safe(S("wifi_error", "-1"), -1);
+			uint32_t icon_col, label_col;
+
+			if (wifi_error < 0)
+				wifi_error = strcmp(S("wifi_mode", "AP"), "AP") != 0;
+			/* The AP icon is green whenever the AP is healthy, even with
+			 * zero clients; the client count turns red to show nobody is
+			 * associated (and red on an AP error). */
+			icon_col = wifi_error ? tile_off : tile_on;
+			label_col = (wifi_error || !connected) ? tile_off : tile_on;
 			if (modern_icons) {
-				int wifi_error = atoi_safe(S("wifi_error", "-1"), -1);
-				if (wifi_error < 0)
-					wifi_error = strcmp(S("wifi_mode", "AP"), "AP") != 0;
-				ic = wifi_error ? tile_off : (connected ? tile_on : 0x1e6fe0u);
-				icon_wifi_clients(tx + 5, icon_y, ic, connected, wifi_error);
+				icon_wifi_clients(tx + 5, icon_y, icon_col, connected,
+						  wifi_error);
 				snprintf(label, sizeof(label), "%d", clients);
 			} else {
-				icon_wifi(tx + 9, icon_y, ic);
+				icon_wifi(tx + 9, icon_y, icon_col);
 				snprintf(label, sizeof(label), "W%d", clients);
 			}
+			ic = label_col;
 		} else if (!strcmp(src, "traffic")) {
 			int rx = atoi_safe(S("rx_active", "0"), 0);
 			int tx_ = atoi_safe(S("tx_active", "0"), 0);
 			int speed = atoi_safe(S("speed", "-1"), -1);
-			int up_x = tx + (modern_icons ? 17 : 6);
-			int down_x = tx + (modern_icons ? 7 : 18);
-			uint32_t dim = (top_bg >> 1) & 0x7f7f7f;
-			uint32_t idle = 0x808080u;
-			ic = (rx || tx_) ? tile_on : dim;
-			if (modern_icons) {
-				icon_arrow(up_x, icon_y, 1, 1, rx, rx ? tile_on : idle);
-				icon_arrow(down_x, icon_y, 0, 1, tx_, tx_ ? tile_on : idle);
-			} else {
-				icon_arrow(up_x, icon_y, 1, 0, 0, rx ? tile_on : ic);
-				icon_arrow(down_x, icon_y, 0, 0, 0, tx_ ? tile_on : ic);
-			}
+			int up_x = tx + (modern_icons ? 17 : 4);
+			int down_x = tx + (modern_icons ? 4 : 17);
+			/* Keep the data tile at the same full brightness as the
+			 * other tiles; activity is shown by the thicker arrows. */
+			ic = tile_on;
+			icon_arrow(up_x, icon_y, 1, rx, tile_on);
+			icon_arrow(down_x, icon_y, 0, tx_, tile_on);
 			if (speed >= 0)
 				format_speed(speed, label, sizeof(label));
 			else
@@ -1034,12 +1037,17 @@ int main(int argc, char **argv)
 			pct = atoi_safe(S("battery", "0"), 0);
 			ic = (pct < 20) ? tile_off : tile_on;
 			icon_battery(tx + 9, icon_y, pct, ic);
-			if (modern_icons && charging)
-				icon_bolt(tx + 12, icon_y + 5, top_fg);
+			if (charging)
+				icon_bolt(tx + 12, icon_y + 4, mid_bg);
 			snprintf(label, sizeof(label), "%d%%", pct);
 		} else if (!strcmp(src, "vpn")) {
-			on = !strcmp(S("vpn", "off"), "on");
-			ic = on ? tile_on : tile_off;
+			const char *vpn_state = S("vpn", "off");
+			int vpn_on = !strcmp(vpn_state, "on");
+			int vpn_down = !strcmp(vpn_state, "down");
+
+			on = vpn_on;
+			/* off: idle blue, connected: green, enabled but down: red */
+			ic = vpn_on ? tile_on : (vpn_down ? tile_off : 0x1e6fe0u);
 			if (modern_icons)
 				icon_vpn_shield(tx + 7, icon_y, ic, mid_bg);
 			else
@@ -1117,7 +1125,9 @@ int main(int argc, char **argv)
 
 	/* optional fourth strip (layout=status): VPN / call / SMS summary */
 	if (layout_status) {
-		int vpn_on = !strcmp(S("vpn", "off"), "on");
+		const char *vpn_state = S("vpn", "off");
+		int vpn_on = !strcmp(vpn_state, "on");
+		int vpn_down = !strcmp(vpn_state, "down");
 		int ring = atoi_safe(S("call_active", "0"), 0);
 		int sms_n = atoi_safe(S("sms_unread", "-1"), -1);
 		char sms_val[16];
@@ -1128,7 +1138,7 @@ int main(int argc, char **argv)
 					      : (vpn_on ? "ON" : "OFF");
 		const char *call_val = lang_ru ? (ring ? "ЗВОН" : "НЕТ")
 					       : (ring ? "RING" : "IDLE");
-		uint32_t vpn_col = vpn_on ? tile_on : tile_off;
+		uint32_t vpn_col = vpn_on ? tile_on : (vpn_down ? tile_off : 0x1e6fe0u);
 		uint32_t call_col = ring ? tile_on : top_fg;
 		uint32_t sms_col = sms_n > 0 ? tile_on : top_fg;
 

@@ -36,20 +36,22 @@ Two different downloads exist, and they are not interchangeable:
 - Stock migration: `flash.sh` run in one directory with the full
   matching set for this board, `firmware.zip` (bootloader blobs),
   `*-squashfs-gpt_both0.bin` (GPT), `*-squashfs-boot.img` (boot),
-  `*-squashfs-system.img` (system) and `recovery-mf800b-lcd.img`.
-  The flasher stops before writing anything if any of them is
-  missing or is for a different board.
+  the shared `*-shared-squashfs-system.img` (system) and
+  `recovery-mf800b-lcd.img`.  The flasher stops before writing anything
+  if any of them is missing or is for a different board, unless
+  `--allow-missing-recovery` is passed to `--mode migrate`/`--mode
+  repartition`.
 
-Stock migration is unavailable on `v25.12.7-r1`, checked
-2026-12-28: the release includes the GPT, boot and system images,
-`firmware.zip` and `flash.sh`, but omits only
-`recovery-mf800b-lcd.img` from the required set. Do not substitute a
-sibling file (`recovery-mf800b.img` is a different board) and do not
-run the migration with the recovery step skipped. The OTA manifest
-for the release lists `mf800b-lcd,generic`; that only confirms the
-sysupgrade target, it does not supply a migration or recovery image.
-Verify downloads against the published SHA-256 checksums, and keep
-backups of the original device's stock and radio data private.
+`recovery-mf800b-lcd.img` is the boot-tested frozen image (`a5ca870c…`)
+attached to the release. If you run `flash.sh` from an incomplete local
+directory without it, the flasher refuses by default; passing
+`--allow-missing-recovery` lets migration complete while leaving the recovery
+partition without a working rescue system, and the verified image can be
+flashed later with `--mode bootloader`. Do not substitute a sibling file
+(`recovery-mf800b.img` is a different board). The OTA manifest lists
+`mf800b-lcd,generic`; that only confirms the sysupgrade target. Verify
+downloads against the published SHA-256 checksums, and keep backups of the
+original device's stock and radio data private.
 
 ### Choose the right upgrade or reset
 
@@ -71,10 +73,9 @@ Back up OpenWrt settings before upgrading, and never use
 `sysupgrade -F` to override a board mismatch: a mismatch means the
 wrong file.
 
-Package reinstall is separate from firmware upgrades. The package
-build change has merged, so the LCD and battery packages build into
-the shared feed, but the checked `v25.12.7-r1` feeds still lack the
-three packages.
+Package reinstall is separate from firmware upgrades. From
+`v25.12.7-r2` the shared rootfs includes the LCD and battery packages
+and the shared feed publishes them for on-demand `apk add`.
 
 ### Use it day to day
 
@@ -304,9 +305,6 @@ OpenWrt 25.12.6-r10, kernel 6.12.112):
 
 Open:
 
-- upload of `recovery-mf800b-lcd.img` to the upstream release tag (the asset
-  is staged on the fork release `v25.12.6-r4`; the upstream upload needs
-  maintainer rights)
 - longer term modem stability beyond the 20 minute soak
 
 ## Post-flash user settings

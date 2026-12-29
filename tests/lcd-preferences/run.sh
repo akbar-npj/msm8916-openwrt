@@ -61,6 +61,14 @@ esac
 exit 0
 EOF
 	chmod +x "$T/bin/uci"
+	cat > "$T/bin/board-profile" <<-EOF
+	#!/bin/sh
+	BOARD_PROFILE_DB="$ROOT/msm89xx/base-files/usr/share/board-profiles.sh" \\
+	BOARD_NAME_FILE="$T/tmp/sysinfo/board_name" \\
+	BOARD_COMPAT_FILE="$T/device-tree-compatible" \\
+	exec sh "$ROOT/msm89xx/base-files/usr/bin/board-profile" "\$@"
+	EOF
+	chmod +x "$T/bin/board-profile"
 	export PATH="$T/bin:$PATH"
 	sed -e "s|/tmp/sysinfo|${T}/tmp/sysinfo|g" \
 	    -e "s|/etc/init.d|${T}/etc/init.d|g" "$1" > "$T/script"
@@ -141,7 +149,7 @@ printf '%s\n' "lcd-preferences"
 suite "mf800b-lcd,generic" "rgb/modern/standard/1/86400" "bgr/classic/status/0/60" "mf800b-lcd"
 suite "jz08c-v50,generic" "rgb/classic/standard/8/60" "bgr/modern/status/0/90" "jz08c-v50"
 suite "mf800b,generic" "bgr/classic/standard/8/60" "rgb/modern/status/0/90" "mf800b"
-suite "mf601stc-v02,generic" "bgr/classic/status/8/45" "bgr/modern/compact/0/90" "mf601stc-v02"
+suite "mf601stc-v02,generic" "rgb/classic/status/8/45" "bgr/modern/compact/0/90" "mf601stc-v02"
 
 if [ "$fail" -ne 0 ]; then
 	printf '\n%d passed, %d failed\n' "$pass" "$fail"
@@ -191,9 +199,9 @@ if [ "$SELF_CHECK" -eq 1 ]; then
 		rm -f "$file"
 	}
 	mutant "94-lcd-colour-order guard removed" 94 \
-		's/; \[ "\${PKG_UPGRADE:-}" = 1 \] && exit 0//'
+		's/\[ "\${PKG_UPGRADE:-}" = 1 \] && exit 0//'
 	mutant "95-lcd-control-mf800b-lcd guard removed" 95 \
-		's/ && \[ "\${PKG_UPGRADE:-}" != 1 \]//'
+		's/\[ "\${PKG_UPGRADE:-}" = 1 \] && exit 0//'
 	mutant "95-lcd-control-mf601stc-v02 guard removed" mf601 \
 		's/^\[ "\${PKG_UPGRADE:-}" = 1 \] && exit 0$//'
 fi

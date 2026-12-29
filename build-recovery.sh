@@ -112,23 +112,55 @@ production_image() {
     echo "$REPO_DIR/openwrt/bin/targets/msm89xx/msm8916/msm8916-openwrt-msm89xx-msm8916-$device-squashfs-boot.img"
 }
 
+# True when $1 is an ext2 filesystem image (superblock magic 0xef53 at byte 1080).
+is_extlinux_bootfs() {
+    local magic
+    [ -f "$1" ] || return 1
+    magic="$(dd if="$1" bs=1 skip=1080 count=2 status=none 2>/dev/null |
+             od -An -tx1 | tr -d ' \n')"
+    [ "$magic" = "53ef" ]
+}
+
+# Dump one file from an ext2 bootfs image with debugfs.
+extract_bootfs_file() {  # <image> <path-inside-image> <output-file>
+    local img="$1" path="$2" out="$3"
+    command -v debugfs >/dev/null 2>&1 ||
+        die "debugfs is required to read the extlinux boot image ($img)"
+    rm -f "$out"
+    debugfs -R "dump $path $out" "$img" >/dev/null 2>&1 || return 1
+    [ -s "$out" ]
+}
+
 # Kernel build identity: decompressed size plus the UTS banner.  Modules are
 # built against exactly one kernel build, and the banner is the only trace of
-# that build that survives into a boot image.  Accepts an ANDROID! boot image or
-# a raw Image.
+# that build that survives into a boot image.  Accepts an ext2 extlinux boot
+# image, an ANDROID! boot image or a raw Image.
 kernel_id() {
-    python3 - "$1" <<'PY'
-import re, struct, sys, zlib
+    local img="$1" tmp="" kern="$1" rc=0
+    if is_extlinux_bootfs "$img"; then
+        tmp="$(mktemp)" || die "mktemp failed"
+        if ! extract_bootfs_file "$img" /boot/vmlinuz "$tmp"; then
+            rm -f "$tmp"
+            die "$img: ext2 boot image has no /boot/vmlinuz"
+        fi
+        kern="$tmp"
+    fi
+    python3 - "$kern" <<'PY' || rc=$?
+import gzip, re, struct, sys
 d = open(sys.argv[1], 'rb').read()
 if d[:8] == b'ANDROID!':
     ksize = struct.unpack('<I', d[8:12])[0]
     page = struct.unpack('<I', d[36:40])[0]
-    d = zlib.decompressobj(16 + zlib.MAX_WBITS).decompress(d[page:page + ksize])
+    d = gzip.decompress(d[page:page + ksize])
+elif d[:2] == b'\x1f\x8b':
+    d = gzip.decompress(d)
 m = re.search(rb'Linux version [^\x00]{0,200}', d)
 if not m:
     sys.exit('%s: no UTS banner' % sys.argv[1])
 print(len(d), m.group(0).decode(errors='replace'))
 PY
+    [ -n "$tmp" ] && rm -f "$tmp"
+    return "$rc"
 }
 
 # The kernel the modules in build_dir were built against.
@@ -191,7 +223,8 @@ module_version() {
 # only that directory is copied in.  Anything a previous board left behind is
 # removed first - a mixed tree would silently ship the wrong firmware.
 install_blobs() {
-    local b="$1" src="$RECOVERY_DIR/blobs/$b"
+    local b="$1"
+    local src="$RECOVERY_DIR/blobs/$b"
     [ -d "$src" ] || die "No WiFi blobs for '$b'. Run:
        ./msm89xx/recovery/fetch-device-blobs.sh $b root@<device>"
     msg "Installing '$b' blobs (WCNSS firmware, hostapd, libs) into the initramfs"
@@ -273,34 +306,59 @@ install_dashboard() {
 # timeout and rc.button/power only needs board_name + missing uci for --msg
 # lang (ignored).
 install_power() {
-    local f rel
-    for rel in etc/rc.button/power sbin/pwrkey-monitor usr/sbin/lcd-control; do
+    local f rel mode
+    for rel in etc/rc.button/power sbin/pwrkey-monitor usr/sbin/lcd-control \
+               usr/bin/board-profile usr/share/board-profiles.sh; do
         f="$REPO_DIR/msm89xx/base-files/$rel"
         [ -f "$f" ] || die "missing recovery power script: $f"
         mkdir -p "$(dirname "$IRFS/$rel")"
         cp "$f" "$IRFS/$rel"
-        chmod 755 "$IRFS/$rel"
+        case "$rel" in
+            usr/share/*) chmod 644 "$IRFS/$rel" ;;
+            *) chmod 755 "$IRFS/$rel" ;;
+        esac
     done
-    msg "Installed recovery LCD power scripts (pwrkey-monitor, rc.button/power, lcd-control)"
+    msg "Installed recovery LCD power scripts and board profile database"
 }
 
-# Pack: initramfs -> gzip -> ANDROID! header of the production boot image.
+# Pack: initramfs -> gzip -> ANDROID! recovery image.
 #
-# Done with python rather than mkbootimg because mkbootimg wants a kernel and a
-# ramdisk as separate files; here the kernel is lifted straight out of the
-# production image, which is the only copy guaranteed to match the shipped DTB.
+# On an ext2/extlinux production boot image the kernel comes from
+# /boot/vmlinuz and the board DTB from /dtbs/qcom/<dts>.dtb; the two are
+# recombined as an appended-DTB Android boot image for the recovery partition.
+# Legacy ANDROID! production boot images are still accepted.
 pack_image() {
-    local b="$1" prod="$2" out="$RECOVERY_DIR/$b.img"
+    local b="$1"
+    local prod="$2"
+    local out="$RECOVERY_DIR/$b.img"
+    local tmpdir kernel_file="" dtb_file="" dts=""
+    tmpdir="$(mktemp -d)" || die "mktemp failed"
+
+    if is_extlinux_bootfs "$prod"; then
+        kernel_file="$tmpdir/vmlinuz.gz"
+        dtb_file="$tmpdir/board.dtb"
+        extract_bootfs_file "$prod" /boot/vmlinuz "$kernel_file" ||
+            die "$prod: missing /boot/vmlinuz"
+        dts="$(python3 - "$REPO_DIR/msm89xx/boards/$b.json" <<'PY'
+import json, sys
+print(json.load(open(sys.argv[1], encoding='utf-8'))['dts'])
+PY
+)" || die "cannot read DTS for board $b"
+        extract_bootfs_file "$prod" "/dtbs/qcom/$dts.dtb" "$dtb_file" ||
+            die "$prod: missing /dtbs/qcom/$dts.dtb"
+    fi
+
     msg "Packing $b: production kernel + recovery initramfs"
-    python3 - "$b" "$prod" "$IRFS" "$out" "$RECOVERY_CMDLINE" <<'PY'
+    python3 - "$b" "$prod" "$IRFS" "$out" "$RECOVERY_CMDLINE" \
+        "$kernel_file" "$dtb_file" <<'PY'
 import gzip, os, struct, subprocess, sys
 
-board, prod, irfs, out, cmdline = sys.argv[1:6]
+board, prod, irfs, out, cmdline, kernel_file, dtb_file = sys.argv[1:8]
 
 def fdt_nodes(dtb):
     """Minimal flattened-device-tree walk -> [(path, {prop: bytes})]."""
     if dtb[:4] != b"\xd0\x0d\xfe\xed":
-        sys.exit("DTB magic missing (kernel is not appended-DTB?)")
+        sys.exit("DTB magic missing")
     totalsize, off_struct, off_strings, _ = struct.unpack(">IIII", dtb[4:20])
     dtb = dtb[:totalsize]
     strings = dtb[off_strings:]
@@ -343,25 +401,42 @@ if p.returncode != 0:
     sys.exit("cpio failed: " + p.stderr.decode(errors="replace"))
 ram = gzip.compress(p.stdout, 9, mtime=0)
 
-# --- kernel: lift it out of the production boot image -------------------------
-d = open(prod, "rb").read()
-magic, ksize, kaddr, rsize, raddr, ssize, saddr, tags, page, hver, over = \
-    struct.unpack("<8s10I", d[:48])
-if magic != b"ANDROID!":
-    sys.exit(prod + ": not an ANDROID! boot image")
-if page < 2048 or page & (page - 1):
-    sys.exit(prod + ": bad page size %d" % page)
-kern = d[page:page + ksize]
-if len(kern) != ksize:
-    sys.exit("%s: truncated kernel (%d of %d bytes)" % (prod, len(kern), ksize))
-if kern[:2] != b"\x1f\x8b":
-    sys.exit(prod + ": kernel is not gzip-compressed")
+# --- kernel and DTB -----------------------------------------------------------
+if kernel_file:
+    kern = open(kernel_file, "rb").read()
+    if kern[:2] != b"\x1f\x8b":
+        sys.exit(prod + ": /boot/vmlinuz is not gzip-compressed")
+    dtb = open(dtb_file, "rb").read()
+    page = 2048
+    hdr = bytearray(page)
+    struct.pack_into("<8s10I", hdr, 0, b"ANDROID!",
+                     0, 0x10008000, 0, 0x11000000,
+                     0, 0x10f00000, 0x10000100,
+                     page, 0, 0)
+else:
+    # Legacy ANDROID! production boot image with an appended DTB.
+    d = open(prod, "rb").read()
+    magic, ksize, kaddr, rsize, raddr, ssize, saddr, tags, page, hver, over = \
+        struct.unpack("<8s10I", d[:48])
+    if magic != b"ANDROID!":
+        sys.exit(prod + ": not an ANDROID! or ext2 boot image")
+    if page < 2048 or page & (page - 1):
+        sys.exit(prod + ": bad page size %d" % page)
+    kern = d[page:page + ksize]
+    if len(kern) != ksize:
+        sys.exit("%s: truncated kernel (%d of %d bytes)" % (prod, len(kern), ksize))
+    if kern[:2] != b"\x1f\x8b":
+        sys.exit(prod + ": kernel is not gzip-compressed")
+    o = kern.find(b"\xd0\x0d\xfe\xed")
+    if o < 0:
+        sys.exit(prod + ": no appended DTB found")
+    dtb = kern[o:]
+    hdr = bytearray(d[:page])
 
 # --- recovery invariants in the production DTB --------------------------------
-o = kern.find(b"\xd0\x0d\xfe\xed")
-if o < 0:
-    sys.exit(prod + ": no appended DTB found")
-nodes = fdt_nodes(kern[o:])
+if len(dtb) < 40 or dtb[:4] != b"\xd0\x0d\xfe\xed":
+    sys.exit(prod + ": no valid DTB found")
+nodes = fdt_nodes(dtb)
 props_by_path = dict(nodes)
 if not any(any(c == b"ramoops" for c in (props.get("compatible", b"").split(b"\0")))
            for _, props in nodes):
@@ -375,10 +450,16 @@ if board == "mf601stc-v02":
             sys.exit(prod + ": MF601 ICC provider node %s is not disabled; "
                      "recovery must not probe the QCOM ICC path" % path)
 
+# Recovery still boots from the Android recovery partition, so recombine the
+# gzip kernel with its own board DTB.
+if kernel_file:
+    kern = kern + dtb
+ksize = len(kern)
+
 # --- rebuild the header ------------------------------------------------------
-hdr = bytearray(d[:page])
-struct.pack_into("<I", hdr, 16, len(ram))        # ramdisk_size
-hdr[64:64 + 512] = b"\0" * 512                   # cmdline (production root= goes)
+struct.pack_into("<I", hdr, 8, ksize)         # kernel_size
+struct.pack_into("<I", hdr, 16, len(ram))     # ramdisk_size
+hdr[64:64 + 512] = b"\0" * 512               # cmdline (production root= goes)
 cm = cmdline.encode()
 hdr[64:64 + len(cm)] = cm
 
@@ -393,10 +474,13 @@ with open(tmp, "wb") as f:
     f.write(img)
 os.replace(tmp, out)
 
-print("    kernel   %d bytes (from the production boot image)" % ksize)
+print("    kernel   %d bytes (production kernel + board DTB)" % ksize)
 print("    ramdisk  %d bytes gzip (%d bytes cpio)" % (len(ram), len(p.stdout)))
 print("    image    %d bytes (%.2f MiB)" % (len(img), len(img) / 1048576))
 PY
+    local rc=$?
+    rm -rf "$tmpdir"
+    return "$rc"
 }
 
 COMMAND="${1:-}"

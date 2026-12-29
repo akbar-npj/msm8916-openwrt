@@ -9,6 +9,7 @@ START=94
 STOP=10
 
 start() {
+	board-profile has voice 2>/dev/null || return 0
 	/usr/sbin/ims-profile-setup
 }
 

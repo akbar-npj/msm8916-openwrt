@@ -101,6 +101,14 @@ fixture() {
 	EOF
 	chmod +x "$T/bin/uci"
 
+	printf '%s\n' '#!/bin/sh' \
+		"BOARD_PROFILE_DB=\"$ROOT/msm89xx/base-files/usr/share/board-profiles.sh\" \\" \
+		"BOARD_NAME_FILE=\"$T/tmp/sysinfo/board_name\" \\" \
+		"BOARD_COMPAT_FILE=\"$T/tmp/device-tree-compatible\" \\" \
+		"exec sh \"$ROOT/msm89xx/base-files/usr/bin/board-profile\" \"\$@\"" \
+		> "$T/bin/board-profile"
+	chmod +x "$T/bin/board-profile"
+
 	cat > "$T/usr/sbin/wifi-defaults" <<-'EOF'
 	#!/bin/sh
 	printf 'wifi-defaults\n' >> "$TEST_T/log"
@@ -222,6 +230,14 @@ suite() {
 	run
 	assert_eq "unset LAN address gets default" "$(val network.lan.ipaddr)" "192.168.8.1"
 	assert_eq "unset hostname gets board name" "$(val system.@system[0].hostname)" "hmuf02v5"
+
+	# --- hostname keeps the compatible prefix, including non-alias boards --
+	fixture "$script"
+	printf 'yiming,uz801-v3\n' > "$T/tmp/sysinfo/board_name"
+	printf 'system.@system[0].hostname=OpenWrt\n' >> "$T/uci.db"
+	run
+	assert_eq "uz801 hostname follows compatible prefix" \
+		"$(val system.@system[0].hostname)" "yiming"
 
 	# --- real config_generate writes a CIDR suffix (ipaddr/$prefix) -------
 	# base-files commit d989d9a8ec made config_generate store the LAN address

@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "alias": "mifid",
+  "device": "generic-mifid",
+  "vendor": "Generic",
+  "model": "HM-MIFIB-V18",
+  "dts": "msm8916-generic-mifid",
+  "compatibles": [
+    "mifid,generic"
+  ],
+  "packages": [
+    "msm89xx-scripts",
+    "wpad-basic-wolfssl",
+    "rmtfs",
+    "uci-usb-gadget",
+    "block-mount",
+    "f2fs-tools",
+    "tar",
+    "msm-firmware-dumper",
+    "reboot-edl",
+    "qcom-carrier-autocfg",
+    "464xlat",
+    "kmod-nat46",
+    "diag-efs",
+    "diag-logtool",
+    "msm89xx-firmware-upgrade",
+    "luci-app-update-notify",
+    "luci-app-led-setup",
+    "luci-app-battery",
+    "lcd-dashboard",
+    "luci-app-lcd-dashboard",
+    "kmod-sound-msm8916-voice",
+    "alsa-utils",
+    "ufi-voice",
+    "ufi-voice-asterisk",
+    "qmi-raw",
+    "luci-app-ufi-voice"
+  ],
+  "features": [
+    "battery",
+    "lcd",
+    "qmi_raw",
+    "sim_hotplug",
+    "voice"
+  ],
+  "notes": [
+    "misc + recovery, like the other battery boards (no rescue image yet).",
+    "3-SIM battery MiFi; same 4 GB eMMC as the other boards."
+  ],
+  "gpt": {
+    "sectors": 7634944,
+    "recovery": true
+  },
+  "boot": {
+    "key_kind": "edl",
+    "key_gpio": 102,
+    "key_active_low": true,
+    "failover": "fastboot",
+    "keep_stock_sbl1_rpm": true
+  }
+}

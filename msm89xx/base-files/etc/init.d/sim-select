@@ -16,7 +16,8 @@
 START=20
 
 # Every board installs S20sim-select; exit before touching uci elsewhere.
-grep -q "jz02,generic" /proc/device-tree/compatible 2>/dev/null || exit 0
+# The board_name / device-tree gate is the sim_select profile feature.
+board-profile has sim_select 2>/dev/null || exit 0
 
 start() {
 	local slot L
