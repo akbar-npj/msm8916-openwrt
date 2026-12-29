@@ -4,6 +4,8 @@
 # blanked by lcd-control (nothing to see); collection still runs so a wake is
 # always followed by fresh data.
 
+board-profile has lcd 2>/dev/null || exit 0
+
 RUN=/var/run/lcd-dashboard
 BL=/sys/class/backlight/backlight-lcd/brightness
 COLLECT=/usr/sbin/lcd-dashboard-collect

@@ -56,7 +56,7 @@ static_suite() { # static_suite <workflow>
 	step=$(mktemp /tmp/feed-packages-step.XXXXXX)
 	extra_step "$wf" > "$step"
 	assert_eq "extra-package step found" "$(grep -c 'Compile Extra Packages' "$step")" "1"
-	assert_grep "first-board only" '^        if: matrix\.board == needs\.setup\.outputs\.first$' "$step"
+	assert_nogrep "shared build job has no per-board matrix gate" 'matrix\.board|needs\.setup\.outputs\.first' "$step"
 	assert_grep "selects as =m" 'CONFIG_PACKAGE_.*=m' "$step"
 	for name in cups-daemon cups-client ghostscript km1590mf km1590mf-sane km1590mf-escl \
 		lcd-dashboard luci-app-lcd-dashboard luci-app-battery \
@@ -78,14 +78,16 @@ static_suite() { # static_suite <workflow>
 	else
 		bad "reindex after the compiles (index $idx_line, last compile $last_compile)"
 	fi
-	build_line=$(grep -n '^[[:space:]]*- name: Build ' "$wf" | head -1 | cut -d: -f1)
+	build_line=$(grep -n '^[[:space:]]*- name: Build shared rootfs' "$wf" | head -1 | cut -d: -f1)
 	extra_line=$(grep -n 'Compile Extra Packages' "$wf" | head -1 | cut -d: -f1)
 	stage_line=$(grep -n 'Stage Package Feed' "$wf" | head -1 | cut -d: -f1)
-	if [ "$build_line" -lt "$extra_line" ] && [ "$extra_line" -lt "$stage_line" ]; then
-		ok "extra packages after the image build, before staging"
+	if [ -n "$build_line" ] && [ "$build_line" -lt "$extra_line" ] && [ "$extra_line" -lt "$stage_line" ]; then
+		ok "extra packages after the shared-rootfs build, before staging"
 	else
-		bad "extra packages after the image build, before staging ($build_line/$extra_line/$stage_line)"
+		bad "extra packages after the shared-rootfs build, before staging ($build_line/$extra_line/$stage_line)"
 	fi
+	assert_grep "release builds the shared-rootfs path" '^        run: \./build\.sh build-all$' "$wf"
+	assert_grep "release uploads the single shared rootfs image" '\*-shared-squashfs-system\.img' "$wf"
 	rm -f "$step"
 	[ "$fail" -eq "$start_fail" ]
 }

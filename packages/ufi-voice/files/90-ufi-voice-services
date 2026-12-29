@@ -5,6 +5,10 @@
 # them fight over the modem's requests, the IMS bearer is created and removed
 # in a loop and IMS never registers.
 
+# Shared-rootfs runtime gate: only boards with a voice-capable DTS may enable
+# the IMS/call services.
+board-profile has voice 2>/dev/null || exit 0
+
 if [ -x /etc/init.d/imsdcm ]; then
 	rm -f /etc/rc.d/S96imsdcm
 	/etc/init.d/imsdcm enable

@@ -80,8 +80,8 @@ Triggered by pushing a tag (`v*`) or manually from the Actions page.
 
 ```yaml
 jobs:
-  setup:    # resolve tag / version / feed base + the board matrix
-  build:    # one runner per board, in parallel
+  setup:    # resolve tag / version / feed base + the board list
+  build:    # one runner: shared rootfs + all board boot/sysupgrade artifacts
   publish:  # assemble artifacts, publish the feed, cut the release
 ```
 
@@ -113,23 +113,22 @@ waits rather than being killed by a later dispatch.
 1. Reads `version` (`25.12.6-r4`) and derives `base` by stripping the `-rN` suffix. Devices read
    `releases/<base>`, so that path must be published too.
 2. Resolves the tag: input, else the pushed tag, else `v<version>`.
-3. Turns `boards` into a JSON matrix. Empty means every `diffconfigs/*` entry; an unknown board
-   name fails immediately and lists the valid ones.
+3. Resolves `boards` into a JSON list. Empty means every `diffconfigs/*` entry; an unknown board
+   name fails immediately and lists the valid ones. The list filters staged per-board artifacts
+   for a targeted release; the shared rootfs is always built from the full package union.
 
-### Job `build` — one runner per board
-
-`fail-fast: false`, so one broken board does not cancel the other seven.
+### Job `build` — shared rootfs + all board images
 
 | Step | What it does |
 |---|---|
 | Checkout | `fetch-depth: 0` for tag metadata |
 | Free disk | drops .NET/MySQL/PHP/Android SDK, ~35 GB back |
-| Restore cache | `actions/cache/restore` only — see section 8 |
+| Restore cache | `actions/cache/restore` — see section 8 |
 | Prepare + key | `./build.sh prepare`, then writes `APK_SIGNING_KEY` to `openwrt/private-key.pem` |
-| Build `<board>` | `./build.sh build <board>` |
-| CUPS | first board only — the package feed is target-wide, not per-board |
-| Save cache | first board only |
-| Upload | `board-<name>` artifact, plus `feeds` from the first board |
+| Build shared rootfs | `./build.sh build-all` — one multi-profile build with the shared package union |
+| CUPS | extra feed packages compiled once against the shared rootfs config |
+| Save cache | `actions/cache/save` on a cache miss |
+| Stage + upload | `board-images` artifact (one `*-shared-squashfs-system.img` + per-board boot/sysupgrade/GPT/firmware), plus `feeds` |
 
 The signing key is written **after** `prepare`: a fresh prepare clones the OpenWrt tree and would
 delete a `private-key.pem` placed there beforehand.
@@ -148,9 +147,11 @@ The only job that writes anything public.
 | Feed -> gh-pages | writes `releases/<version>` only — a test build never touches `releases/<base>` |
 | GitHub Release | attaches every image and the checksum file, as a **prerelease** |
 
-**Why the merges matter.** A targeted release (`boards=uf02 uz801`) builds two boards. The manifest
-and the checksum file are shared by all boards, so both are downloaded, edited and re-uploaded rather
-than regenerated — otherwise the other boards would silently disappear from the release metadata.
+**Why the merges matter.** A targeted release (`boards=uf02 uz801`) stages only those boards'
+per-board artifacts (the shared rootfs build still uses all profiles for the package union). The
+manifest and the checksum file are shared by all boards, so both are downloaded, edited and
+re-uploaded rather than regenerated — otherwise the other boards would silently disappear from the
+release metadata.
 
 **Why a test build leaves the shared feed alone.** `releases/<base>` is what every device reads,
 and the feed directory is additive (`keep_files: true`), so a build that published there would add
@@ -177,10 +178,10 @@ image has booted on hardware** — that is the point of the split.
 
 | File | Use |
 |---|---|
-| `*-squashfs-boot.img` | boot image (kernel + DTB) — fastboot / EDL |
-| `*-squashfs-system.img` | read-only SquashFS rootfs — fastboot / EDL |
-| `*-squashfs-sysupgrade.bin` | sysupgrade archive — LuCI or CLI |
-| `*-firmware.zip` | full firmware + partition script — unbricking |
+| `*-squashfs-boot.img` | per-board extlinux bootfs (kernel + all DTBs + board-id) — fastboot / EDL |
+| `*-shared-squashfs-system.img` | one shared read-only SquashFS rootfs (all board packages) — EDL |
+| `*-squashfs-sysupgrade.bin` | per-board sysupgrade archive (bootfs + shared rootfs) — LuCI or CLI |
+| `*-firmware.zip` | bootloader bundle (`aboot`/`hyp`/`tz`) + partition script — EDL |
 | `kmods-msm8916-<version>.tar.gz` | offline copy of the target feed |
 | `recovery-<board>.img` | frozen rescue image, boards with a recovery partition |
 | `sha256sums` | checksums for all of the above |
@@ -520,14 +521,14 @@ Three rules keep this affordable:
 1. **No `${{ github.run_id }}` in the key.** A run-scoped key can never be restored, so every run
    saved a fresh ~2.3 GB copy. Four of those fill the 10 GB budget, entries get evicted, and later
    runs silently fall back to a stale prefix.
-2. **Restore-only in the matrix, save once.** Eight parallel jobs each pushing 2.3 GB would blow the
-   budget in one run. The matrix uses `actions/cache/restore`; only the `first` board job runs
-   `actions/cache/save`.
+2. **Restore then save once.** The shared-rootfs release build runs in one job, so it uses
+   `actions/cache/restore` and calls `actions/cache/save` once on a cache miss.
 3. **The hash input must exist.** An earlier key hashed `diffconfigs/hmu05`, a board that no longer
    exists — `hashFiles` silently returns an empty hash for a missing path, so the key was constant.
 
 Cold cache is about 75 minutes for a full release. Warm, the toolchain and `dl/` restore in a couple
-of minutes and the boards build in parallel, so wall-clock is roughly one board's build.
+of minutes and the single shared-rootfs build emits every board's images, so wall-clock is roughly
+one full build.
 
 ---
 

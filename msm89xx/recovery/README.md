@@ -323,9 +323,12 @@ frozen and re-attached unchanged to every release by the release workflow
 | `mf800b-lcd` | `mf800b-lcd.img` | 12 177 408 | `a5ca870c4654ced0e5c7d70624e90371a549b3dce25354aaced9a6bcf54514cb` | its own production `boot.img` (2026-12-15 build) | 2026-12-15 — p17 boot; SSH `root@192.168.10.1`, web UI served, reboot back to production; staged on the fork release `v25.12.6-r4`, pending upstream tag upload |
 | `mf601stc-v02` | `mf601stc-v02.img` | 12 752 896 | `4318bb3253e5150b219a50781cee7af3c8ebb7a06f9b6fb2a5cde0bdab572801` | its own production `boot.img` (25.12.7-r1 build, 2026-12-26) | 2026-12-27 — p17 boot via `reboot-recovery -f`; SSH `192.168.10.1`, web UI (`Reboot to Fastboot`), fb0, **WiFi AP `OpenWrt-Recovery` on wlan0**, `reboot-edl`, fastboot from recovery (`/sbin/reboot-bootloader` + web action) and `fastboot reboot` back to production (`warn=0`) |
 
-`mf800b` and `jz02` also set `GPT_RECOVERY=1` but have **no frozen image
-yet**; those units are not ready to freeze one. `mf601stc-v02` uses the frozen
-recovery image listed above (hardware-verified on 2026-12-27). All boards keep
+`mf800b`, `mf800b-lcd`, `jz02` and `jz08c-v50` set `GPT_RECOVERY=1` but have
+**no frozen image yet**; `mf800b-lcd`'s staged image is still pending a
+hardware-verified upload to the frozen source release. Those units cannot use
+`--mode migrate`/`--mode repartition` from the release alone until a verified
+`recovery-<board>.img` is provided. `mf601stc-v02` uses the frozen recovery
+image listed above (hardware-verified on 2026-12-27). All boards keep
 their unit's stock `sbl1`/`rpm`: `flash.sh --mode migrate` backs them up before
 repartitioning and writes them back; the firmware ZIP supplies only
 `aboot`, `hyp` and `tz`. The release flasher refuses repartitioning without a

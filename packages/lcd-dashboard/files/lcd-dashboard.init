@@ -47,6 +47,9 @@ stop_preinit_daemon() {
 }
 
 start_service() {
+	# The shared rootfs installs lcd-dashboard on every board; only boards
+	# with an LCD profile may start it.
+	board-profile has lcd 2>/dev/null || return 0
 	config_load lcd-dashboard
 	local enabled
 	config_get_bool enabled main enabled 1

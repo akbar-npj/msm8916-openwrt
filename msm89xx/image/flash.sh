@@ -300,6 +300,21 @@ find_image() {
     echo "$file"
 }
 
+# The r2 shared-rootfs release ships one rootfs image for every board
+# (*-shared-squashfs-system.img); older releases and local per-board builds
+# shipped a board-specific *-squashfs-system.img.  Prefer the shared image and
+# keep the per-board name as a compatibility fallback.
+find_rootfs() {
+    local dir="$1" file
+    file=$(find "$dir" -maxdepth 1 -type f -name '*-shared-squashfs-system.img' \
+           2>/dev/null | sort | head -n 1 || true)
+    if [[ -n "${file:-}" ]]; then
+        echo "$file"
+        return 0
+    fi
+    find_image "$dir" "*-squashfs-system.img"
+}
+
 # Work out which board's images to use. Derived from the GPT filenames when
 # --board was not given, so a single-board directory keeps working unchanged.
 resolve_board_token() {
@@ -371,7 +386,7 @@ detect_images_migrate() {
     echo "[*] Detecting OpenWrt images (board: $BOARD_TOKEN)..."
     gpt_path=$(find_image "." "*-squashfs-gpt_both0.bin") || exit 1
     boot_path=$(find_image "." "*-squashfs-boot.img")     || exit 1
-    rootfs_path=$(find_image "." "*-squashfs-system.img") || exit 1
+    rootfs_path=$(find_rootfs ".")                         || exit 1
     recovery_path=$(find_optional_image "." "recovery-${BOARD_TOKEN}.img")
 
     select_gpt
@@ -394,7 +409,7 @@ detect_images_update() {
     resolve_board_token
     echo "[*] Detecting OpenWrt images (board: $BOARD_TOKEN)..."
     boot_path=$(find_image "." "*-squashfs-boot.img")     || exit 1
-    rootfs_path=$(find_image "." "*-squashfs-system.img") || exit 1
+    rootfs_path=$(find_rootfs ".")                         || exit 1
     recovery_path=$(find_optional_image "." "recovery-${BOARD_TOKEN}.img")
 
     echo "[+] Boot:   $(basename "$boot_path")"

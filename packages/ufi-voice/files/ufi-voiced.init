@@ -7,6 +7,7 @@ STOP=10
 USE_PROCD=1
 
 start_service() {
+	board-profile has voice 2>/dev/null || return 0
 	[ "$(uci -q get ufivoice.main.mode)" = "none" ] && return 0
 	if [ "$(uci -q get ufivoice.main.manage_answer)" = "1" ] && [ -x /etc/init.d/mm_auto_answer ]; then
 		/etc/init.d/mm_auto_answer stop 2>/dev/null

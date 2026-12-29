@@ -26,6 +26,7 @@ This guide covers upgrading an existing **25.12.7-r1** installation to
 | Area | r1 | r2 |
 | :--- | :--- | :--- |
 | Boot partition (`p13`) | Android `ANDROID!` boot image | Ext2 filesystem with `/boot/vmlinuz`, `/dtbs/qcom/*.dtb`, `/extlinux/extlinux.conf` and `/extlinux/board-id` |
+| Rootfs (`p14`) | per-board build | one shared rootfs package set for all boards (runtime `board-profile` gates board features) |
 | Bootloader | per-board lk2nd; reset enters recovery on some boards | unified lk2nd with runtime board ID, reset button → EDL on every board that has a reset button |
 | `sbl1`/`rpm` policy | MF601 preserved stock copies; other boards wrote DragonBoard copies | **all boards** preserve the unit's own stock `sbl1`/`rpm`; `firmware.zip` contains only `aboot.mbn`, `hyp.mbn` and `tz.mbn` |
 | Boot failover | per-board targets | unified failover (fastboot by default; recovery on MF601) |
@@ -146,7 +147,9 @@ Wait until the host sees `05c6:9008`.
 ### 2. Run the bootloader update
 
 Run this from the r2 release directory. It must contain the board's
-`flash.sh`, `firmware.zip` and (if available) `recovery-<board>.img`.
+`flash.sh` and `firmware.zip`; `recovery-<board>.img` is used when the release
+ships one. The shared rootfs image is the same file for every board; `flash.sh`
+still selects the board's own boot image, GPT, firmware and recovery assets.
 
 ```sh
 ./msm8916-openwrt-msm89xx-msm8916-generic-<board>-flash.sh \
@@ -269,13 +272,20 @@ board's firmware or another unit's dump.
 | `...-squashfs-sysupgrade.bin` | `sysupgrade` or LuCI | Updates boot + rootfs, keeps settings if requested |
 | `...-flash.sh` | EDL modes | `backup`, `bootloader`, `update`, `repartition`, `migrate` |
 | `...-firmware.zip` | EDL modes | Contains only `aboot.mbn`, `hyp.mbn`, `tz.mbn` in r2 |
-| `...-squashfs-boot.img` | EDL `migrate`/`update` | Ext2 extlinux boot partition image |
-| `...-squashfs-system.img` | EDL `migrate`/`update` | Squashfs rootfs image |
+| `...-squashfs-boot.img` | EDL `migrate`/`update` | Per-board ext2 extlinux boot partition image |
+| `...-shared-squashfs-system.img` | EDL `migrate`/`update` | One shared Squashfs rootfs image for every board |
 | `...-squashfs-gpt*.bin` | EDL `migrate`/`repartition` | GPT for the board/eMMC size |
-| `recovery-<board>.img` | EDL `migrate`/`repartition`/`bootloader` | Recovery partition image |
+| `recovery-<board>.img` | EDL `migrate`/`repartition`/`bootloader` | Recovery partition image (only boards with a frozen verified image) |
 
-**Never** feed `firmware.zip`, `boot.img`, `system.img` or a GPT image to
-`sysupgrade` or LuCI.
+> **Boards with a GPT recovery partition but no frozen `recovery-<board>.img`**
+> (`mf800b`, `mf800b-lcd`, `jz02`, `jz08c-v50`): the release flasher refuses
+> `--mode migrate` and `--mode repartition` before writing anything because it
+> cannot fill the recovery partition. Do not substitute another board's image.
+> Existing OpenWrt installs can still use `sysupgrade` and `--mode update`;
+> `--mode bootloader` updates `aboot`/`hyp`/`tz` and leaves recovery untouched.
+
+**Never** feed `firmware.zip`, `boot.img`, `system.img`/shared rootfs image or
+a GPT image to `sysupgrade` or LuCI.
 
 ---
 

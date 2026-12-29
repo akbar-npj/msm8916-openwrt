@@ -27,16 +27,18 @@ Features a modern **Linux 6.12 mainline kernel**, **ModemManager 1.24**, **Qualc
 
 ## ⬇️ Download Firmware
 
-**Latest production release:** [**OpenWrt 25.12.7-r1**](https://github.com/akbar-npj/msm8916-openwrt/releases/latest) · [All releases](https://github.com/akbar-npj/msm8916-openwrt/releases) · [Release notes](RELEASE_NOTES.md) · [SHA-256 checksums](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/sha256sums)
+**Latest production release:** [**OpenWrt 25.12.7-r2**](https://github.com/akbar-npj/msm8916-openwrt/releases/latest) · [All releases](https://github.com/akbar-npj/msm8916-openwrt/releases) · [Release notes](RELEASE_NOTES.md) · [SHA-256 checksums](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/sha256sums)
 
 Every download link below resolves to the **latest release**, so you do not
 need to scroll through the release page's asset list. Download the **fresh
 install** set for a first-time flash, or the **OpenWrt upgrade** image for
-`sysupgrade` / LuCI. The fresh install set is board specific: for
-`mf800b-lcd` the release is missing only `recovery-mf800b-lcd.img`, so
-stock migration is unavailable on v25.12.7-r1; see the
+`sysupgrade` / LuCI. The fresh install set is board specific: `mf800b-lcd`,
+`mf800b`, `jz02` and `jz08c-v50` have a recovery partition but no frozen
+`recovery-<board>.img` yet, so stock migration is unavailable for them until a
+verified recovery image ships; see the
 [MF800B-LCD owner guide](Docs/Boards/MF800B_LCD.md#identify-your-board-and-download-the-right-file)
-for the complete set. On the current release, *System → Firmware Upgrade* or
+and the [r1 → r2 migration guide](Docs/MIGRATION_25.12.7-r1_TO_25.12.7-r2.md).
+On the current release, *System → Firmware Upgrade* or
 `firmware-upgrade upgrade` can also do the update on-device — see
 [Upgrading from the device](#upgrading-from-the-device).
 
@@ -48,7 +50,7 @@ for the complete set. On the current release, *System → Firmware Upgrade* or
 | `jz08c-v50` | JZ08C V50 | [firmware.zip](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-jz08c-v50-firmware.zip) · [flash.sh](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-jz08c-v50-flash.sh) | [sysupgrade.bin](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-jz08c-v50-squashfs-sysupgrade.bin) |
 | `mf601stc-v02` | MF601STC_V02 (keep stock `sbl1`/`rpm`) | [firmware.zip](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mf601stc-v02-firmware.zip) · [flash.sh](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mf601stc-v02-flash.sh) | [sysupgrade.bin](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mf601stc-v02-squashfs-sysupgrade.bin) |
 | `mf800b` | Generic MF800B | [firmware.zip](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mf800b-firmware.zip) · [flash.sh](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mf800b-flash.sh) | [sysupgrade.bin](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mf800b-squashfs-sysupgrade.bin) |
-| `mf800b-lcd` | [MF800B-LCD](Docs/Boards/MF800B_LCD.md) | [stock migration procedure](Docs/Boards/MF800B_LCD.md#identify-your-board-and-download-the-right-file) (unavailable on v25.12.7-r1) | [sysupgrade.bin](https://github.com/akbar-npj/msm8916-openwrt/releases/download/v25.12.7-r1/msm8916-openwrt-msm89xx-msm8916-generic-mf800b-lcd-squashfs-sysupgrade.bin) |
+| `mf800b-lcd` | [MF800B-LCD](Docs/Boards/MF800B_LCD.md) | [stock migration procedure](Docs/Boards/MF800B_LCD.md#identify-your-board-and-download-the-right-file) (needs a verified `recovery-mf800b-lcd.img`) | [sysupgrade.bin](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mf800b-lcd-squashfs-sysupgrade.bin) |
 | `mifib-v12` | HM-MIFIB-V12 | [firmware.zip](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mifib-v12-firmware.zip) · [flash.sh](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mifib-v12-flash.sh) | [sysupgrade.bin](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mifib-v12-squashfs-sysupgrade.bin) |
 | `mifid` | HM-MIFIB-V18 | [firmware.zip](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mifid-firmware.zip) · [flash.sh](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mifid-flash.sh) | [sysupgrade.bin](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-mifid-squashfs-sysupgrade.bin) |
 | `uf02` | UF02 / UF2 | [firmware.zip](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-uf02-firmware.zip) · [flash.sh](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-uf02-flash.sh) | [sysupgrade.bin](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-uf02-squashfs-sysupgrade.bin) |
@@ -349,7 +351,7 @@ Choice [1/2/3/4]:
 * **Safety Backup**: Backs up all critical device-unique radio/calibration partitions (`fsc`, `fsg`, `modemst1`, `modemst2`, `modem`, `persist`, `sec`) into a local `saved/` directory. Every read is validated; if any backup fails (error, or an empty/short file) the script **aborts before writing anything**, leaving the device untouched.
 * **GPT Repartitioning**: Flashes the OpenWrt partition table (`*-squashfs-gpt_both0.bin`) via raw sector writes (`primary.bin`, `backup_entries.bin`, `backup_header.bin`) to repartition the eMMC safely. Units that shipped with the smaller 7,405,568-sector eMMC get the board's `*-squashfs-gpt-7405568.bin` table instead — the script reads the medium's real size first and never writes a table past its end.
 * **Firmware Extraction & Flashing**: Extracts `aboot.mbn`, `hyp.mbn`, `rpm.mbn`, `sbl1.mbn`, and `tz.mbn` from the board's `*-firmware.zip` and flashes them to the newly repartitioned layout.
-* **OpenWrt Installation**: Flashes the OpenWrt kernel/boot image (`*-squashfs-boot.img`), the rootfs system image (`*-squashfs-system.img`), and wipes `rootfs_data` (fast 2 MiB superblock wipe, reformatted on next boot).
+* **OpenWrt Installation**: Flashes the OpenWrt extlinux boot image (`*-squashfs-boot.img`), the shared rootfs image (`*-shared-squashfs-system.img`, same package set for every board), and wipes `rootfs_data` (fast 2 MiB superblock wipe, reformatted on next boot).
 * **Partition Restoration**: Restores all previously backed-up calibration and radio partitions back to the device.
 * **Automatic Reboot**: Reboots the device straight into OpenWrt (`edl reset`).
 
@@ -386,9 +388,9 @@ Keep configuration? [Y/n]:
 * **Manual EDL alternative** (equivalent to update mode with KEEP):
 
 ```bash
-# Flash kernel boot and rootfs partitions
-edl w boot openwrt/bin/targets/msm89xx/msm8916/openwrt-msm89xx-msm8916-<board>-squashfs-boot.img
-edl w rootfs openwrt/bin/targets/msm89xx/msm8916/openwrt-msm89xx-msm8916-<board>-squashfs-system.img
+# Flash kernel boot and shared rootfs partitions
+edl w boot openwrt/bin/targets/msm89xx/msm8916/msm8916-openwrt-msm89xx-msm8916-generic-<board>-squashfs-boot.img
+edl w rootfs openwrt/bin/targets/msm89xx/msm8916/msm8916-openwrt-msm89xx-msm8916-shared-squashfs-system.img
 
 # Optional: wipe the persistent overlay superblock to start clean on next boot
 # (reformatted automatically on boot). NOTE: `edl e` / `edl ep` do NOT work with
@@ -772,7 +774,7 @@ it are in [`Docs/IPV6_ON_LAN.md`](Docs/IPV6_ON_LAN.md).
 | `p1` / `p3`  | `modem`             | ~64 MB   | VFAT     | Stock Qualcomm modem & WCNSS firmware blobs                          |
 | `p6` / `p24` | `persist`           | ~32 MB   | EXT4     | Factory calibration and Wi-Fi NVRAM (`WCNSS_qcom_wlan_nv.bin`)       |
 | `p13`        | `boot`              | ~32 MB   | Raw      | OpenWrt Linux 6.12 kernel + DTB (`boot.img`)                         |
-| `p14`        | `system` / `rootfs` | ~1.5 GB  | SquashFS | OpenWrt read-only root filesystem (`system.img`)                     |
+| `p14`        | `system` / `rootfs` | ~1.5 GB  | SquashFS | OpenWrt read-only root filesystem (shared image in r2)               |
 | `p15`        | `rootfs_data`       | ~1.5 GB+ | EXT4     | Writable persistent overlay storage (configurations, packages, logs) |
 
 ---

@@ -5,4 +5,5 @@
 # accounts from /etc/config/ufivoice and is idempotent - the LuCI phone page
 # runs the same script after every change, so this hook only has to run it
 # once on a fresh install.
+board-profile has voice 2>/dev/null || exit 0
 exec /usr/sbin/ufi-voice-asterisk-apply

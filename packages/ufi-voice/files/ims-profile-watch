@@ -24,6 +24,8 @@
 #
 # This daemon never restarts the modem itself.
 
+board-profile has voice 2>/dev/null || exit 0
+
 RPROC=${RPROC_STATE:-/sys/class/remoteproc/remoteproc0/state}
 SETUP=${IMS_PROFILE_SETUP:-/usr/sbin/ims-profile-setup}
 QMI=${QMI_DEV:-/dev/wwan0qmi0}

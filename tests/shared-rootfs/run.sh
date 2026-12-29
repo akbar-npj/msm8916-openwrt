@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Hardware-free checks for the r2 shared-rootfs release build and the runtime
+# board gating that makes one rootfs safe for every board.
+#
+#   bash tests/shared-rootfs/run.sh
+
+set -u
+
+ROOT=$(cd "$(dirname "$0")/../.." && pwd)
+pass=0
+fail=0
+ok()  { pass=$((pass + 1)); printf '  ok   %s\n' "$*"; }
+bad() { fail=$((fail + 1)); printf '  FAIL %s\n' "$*"; }
+check() {
+    local label="$1"; shift
+    if "$@"; then ok "$label"; else bad "$label"; fi
+}
+contains() {
+    local pat="$1" file="$2"
+    grep -Fq -- "$pat" "$file"
+}
+not_contains() {
+    local pat="$1" file="$2"
+    ! grep -Fq -- "$pat" "$file"
+}
+
+MK="$ROOT/msm89xx/image/msm8916.mk"
+IMGMK="$ROOT/msm89xx/image/Makefile"
+WF="$ROOT/.github/workflows/build-and-release.yml"
+FLASH="$ROOT/msm89xx/image/flash.sh"
+
+# ---- shared-rootfs image build ---------------------------------------------
+check "multi-profile shared mode disables per-device system images" \
+    contains 'IMAGES := boot.img $(if $(SHARED_ROOTFS),,system.img) sysupgrade.bin' "$IMGMK"
+check "image Makefile builds one shared rootfs target" \
+    contains 'install-images: $(SHARED_ROOTFS_IMAGE)' "$IMGMK"
+check "shared system image has a stable board-neutral name" \
+    contains 'SHARED_ROOTFS_IMAGE := $(BIN_DIR)/$(IMG_PREFIX)-shared-squashfs-system.img' "$MK"
+check "shared image metadata lists every board compatible" \
+    contains 'STICK_SUPPORTED_DEVICES :=' "$MK"
+check "shared metadata uses late-bound STICK_SUPPORTED_DEVICES" \
+    contains '$(SHARED_ROOTFS_IMAGE): SUPPORTED_DEVICES = $(STICK_SUPPORTED_DEVICES)' "$MK"
+
+# ---- flash.sh consumes the shared rootfs -----------------------------------
+check "flash.sh prefers the shared rootfs image" \
+    contains "find_rootfs()" "$FLASH"
+check "flash.sh keeps per-board rootfs fallback" \
+    contains 'find_image "$dir" "*-squashfs-system.img"' "$FLASH"
+check "flash.sh detects shared rootfs in update and migrate" \
+    test "$(grep -c 'rootfs_path=$(find_rootfs "\.")' "$FLASH")" -eq 2
+
+# ---- runtime gating for packages installed on every board ------------------
+check "lcd-dashboard service gates on lcd feature" \
+    contains 'board-profile has lcd' "$ROOT/packages/lcd-dashboard/files/lcd-dashboard.init"
+check "lcd early boot gated by lcd feature" \
+    contains 'board-profile has lcd' "$ROOT/msm89xx/base-files/lib/preinit/06_lcd_early_logo"
+check "battery charge service gates on battery feature" \
+    contains 'board-profile has battery' "$ROOT/packages/luci-app-battery/root/etc/init.d/battery-charge-limit"
+check "battery LED service gates on battery feature" \
+    contains 'board-profile has battery' "$ROOT/packages/luci-app-battery/root/etc/init.d/battery-led-monitor"
+check "battery LuCI controller hides on non-battery boards" \
+    contains 'board-profile has battery' "$ROOT/packages/luci-app-battery/root/usr/lib/lua/luci/controller/battery.lua"
+for f in imsdcm.init ims-profile.init ims-profile-watch.init hfp-ag.init ufi-voiced.init \
+         90-ufi-voice-services 91-ufi-voice-asterisk ufi-voice-asterisk-apply \
+         ims-profile-setup ims-profile-watch hotplug.d/wwan/20-ims-profile; do
+    check "voice gate present in $f" \
+        contains 'board-profile has voice' "$ROOT/packages/ufi-voice/files/$f"
+done
+check "wcn36xx-mf601 is installed via a conditional preinit hook" \
+    contains 'board-profile get alias' "$ROOT/packages/wcn36xx-mf601/files/lib/preinit/90-wcn36xx-mf601"
+check "wcn36xx-mf601 gate targets only mf601stc-v02" \
+    contains 'mf601stc-v02' "$ROOT/packages/wcn36xx-mf601/files/lib/preinit/90-wcn36xx-mf601"
+check "wcn36xx static modules.d file removed" \
+    test ! -e "$ROOT/packages/wcn36xx-mf601/files/etc/modules.d/zz-wcn36xx"
+
+# ---- release pipeline ------------------------------------------------------
+check "release workflow has a single shared-rootfs build job" \
+    not_contains 'matrix:' "$WF"
+check "release calls build-all" \
+    contains 'run: ./build.sh build-all' "$WF"
+check "release stages one shared system image and skips stale per-board ones" \
+    contains 'name.endswith("-squashfs-system.img")' "$WF"
+check "release checksums include the shared rootfs" \
+    contains '*-shared-squashfs-system.img' "$WF"
+check "build.sh build-all is not labelled experimental" \
+    not_contains 'Experimental:' "$ROOT/build.sh"
+
+echo
+printf '%d passed, %d failed\n' "$pass" "$fail"
+[ "$fail" -eq 0 ]

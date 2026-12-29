@@ -141,6 +141,8 @@ jobs:
 
       - name: board-profiles
         run: bash tests/board-profiles/run.sh --self-check
+      - name: shared-rootfs
+        run: bash tests/shared-rootfs/run.sh
 
       - name: lk2nd-fastboot-failover
         run: bash tests/lk2nd-fastboot-failover/run.sh

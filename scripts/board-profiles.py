@@ -553,7 +553,12 @@ def cmd_generate(root):
 def render_device_blocks(manifests):
     out = []
     all_dts = " ".join(manifests[alias]["dts"] for alias in sorted(manifests))
+    all_compatibles = " ".join(
+        c for alias in sorted(manifests)
+        for c in manifests[alias].get("compatibles", [])
+    )
     out.append("STICK_BOOT_DTS := %s\n" % all_dts)
+    out.append("STICK_SUPPORTED_DEVICES := %s\n" % all_compatibles)
     out.append("$(foreach dts,$(STICK_BOOT_DTS),"
                "$(eval $(call Device/Build/dtb,$(dts),$(DTS_DIR)/qcom,$(dts))))\n")
     for alias in sorted(manifests):

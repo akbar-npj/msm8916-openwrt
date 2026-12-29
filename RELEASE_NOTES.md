@@ -1,114 +1,76 @@
 > 📖 **Full build & flashing guide →** <https://github.com/akbar-npj/msm8916-openwrt/wiki/Build-and-Flashing-Reference>
-
-## v25.12.7-r1 (2026-12-28, rebuilt) — built from `main`
-
-> 🔄 **This `r1` release was rebuilt on 2026-12-28** with every fix merged
-> since the first `r1` build (#256, #258, #259, #260) and promoted as the
-> production release. Devices that installed the earlier `r1` build report
-> the same version, so they will not be offered an automatic upgrade —
-> reflash them manually. Devices on `25.12.6-r10` receive this rebuild
-> normally.
 >
-> **MF601STC_V02 (`mf601stc-v02`) bootloader requirement:** keep the unit's own
-> stock `sbl1` and `rpm`. MF601 `flash.sh --mode migrate` saves them before
-> repartitioning, writes them back, replaces only `tz`/`hyp`/`aboot`, and
-> backs up/restores the radio partitions. A hardware-verified
-> `recovery-mf601stc-v02.img` is included; after three failed boots MF601 falls
-> back to recovery, which can reboot to EDL or fastboot.
+> **Upgrading from 25.12.7-r1?** Follow the
+> [r1 → r2 migration guide](Docs/MIGRATION_25.12.7-r1_TO_25.12.7-r2.md).
 
-- 🆕 **OpenWrt 25.12.7 / Linux 6.12.122** — rebases the firmware on OpenWrt
-  25.12.7 with Linux 6.12.122. The newer kernel carries the MGLRU fixes
-  natively, ships mac80211/wcn36xx 6.18.67-r2, updates Qualcomm Venus firmware
-  paths for the current linux-firmware layout, and drops the superseded IPv4/RCU
-  backport. Use the normal firmware-upgrade path and do not mix 25.12.6 kmods
-  with the new kernel ABI.
+## v25.12.7-r2 (2026-12-29) — built from `main`
 
-- 🆕 **New board: MF601STC_V02 (`mf601stc-v02`)** — a THWC MF601 with a 128×128
-  ST7735S SPI LCD and dashboard, WCN3620 Wi-Fi, LTE modem, 3000 mAh battery,
-  USB NCM/ACM, 200/400/800 MHz CPU and a recovery partition. Board-specific
-  work includes disabling the QCOM ICC provider nodes, fixing PM8916 S3 at
-  1.35 V for the LPDDR rails, the panel firmware, `kmod-sound-msm8916-voice`,
-  onboard `qmi-raw`, and reset-button EDL entry. The stock MF601 Android
-  bootloader also supports legacy fastboot unlock (`fastboot oem device-info` /
-  `fastboot oem unlock`; see `Docs/Boards/MF601STC_V02.md` §15.3) — the OpenWrt
-  EDL install path does not require it. Use `flash.sh --mode migrate` so the
-  unit's own stock `sbl1`/`rpm` and radio partitions are preserved.
+> 🔄 **r2 is the shared-rootfs release.** All boards share one SquashFS
+> package set and one `msm8916-openwrt-msm89xx-msm8916-shared-squashfs-system.img`;
+> per-board bootfs/sysupgrade/GPT/flasher/firmware artifacts remain board
+> specific. Board-specific LCD, battery, voice and Wi-Fi options are applied at
+> runtime from the board profile. Normal `sysupgrade` keeps your settings; the
+> unified lk2nd/extlinux bootloader update is a separate EDL step described in
+> the migration guide.
 
-- 🔁 **Clean normal reboots** — the PM8916 PON driver now programs **HARD
-  reset** for a normal Linux restart (matching lk2nd; WARM stays on the
-  EDL/fastboot/recovery paths) and SHUTDOWN for poweroff. This stops live
-  modem/WCNSS state from surviving a warm reset and corrupting the next boot.
+- 📦 **One shared rootfs for every board** — the release build now runs one
+  multi-profile OpenWrt build with the shared package union instead of a
+  separate full rootfs per board. The release attaches one
+  `*-shared-squashfs-system.img` (metadata lists every board compatible) and no
+  longer ships duplicate per-board `*-squashfs-system.img` files. `flash.sh`
+  selects the shared image automatically and still supports per-board system
+  images from older local builds. `./build.sh build-all` is now the release
+  build path.
+- 🧩 **Runtime board gating in the shared image** — shared packages stay inert
+  on boards without the matching feature: LCD services/defaults check
+  `board-profile has lcd`, battery services and the LuCI page check `battery`,
+  the voice/IMS/Asterisk services and hotplug check `voice`, and
+  `wcn36xx-mf601` applies its module option from a preinit hook only on
+  `mf601stc-v02` (other boards keep the patch-464 135 default). Stock
+  `qcom-time-daemon` keeps its board-name init gate.
+- 🧱 **Extlinux boot partition + unified lk2nd** — `p13` is now a 16 MiB ext2
+  boot filesystem with the kernel, all board DTBs, `extlinux.conf`,
+  `/extlinux/board-id` and a legacy DTB alias for migration from the previous
+  per-board lk2nd. The unified lk2nd reads `board-id` at boot (with automatic
+  match fallback), selects the board's DTB and gets its kernel cmdline,
+  recovery/EDL key GPIO and failover target from the generated control DTB.
+  The r1 per-board lk2nd can still boot an r2 sysupgrade image through the
+  compatibility entry.
+- 🔐 **Stock `sbl1`/`rpm` preserved on every board** — `flash.sh --mode migrate`
+  now backs up and restores each unit's own stock `sbl1`/`rpm`; `firmware.zip`
+  carries only `aboot.mbn`, `hyp.mbn` and `tz.mbn`. Existing OpenWrt installs
+  can use the new `flash.sh --mode bootloader`, which updates
+  `aboot`/`hyp`/`tz` and recovery only and never writes `sbl1`/`rpm`, GPT,
+  boot, rootfs, overlay or misc. It warns read-only if the unit still carries
+  the DragonBoard images from older r1 migrations. See the
+  [migration guide](Docs/MIGRATION_25.12.7-r1_TO_25.12.7-r2.md).
+- 🔁 **Reset button enters EDL on every board with a software-visible reset** —
+  the runtime boot-key mapping covers GPIO23/34/35/37/102 groups per board
+  manifest; `jz02` has no software-visible reset button and continues to use
+  `reboot-edl` or fastboot. Unified failover defaults to fastboot with recovery
+  target on MF601.
+- 📞 **MF601 voice stack and optional AmneziaWG feed** — r2 includes the MF601
+  `ufi-voice`/Asterisk voice stack (PR #285) and the optional AmneziaWG feed
+  packages `kmod-amneziawg`, `amneziawg-tools` and `luci-proto-amneziawg`
+  (issue #286; install with `apk add` from the feed).
+- 🧰 **Validation** — shared-rootfs `build-all` verified all 14 boards emit one
+  shared system image plus per-board boot/sysupgrade/GPT/firmware artifacts.
+  Extlinux/unified-lk2nd/stock-bootloader paths were hardware-validated on
+  MF601STC_V02 and HM-MIFIB-V12 (see `Docs/BOARD_PROFILES.md`).
 
-- 🔋 **Adaptive charge-current limiting** — battery boards now start at
-  450 mA on PC USB and 900 mA on a charger, stepping down by 90 mA (to a
-  360 mA floor) on VBUS sag, die overheating or VBAT over-voltage, while
-  keeping the 85 %/80 % charge hold. Includes a new `adaptive` UCI switch and
-  `battery-ctl` status/control; default on.
+**⚠️ Known limitations in r2**
 
-- 🖥️ **LCD boot, dashboard and recovery** — `panel-mipi-dbi` loads as a
-  boot-stage module (~2.4 s), the boot logo is painted in preinit before the
-  failsafe wait, and the dashboard daemon starts before procd (~5.4–5.9 s
-  first frame) with a clean handover. `lcd-control` self-heals,
-  `pwrkey-monitor` prevents duplicate instances and redundant press events,
-  and shutdown/reboot shows the dashboard message. Recovery gains the LCD
-  dashboard (AP/battery/temperature/pstore/client pages, 45 s idle blank and
-  power-button behavior on MF601), mounts pstore, clears the lk2nd failover
-  cookie and gets universal ramoops on `uf02`/`uz801`.
-
-- 🔁 **Recovery failover and fastboot** — after three failed boots MF601 now
-  boots its verified recovery partition (`BOOT_FAILOVER_TARGET_RECOVERY=1`);
-  other boards keep the fastboot default and can override with
-  `BOOT_FAILOVER_TARGET=recovery|fastboot`. Recovery images expose a
-  **Reboot to Fastboot** web action and `/sbin/reboot-bootloader`, while
-  `/sbin/reboot-edl` enters EDL.
-
-- 📡 **UFI001B A2 modem hold** — UFI001B now sets `qcom,a2-pin` on `&bam_dmux`
-  (patch 806), matching every board except MF800B.
-
-- 🔧 **Fixes** — fresh installs reliably come up on `192.168.8.1` (CIDR-aware
-  firstboot LAN match); sysupgrade keeps `misc` untouched; boot failover
-  count is 3; MF601's reset button enters EDL (`9008`); and the PR #247
-  non-board fixes are included (OPP probe-defer log silence, `-j$(nproc)`
-  build OOM fix, CI board picker from the PR file list, sysupgrade no-misc
-  guard). This rebuilt `r1` adds:
-  - **Tailscale restore/sysupgrade fix** — a restored `enabled=1` now enables
-    and starts Tailscale at boot, config backups preserve the service link and
-    state, and deliberate System → Startup choices are respected (#259).
-  - **Flash recovery preflight** — migration and repartition require the exact
-    `recovery-<board>.img`, reject empty recovery files before any EDL write,
-    and exact board-token matching keeps sibling boards' GPT/boot/rootfs/
-    firmware assets out of the flash directory selection (#258).
-  - **BAM-DMUX no-ACK recovery** — reconcile a missed PC down transition when
-    the modem vote ACK never toggles, quiescing the stale channels and acking
-    the deassert (#260, patch 895).
-  - **km1590mf `.convs` ownership** — `km1590mf` owns `km1590mf.convs` and
-    `ghostscript` no longer installs a duplicate (#256).
-  - **MF601 PR #247 hardware feedback** — battery settings now match the
-    spare unit's stock Android profile (its generic 1400 mAh reference vs the
-    physical 3000 mAh pack; design capacity/OCV stay at 3000 mAh): 4.20 V
-    charge target with a 4.35 V design/health ceiling (patch 896 lets
-    `pm8916_lbc` use the explicit constant-charge limit), documented the
-    confirmed PBL `FORCE_USB_BOOT` EDL test pad, and enabled
-    `kmod-nf-conntrack-netlink` built-in plus `ip-full` (replacing the default
-    `ip-tiny` variant) for the MF601 kmod/tooling set. A new compact 128×104
-    `lcd-dashboard` layout (default on MF601) keeps both bottom lines above
-    the stock M9S-LCD bezel.
-  - **Generic-carrier IMS voice** — unknown carriers and generic ROW rows
-    now activate the official IMS-capable `Gen_3GPP` MCFG instead of the
-    stripped `ROW_Generic_3GPP` fallback, and run `volte-setup` when
-    `ufi-voice` VoLTE is enabled.
-  - **Carrier auto-provisioning fixes (#261)** — `cycle_modem_radio()` now
-    re-enables the modem after the low-power cycle, roaming serving-PLMN
-    operator mismatches no longer force a cache flush, and the main loop
-    compares `LAST_OPERATOR_CODE`/`LAST_IMSI` before updating them so SIM
-    swaps take the hot-swap path. The LTE-only radio-mode check and
-    unknown-carrier IPv4 preservation from #246 are also in this rebuild.
-
-- 🧪 **Validation** — `mifib-v12` on 25.12.7-r1 with its restored r9 config
-  passed 10/10 normal `sync; reboot` cycles (46–52 s per boot, zero
-  Oops/panic/WARNING, working LTE/Wi-Fi after the final boot). MF601STC_V02
-  on its `migrate` install preserving stock `sbl1`/`rpm` passed a 17 h 34 m
-  stability check: `bootstatus=0`, zero panic/Oops/WARNING signatures in the
-  current boot, live `sbl1`/`rpm` hashes matching the saved stock copies, and
-  a hardware-reverified frozen recovery image (`4318bb32…`). The release CI
-  builds every board in `diffconfigs/`.
+- **Frozen recovery images are still partial.** `recovery-<board>.img` is
+  attached for `hmuf02v5`, `jz0145`, `mifib-v12`, `mifid` and `mf601stc-v02`.
+  `mf800b`, `mf800b-lcd`, `jz02` and `jz08c-v50` use the 17-partition GPT but
+  have no frozen recovery image yet, so `flash.sh --mode migrate` and
+  `--mode repartition` refuse them before writing anything (do not substitute a
+  sibling board's image). Existing OpenWrt installs can still use `sysupgrade`
+  and `--mode update`.
+- **JZ02 boot regression on the 25.12.7 kernel** was reported by the JZ02
+  maintainer in PR #83 and is not confirmed fixed in r2; JZ02 owners should
+  keep a known-booting image or wait for a dedicated JZ02 fix. The JZ02 battery
+  calibration PR #83 itself is deferred from r2.
+- **Deferred features not in r2:** PR #283 (draft LCD dashboard refinements),
+  PR #248 (draft mifid VoLTE/imsd), and the dual-boot partition layout remain
+  outside this release.

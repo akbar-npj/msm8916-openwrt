@@ -1,9 +1,9 @@
-# Board profiles
+# Board profiles and shared rootfs
 
-> **Status (test branch):** this is the shared-firmware prototype. Board
-> manifests drive runtime profiles, OpenWrt device blocks, the lk2nd control
-> DTB and an ext2/extlinux boot partition. Boot path validated on spare units
-> (2026-12-29):
+> **Status (r2):** implemented for the 25.12.7-r2 release. Board manifests
+> drive runtime profiles, OpenWrt device blocks, the lk2nd control DTB, the
+> ext2/extlinux boot partition and the single shared rootfs build. Boot path
+> validated on spare units (2026-12-29):
 >
 > - **MF601STC_V02**: Android-to-OpenWrt migration, extlinux DTB selection via
 >   `/extlinux/board-id`, runtime MF601 cmdline, reset-to-EDL GPIO34, recovery
@@ -13,7 +13,8 @@
 >   preserved/verified after restoring the other stock partitions and the
 >   saved configuration.
 >
-> Other boards still need hardware validation before release.
+> Other boards still need hardware validation before relying on board-specific
+> runtime paths.
 
 ## Why
 
@@ -62,7 +63,7 @@ Fields:
 - `cmdline` (optional) — per-board boot command line override (currently only
   `mf601stc-v02`).
 - `packages` — the OpenWrt `DEVICE_PACKAGES` list, including any `-pkg`
-  removal tokens; this is the input for the future shared rootfs build.
+  removal tokens; this is the input for the shared rootfs build.
 - `features` — runtime capabilities consumed by the profile helper:
   `battery`, `lcd`, `voice`, `qmi_raw`, `qmi_utils`, `qcom_time`,
   `sim_hotplug`, `sim_select`, `modem_autoconnect`,
@@ -83,15 +84,53 @@ manifests against `diffconfigs/`, the DTS patches and the generated files; run
 it through `tests/board-profiles/run.sh --self-check`. Edit the manifest and
 regenerate rather than editing the marked section by hand.
 `packages` prints the normalized package union for all boards (with `-pkg`
-removal tokens applied), the input for a future shared rootfs;
+removal tokens applied), the input for the shared rootfs;
 `packages --board <alias>` prints one board's raw list. `device-mk` renders
-the OpenWrt `Device/...` blocks from the manifests so the build metadata can be
-switched over one step at a time. `diffconfig-all` emits a merged multi-device
-diffconfig (`TARGET_MULTI_PROFILE`, per-device rootfs disabled) for prototyping
-a single-job build with the shared package union. `lk2nd-dts` renders the
-lk2nd control device tree (board identity, per-board boot GPIO/failover,
-kernel cmdline and optional autodetect match) from the manifests.
-`./build.sh build-all` implements that prototype end-to-end.
+the OpenWrt `Device/...` blocks from the manifests so the build metadata stays
+in sync with them. `diffconfig-all` emits the merged multi-device diffconfig
+(`TARGET_MULTI_PROFILE`, per-device rootfs disabled) with the shared package
+union. `lk2nd-dts` renders the lk2nd control device tree (board identity,
+per-board boot GPIO/failover, kernel cmdline and optional autodetect match)
+from the manifests.
+
+## Shared-rootfs build
+
+`./build.sh build-all` is the r2 release build. One OpenWrt invocation builds
+all devices selected in `TARGET_MULTI_PROFILE` with
+`TARGET_PER_DEVICE_ROOTFS` disabled:
+
+- the package union is resolved once and built into one squashfs;
+- the image Makefile emits one
+  `msm8916-openwrt-msm89xx-msm8916-shared-squashfs-system.img` (metadata
+  `supported_devices` lists every board compatible) instead of a per-board
+  `*-squashfs-system.img` copy;
+- per-board `*-squashfs-boot.img`, `*-squashfs-sysupgrade.bin`, GPT,
+  `flash.sh` and `firmware.zip` artifacts are still emitted because bootfs
+  carries the board-id/cmdline selection and the firmware bundle is per-board
+  metadata.
+
+The release workflow runs `./build.sh build-all` in one build job and uploads
+that single shared rootfs. `flash.sh` prefers the shared rootfs image and keeps
+the per-board filename as a compatibility fallback for older local builds.
+`sysupgrade` remains a per-board archive whose `root` member is the same shared
+squashfs.
+
+Because the shared rootfs installs the package union on every board, packages
+whose service/config behaviour is board-specific must gate at runtime through
+`board-profile` (not by being absent from the image):
+
+- LCD packages (`lcd-dashboard`, `luci-app-lcd-dashboard` services, boot logo
+  and defaults) check `board-profile has lcd`.
+- Battery services and the LuCI page check `board-profile has battery`.
+- The voice stack services/hotplug/defaults check `board-profile has voice`.
+- `wcn36xx-mf601` writes its module option from a preinit hook only when the
+  profile alias is `mf601stc-v02`, leaving the patch-464 135 default on other
+  boards.
+
+`qcom-time-daemon` keeps its existing board-name init gate; CLI-only packages
+such as `qmi-raw`, `qmi-utils` and `alsa-utils` are inert without their
+hardware/helpers. Board-dependent base-files scripts already use
+`board-profile` / profile features.
 
 ## Boot partition (extlinux)
 
@@ -146,5 +185,6 @@ boards fail closed with a non-zero exit status.
    batteryless stick to cover the other boot-key and fastboot-failover paths.
 2. Add hardware probes to lk2nd for boards that share the same stock cmdline
    so the automatic fallback can identify them without a board-id file.
-3. Move `build-all` to a single universal bootfs artifact and shared rootfs,
-   keeping the per-board bootfs/board-id as the migration fallback.
+3. Consider a single universal bootfs artifact in a future release, keeping
+   the per-board bootfs/board-id as the migration fallback. The shared rootfs
+   and package union are already shipped in r2.

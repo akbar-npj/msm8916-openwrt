@@ -1,0 +1,12 @@
+#!/bin/sh
+# MF601's WCN3620 firmware rejects ENABLE_DYNAMIC_RA_START_RATE=135 (the
+# patch-464 default), so the shared rootfs applies ra_start_rate=-1 only on
+# that board.  The option file is written after the overlay is mounted and
+# before /etc/init.d/boot runs kmodloader, so the module sees it on first boot.
+wcn36xx_mf601_select() {
+	[ "$(board-profile get alias 2>/dev/null)" = "mf601stc-v02" ] || return 0
+	mkdir -p /etc/modules.d
+	printf '%s\n' 'wcn36xx ra_start_rate=-1' > /etc/modules.d/zz-wcn36xx
+}
+
+boot_hook_add preinit_main wcn36xx_mf601_select

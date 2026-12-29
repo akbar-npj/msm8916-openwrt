@@ -2,6 +2,31 @@
 
 ifeq ($(SUBTARGET),msm8916)
 
+# Shared-rootfs build: one rootfs image for the whole release.  The per-device
+# boot and sysupgrade images are still generated (their extlinux bootfs carries
+# the board-id/cmdline selection), but a per-device -squashfs-system.img would
+# only duplicate the same squashfs with different metadata.  Emit one shared
+# image whose metadata accepts every board, and make install-images build it.
+ifeq ($(SHARED_ROOTFS),1)
+SHARED_ROOTFS_IMAGE := $(BIN_DIR)/$(IMG_PREFIX)-shared-squashfs-system.img
+# Recursive assignment: STICK_SUPPORTED_DEVICES is emitted by the generated
+# device blocks at the bottom of this file, after this target declaration.
+$(SHARED_ROOTFS_IMAGE): SUPPORTED_DEVICES = $(STICK_SUPPORTED_DEVICES)
+$(SHARED_ROOTFS_IMAGE): DEVICE_NAME := shared-rootfs
+$(SHARED_ROOTFS_IMAGE): $(KDIR)/root.squashfs FORCE
+	@mkdir -p $(BIN_DIR)
+	@rm -f $@ $@.sha256sum $@.sig $@.ucert
+	cat $(KDIR)/root.squashfs > $@
+	echo $(call metadata_json) | fwtool -I - $@
+	sha256sum "$@" | cut -d" " -f1 > "$@.sha256sum"
+	[ ! -s "$(BUILD_KEY)" -o ! -s "$(BUILD_KEY).ucert" -o ! -s "$@" ] || { \
+		cp "$(BUILD_KEY).ucert" "$@.ucert" ;\
+		usign -S -m "$@" -s "$(BUILD_KEY)" -x "$@.sig" ;\
+		ucert -A -c "$@.ucert" -x "$@.sig" ;\
+		fwtool -S "$@.ucert" "$@" ;\
+	}
+endif
+
 # Custom per-device variables MUST be declared here.  `Device/Export` turns each
 # one into a target-specific variable, but it runs after every device has been
 # evaluated - so an undeclared variable is just a plain global and every device
@@ -77,6 +102,8 @@ endef
 
 # BEGIN generated device blocks (scripts/board-profiles.py)
 STICK_BOOT_DTS := msm8916-generic-hmuf02v5 msm8916-generic-jz0145 msm8916-generic-jz02 msm8916-generic-jz08c-v50 msm8916-generic-mf601stc-v02 msm8916-generic-mf800b msm8916-generic-mf800b-lcd msm8916-generic-mifib-v12 msm8916-generic-mifid msm8916-generic-uf02 msm8916-generic-uf896 msm8916-generic-ufi001b msm8916-generic-ufi003_mb_v02 msm8916-yiming-uz801v3
+
+STICK_SUPPORTED_DEVICES := hmuf02v5,250605v0s hmu05,250605v0s jz0145,v33 jz02,generic jz08c-v50,generic mf601stc-v02,generic mf800b,generic mf800b-lcd,generic mifib-v12,generic mifid,generic uf02,250605v0s uf896,v1.1 ufi001b,250605v0s ufi003,mb-v02 yiming,uz801-v3
 
 $(foreach dts,$(STICK_BOOT_DTS),$(eval $(call Device/Build/dtb,$(dts),$(DTS_DIR)/qcom,$(dts))))
 

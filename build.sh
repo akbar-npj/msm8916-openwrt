@@ -838,10 +838,12 @@ prepare_config() {
     run_openwrt_make "make defconfig V=sc"
 }
 
-# Configure a single OpenWrt build for every board with one shared rootfs.
-# This is the multi-device prototype: TARGET_MULTI_PROFILE selects every
-# board's device profile, while TARGET_PER_DEVICE_ROOTFS is disabled so the
-# rootfs carries the union of the device packages.
+# Configure the release build: one OpenWrt multi-profile build for every
+# board with one shared rootfs.  TARGET_MULTI_PROFILE selects every board's
+# device profile, while TARGET_PER_DEVICE_ROOTFS is disabled so the single
+# rootfs carries the union of the device packages.  Per-board boot and
+# sysupgrade images still carry their own extlinux bootfs/board-id; the
+# target image Makefile emits one shared -shared-squashfs-system.img.
 prepare_all_config() {
 
     local release
@@ -983,9 +985,10 @@ build_target() {
     run_openwrt_make "make -j\$(nproc) V=sc"
 }
 
-# Single-job build prototype: all boards in one make invocation, sharing one
-# rootfs and package union.  Per-board boot images still carry their own DTB;
-# recovery image generation remains in the normal per-board build path.
+# Release build: all boards in one make invocation, sharing one rootfs and
+# package union.  It emits one shared system image plus each board's boot,
+# sysupgrade, GPT, flasher and firmware artifacts.  Per-board recovery images
+# are frozen release assets, not built from this path.
 build_all_target() {
 
     local clean="${1:-0}"
@@ -995,6 +998,13 @@ build_all_target() {
 
     if [ "$clean" -eq 1 ]; then
         run_openwrt_make "make clean V=sc"
+    fi
+
+    # Remove per-board rootfs duplicates left by older per-board builds so the
+    # output directory contains only the shared rootfs image this path emits.
+    if [ "${DRY_RUN:-0}" != "1" ]; then
+        rm -f "$OPENWRT_DIR/bin/targets/msm89xx/msm8916"/*-squashfs-system.img \
+              "$OPENWRT_DIR/bin/targets/msm89xx/msm8916"/*-squashfs-system.img.sha256sum
     fi
 
     run_openwrt_make "make -j\$(nproc) V=sc"
@@ -1415,11 +1425,12 @@ Commands
         Use "all" to build firmware for all supported boards.
 
     build-all
-        Experimental: build all boards in one OpenWrt invocation with
-        TARGET_MULTI_PROFILE and one shared rootfs (package union).
+        Build all boards in one OpenWrt invocation with TARGET_MULTI_PROFILE
+        and one shared rootfs (package union).  Emits one shared system image
+        and per-board boot/sysupgrade/GPT/flasher/firmware artifacts.
 
     rebuild-all
-        Clean and rebuild with the experimental shared-rootfs build-all path.
+        Clean and rebuild with the shared-rootfs build-all path.
 
     saveconfig <board>
         Save the current OpenWrt .config back to the board diffconfig.

@@ -1,6 +1,16 @@
 module("luci.controller.battery", package.seeall)
 
+local function is_battery_board()
+    -- Shared rootfs installs this app on every board; hide the page where
+    -- there is no battery/charger hardware.
+    local rc = os.execute("board-profile has battery >/dev/null 2>&1")
+    return rc == 0 or rc == true
+end
+
 function index()
+    if not is_battery_board() then
+        return
+    end
     entry({"admin", "status", "battery"}, call("action_status"),
           _("Battery & Charge Limit"), 90)
 end

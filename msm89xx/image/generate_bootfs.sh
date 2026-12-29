@@ -102,8 +102,12 @@ done
 # booting via extlinux.  The new unified lk2nd selects BOARD_DTS via board-id.
 [ -f "$STAGE/dtbs/qcom/$BOARD_DTS.dtb" ] ||
     die "board DTS $BOARD_DTS is not in --dts list"
-cp "$STAGE/dtbs/qcom/$BOARD_DTS.dtb" \
-   "$STAGE/dtbs/qcom/msm8916-yiming-uz801v3.dtb"
+# uz801v3's own DTB is already named msm8916-yiming-uz801v3.dtb; copying it
+# onto itself fails ("are the same file").
+if [ "$BOARD_DTS" != "msm8916-yiming-uz801v3" ]; then
+    cp "$STAGE/dtbs/qcom/$BOARD_DTS.dtb" \
+       "$STAGE/dtbs/qcom/msm8916-yiming-uz801v3.dtb"
+fi
 
 USED_KB="$(du -sk "$STAGE" | awk '{print $1}')"
 LIMIT_KB=$((BOOTFS_SIZE_MIB * 1024))

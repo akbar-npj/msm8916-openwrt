@@ -1,4 +1,8 @@
 #!/bin/sh
+# The shared rootfs installs lcd-dashboard on every board.  Only LCD boards
+# should get the dashboard config/defaults and enabled service.
+board-profile has lcd 2>/dev/null || exit 0
+
 # MF601 dashboard defaults: network status in the top row and the second row
 # DATA / WIFI / BATTERY / TEMP.  Migrate only the old shipped tile order, so
 # a user's custom selection is kept; run once via a UCI marker.

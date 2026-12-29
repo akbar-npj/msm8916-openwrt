@@ -36,14 +36,14 @@ Two different downloads exist, and they are not interchangeable:
 - Stock migration: `flash.sh` run in one directory with the full
   matching set for this board, `firmware.zip` (bootloader blobs),
   `*-squashfs-gpt_both0.bin` (GPT), `*-squashfs-boot.img` (boot),
-  `*-squashfs-system.img` (system) and `recovery-mf800b-lcd.img`.
-  The flasher stops before writing anything if any of them is
-  missing or is for a different board.
+  the shared `*-shared-squashfs-system.img` (system) and
+  `recovery-mf800b-lcd.img`.  The flasher stops before writing anything
+  if any of them is missing or is for a different board.
 
-Stock migration is unavailable on `v25.12.7-r1`, checked
-2026-12-28: the release includes the GPT, boot and system images,
-`firmware.zip` and `flash.sh`, but omits only
-`recovery-mf800b-lcd.img` from the required set. Do not substitute a
+Stock migration is unavailable in `v25.12.7-r1` and still requires a
+verified `recovery-mf800b-lcd.img`: the release includes the GPT, boot
+and shared system images, `firmware.zip` and `flash.sh`, but omits
+only that recovery image from the required set. Do not substitute a
 sibling file (`recovery-mf800b.img` is a different board) and do not
 run the migration with the recovery step skipped. The OTA manifest
 for the release lists `mf800b-lcd,generic`; that only confirms the
@@ -71,10 +71,9 @@ Back up OpenWrt settings before upgrading, and never use
 `sysupgrade -F` to override a board mismatch: a mismatch means the
 wrong file.
 
-Package reinstall is separate from firmware upgrades. The package
-build change has merged, so the LCD and battery packages build into
-the shared feed, but the checked `v25.12.7-r1` feeds still lack the
-three packages.
+Package reinstall is separate from firmware upgrades. From
+`v25.12.7-r2` the shared rootfs includes the LCD and battery packages
+and the shared feed publishes them for on-demand `apk add`.
 
 ### Use it day to day
 

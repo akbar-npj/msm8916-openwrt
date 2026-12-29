@@ -6,6 +6,7 @@ STOP=10
 USE_PROCD=1
 
 start_service() {
+	board-profile has voice 2>/dev/null || return 0
 	case "$(uci -q get ufivoice.main.mode)" in
 		bt|both|"") ;;
 		*) return 0 ;;

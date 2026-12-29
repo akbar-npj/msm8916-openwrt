@@ -58,7 +58,6 @@ jobs:
       version: ${{ steps.vars.outputs.version }}
       base: ${{ steps.vars.outputs.base }}
       boards: ${{ steps.vars.outputs.boards }}
-      first: ${{ steps.vars.outputs.first }}
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v5
@@ -85,12 +84,13 @@ jobs:
           # the feed there as well, or every device gets a 404.
           BASE="${VERSION%-r*}"
 
-          # Build the matrix.  Validating here means a typo in the boards input
-          # fails in ten seconds instead of after a 30-minute build, and an
-          # empty input still means "every board".
+          # Resolve the selected board list.  Validating here means a typo in
+          # the boards input fails in ten seconds instead of after a build, and
+          # an empty input still means "every board".  The shared-rootfs build
+          # builds all boards in one invocation; this list filters a targeted
+          # release's staged per-board artifacts.
           list=""
           count=0
-          first=""
           if [ -n "${INPUT_BOARDS// /}" ]; then
             for b in $INPUT_BOARDS; do
               if [ ! -f "diffconfigs/$b" ]; then
@@ -98,14 +98,12 @@ jobs:
                 exit 1
               fi
               list="${list:+$list,}\"$b\""
-              [ -n "$first" ] || first="$b"
               count=$((count + 1))
             done
           else
             for f in diffconfigs/*; do
               b="${f##*/}"
               list="${list:+$list,}\"$b\""
-              [ -n "$first" ] || first="$b"
               count=$((count + 1))
             done
           fi
@@ -115,7 +113,6 @@ jobs:
             echo "version=${VERSION}"
             echo "base=${BASE}"
             echo "boards=[${list}]"
-            echo "first=${first}"
             echo "count=${count}"
           } >> "$GITHUB_OUTPUT"
           echo "Tag: ${TAG} | Version: ${VERSION} | Feed base: ${BASE}"
@@ -194,17 +191,12 @@ jobs:
           echo "base-files floor ${floor} > published ${published} - OK"
 
   ###############################################################################
-  # 2. Build one board per runner, in parallel
+  # 2. Build one shared rootfs + every board's boot/sysupgrade images
   ###############################################################################
   build:
-    name: Build ${{ matrix.board }}
+    name: Build Shared Rootfs & Board Images
     needs: setup
     runs-on: ubuntu-24.04
-    strategy:
-      # One broken board must not cancel the seven that are still useful.
-      fail-fast: false
-      matrix:
-        board: ${{ fromJSON(needs.setup.outputs.boards) }}
 
     steps:
       - name: Checkout Repository
@@ -222,8 +214,7 @@ jobs:
           sudo rm -rf /usr/share/dotnet /etc/mysql /etc/php /usr/local/lib/android
           sudo apt-get clean
 
-      # Restore only: the save happens once, in the "first" board job, so eight
-      # parallel runners cannot each push a 2 GB copy and blow the cache budget.
+      # Restore in the shared build job; save once after a cache miss.
       - name: Restore OpenWrt Cache
         id: cache
         uses: actions/cache/restore@v5
@@ -236,9 +227,9 @@ jobs:
             openwrt-cache-
 
       # build.sh builds the Docker image, prepares the tree and configures the
-      # board itself, so a matrix job is self-contained.  The key must be
-      # written AFTER prepare: a fresh prepare clones the OpenWrt tree and would
-      # delete a private-key.pem that was placed there beforehand.
+      # multi-profile build itself.  The key must be written AFTER prepare: a
+      # fresh prepare clones the OpenWrt tree and would delete a
+      # private-key.pem that was placed there beforehand.
       - name: Prepare OpenWrt Tree & Inject Signing Key
         env:
           APK_SIGNING_KEY: ${{ secrets.APK_SIGNING_KEY }}
@@ -255,12 +246,12 @@ jobs:
           printf '%s\n' "$APK_SIGNING_KEY" > openwrt/private-key.pem
           echo "Injected persistent private signing key."
 
-      - name: Build ${{ matrix.board }}
-        run: ./build.sh build "${{ matrix.board }}"
+      - name: Build shared rootfs for all boards
+        run: ./build.sh build-all
 
-      # The package feed is target-wide, not board-specific, so it is built once
-      # here instead of in a separate job that would have to pay for a full
-      # prepare again.  None of these are in DEFAULT_PACKAGES.
+      # The package feed is target-wide, not board-specific, so it is built here
+      # in the same job as the shared-rootfs image.  None of these are in
+      # DEFAULT_PACKAGES.
       #
       # `make package/<name>/compile` only produces an .apk for a package that
       # is selected in .config: package-pack.mk wraps the ipkg target in
@@ -275,11 +266,10 @@ jobs:
       # needs; it is a large build, so it happens once here and the tarball is
       # kept in the dl/ cache.
       #
-      # The LCD and battery apps are built here too, as feed packages only:
-      # most boards do not select them, but every board can install them from
-      # the shared feed.  They stay =m, so no image gains them.
+      # The LCD and battery apps are part of the shared package union when a
+      # board profile selects them; this step ensures every feed-only package
+      # is selected and built once, regardless of the first board.
       - name: Compile Extra Packages (CUPS print stack and LCD/battery feed)
-        if: matrix.board == needs.setup.outputs.first
         run: |
           set -euo pipefail
           docker compose -f devenv/docker-compose.yml exec -T builder bash -c "
@@ -310,37 +300,79 @@ jobs:
           "
 
       - name: Save OpenWrt Cache
-        if: matrix.board == needs.setup.outputs.first && steps.cache.outputs.cache-hit != 'true'
+        if: steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v5
         with:
           path: ${{ env.CACHE_PATHS }}
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
       - name: Stage Board Images
+        env:
+          BOARDS: ${{ needs.setup.outputs.boards }}
         run: |
           set -euo pipefail
           SRC=openwrt/bin/targets/msm89xx/msm8916
           DEST=/tmp/board-images
           mkdir -p "$DEST"
-          # packages/ is shared by every board; it ships in the "feeds"
-          # artifact instead of being duplicated eight times.
-          for f in "$SRC"/*; do
-            [ -e "$f" ] || continue
-            [ "$(basename "$f")" = "packages" ] && continue
-            cp -a "$f" "$DEST/"
-          done
+          shopt -s nullglob
+          shared=("$SRC"/*-shared-squashfs-system.img)
+          if [ "${#shared[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one shared rootfs image in $SRC, found ${#shared[@]}"
+            exit 1
+          fi
+          # packages/ ships in the "feeds" artifact.  A targeted release
+          # filters per-board files after the shared-rootfs build; the shared
+          # system image is always kept.
+          python3 - "$SRC" "$DEST" <<'PY'
+          import glob, json, os, shutil, sys
+          src, dest = sys.argv[1], sys.argv[2]
+          selected = set(json.loads(os.environ.get("BOARDS") or "[]"))
+          manifests = {}
+          for path in sorted(glob.glob("msm89xx/boards/*.json")):
+              with open(path, encoding="utf-8") as fh:
+                  doc = json.load(fh)
+              manifests[doc["alias"]] = doc["device"]
+          all_aliases = set(manifests)
+          devices = None
+          if selected and selected != all_aliases:
+              devices = {manifests[a] for a in selected}
+          for name in sorted(os.listdir(src)):
+              if name == "packages":
+                  continue
+              path = os.path.join(src, name)
+              if not os.path.isfile(path):
+                  continue
+              # The release ships one shared rootfs image; never stage a stale
+              # per-board -squashfs-system.img from an older local build.
+              if name.endswith("-squashfs-system.img") and \
+                 "-shared-squashfs-system.img" not in name:
+                  continue
+              # Recovery images are frozen assets attached by publish; never
+              # take locally built recovery files from the build directory.
+              if name.startswith("recovery-") and name.endswith(".img"):
+                  continue
+              if devices is not None:
+                  shared_image = "-shared-squashfs-system.img" in name
+                  board_file = any(
+                      f"-{device}-" in name or f"-{device}." in name
+                      for device in devices
+                  )
+                  meta_file = "-msm89xx-msm8916-" not in name
+                  if not (shared_image or board_file or meta_file):
+                      continue
+              shutil.copy2(path, os.path.join(dest, name))
+          PY
           ls -la "$DEST"
 
       - name: Upload Board Images
         uses: actions/upload-artifact@v6
         with:
-          name: board-${{ matrix.board }}
+          name: board-images
           path: /tmp/board-images
           if-no-files-found: error
           retention-days: 7
 
       - name: Stage Package Feed
-        if: matrix.board == needs.setup.outputs.first
         run: |
           set -euo pipefail
           D=/tmp/feedstage
@@ -352,13 +384,11 @@ jobs:
           find "$D" -maxdepth 3 -mindepth 1 -type d | sort
 
       - name: Validate staged feed
-        if: matrix.board == needs.setup.outputs.first
         run: |
           set -euo pipefail
           FEED_STAGE=/tmp/feedstage bash tests/feed-packages/run.sh
 
       - name: Upload Package Feed
-        if: matrix.board == needs.setup.outputs.first
         uses: actions/upload-artifact@v6
         with:
           name: feeds
@@ -389,8 +419,7 @@ jobs:
       - name: Download Board Images
         uses: actions/download-artifact@v7
         with:
-          pattern: board-*
-          merge-multiple: true
+          name: board-images
           path: openwrt/bin/targets/msm89xx/msm8916
 
       - name: Download Package Feed
@@ -438,7 +467,7 @@ jobs:
           # literally and make sha256sum fail.
           FILES=(
             *-msm89xx-msm8916-*-squashfs-boot.img
-            *-msm89xx-msm8916-*-squashfs-system.img
+            *-shared-squashfs-system.img
             *-msm89xx-msm8916-*-squashfs-sysupgrade.bin
             *-msm89xx-msm8916-*-squashfs-gpt_both0.bin
             *-msm89xx-msm8916-*-squashfs-gpt-7405568.bin
@@ -593,7 +622,7 @@ jobs:
           prerelease: true
           files: |
             openwrt/bin/targets/msm89xx/msm8916/*-msm89xx-msm8916-*-squashfs-boot.img
-            openwrt/bin/targets/msm89xx/msm8916/*-msm89xx-msm8916-*-squashfs-system.img
+            openwrt/bin/targets/msm89xx/msm8916/*-shared-squashfs-system.img
             openwrt/bin/targets/msm89xx/msm8916/*-msm89xx-msm8916-*-squashfs-sysupgrade.bin
             openwrt/bin/targets/msm89xx/msm8916/*-msm89xx-msm8916-*-squashfs-gpt_both0.bin
             openwrt/bin/targets/msm89xx/msm8916/*-msm89xx-msm8916-*-squashfs-gpt-7405568.bin

@@ -839,6 +839,37 @@ t_empty_recovery() {
         || bad "repartition yields zero writes on empty recovery" "$(mutating_edl_calls)"
 }
 
+t_shared_rootfs() {
+    local d="$TMP/shared-rootfs" out rc
+    mkdir -p "$d"
+    make_gpt_parts \
+        "$d/msm8916-openwrt-msm89xx-msm8916-generic-mf800b-squashfs-gpt_both0.bin" \
+        7634944 boot rootfs rootfs_data misc recovery
+    printf 'placeholder\n' > "$d/msm8916-openwrt-msm89xx-msm8916-generic-mf800b-squashfs-boot.img"
+    printf 'shared-rootfs\n' > "$d/msm8916-openwrt-msm89xx-msm8916-shared-squashfs-system.img"
+    printf 'recovery\n' > "$d/recovery-mf800b.img"
+
+    out=$(run_flash_mode "$d" update "$TMP/dump-gated"); rc=$?
+    [ "$rc" = 0 ] && ok "update uses the shared rootfs image" \
+        || bad "update uses the shared rootfs image" "rc=$rc $out"
+    grep -Fq '[+] Rootfs: msm8916-openwrt-msm89xx-msm8916-shared-squashfs-system.img' <<<"$out" \
+        && ok "update reports the shared rootfs" \
+        || bad "update reports the shared rootfs" "$out"
+    grep -Fq '[+] Boot:   msm8916-openwrt-msm89xx-msm8916-generic-mf800b-squashfs-boot.img' <<<"$out" \
+        && ok "update still selects the board's own boot image" \
+        || bad "update still selects the board's own boot image" "$out"
+
+    out=$(run_flash_mode "$d" migrate "$TMP/dump-gated"); rc=$?
+    [ "$rc" = 0 ] && ok "migrate uses the shared rootfs image" \
+        || bad "migrate uses the shared rootfs image" "rc=$rc $out"
+    grep -Fq '[+] Rootfs:   msm8916-openwrt-msm89xx-msm8916-shared-squashfs-system.img' <<<"$out" \
+        && ok "migrate reports the shared rootfs" \
+        || bad "migrate reports the shared rootfs" "$out"
+    grep -Fq '[+] Boot:     msm8916-openwrt-msm89xx-msm8916-generic-mf800b-squashfs-boot.img' <<<"$out" \
+        && ok "migrate still selects the board's own boot image" \
+        || bad "migrate still selects the board's own boot image" "$out"
+}
+
 t_recovery_shared_helper() {
     local d="$TMP/rec-shared" out rc
     new_recovery_dir "$d" mf800b-lcd gated
@@ -890,6 +921,18 @@ t_tree() {
     [ -z "$missing" ] \
         && ok "every declared artifact is uploaded by the release" \
         || bad "every declared artifact is uploaded by the release" "missing from $(basename "$RELEASE"):$missing"
+
+    grep -q '\*-shared-squashfs-system\.img' "$RELEASE" \
+        && ok "release uploads the single shared rootfs image" \
+        || bad "release uploads the single shared rootfs image"
+    if grep -q '\*-msm89xx-msm8916-\*-squashfs-system\.img' "$RELEASE"; then
+        bad "release no longer uploads per-board rootfs duplicates"
+    else
+        ok "release no longer uploads per-board rootfs duplicates"
+    fi
+    grep -q '^[[:space:]]*run: \./build\.sh build-all$' "$RELEASE" \
+        && ok "release uses the single shared-rootfs build" \
+        || bad "release uses the single shared-rootfs build"
 }
 
 run_suite() {
@@ -925,6 +968,7 @@ run_suite() {
     t_board_mixed_assets
     t_board_sibling_fallback
     t_empty_recovery
+    t_shared_rootfs
     t_recovery_shared_helper
     t_tree
     echo

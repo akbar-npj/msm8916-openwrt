@@ -108,6 +108,16 @@ else
     ok "generate_bootfs rejects an unknown board"
 fi
 
+# uz801v3's own DTB is the legacy name; its bootfs must build without a
+# same-file cp failure.
+"$BOOTFS" --out "$TMP/uz801.img" --board yiming-uz801v3 \
+    --kernel "$TMP/vmlinuz.gz" --dtb-dir "$TMP/dtbs" "${DTS_ARGS[@]}" \
+    >"$TMP/uz801.log" 2>&1
+rc=$?
+[ "$rc" -eq 0 ] && [ -s "$TMP/uz801.img" ] \
+    && ok "generate_bootfs builds uz801v3 whose DTB already uses the legacy name" \
+    || bad "generate_bootfs builds uz801v3 whose DTB already uses the legacy name (rc=$rc: $(cat "$TMP/uz801.log"))"
+
 # build-recovery.sh must be able to read its kernel from an ext2 bootfs.
 {
     echo '#!/usr/bin/env bash'

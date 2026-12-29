@@ -13,6 +13,10 @@
 lcd_early_logo() {
 	local dev board order b mx i
 
+	# Shared rootfs carries the LCD packages on every board; only LCD
+	# profiles need the early logo/dashboard startup.
+	board-profile has lcd 2>/dev/null || return 0
+
 	[ -x /usr/sbin/lcd-dashboard ] || return 0
 
 	# Headless boards have no fb0.  Only wait briefly when the boot-stage

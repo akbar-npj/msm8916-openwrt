@@ -175,6 +175,11 @@ t_device_block_render() {
     printf '%s\n' "$out" | grep -qF '$(foreach dts,$(STICK_BOOT_DTS),$(eval $(call Device/Build/dtb' \
         && ok "device-mk compiles every board DTB into each device" \
         || bad "device-mk compiles every board DTB into each device" "words=$stick_count"
+
+    printf '%s\n' "$out" | grep -q '^STICK_SUPPORTED_DEVICES := .*hmuf02v5,250605v0s' &&
+    printf '%s\n' "$out" | grep -q 'yiming,uz801-v3' \
+        && ok "device-mk emits the shared rootfs supported-device metadata list" \
+        || bad "device-mk emits the shared rootfs supported-device metadata list"
 }
 
 t_lk2nd_dts() {

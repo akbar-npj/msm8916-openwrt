@@ -13,16 +13,37 @@ OUT_FILE="${1:-uz801v3-firmware.zip}"
 ###############################################################################
 
 # Respect OpenWrt-provided TMPDIR if present; otherwise create a private one.
-CLEANUP_DIR=""
+CLEANUP_DIRS=()
+cleanup() {
+    local d
+    for d in "${CLEANUP_DIRS[@]+"${CLEANUP_DIRS[@]}"}"; do
+        [ -n "$d" ] && rm -rf "$d"
+    done
+}
+trap cleanup EXIT
+
 if [ -z "${TMPDIR:-}" ]; then
     TMPDIR="$(mktemp -d)"
-    CLEANUP_DIR="$TMPDIR"
+    CLEANUP_DIRS+=("$TMPDIR")
 fi
-
-trap 'if [ -n "$CLEANUP_DIR" ]; then rm -rf "$CLEANUP_DIR"; fi' EXIT
 
 BUILDDIR="$TMPDIR/msm8916-firmware-build"
 mkdir -p "$BUILDDIR"
+
+# The shared-rootfs build invokes this script once per device in parallel.
+# Serialize the shared lk2nd/qhypstub/qtestsign build and reuse the result
+# within one make invocation; each invocation still signs into and zips from
+# its own output directory so the final artifacts cannot collide.
+exec 9>"$BUILDDIR/.lock"
+if command -v flock >/dev/null 2>&1; then
+    flock 9
+else
+    LOCKDIR="$BUILDDIR/.lockdir"
+    while ! mkdir "$LOCKDIR" 2>/dev/null; do
+        sleep 1
+    done
+    CLEANUP_DIRS+=("$LOCKDIR")
+fi
 
 ###############################################################################
 # Persistent download cache
@@ -119,13 +140,15 @@ echo "[+] Found arm toolchain: $(command -v ${ARM_CROSS}gcc)"
 # Repository cache
 ###############################################################################
 
+LK2ND_PATCHES="$(dirname "$TOPDIR")/msm89xx/image/lk2nd-patches"
+REPO_DIR="$(cd "$(dirname "$TOPDIR")" && pwd)"
+
 for repo in qhypstub:qhypstub lk2nd:lk2nd qtestsign:qtestsign; do
 
     name="${repo%:*}"
     dir="${repo#*:}"
 
     CACHE_DIR="$DL_DIR/$dir"
-    BUILD_DIR="$BUILDDIR/$dir"
 
     if [ ! -d "$CACHE_DIR/.git" ] || \
        ! git -C "$CACHE_DIR" rev-parse \
@@ -145,16 +168,43 @@ for repo in qhypstub:qhypstub lk2nd:lk2nd qtestsign:qtestsign; do
 
     fi
 
-    rm -rf "$BUILD_DIR"
-
-    cp -a "$CACHE_DIR" "$BUILD_DIR"
-
 done
+
+# Rebuild the shared lk2nd/qhypstub/qtestsign tree only when its inputs change.
+# Concurrent device recipes wait on the lock above while the first one builds.
+STAMP="$(
+    {
+        git -C "$DL_DIR/qhypstub" rev-parse HEAD
+        git -C "$DL_DIR/lk2nd" rev-parse HEAD
+        git -C "$DL_DIR/qtestsign" rev-parse HEAD
+        if [ -d "$LK2ND_PATCHES" ]; then
+            cat "$LK2ND_PATCHES"/*.patch 2>/dev/null
+        fi
+        python3 "$REPO_DIR/scripts/board-profiles.py" --root "$REPO_DIR" lk2nd-dts
+    } | sha256sum | awk '{print $1}'
+)"
+STAMP_FILE="$BUILDDIR/.build-stamp"
+NEED_BUILD=0
+if [ ! -f "$STAMP_FILE" ] || \
+   [ "$(cat "$STAMP_FILE" 2>/dev/null)" != "$STAMP" ] || \
+   [ ! -f "$BUILDDIR/qhypstub/qhypstub.elf" ] || \
+   [ ! -f "$BUILDDIR/lk2nd/build-lk1st-msm8916/emmc_appsboot.mbn" ] || \
+   [ ! -f "$BUILDDIR/qtestsign/qtestsign.py" ]; then
+    NEED_BUILD=1
+    rm -f "$STAMP_FILE"
+    for dir in qhypstub lk2nd qtestsign; do
+        rm -rf "$BUILDDIR/$dir"
+        cp -a "$DL_DIR/$dir" "$BUILDDIR/$dir"
+    done
+else
+    echo "[+] Using cached qhypstub/lk2nd build ($STAMP)"
+fi
 
 ###############################################################################
 # Build qhypstub (pure AArch64 assembly)
 ###############################################################################
 
+if [ "$NEED_BUILD" = 1 ]; then
 echo "[+] Compiling qhypstub..."
 
 if [ ! -f "$BUILDDIR/qhypstub/qhypstub.elf" ]; then
@@ -195,7 +245,6 @@ if [ ! -f "$BUILDDIR/lk2nd/build-lk1st-msm8916/emmc_appsboot.mbn" ]; then
     cd "$BUILDDIR/lk2nd"
 
     # Project patches (runtime boot options and board-id selection).
-    LK2ND_PATCHES="$(dirname "$TOPDIR")/msm89xx/image/lk2nd-patches"
     if [ -d "$LK2ND_PATCHES" ]; then
         for p in "$LK2ND_PATCHES"/*.patch; do
             [ -f "$p" ] || continue
@@ -207,7 +256,6 @@ if [ ! -f "$BUILDDIR/lk2nd/build-lk1st-msm8916/emmc_appsboot.mbn" ]; then
     # The lk2nd control DTB is generated from msm89xx/boards/*.json so the
     # manifest stays the single source of truth for board identity, kernel
     # cmdline and per-board recovery/EDL key and failover settings.
-    REPO_DIR="$(cd "$(dirname "$TOPDIR")" && pwd)"
     python3 "$REPO_DIR/scripts/board-profiles.py" --root "$REPO_DIR" lk2nd-dts \
         > lk2nd/device/dts/msm8916/msm8916-512mb-mtp.dts
 
@@ -248,13 +296,16 @@ else
 
 fi
 
+printf '%s\n' "$STAMP" > "$STAMP_FILE"
+
+fi
+
 ###############################################################################
-# Output directory
+# Output directory (private per invocation)
 ###############################################################################
 
-OUTDIR="$BUILDDIR/output"
-
-mkdir -p "$OUTDIR"
+OUTDIR="$(mktemp -d "$TMPDIR/msm8916-fw-out.XXXXXX")"
+CLEANUP_DIRS+=("$OUTDIR")
 
 # Every board keeps its own stock SBL1/RPM.  firmware.zip carries only the
 # aboot/hyp/tz overrides; flash.sh saves the unit's stock sbl1/rpm before
