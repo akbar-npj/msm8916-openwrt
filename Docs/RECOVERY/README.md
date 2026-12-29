@@ -97,12 +97,13 @@ magic 0x4C4B4643 ("LKFC") | count | padding to 512 bytes
 
 Every normal boot increments it; `S99recovery-bootcount` (from `reboot-edl`)
 clears it once userspace is up.  At `count >= 3` the bootloader clears the
-cookie and boots the configured failover target: **recovery** on MF601
-(`lk2nd,failover = "recovery"` in its control-DTB node because its recovery
-image is hardware-verified), or **fastboot** on other boards (default; boards
-without a recovery partition stay inert). A healthy system resets the counter on every boot and never
-trips it — this is the automatic rescue path for a board whose boot partition
-is broken **and** which has no recovery key.
+cookie and boots the configured failover target: **recovery** on every board
+with a recovery partition (its control-DTB node carries
+`lk2nd,failover = "recovery"`), or **fastboot** on boards without a recovery
+partition (the other five boards keep the 15-partition layout). A healthy
+system resets the counter on every boot and never trips it — this is the
+automatic rescue path for a board whose boot partition is broken **and** which
+has no recovery key.
 
 ### d) From the bootloader (`fastboot`)
 
@@ -137,9 +138,10 @@ rewritten.  You need:
 1. A `flash.sh` run with `GPT_RECOVERY=1` in the device profile (all nine
    boards above ship it that way).
 2. `aboot.mbn` built with `BOOT_FAILOVER_COUNT=3`; the failover target comes
-   from the selected board node's `lk2nd,failover` property (MF601 uses
-   `"recovery"`, others default to fastboot). `generate_firmware.sh` injects
-   the failover count and generates the control DTB from the board manifests.
+   from the selected board node's `lk2nd,failover` property: **recovery** when
+   the manifest has `gpt.recovery: true` (all nine boards above), **fastboot**
+   when it has no recovery partition. `generate_firmware.sh` injects the
+   failover count and generates the control DTB from the board manifests.
 3. `recovery-<board>.img` flashed into `recovery`, and `reboot-edl` **r4 or
    newer** in the running rootfs (that is what provides
    `/etc/rc.d/S99recovery-bootcount`).
