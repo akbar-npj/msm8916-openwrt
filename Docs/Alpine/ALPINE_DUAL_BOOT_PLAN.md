@@ -1,8 +1,79 @@
 # Alpine Linux dual-boot on msm89xx dongles — DESIGN PLAN (PARKED)
 
-Status: **PARKED (2026-10-24)** — implement once OpenWrt is stable enough on the
-target boards. Nothing in this plan blocks or touches the current OpenWrt images.
-Companion facts verified live on 2026-10-24; see "Verified facts" below.
+Status: **PARKED** — design updated 2026-12-29 for the extlinux boot
+partition; implement later. Nothing in this plan blocks or touches the current
+OpenWrt images.  The original 2026-10-24 notes are kept below for history.
+
+## Update 2026-12-29 — extlinux dual-boot design (deferred, not implemented yet)
+
+The shared-firmware branch now uses an ext2/extlinux boot partition.  The
+dual-boot design is updated accordingly; implementation is deferred until the
+single-OS boot path and stock bootloader policy have been tested across the
+boards.
+
+### Chosen partition layout (4 GB eMMC classes)
+
+| Partition | Size | Purpose |
+| :--- | ---: | :--- |
+| `p13` boot | **256 MiB** | shared ext2: kernels, initrds, all DTBs, extlinux fragments/config |
+| `p14` rootfs | 128 MiB | OpenWrt squashfs |
+| `p15` rootfs_data | **768 MiB** | OpenWrt writable overlay (chosen over 512 MiB to leave room for Domoticz/heavy packages) |
+| `p16` misc | 1 MiB | boot-failover cookie + spare one-shot boot-selector block |
+| `p17` recovery | 16 MiB | OpenWrt rescue image (unchanged) |
+| `p18` linux | remainder (~2.4 GiB on a 7,634,944-sector eMMC; ~2.33 GiB on 7,400,000 sectors) | Alpine or Debian rootfs |
+
+The 256 MiB boot partition leaves room for several kernels and initramfs
+images.  The sizes are configurable in the dual-boot GPT generator; the
+existing single-OS layout stays unchanged until dual boot is enabled.
+
+### Kernel and boot files
+
+- Use **Alpine Linux's latest kernel package/source** with our board DTS
+  patch set ported and applied; do not reuse the OpenWrt kernel binary for the
+  distro.
+- Build Alpine kernel, modules, initramfs and firmware, then place in `p13`:
+
+  ```text
+  /boot/vmlinuz-openwrt
+  /boot/vmlinuz-alpine
+  /boot/initramfs-alpine
+  /dtbs/qcom/...
+  /extlinux/board-id
+  /extlinux/openwrt.cfg
+  /extlinux/alpine.cfg
+  /extlinux/extlinux.conf       # regenerated from per-OS fragments
+  ```
+
+- lk2nd extlinux label `append` must take precedence over the board node's
+  `lk2nd,cmdline` so each OS can specify its own `root=` (fallback to
+  `lk2nd,cmdline` when a label has no `append`).
+- Default label remains `openwrt`.  Add a one-shot boot selector stored in a
+  spare 512-byte block of `p16 misc`: a helper writes the requested label;
+  lk2nd reads it, clears it, and boots that label once.  A failed Alpine boot
+  therefore falls back to OpenWrt on the next reset.
+- Alpine/Debian init must clear the boot-failover cookie in the last 512 bytes
+  of `p16 misc` after a healthy boot.
+
+### OpenWrt sysupgrade on a dual-boot layout
+
+Do not write a raw bootfs image over `p13`.  Instead:
+
+- Package only the OpenWrt boot files (kernel, DTBs, `openwrt.cfg` fragment) in
+  the sysupgrade payload, not a 256 MiB ext2 image.
+- In sysupgrade stage 2, mount `p13` read-write and atomically replace only
+  OpenWrt-owned files and its fragment, regenerate `extlinux.conf`, and leave
+  Alpine/Debian files, labels and `p18` untouched.
+- Mark a dual-boot `p13` (for example `/extlinux/shared-boot`) so the script
+  never falls back to raw overwrite.  Keep the existing raw-image path for
+  legacy single-boot layouts.
+- `p17 recovery` stays the rescue path; `p16 misc` and `p18` are never touched
+  by an OpenWrt sysupgrade.
+
+### Alpine-side updates
+
+Alpine's kernel package scripts update only `vmlinuz-alpine`,
+`initramfs-alpine`, `alpine.cfg`, and regenerate `extlinux.conf`; OpenWrt files
+are preserved.  Build and validate Alpine first, then repeat for Debian.
 
 ## Goal
 
