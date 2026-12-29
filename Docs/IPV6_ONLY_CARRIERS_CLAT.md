@@ -115,6 +115,14 @@ when the native IPv4 path answers again. This is opt-in because it requires a
 carrier NAT64 gateway; if `ipv4only.arpa` has no AAAA answer and the network
 does not route a configured prefix, leave it off.
 
+If the carrier has **no NAT64** (for example Airtel), a CLAT cannot help. The
+watchdog still detects the same IPv4 black-hole with per-family probes and,
+after it persists for `modem-watchdog.recovery.carrier_v4_recover_secs`
+(default **120 s**), runs a bounded async modem SSR (`msm_subsys/modem`, at
+most 2 attempts per outage with a 300 s cooldown). A simple netifd down/up
+keeps the dead IPv4 gateway, whereas the async SSR restored IPv4 in ~12 s on
+the bench. Set `carrier_v4_recover_secs=0` to disable that recovery path.
+
 ## Notes and limits
 
 - **NAT64 is not dual-stack.** IPv4 throughput goes through the operator's

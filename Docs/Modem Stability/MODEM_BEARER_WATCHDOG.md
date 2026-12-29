@@ -5,7 +5,10 @@ MSM8916 dongles. It passively watches the data interface's RX counters, uses
 active probes to confirm a genuine user-plane stall (eNodeB DRB de-scheduling /
 RF freeze) before acting, re-drives a stuck bearer, recovers a "zombie"
 bearer/ModemManager, and uses an async modem subsystem restart (SSR) as the
-last rung without a cold reboot.
+last rung without a cold reboot. It also probes IPv4 and IPv6 separately: a
+confirmed carrier IPv4 black-hole (IPv6 alive, native IPv4 dead) is held off
+the ordinary stall ladder and recovered with a bounded async SSR when no
+CLAT/NAT64 path is available.
 
 On top of that, it has a **mobility profile**: it automatically switches to a
 handover-safe stall configuration while the device is moving, and back to the
@@ -85,6 +88,7 @@ Section `recovery` (read on every check, no restart needed):
 | `ssr_enabled` | `1` | Allow the last-resort modem subsystem restart. |
 | `clat_fallback` | `0` | Opt-in 464XLAT/CLAT fallback when the carrier black-holes native IPv4 while IPv6 works (requires carrier NAT64/DNS64). |
 | `clat_prefix` | `""` | Optional explicit NAT64 prefix (e.g. `64:ff9b::/96`) when the carrier runs NAT64 without DNS64. |
+| `carrier_v4_recover_secs` | `120` | Confirmed native IPv4 outage (IPv6 alive, no working CLAT) to tolerate before a bounded async SSR; `0` disables the IPv4 recovery path. |
 | `bearer_down_recover_secs` | `30` | Re-drive a netifd interface still down this long after a rebuild. |
 | `zombie_nudge_secs` | `60` | Seconds without a modem object before the `online` nudge (0 = off). |
 | `voice_alive` | `0` | Opt-in voice-aware hold. When enabled, skip the ladder for a missing downlink while a call is in progress, or, for a voice-only SIM, while the modem is alive for voice (IMS registered, or registered with live serving-cell measurements). |
@@ -105,6 +109,33 @@ uci commit modem-watchdog
 Set `data_plan='auto'` only when you explicitly want SIM-plan inference from downlink history. A data SIM remains classified as a data SIM with the default `data_plan='1'`.
 
 The same recovery controls are available on the LuCI Modem Watchdog page. Saving its form requests a watchdog restart so the changed settings take effect.
+
+### Carrier IPv4 black-hole recovery
+
+Some carriers can settle into a dual-stack bearer with a valid IPv4 address and
+route but a black-holed native IPv4 path (IPv4 TX increases, RX stays zero)
+while IPv6 and DNS still work. The watchdog probes the two families separately
+on the normal loop (pinned to the modem data interface, so a second uplink
+cannot answer for it), even when aggregate RX keeps advancing via IPv6.
+
+- On confirmation it sets `CARRIER_V4_DOWN` and does **not** run the ordinary
+  stall ladder (which would churn a healthy IPv6 bearer).
+- If `clat_fallback=1` and the carrier's NAT64/DNS64 comes up, CLAT carries
+  IPv4 over IPv6 and the modem is left alone.
+- Otherwise, after `carrier_v4_recover_secs` (default **120 s**) of confirmed
+  outage, it calls the existing async `modem_restart` (`msm_subsys/modem`),
+  bounded to at most **2 attempts per outage** with a **300 s cooldown**.
+  Logs: `CARRIER IPv4 DOWN`, the bounded SSR attempt/result, and
+  `CARRIER IPv4 RECOVERED`.
+- State resets when native IPv4 answers again or the bearer goes down.
+  `ssr_enabled=0` (or a missing restart lever) logs once and holds instead of
+  restarting.
+
+This was added for the EMM detach/registration case where a simple netifd
+down/up kept the same dead IPv4 gateway but an async modem SSR restored IPv4
+in about 12 s. It uses the same restart lever and lock-free async path as the
+ordinary stall ladder's Stage 3, with its own attempt bound and logging so it
+cannot churn.
 
 ### Examples
 
