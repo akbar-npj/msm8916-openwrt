@@ -33,33 +33,40 @@ ROOTFS_START=348194
 ROOTFS_SIZE=262144
 ROOTFS_END=$((ROOTFS_START + ROOTFS_SIZE - 1))
 
-# Optional recovery layout, gated by RECOVERY (GPT_RECOVERY in msm8916.mk).
-# Board profiles opt in when their recovery path needs the dedicated
-# partitions. misc and recovery are appended AFTER rootfs_data so every
-# partition number up to p14 stays put -- CMDLINE pins root=/dev/mmcblk0p14.
+# The splash partition is kept in the OpenWrt layout too: aboot looks it up
+# by name to show the boot logo, and dropping it from the GPT leaves aboot
+# without a splash to display. It is appended AFTER rootfs_data (like misc
+# and recovery) so every partition number up to p14 stays put -- CMDLINE
+# pins root=/dev/mmcblk0p14. flash.sh saves the stock splash before the
+# repartition and writes it back into this partition; a source layout with
+# no splash simply skips both steps.
+SPLASH_SIZE=20480     # 10 MiB,  matches the stock Android layout
 MISC_SIZE=2048        # 1 MiB,   matches the stock Android layout
 RECOVERY_SIZE=32768   # 16 MiB,  matches the stock Android layout
 if [ -n "${RECOVERY:-}" ] && [ "${RECOVERY}" != "0" ]; then
-	RESERVED=$((MISC_SIZE + RECOVERY_SIZE))
+	RESERVED=$((MISC_SIZE + RECOVERY_SIZE + SPLASH_SIZE))
 else
-	RESERVED=0
+	RESERVED=$SPLASH_SIZE
 fi
 
-# rootfs_data: remaining space, less the recovery tail when it is enabled
+# rootfs_data: remaining space, less the tail carved out for the partitions
+# appended after it (misc + recovery when enabled, plus splash).
 ROOTFSDATA_START=$((ROOTFS_END + 1))
 ROOTFSDATA_SIZE=$((LAST_LBA - ROOTFSDATA_START + 1 - RESERVED))
 
 [ ${ROOTFSDATA_SIZE} -gt 0 ] || { echo "ERROR: No space for rootfs_data"; exit 1; }
 
-if [ "${RESERVED}" -gt 0 ]; then
+ROOTFSDATA_LINE="gpt.img15 : start=${ROOTFSDATA_START}, size=${ROOTFSDATA_SIZE}, type=1B81E7E6-F50D-419B-A739-2AEEF8DA3335, name=\"rootfs_data\""
+if [ -n "${RECOVERY:-}" ] && [ "${RECOVERY}" != "0" ]; then
 	MISC_START=$((ROOTFSDATA_START + ROOTFSDATA_SIZE))
 	RECOVERY_START=$((MISC_START + MISC_SIZE))
-	ROOTFSDATA_LINE="gpt.img15 : start=${ROOTFSDATA_START}, size=${ROOTFSDATA_SIZE}, type=1B81E7E6-F50D-419B-A739-2AEEF8DA3335, name=\"rootfs_data\""
+	SPLASH_START=$((RECOVERY_START + RECOVERY_SIZE))
 	EXTRA_PARTS="gpt.img16 : start=${MISC_START}, size=${MISC_SIZE}, type=20117F86-E985-4357-B9EE-374BC1D8487D, name=\"misc\"
-gpt.img17 : start=${RECOVERY_START}, size=${RECOVERY_SIZE}, type=20117F86-E985-4357-B9EE-374BC1D8487D, name=\"recovery\""
+gpt.img17 : start=${RECOVERY_START}, size=${RECOVERY_SIZE}, type=20117F86-E985-4357-B9EE-374BC1D8487D, name=\"recovery\"
+gpt.img18 : start=${SPLASH_START}, size=${SPLASH_SIZE}, type=20117F86-E985-4357-B9EE-374BC1D8487D, name=\"splash\""
 else
-	ROOTFSDATA_LINE="gpt.img15 : start=${ROOTFSDATA_START}, type=1B81E7E6-F50D-419B-A739-2AEEF8DA3335, name=\"rootfs_data\""
-	EXTRA_PARTS=""
+	SPLASH_START=$((ROOTFSDATA_START + ROOTFSDATA_SIZE))
+	EXTRA_PARTS="gpt.img16 : start=${SPLASH_START}, size=${SPLASH_SIZE}, type=20117F86-E985-4357-B9EE-374BC1D8487D, name=\"splash\""
 fi
 
 truncate -s $((TOT_SECTORS * 512)) "${IMG}"

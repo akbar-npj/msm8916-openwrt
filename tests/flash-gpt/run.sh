@@ -1021,6 +1021,9 @@ run_suite() {
     t_radio_unreadable
     t_radio_sec_mismatch
     t_radio_marker_name
+    t_splash_absent
+    t_splash_backup
+    t_splash_restore
     t_recovery_missing
     t_recovery_missing_allowed
     t_recovery_sibling_only
@@ -1033,6 +1036,125 @@ run_suite() {
     t_empty_recovery
     t_shared_rootfs
     t_recovery_shared_helper
+    t_tree
+    echo
+    printf '%d passed, %d failed\n' "$PASS" "$FAIL"
+    [ "$FAIL" -eq 0 ]
+}
+
+# --- splash backup / restore -------------------------------------------------
+
+run_splash_backup() { # <workdir> <fake-device-dir> <gpt_dump>
+    (
+        cd "$1" || exit 99
+        FLASH_LIB_ONLY=1 . "$FLASH"
+        export FAKE_DEVICE="$2"
+        GPT_DUMP="$3"
+        backup_splash
+    ) 2>&1
+}
+
+t_splash_absent() {
+    local w="$TMP/w-splash-absent" out
+    mkdir -p "$w/saved"
+    out=$(run_splash_backup "$w" "" "modem: Offset 0x1, Length 0x2")
+    [ ! -e "$w/saved/splash.bin" ] \
+        && ok "no splash in the source GPT: backup is skipped" \
+        || bad "no splash in the source GPT: backup is skipped" "$out"
+}
+
+t_splash_backup() {
+    local w="$TMP/w-splash" dev="$TMP/dev-splash" out
+    mkdir -p "$w/saved" "$dev"
+    printf 'stock-splash-bytes\n' > "$dev/splash.bin"
+    out=$(run_splash_backup "$w" "$dev" "splash: Offset 0x1, Length 0xa000")
+    grep -qx 'stock-splash-bytes' "$w/saved/splash.bin" 2>/dev/null \
+        && ok "a source splash is saved before the repartition" \
+        || bad "a source splash is saved before the repartition" "$out"
+}
+
+run_splash_restore() { # <workdir> <fake-device-dir> <gpt_dump>
+    (
+        cd "$1" || exit 99
+        FLASH_LIB_ONLY=1 . "$FLASH"
+        export FAKE_DEVICE="$2"
+        GPT_DUMP="$3"
+        restore_splash
+    ) 2>&1
+}
+
+t_splash_restore() {
+    local w="$TMP/w-splash-restore" dev="$TMP/dev-splash-restore" out rc
+    mkdir -p "$w/saved" "$dev"
+    printf 'stock-splash-bytes\n' > "$w/saved/splash.bin"
+    printf 'stock-splash-bytes\n' > "$dev/splash.bin"
+    out=$(run_splash_restore "$w" "$dev" "splash: Offset 0x1, Length 0xa000, Flags 0x0"); rc=$?
+    [ "$rc" -eq 0 ] && grep -q 'splash restored' <<<"$out" \
+        && ok "a saved splash is written back and verified" \
+        || bad "a saved splash is written back and verified" "rc=$rc $out"
+    grep -q '^w splash ' "$EDL_CALLS" \
+        && ok "restore writes the splash partition" \
+        || bad "restore writes the splash partition" "$(cat "$EDL_CALLS")"
+}
+
+# --- the tree ----------------------------------------------------------------
+
+t_tree() {
+    grep -q "flash.sh reads the real size at" "$MK" \
+        && bad "the uf896 comment no longer claims the size is read at flash time" \
+        || ok "the uf896 comment no longer claims the size is read at flash time"
+    grep -q "read_tot_sectors" "$FLASH" \
+        && bad "the circular sector read is gone" \
+        || ok "the circular sector read is gone"
+    [ "$(grep -c '^    select_gpt$' "$FLASH")" = "2" ] \
+        && ok "both image-detection paths call select_gpt" \
+        || bad "both image-detection paths call select_gpt" "$(grep -n 'select_gpt' "$FLASH" | tr '\n' '|')"
+
+    # The fallback only helps if a smaller table is shipped.  Drop this and a
+    # small-eMMC unit is refused instead of flashed, so the release must carry
+    # the second table for every board.
+    grep -q 'ARTIFACT/squashfs-gpt-7405568.bin := generate-squashfs-gpt-size 7405568' "$MK" \
+        && ok "the small-eMMC table is generated" \
+        || bad "the small-eMMC table is generated" "$(grep -n 'squashfs-gpt' "$MK" | tr '\n' '|')"
+    grep -q 'ARTIFACTS := .*squashfs-gpt-7405568.bin' "$MK" \
+        && ok "the small-eMMC table is in ARTIFACTS" \
+        || bad "the small-eMMC table is in ARTIFACTS" "$(grep -n 'ARTIFACTS' "$MK" | tr '\n' '|')"
+
+    # An artifact that is built but never uploaded is invisible to the user:
+    # flash.sh would ask for a file that is not in the release.  Check every
+    # declared artifact against the release workflow rather than this one name.
+    local missing="" name
+    for name in $(sed -n 's/^[[:space:]]*ARTIFACT\/\([^ ]*\)[[:space:]]*:=.*/\1/p' "$MK"); do
+        grep -q -- "$name" "$RELEASE" || missing="$missing $name"
+    done
+    [ -z "$missing" ] \
+        && ok "every declared artifact is uploaded by the release" \
+        || bad "every declared artifact is uploaded by the release" "missing from $(basename "$RELEASE"):$missing"
+}
+
+run_suite() {
+    setup
+    echo "== flash-gpt =="
+    t_exact
+    t_device_larger
+    t_refuse
+    t_fallback
+    t_largest_fits
+    t_board_filter
+    t_no_sectors
+    t_flash_gpt_ok
+    t_flash_gpt_no_rootfs
+    t_flash_gpt_short
+    t_radio_same_unit
+    t_radio_other_unit
+    t_radio_interrupted
+    t_radio_refresh
+    t_radio_unreadable
+    t_radio_sec_mismatch
+    t_radio_marker_name
+    t_splash_absent
+    t_splash_backup
+    t_splash_restore
     t_tree
     echo
     printf '%d passed, %d failed\n' "$PASS" "$FAIL"

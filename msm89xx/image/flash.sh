@@ -947,6 +947,35 @@ backup_radio() {
     echo "    $(describe_saved_unit saved)"
 }
 
+# Save the splash (boot logo) partition before the GPT is rewritten.  The
+# OpenWrt layout carries a splash partition of its own, but only a source
+# layout that had one has anything worth saving: with none, skip and carry
+# on exactly as before.  Runs before any write, like backup_radio, so a
+# failed read aborts with the device untouched.
+backup_splash() {
+    if ! grep -qw splash <<<"$GPT_DUMP"; then
+        echo "[*] No splash partition in the current GPT - skipping splash backup"
+        return 0
+    fi
+    echo "[*] Backing up splash..."
+    local tmp="saved/splash.bin.new"
+    rm -f "$tmp"
+    if ! edl r splash "$tmp"; then
+        rm -f "$tmp"
+        die "BACKUP FAILED for 'splash' (edl read returned an error).
+    No changes have been made to the device - nothing was repartitioned or flashed.
+    Fix the EDL connection and run the script again."
+    fi
+    if [[ ! -s "$tmp" ]]; then
+        rm -f "$tmp"
+        die "BACKUP FAILED for 'splash' (the backup file is empty or was not created).
+    Refusing to repartition without a valid splash backup.
+    No changes have been made to the device - nothing was repartitioned or flashed."
+    fi
+    mv -f "$tmp" "saved/splash.bin"
+    echo "    -> saved/splash.bin ($(wc -c < "saved/splash.bin") bytes)"
+}
+
 # Read the small radio partitions back and compare them with the backup.  A
 # silently truncated write is exactly what leaves a device with a corrupt
 # modemst2 (no IMEI, modem detached), so this is worth the extra EDL sessions.
@@ -1039,6 +1068,53 @@ restore_radio() {
     done
     echo "[+] All 7 radio partitions restored"
     verify_radio_restore
+}
+
+# Write the saved splash back into the OpenWrt layout's splash partition.
+# Only runs when backup_splash saved one (a source layout without splash
+# never reaches here). Called after flash_gpt, while $GPT_DUMP describes
+# the NEW layout, so the size check below is against the partition being
+# written into.
+restore_splash() {
+    [[ -s "saved/splash.bin" ]] || return 0
+    echo
+    echo "=== Splash Restoration (EDL) ==="
+    local len fsz attempt ok
+    len=$(gpt_field splash Length)
+    if [[ -n "$len" ]]; then
+        fsz=$(wc -c < "saved/splash.bin")
+        if (( fsz > 0x$len )); then
+            die "saved/splash.bin is $fsz bytes but the 'splash' partition is only $(( 0x$len )) bytes.
+    That backup does not belong to this partition layout - refusing to write it.
+    Nothing after the GPT has been changed on the device."
+        fi
+    fi
+    ok=false
+    for attempt in 1 2 3; do
+        echo "[*] Restoring splash (attempt $attempt/3)..."
+        if edl w splash "saved/splash.bin"; then ok=true; break; fi
+        echo "[!] write of 'splash' failed"
+        if (( attempt < 3 )); then
+            echo "    retrying in 3 s..."
+            sleep 3
+        fi
+    done
+    [[ "$ok" == true ]] || die "restoring 'splash' failed after 3 attempts.
+    The device most likely dropped out of EDL (Sahara error state).
+    To finish by hand:
+      1) power-cycle the device, then re-enter EDL (test point / EDL button)
+      2) edl printgpt                       # the splash partition must be listed
+      3) edl w splash saved/splash.bin"
+    local tmp
+    tmp=$(mktemp)
+    if edl r splash "$tmp" >/dev/null 2>&1 && [[ -s "$tmp" ]]; then
+        cmp -s "$tmp" "saved/splash.bin" || die "read-back verification FAILED for 'splash'.
+    The restored data does not match saved/splash.bin."
+        echo "[+] splash restored and verified"
+    else
+        echo "[!] could not read 'splash' back to verify (write reported success)"
+    fi
+    rm -f "$tmp"
 }
 
 # Sanitize a device name into a safe filename component (letters, digits, . _ -).
@@ -1388,10 +1464,12 @@ do_migrate() {
 
     backup_radio
     backup_stock_bootloader
+    backup_splash
+
     flash_gpt
     # The GPT was just rewritten: re-read it so all partition-name lookups
-    # below (misc zeroing, recovery flash, rootfs_data wipe) resolve against
-    # the NEW layout, not the pre-flash (Android) dump.
+    # below (splash restore, misc zeroing, recovery flash, rootfs_data wipe)
+    # resolve against the NEW layout, not the pre-flash (Android) dump.
     GPT_DUMP="$(edl printgpt 2>&1)" || die "re-reading the GPT after repartition"
     zero_misc
     flash_bootloader
@@ -1402,6 +1480,9 @@ do_migrate() {
     # content, and the large boot/rootfs writes can never leave the device with a
     # half-restored radio (modem offline / NV missing).
     restore_radio
+    # Splash last among the preserved partitions: it is only read at boot,
+    # so there is nothing to gain writing it before the radio restore.
+    restore_splash
     flash_boot_rootfs
     flash_recovery required
     wipe_rootfs_data
