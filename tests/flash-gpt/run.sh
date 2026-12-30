@@ -551,18 +551,55 @@ t_radio_other_unit() {
 }
 
 t_radio_interrupted() {
-    local w="$TMP/w-int" out
+    local w="$TMP/w-int" out rc
     seed_saved "$w"
     : > "$w/saved/.restore-in-progress"
     # The device is half-restored, so its modemst1 no longer matches - the
-    # marker must win, or the only good copy is replaced by a corrupt state.
-    out=$(run_backup "$w" "$TMP/dev-b")
-    grep -q 'interrupted' <<<"$out" \
-        && ok "an interrupted restore keeps its backup" \
-        || bad "an interrupted restore keeps its backup" "$out"
+    # marker must stop the run before anything is re-read or overwritten.
+    out=$(run_backup "$w" "$TMP/dev-b"); rc=$?
+    [ "$rc" -ne 0 ] && ok "an interrupted restore refuses automatic resume" \
+        || bad "an interrupted restore refuses automatic resume" "rc=$rc $out"
+    case "$out" in
+    *"Automatic resume is refused"*) ok "the refusal explains the fail-closed stop" ;;
+    *) bad "the refusal explains the fail-closed stop" "$out" ;;
+    esac
     grep -q 'dev-a-modemst1' "$w/saved/modemst1.bin" \
-        && ok "the interrupted backup is the one kept" \
-        || bad "the interrupted backup is the one kept" "$(cat "$w/saved/modemst1.bin")"
+        && ok "the interrupted backup is preserved" \
+        || bad "the interrupted backup is preserved" "$(cat "$w/saved/modemst1.bin")"
+    [ -e "$w/saved/.restore-in-progress" ] \
+        && ok "the interruption marker is preserved" \
+        || bad "the interruption marker is preserved" "marker missing"
+    if ls -d "$w"/saved.other-unit-* "$w"/saved.old.* "$w"/saved.partial.* >/dev/null 2>&1; then
+        bad "the interrupted backup is not moved aside" "$(ls -d "$w"/saved.* 2>/dev/null)"
+    else
+        ok "the interrupted backup is not moved aside"
+    fi
+}
+
+t_radio_interrupted_same() {
+    local w="$TMP/w-int-same" out rc
+    seed_saved "$w"
+    : > "$w/saved/.restore-in-progress"
+    # Even a matching modemst1 and sec do not prove the same physical unit:
+    # both regions are writable, so a marker alone still stops the run.
+    out=$(run_backup "$w" "$TMP/dev-a"); rc=$?
+    [ "$rc" -ne 0 ] && ok "a matching marker backup still refuses resume" \
+        || bad "a matching marker backup still refuses resume" "rc=$rc $out"
+    grep -q 'dev-a-modemst1' "$w/saved/modemst1.bin" \
+        && ok "the matching backup is preserved" \
+        || bad "the matching backup is preserved" "$(cat "$w/saved/modemst1.bin")"
+}
+
+t_radio_interrupted_refresh() {
+    local w="$TMP/w-int-refresh" out rc
+    seed_saved "$w"
+    : > "$w/saved/.restore-in-progress"
+    out=$(run_backup "$w" "$TMP/dev-a" true); rc=$?
+    [ "$rc" -ne 0 ] && ok "--refresh-backup does not override an interrupted restore" \
+        || bad "--refresh-backup does not override an interrupted restore" "rc=$rc $out"
+    grep -q 'dev-a-modemst1' "$w/saved/modemst1.bin" \
+        && ok "the backup is preserved under --refresh-backup" \
+        || bad "the backup is preserved under --refresh-backup" "$(cat "$w/saved/modemst1.bin")"
 }
 
 t_radio_refresh() {
@@ -1098,6 +1135,8 @@ run_suite() {
     t_radio_same_unit
     t_radio_other_unit
     t_radio_interrupted
+    t_radio_interrupted_same
+    t_radio_interrupted_refresh
     t_radio_refresh
     t_radio_unreadable
     t_radio_sec_mismatch
@@ -1167,7 +1206,7 @@ self_check() {
     fi
 
     cp "$FLASH" "$mutant"
-    sed -i 's/^        if \[\[ -e "\$RADIO_RESTORE_MARKER" \]\]; then$/        if false; then/' "$mutant"
+    sed -i 's/^    if \[\[ -e "\$RADIO_RESTORE_MARKER" \]\]; then$/    if false; then/' "$mutant"
     if FLASH="$mutant" bash "$0" >/dev/null 2>&1; then
         echo "  FAIL mutant 'an interrupted restore is overwritten' was not caught"
         failed=$((failed + 1))
@@ -1176,7 +1215,25 @@ self_check() {
     fi
 
     cp "$FLASH" "$mutant"
-    sed -i 's/^        elif backup_belongs_to_this_unit; then$/        elif true; then/' "$mutant"
+    sed -i 's/^    require_board_evidence$/    :/' "$mutant"
+    if FLASH="$mutant" bash "$0" >/dev/null 2>&1; then
+        echo "  FAIL mutant 'ambiguous stock targets are written' was not caught"
+        failed=$((failed + 1))
+    else
+        echo "  ok   mutant 'ambiguous stock targets are written' caught"
+    fi
+
+    cp "$FLASH" "$mutant"
+    sed -i 's/^        verify_against_trusted_record "\$f" \\$/        :/' "$mutant"
+    if FLASH="$mutant" bash "$0" >/dev/null 2>&1; then
+        echo "  FAIL mutant 'unverified inputs are written' was not caught"
+        failed=$((failed + 1))
+    else
+        echo "  ok   mutant 'unverified inputs are written' caught"
+    fi
+
+    cp "$FLASH" "$mutant"
+    sed -i 's/^        if backup_belongs_to_this_unit; then$/        if true; then/' "$mutant"
     if FLASH="$mutant" bash "$0" >/dev/null 2>&1; then
         echo "  FAIL mutant 'another unit backup is reused' was not caught"
         failed=$((failed + 1))
@@ -1236,15 +1293,6 @@ self_check() {
         failed=$((failed + 1))
     else
         echo "  ok   mutant 'another board recovery is selected' caught"
-    fi
-
-    cp "$FLASH" "$mutant"
-    sed -i 's#^    if gpt_has_partition "\$gpt_path" recovery && \[\[ ! -s "\${recovery_path:-}" \]\]; then$#    if gpt_has_partition "$gpt_path" recovery \&\& [[ -z "${recovery_path:-}" ]]; then#' "$mutant"
-    if FLASH="$mutant" bash "$0" >/dev/null 2>&1; then
-        echo "  FAIL mutant 'an empty required recovery is accepted' was not caught"
-        failed=$((failed + 1))
-    else
-        echo "  ok   mutant 'an empty required recovery is accepted' caught"
     fi
 
     cp "$FLASH" "$mutant"

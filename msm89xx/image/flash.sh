@@ -945,6 +945,22 @@ backup_radio() {
     echo "[*] Saving radio/calibration partitions to ./saved/"
     echo "    (runs before anything is written; any failure aborts safely)"
 
+    # An interrupted restore leaves $RADIO_RESTORE_MARKER behind. modemst1 and
+    # sec are writable partitions, so matching them only corroborates that
+    # this backup was read from a unit with the same NV and security data; it
+    # does not prove the same physical unit, and a half-restored device may
+    # already have diverged. Without independently verified unit identity,
+    # refuse automatic resume before any mutation and preserve ./saved/ and
+    # the marker byte-for-byte. Manual restore stays a supervised bench
+    # procedure, not a --refresh-backup or --yes override.
+    if [[ -e "$RADIO_RESTORE_MARKER" ]]; then
+        die "an interrupted radio restore left $RADIO_RESTORE_MARKER in ./saved/.
+    Automatic resume is refused: matching modemst1 and sec does not prove this
+    is the same physical unit, and the backup is the only good copy. ./saved/
+    and the marker are left untouched. Restore by hand under supervision only
+    (see the restore instructions printed by a completed migrate)."
+    fi
+
     # Guard: a COMPLETE backup is never overwritten.  Re-running a flash after a
     # mid-flight failure must not replace the only good copy with the device's
     # current (possibly half-restored) state.  An INCOMPLETE one is moved aside
@@ -953,18 +969,12 @@ backup_radio() {
     # "Complete" alone does not prove it belongs to THIS device: ./saved/ is per
     # directory, not per unit, so flashing a second stick from the same
     # directory would write the first stick's NV and calibration onto it and its
-    # modem would never attach.  Two things make reuse safe:
-    #   - the marker an interrupted restore leaves behind (the good copy must
-    #     survive that case), or
-    #   - the device's modemst1 matching the saved one, which no other unit does.
-    # On a mismatch the old backup is MOVED aside, never deleted.
+    # modem would never attach.  Reuse is safe only when the device's modemst1
+    # and sec match the saved copies.  On a mismatch the old backup is MOVED
+    # aside, never deleted.
     local reuse=false keep
     if saved_backup_complete && [[ "$REFRESH_BACKUP" != true ]]; then
-        if [[ -e "$RADIO_RESTORE_MARKER" ]]; then
-            echo "[+] A complete radio backup is present and the last flash of it"
-            echo "    was interrupted - keeping it (it is the good copy):"
-            reuse=true
-        elif backup_belongs_to_this_unit; then
+        if backup_belongs_to_this_unit; then
             echo "[+] A complete radio backup is present and its modemst1 matches"
             echo "    this device - keeping it:"
             reuse=true
