@@ -1,0 +1,127 @@
+{
+  "base_url": "https://akbar-npj.github.io/msm8916-openwrt/releases/25.12.7/targets/msm89xx/msm8916",
+  "boards": {
+    "hmu05,250605v0s": {
+      "min_version": "25.12.6-r1",
+      "notes": "OpenWrt 25.12.7-r3 for MSM8916",
+      "sha256": "4aabbd35bd0811a151dc3941da85978ad096b88b97108bdc0d85126fd32366d5",
+      "size": 55367982,
+      "sysupgrade": "https://github.com/akbar-npj/msm8916-openwrt/releases/download/v25.12.7-r3/msm8916-openwrt-msm89xx-msm8916-generic-hmuf02v5-squashfs-sysupgrade.bin",
+      "version": "25.12.7-r3"
+    },
+    "hmuf02v5,250605v0s": {
+      "min_version": "25.12.6-r1",
+      "notes": "OpenWrt 25.12.7-r3 for MSM8916",
+      "sha256": "4aabbd35bd0811a151dc3941da85978ad096b88b97108bdc0d85126fd32366d5",
+      "size": 55367982,
+      "sysupgrade": "https://github.com/akbar-npj/msm8916-openwrt/releases/download/v25.12.7-r3/msm8916-openwrt-msm89xx-msm8916-generic-hmuf02v5-squashfs-sysupgrade.bin",
+      "version": "25.12.7-r3"
+    },
+    "jz0145,v33": {
+      "min_version": "25.12.6-r1",
+      "notes": "OpenWrt 25.12.7-r3 for MSM8916",
+      "sha256": "1c9765f20e13437b8c5ac877fcfd3576f988d3db3703683b34a28361016bf881",
+      "size": 55367954,
+      "sysupgrade": "https://github.com/akbar-npj/msm8916-openwrt/releases/download/v25.12.7-r3/msm8916-openwrt-msm89xx-msm8916-generic-jz0145-squashfs-sysupgrade.bin",
+      "version": "25.12.7-r3"
+    },
+    "jz02,generic": {
+      "min_version": "25.12.6-r1",
+      "notes": "OpenWrt 25.12.7-r3 for MSM8916",
+      "sha256": "943d58ab871a405d2b76f27160a1248a89ffcdd51543faf4fff7356886ad9962",
+      "size": 55367954,
+      "sysupgrade": "https://github.com/akbar-npj/msm8916-openwrt/releases/download/v25.12.7-r3/msm8916-openwrt-msm89xx-msm8916-generic-jz02-squashfs-sysupgrade.bin",
+      "version": "25.12.7-r3"
+    },
+    "jz08c-v50,generic": {
+      "min_version": "25.12.6-r1",
+      "notes": "OpenWrt 25.12.7-r3 for MSM8916",
+      "sha256": "15e2c105129e68970fcb1cd561477f341d3927c1f02a05f19f90d0e978f26564",
+      "size": 55367964,
+      "sysupgrade": "https://github.com/akbar-npj/msm8916-openwrt/releases/download/v25.12.7-r3/msm8916-openwrt-msm89xx-msm8916-generic-jz08c-v50-squashfs-sysupgrade.bin",
+      "version": "25.12.7-r3"
+    },
+    "mf601stc-v02,generic": {
+      "min_version": "25.12.6-r1",
+      "notes": "MF601STC_V02: keep the unit's own stock sbl1/rpm; flash.sh --mode migrate preserves them and the radio partitions. A hardware-verified recovery image is included.",
+      "sha256": "6bafab1f5c687468bddd5eed69975b87c952adab40ca1d8d4d088d4cc1a2ef5a",
+      "size": 55367970,
+      "sysupgrade": "https://github.com/akbar-npj/msm8916-openwrt/releases/download/v25.12.7-r3/msm8916-openwrt-msm89xx-msm8916-generic-mf601stc-v02-squashfs-sysupgrade.bin",
+      "version": "25.12.7-r3"
+    },
+    "mf800b,generic": {
+      "min_version": "25.12.6-r1",
+      "notes": "OpenWrt 25.12.7-r3 for MSM8916",
+      "sha256": "2e725bb7d18f99f43d6807f20316d1852340197685aa55d0ac78a988002d9032",
+      "size": 55367958,
+      "sysupgrade": "https://github.com/akbar-npj/msm8916-openwrt/releases/download/v25.12.7-r3/msm8916-openwrt-msm89xx-msm8916-generic-mf800b-squashfs-sysupgrade.bin",
+      "version": "25.12.7-r3"
+    },
+    "mf800b-lcd,generic": {
+      "min_version": "25.12.6-r1",
+      "notes": "OpenWrt 25.12.7-r3 for MSM8916",
+      "sha256": "e97a21ba23f94c842c5fa20dde7f7aa910e615095013164cf3c17fb6ab5188b4",
+      "size": 55367966,
+      "sysupgrade": "https://github.com/akbar-npj/msm8916-openwrt/releases/download/v25.12.7-r3/msm8916-openwrt-msm89xx-msm8916-generic-mf800b-lcd-squashfs-sysupgrade.bin",
+      "version": "25.12.7-r3"
+    },
+    "mifib-v12,generic": {
+      "min_version": "25.12.6-r1",
+      "notes": "OpenWrt 25.12.7-r3 for MSM8916",
+      "sha256": "bb5ddbea27ed396c64aef94f979d1c69abe01fb2a0c76b9508f51c4282345110",
+      "size": 55367964,
+      "sysupgrade": "https://github.com/akbar-npj/msm8916-openwrt/releases/download/v25.12.7-r3/msm8916-openwrt-msm89xx-msm8916-generic-mifib-v12-squashfs-sysupgrade.bin",
+      "version": "25.12.7-r3"
+    },
+    "mifid,generic": {
+      "min_version": "25.12.6-r1",
+      "notes": "OpenWrt 25.12.7-r3 for MSM8916",
+      "sha256": "df1359ae04131d578628b4deeb80dd1e7f4bddc7957b42e5a4412b1b99452034",
+      "size": 55367956,
+      "sysupgrade": "https://github.com/akbar-npj/msm8916-openwrt/releases/download/v25.12.7-r3/msm8916-openwrt-msm89xx-msm8916-generic-mifid-squashfs-sysupgrade.bin",
+      "version": "25.12.7-r3"
+    },
+    "uf02,250605v0s": {
+      "min_version": "25.12.6-r1",
+      "notes": "OpenWrt 25.12.7-r3 for MSM8916",
+      "sha256": "264ca4ca8c647c74c0f6294f8085c46893933b4cc891db842dba33cbd33e08ba",
+      "size": 55367956,
+      "sysupgrade": "https://github.com/akbar-npj/msm8916-openwrt/releases/download/v25.12.7-r3/msm8916-openwrt-msm89xx-msm8916-generic-uf02-squashfs-sysupgrade.bin",
+      "version": "25.12.7-r3"
+    },
+    "uf896,v1.1": {
+      "min_version": "25.12.6-r1",
+      "notes": "OpenWrt 25.12.7-r3 for MSM8916",
+      "sha256": "ded3a2ab051a139d97b220cd45341d5f766c5e40afb7bbd599b9fbe05e9ec412",
+      "size": 55367953,
+      "sysupgrade": "https://github.com/akbar-npj/msm8916-openwrt/releases/download/v25.12.7-r3/msm8916-openwrt-msm89xx-msm8916-generic-uf896-squashfs-sysupgrade.bin",
+      "version": "25.12.7-r3"
+    },
+    "ufi001b,250605v0s": {
+      "min_version": "25.12.6-r1",
+      "notes": "OpenWrt 25.12.7-r3 for MSM8916",
+      "sha256": "76d2baeac8020771f00818068604d8782a7b27cba7534f36fea4cc417a478359",
+      "size": 55367962,
+      "sysupgrade": "https://github.com/akbar-npj/msm8916-openwrt/releases/download/v25.12.7-r3/msm8916-openwrt-msm89xx-msm8916-generic-ufi001b-squashfs-sysupgrade.bin",
+      "version": "25.12.7-r3"
+    },
+    "ufi003,mb-v02": {
+      "min_version": "25.12.6-r1",
+      "notes": "OpenWrt 25.12.7-r3 for MSM8916",
+      "sha256": "e1ae65cdd187c3bf9ebada67237fa9a979a9cdc248d68e11e088e597ef499d71",
+      "size": 55367964,
+      "sysupgrade": "https://github.com/akbar-npj/msm8916-openwrt/releases/download/v25.12.7-r3/msm8916-openwrt-msm89xx-msm8916-generic-ufi003-mb-v02-squashfs-sysupgrade.bin",
+      "version": "25.12.7-r3"
+    },
+    "yiming,uz801-v3": {
+      "min_version": "25.12.6-r1",
+      "notes": "OpenWrt 25.12.7-r3 for MSM8916",
+      "sha256": "c95447ba99a4e398885f98d7ced0c33878f4c483660ce45ad62c1a597d22e3b4",
+      "size": 55367959,
+      "sysupgrade": "https://github.com/akbar-npj/msm8916-openwrt/releases/download/v25.12.7-r3/msm8916-openwrt-msm89xx-msm8916-yiming-uz801v3-squashfs-sysupgrade.bin",
+      "version": "25.12.7-r3"
+    }
+  },
+  "manifest_version": 1,
+  "release": "25.12.7-r3"
+}
