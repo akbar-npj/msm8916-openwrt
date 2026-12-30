@@ -63,8 +63,9 @@ Short version:
   Batteryless boards (board-profile feature `ap_ims`, e.g. the UFI003 and
   other dongles) may use hybrid mode with our `imsdcm`, so the bearer goes
   through ModemManager and netifd sees it. The AP-side stack is **off by
-  default** (`ufivoice.main.volte=0`) and can be enabled on those boards when
-  needed.
+  default on `ap_ims` boards** (`ufivoice.main.volte=0`) and can be enabled on
+  those boards when needed; battery/native-IMS boards default to `1` and ignore
+  the option because they never run the AP-side stack.
 - **Call control** stays in ModemManager (QMI VOICE). A VoLTE call looks
   like any other call to ModemManager.
 - **Audio.** VoLTE voice is decoded in the DSP, on its own **VoLTE voice
@@ -152,8 +153,9 @@ client id. A polling loop has exhausted client ids before
 `/usr/sbin/imsdcm` (Python, procd service `imsdcm`) serves QMI service 770
 version 1 instance 0 over `AF_QIPCRTR`. It runs only on boards with the
 `ap_ims` board-profile feature (batteryless dongles without native IMS) and
-only when `ufivoice.main.volte=1` (the shipped default is `0`; battery boards
-ignore the option and never run this service). The message layout follows
+only when `ufivoice.main.volte=1` (default `0` on `ap_ims` boards; battery
+boards default to `1` but ignore the option and never run this service). The
+message layout follows
 postmarketOS OpenIMSD's `81voltd` (`imsd.qmi`).
 
 ### 3.1 Protocol, as this modem uses it

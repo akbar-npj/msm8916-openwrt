@@ -71,8 +71,12 @@ for f in hfp-ag.init ufi-voiced.init 91-ufi-voice-asterisk ufi-voice-asterisk-ap
     check "voice gate present in $f" \
         contains 'board-profile has voice' "$ROOT/packages/ufi-voice/files/$f"
 done
-check "AP IMS default is off in ufivoice.config" \
-    contains "option volte '0'" "$ROOT/packages/ufi-voice/files/ufivoice.config"
+check "ufivoice.config has no global volte default" \
+    not_contains 'option volte' "$ROOT/packages/ufi-voice/files/ufivoice.config"
+check "uci-defaults seeds AP IMS off on ap_ims boards" \
+    contains "uci set ufivoice.main.volte='0'" "$ROOT/packages/ufi-voice/files/90-ufi-voice-services"
+check "uci-defaults seeds VoLTE on for native-IMS boards" \
+    contains "uci set ufivoice.main.volte='1'" "$ROOT/packages/ufi-voice/files/90-ufi-voice-services"
 check "ufi-voice-apply gates AP IMS on ap_ims" \
     contains 'board-profile has ap_ims' "$ROOT/packages/ufi-voice/files/ufi-voice-apply"
 check "battery boards do not get ap_ims" \

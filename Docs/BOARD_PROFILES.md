@@ -131,8 +131,9 @@ whose service/config behaviour is board-specific must gate at runtime through
 - Battery services and the LuCI page check `board-profile has battery`.
 - The AP-side IMS stack (`imsdcm`, `ims-profile-*`, the `20-ims-profile`
   hotplug and `volte-setup apply`) checks `board-profile has ap_ims` and
-  `ufivoice.main.volte=1` (default `0`). It is available only on batteryless
-  boards without native IMS; battery boards never run it.
+  `ufivoice.main.volte=1` (seeded default `0` on `ap_ims` boards, `1` on
+  battery/native-IMS boards). It is available only on batteryless boards
+  without native IMS; battery boards never run it.
 - Call-audio services (`ufi-voiced`, `hfp-ag`, Asterisk) check
   `board-profile has voice`.
 

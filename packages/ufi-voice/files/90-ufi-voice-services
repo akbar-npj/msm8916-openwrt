@@ -5,8 +5,23 @@
 #   boards with voice hardware.
 # - The AP-side IMS data service (imsdcm + ims-profile*) is only for boards
 #   without a modem-native IMS stack (battery boards have native IMS and must
-#   not run it). It defaults to off via ufivoice.main.volte=0; the init scripts
-#   self-gate on that option, so enabling the rc.d links is harmless.
+#   not run it). It defaults to off on ap_ims boards and on for battery/native
+#   IMS boards; the init scripts self-gate on that option, so enabling the
+#   rc.d links is harmless.
+
+# Seed ufivoice.main.volte once when the option is not present yet. Only ap_ims
+# boards (no native IMS stack) default the AP-side IMS data service off.
+if ! uci -q get ufivoice.main >/dev/null 2>&1; then
+	uci set ufivoice.main=ufivoice
+fi
+if [ -z "$(uci -q get ufivoice.main.volte)" ]; then
+	if board-profile has ap_ims 2>/dev/null; then
+		uci set ufivoice.main.volte='0'
+	else
+		uci set ufivoice.main.volte='1'
+	fi
+	uci commit ufivoice
+fi
 
 if board-profile has voice 2>/dev/null; then
 	for svc in ufi-voiced hfp-ag asterisk; do
