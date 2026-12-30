@@ -43,6 +43,9 @@ setup() {
 echo "$*" >> "$EDL_CALLS"
 case "$1" in
     ws)       exit 0 ;;
+    getstorageinfo)
+              if [ -n "${EDL_BOARD:-}" ]; then echo "board: $EDL_BOARD"; fi
+              exit 0 ;;
     r)        if [ -n "${FAKE_DEVICE:-}" ]; then
                   cp "$FAKE_DEVICE/$2.bin" "$3" 2>/dev/null || exit 1
               fi
@@ -674,6 +677,23 @@ make_small_gpt() {
 run_flash_mode() {
     (
         cd "$1" || exit 99
+        if [ -z "${PREFLIGHT_NO_SUMS:-}" ]; then
+            sha256sum ./* > sha256sums 2>/dev/null || true
+        fi
+        if [ -z "${EDL_BOARD_OFF:-}" ] && [ -z "${EDL_BOARD:-}" ]; then
+            prev=""
+            for a in "${@:4}"; do
+                if [ "$prev" = "--board" ]; then export EDL_BOARD="$a"; break; fi
+                prev="$a"
+            done
+        fi
+        if [ -z "${EDL_BOARD_OFF:-}" ] && [ -z "${EDL_BOARD:-}" ]; then
+            if ls "$1"/*mf800b-lcd* >/dev/null 2>&1; then export EDL_BOARD=mf800b-lcd; fi
+            if [ -z "${EDL_BOARD:-}" ] && ls "$1"/*mf800b* >/dev/null 2>&1; then export EDL_BOARD=mf800b; fi
+        fi
+        if [ -n "${PREFLIGHT_CORRUPT:-}" ]; then
+            printf 'corrupt\n' >> "$1"/${PREFLIGHT_CORRUPT} 2>/dev/null || true
+        fi
         FLASH_LIB_ONLY=1 . "$FLASH"
         install_flash_stubs
         EDL_DUMP="$3"
@@ -683,7 +703,7 @@ run_flash_mode() {
 }
 
 mutating_edl_calls() {
-    grep -vE '^(printgpt|r|rs)( |$)' "$EDL_CALLS" || true
+    grep -vE '^(printgpt|getstorageinfo|r|rs)( |$)' "$EDL_CALLS" || true
 }
 
 t_recovery_missing() {
@@ -932,6 +952,84 @@ t_recovery_shared_helper() {
         || bad "update never selects another board's recovery" "$(cat "$EDL_CALLS")"
 }
 
+# --- input preflight ---------------------------------------------------------
+
+t_preflight_no_record() {
+    local d="$TMP/pf-norecord" out rc
+    new_recovery_dir "$d" mf800b-lcd gated
+    out=$(PREFLIGHT_NO_SUMS=1 run_flash_mode "$d" update "$TMP/dump-gated"); rc=$?
+    [ "$rc" -ne 0 ] && ok "update without a checksum record is refused" \
+        || bad "update without a checksum record is refused" "rc=$rc $out"
+    case "$out" in
+    *"no trusted checksum record"*) ok "the refusal names the missing record" ;;
+    *) bad "the refusal names the missing record" "$out" ;;
+    esac
+    [ -z "$(mutating_edl_calls)" ] && ok "no mutating EDL call before the refusal" \
+        || bad "no mutating EDL call before the refusal" "$(mutating_edl_calls)"
+}
+
+t_preflight_bad_checksum() {
+    local d="$TMP/pf-badsum" out rc
+    new_recovery_dir "$d" mf800b-lcd gated
+    out=$(PREFLIGHT_CORRUPT='msm8916-openwrt-msm89xx-msm8916-generic-mf800b-lcd-squashfs-boot.img' run_flash_mode "$d" update "$TMP/dump-gated"); rc=$?
+    [ "$rc" -ne 0 ] && ok "a file changed after sha256sums was made is refused" \
+        || bad "a file changed after sha256sums was made is refused" "rc=$rc $out"
+    case "$out" in
+    *"does not match ./sha256sums"*) ok "the refusal names the checksum mismatch" ;;
+    *) bad "the refusal names the checksum mismatch" "$out" ;;
+    esac
+    [ -z "$(mutating_edl_calls)" ] && ok "no mutating EDL call before the refusal" \
+        || bad "no mutating EDL call before the refusal" "$(mutating_edl_calls)"
+}
+
+t_preflight_manifest() {
+    local d="$TMP/pf-manifest" man="$TMP/pf-manifest.txt" out rc
+    mkdir -p "$d"
+    printf 'placeholder\n' > "$d/msm8916-openwrt-msm89xx-msm8916-generic-mifib-v12-firmware.zip"
+    printf 'placeholder\n' > "$d/recovery-mifib-v12.img"
+    {
+        printf 'board=mifib-v12\n'
+        (cd "$d" && sha256sum ./* | while read -r h fn; do printf '%s %s %s\n' "$h" "$(wc -c < "${fn#./}" | tr -d ' ')" "${fn#./}"; done)
+    } > "$man"
+    out=$(PREFLIGHT_NO_SUMS=1 run_flash_mode "$d" bootloader "$TMP/dump-gated" --local-manifest "$man"); rc=$?
+    [ "$rc" = 0 ] && grep -q '^milestone:flash_bootloader_only' <<<"$out" \
+        && ok "bootloader mode proceeds on a matching local manifest" \
+        || bad "bootloader mode proceeds on a matching local manifest" "rc=$rc $out"
+}
+
+t_preflight_no_fallback() {
+    local d="$TMP/pf-nofallback" man="$TMP/pf-nofallback.txt" out rc
+    mkdir -p "$d"
+    printf 'placeholder\n' > "$d/msm8916-openwrt-msm89xx-msm8916-generic-mifib-v12-firmware.zip"
+    printf 'placeholder\n' > "$d/recovery-mifib-v12.img"
+    {
+        printf 'board=mifib-v12\n'
+        (cd "$d" && sha256sum ./* | while read -r h fn; do printf '%s %s %s\n' "$h" "$(wc -c < "${fn#./}" | tr -d ' ')" "${fn#./}"; done)
+    } > "$man"
+    out=$(PREFLIGHT_CORRUPT='recovery-mifib-v12.img' run_flash_mode "$d" bootloader "$TMP/dump-gated" --local-manifest "$man"); rc=$?
+    [ "$rc" -ne 0 ] && ok "a bad sha256sums entry is not rescued by a manifest" \
+        || bad "a bad sha256sums entry is not rescued by a manifest" "rc=$rc $out"
+    [ -z "$(mutating_edl_calls)" ] && ok "no mutating EDL call before the refusal" \
+        || bad "no mutating EDL call before the refusal" "$(mutating_edl_calls)"
+}
+
+t_preflight_board_evidence() {
+    local d="$TMP/pf-evidence" out rc
+    new_recovery_dir "$d" mf800b-lcd gated
+    out=$(EDL_BOARD_OFF=1 run_flash_mode "$d" update "$TMP/dump-gated"); rc=$?
+    [ "$rc" -ne 0 ] && ok "mf800b-lcd update without board evidence is refused" \
+        || bad "mf800b-lcd update without board evidence is refused" "rc=$rc $out"
+    case "$out" in
+    *"ambiguous stock target"*) ok "the refusal names the ambiguous target" ;;
+    *) bad "the refusal names the ambiguous target" "$out" ;;
+    esac
+    [ -z "$(mutating_edl_calls)" ] && ok "no mutating EDL call before the refusal" \
+        || bad "no mutating EDL call before the refusal" "$(mutating_edl_calls)"
+    out=$(EDL_BOARD=mf800b run_flash_mode "$d" update "$TMP/dump-gated"); rc=$?
+    [ "$rc" -ne 0 ] && ok "mf800b evidence does not authorise an mf800b-lcd image" \
+        || bad "mf800b evidence does not authorise an mf800b-lcd image" "rc=$rc $out"
+}
+
 # --- the tree ----------------------------------------------------------------
 
 t_tree() {
@@ -1015,6 +1113,11 @@ run_suite() {
     t_empty_recovery
     t_shared_rootfs
     t_recovery_shared_helper
+    t_preflight_no_record
+    t_preflight_bad_checksum
+    t_preflight_manifest
+    t_preflight_no_fallback
+    t_preflight_board_evidence
     t_tree
     echo
     printf '%d passed, %d failed\n' "$PASS" "$FAIL"
