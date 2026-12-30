@@ -21,6 +21,26 @@ A production-ready, fully open-source OpenWrt port for Qualcomm Snapdragon 410 (
 
 Features a modern **Linux 6.12 mainline kernel**, **ModemManager 1.24**, **Qualcomm WCN36xx Wi-Fi with WPA3-SAE**, **Bluetooth (BlueZ 5.83 + SPP)**, **USB ConfigFS CDC NCM/ACM**, **mainline CPR CPU-rail scaling**, **true persistent eMMC EXT4 overlay storage**, and working **reboot-to-EDL and reboot-to-Fastboot recovery paths**.
 
+## 🤖 AI-assisted development
+
+Some code, tests, documentation, and automation changes in this project are
+drafted with the help of AI tools when it is useful. AI is used only as an
+assistant: every AI-assisted change is reviewed by a human, checked locally
+with the relevant tests and build, and tested on real hardware where behavior
+needs it before it is proposed or released.
+
+The project's safeguards still apply:
+
+- Changes reach `main` only through reviewed pull requests with passing CI.
+- No PR is opened until the change has been tested locally and is stable
+  enough.
+- Releases are always built and validated first as **TEST prereleases**;
+  production promotion happens only after validation and explicit approval.
+- AI tools are not given private signing keys, device credentials, or
+  personal/account secrets.
+- The maintainer remains responsible for every merged change and published
+  release.
+
 > 📚 **Docs:** [Wiki](https://github.com/akbar-npj/msm8916-openwrt/wiki) · [Build & Flashing Reference](https://github.com/akbar-npj/msm8916-openwrt/wiki/Build-and-Flashing-Reference) · [Architecture](Docs/ARCHITECTURE.md) · [Upstreaming Strategy](Docs/OPENWRT_UPSTREAMING_STRATEGY.md) · [BBR](Docs/BBR_TCP_CONGESTION_CONTROL.md) · [Stock Android Debug Toolkit](Docs/STOCK_ANDROID_SSH_AND_DEBUG_TOOLKIT_GUIDE.md) · [CI/CD Pipelines](Docs/Github%20Actions/README.md) · [LED Setup](Docs/LED_SETUP.md) · [LED hotfix for r8](Docs/LED_HOTFIX.md) · [Printing &amp; scanning](Docs/Printing.md) · [Releasing Firmware](Docs/RELEASING_FIRMWARE.md) · [Releases & Hotfixes](https://github.com/akbar-npj/msm8916-openwrt/wiki/How-Releases-and-Hotfixes-Work) · [Release notes](RELEASE_NOTES.md)
 
 ---

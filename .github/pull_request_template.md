@@ -32,6 +32,8 @@ Documentation-only changes skip the board support and hardware evidence sections
 
 ## Checklist
 
+- [ ] Local validation is complete and stable before this PR was opened
+      (relevant tests/build, plus hardware/soak where behavior needs it)
 - [ ] `bash tests/board-profile/run.sh --self-check` passes locally
 - [ ] The `board-build` label is on this PR and the board build is green
 - [ ] `tests/board-profile/signoff.sh <board>` output pasted below
