@@ -129,11 +129,15 @@ whose service/config behaviour is board-specific must gate at runtime through
 - LCD packages (`lcd-dashboard`, `luci-app-lcd-dashboard` services, boot logo
   and defaults) check `board-profile has lcd`.
 - Battery services and the LuCI page check `board-profile has battery`.
-- The AP-side IMS stack (`imsdcm`, `ims-profile-*`, the `20-ims-profile`
-  hotplug and `volte-setup apply`) checks `board-profile has ap_ims` and
+- The AP-side IMS data service (`imsdcm`, `ims-profile-watch` and
+  `volte-setup apply`) checks `board-profile has ap_ims` and
   `ufivoice.main.volte=1` (seeded default `0` on `ap_ims` boards, `1` on
-  battery/native-IMS boards). It is available only on batteryless boards
-  without native IMS; battery boards never run it.
+  battery/native-IMS boards). Battery boards never run the AP data service.
+- Early `ims` WDS profile creation (`ims-profile-setup`, the `ims-profile`
+  init and the `20-ims-profile` hotplug) is still needed by the modem's own
+  IMS stack on battery boards (the carrier MCFG declares that PDN
+  `Override_Type:API`), so it is enabled on `battery` boards and on `ap_ims`
+  boards only when `ufivoice.main.volte=1`.
 - Call-audio services (`ufi-voiced`, `hfp-ag`, Asterisk) check
   `board-profile has voice`.
 

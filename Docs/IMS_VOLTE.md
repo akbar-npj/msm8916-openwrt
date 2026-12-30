@@ -59,13 +59,16 @@ Short version:
   (`ims_hybrid_enable` = 1) it asks an AP-side **IMS data connection
   service** (QMI service 770, "DCM") to do it. This is what Android's
   `imsdatadaemon` / postmarketOS `81voltd` serve. Battery-equipped boards run
-  the modem's native internal IMS stack and do not use the AP-side stack.
-  Batteryless boards (board-profile feature `ap_ims`, e.g. the UFI003 and
-  other dongles) may use hybrid mode with our `imsdcm`, so the bearer goes
-  through ModemManager and netifd sees it. The AP-side stack is **off by
-  default on `ap_ims` boards** (`ufivoice.main.volte=0`) and can be enabled on
-  those boards when needed; battery/native-IMS boards default to `1` and ignore
-  the option because they never run the AP-side stack.
+  the modem's native internal IMS stack and do not use the AP-side IMS data
+  service (`imsdcm`). They still create the carrier `ims` WDS profile early at
+  boot (`ims-profile-setup`/hotplug) because the MCFG declares that PDN
+  `Override_Type:API`. Batteryless boards (board-profile feature `ap_ims`,
+  e.g. the UFI003 and other dongles) may use hybrid mode with our `imsdcm`, so
+  the bearer goes through ModemManager and netifd sees it. The AP-side data
+  service is **off by default on `ap_ims` boards** (`ufivoice.main.volte=0`)
+  and can be enabled on those boards when needed; battery/native-IMS boards
+  default to `1` and ignore the option because they never run the AP data
+  service.
 - **Call control** stays in ModemManager (QMI VOICE). A VoLTE call looks
   like any other call to ModemManager.
 - **Audio.** VoLTE voice is decoded in the DSP, on its own **VoLTE voice
@@ -84,9 +87,11 @@ boards with the `ap_ims` feature, when `ufi-voice` is installed and
 `generic/common/row/gen_3gpp/mcfg_sw.mbn` for unknown carriers and generic ROW
 rows and runs `volte-setup apply --restart`. Battery boards, which use the
 modem's native IMS stack, activate the IMS-capable profile without writing
-hybrid-mode EFS and never run the AP-side stack. `volte-setup apply` refuses
-to run on a board without `ap_ims`. Keep network-specific profile data
-device-local and out of shared configuration or documentation.
+hybrid-mode EFS and never run the AP-side IMS data service; they still use
+early `ims` WDS profile creation so the modem's internal stack can open its
+PDN. `volte-setup apply` refuses to run on a board without `ap_ims`. Keep
+network-specific profile data device-local and out of shared configuration or
+documentation.
 
 ### 2.2 EFS items
 
@@ -154,8 +159,11 @@ client id. A polling loop has exhausted client ids before
 version 1 instance 0 over `AF_QIPCRTR`. It runs only on boards with the
 `ap_ims` board-profile feature (batteryless dongles without native IMS) and
 only when `ufivoice.main.volte=1` (default `0` on `ap_ims` boards; battery
-boards default to `1` but ignore the option and never run this service). The
-message layout follows
+boards default to `1` but ignore the option and never run this service).
+`ims-profile-setup` and its hotplug are separate: they create the `ims` WDS
+profile before the modem's IMS stack reads the table, on battery boards
+always and on `ap_ims` boards only when their AP IMS data service is enabled.
+The message layout follows
 postmarketOS OpenIMSD's `81voltd` (`imsd.qmi`).
 
 ### 3.1 Protocol, as this modem uses it
