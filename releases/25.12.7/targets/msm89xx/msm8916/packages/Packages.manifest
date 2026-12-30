@@ -1,12 +1,12 @@
 Package: base-files
-Version: 1726~be3d18fc70
+Version: 1728~be3d18fc70
 Depends: busybox, fstools, fwtool, jsonfilter, libc, netifd, openwrt-keyring, procd, procd-seccomp, usign
 Provides: base-files-any
 Source: feeds/base/base-files
 License: GPL-2.0
 URL: http://openwrt.org/
 Architecture: aarch64_generic
-Installed-Size: 511442
+Installed-Size: 515966
 Description: This package contains a base filesystem and system scripts for OpenWrt.
 
 Package: block-mount

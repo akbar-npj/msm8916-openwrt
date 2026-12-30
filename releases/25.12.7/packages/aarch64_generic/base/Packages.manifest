@@ -1083,7 +1083,7 @@ Installed-Size: 19171
 Description: Configure the late-brought-up station interface of the wcn36xx radio without touching the wireless config
 
 Package: luci-i18n-cpu-perf-zh-cn
-Version: 0.261229.61672
+Version: 0.261229.80436
 Depends: libc, luci-app-cpu-perf
 Provides: luci-i18n-cpu-perf-zh-cn-any
 Source: feeds/base/msm8916/luci-app-cpu-perf

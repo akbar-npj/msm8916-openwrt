@@ -276,7 +276,7 @@ License: LGPL-2.1-or-later
 URL: http://www.gtk.org/
 Maintainer: Peter Wagner <tripolar@gmx.at>
 Architecture: aarch64_generic
-Installed-Size: 3553479
+Installed-Size: 3569887
 Description: The GLib library of C routines
 
 Package: libattr
