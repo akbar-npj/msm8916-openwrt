@@ -51,6 +51,35 @@ LED_COLORS = [
     (r"amber|yellow|orange", "LED_COLOR_ID_AMBER"),
 ]
 
+# mdss_spi panel chip name (first token of qcom,mdss-spi-panel-name) to
+# the mainline panel compatible it is driven as over SPI.
+PANEL_COMPAT = {
+    "st7735s": "sitronix,st7735s-128128",
+    "gc9107": "goodix,gc9107-128x128",
+}
+# SPI bus address in the vendor DTB to the mainline &blsp_spiN node.
+# Addresses are the QUP base in msm8916.dtsi: spi@78b5000 is blsp_spi1,
+# spi@78b7000 is blsp_spi3, spi@78b9000 is blsp_spi5, and so on.
+PANEL_SPI_BUS = {
+    0x78b5000: "blsp_spi1",
+    0x78b6000: "blsp_spi2",
+    0x78b7000: "blsp_spi3",
+    0x78b8000: "blsp_spi4",
+    0x78b9000: "blsp_spi5",
+    0x78ba000: "blsp_spi6",
+}
+# Hardware CS pad per bus, from the *_default pinctrl states in
+# msm8916.dtsi (spi-pins leave the CS pad muxed as GPIO, so the board
+# DTS must drive it explicitly or the panel never gets selected).
+PANEL_SPI_CS = {
+    0x78b5000: 2,
+    0x78b6000: 6,
+    0x78b7000: 10,
+    0x78b8000: 14,
+    0x78b9000: 18,
+    0x78ba000: 22,
+}
+
 KEYS = {
     116: "KEY_POWER",
     114: "KEY_VOLUMEDOWN",
@@ -358,11 +387,18 @@ def dtb_from_fs_tree(tree_dir):
     if shutil.which("dtc") is None:
         die("dtc is not on PATH; needed to rebuild a DTB from "
             "/proc/device-tree")
+    # `adb pull /proc/device-tree <dest>` nests the tree one level down,
+    # as <dest>/device-tree; compiling <dest> itself would root every
+    # node at /device-tree/... and duplicate the boot DTB's /soc/...
+    # tree in the merged Fdt instead of overlaying it.
+    root = os.path.join(tree_dir, "device-tree")
+    if not os.path.isdir(root):
+        root = tree_dir
     tmp = tempfile.NamedTemporaryFile(suffix=".dtb", delete=False)
     tmp.close()
     # -f: a single property with a name dtc rejects (e.g. ':' in it) must
     # not throw away the whole /proc/device-tree source.
-    p = sh(["dtc", "-f", "-I", "fs", "-O", "dtb", "-o", tmp.name, tree_dir],
+    p = sh(["dtc", "-f", "-I", "fs", "-O", "dtb", "-o", tmp.name, root],
            check=False)
     if p.returncode != 0:
         os.unlink(tmp.name)
@@ -654,6 +690,7 @@ def collect(dtb):
         "battery": {},
         "lut": None,
         "display": [],
+        "panels": [],
     }
     nodes = walk(dtb)
     for path, name in nodes:
@@ -681,8 +718,17 @@ def collect(dtb):
                 "low": g[1],
                 "code": code[0] if code else None,
             })
-        elif re.search(r"mdss|dsi|simple-panel", sget(dtb, path, "compatible") or ""):
-            info["display"].append(path)
+        elif (re.search(r"mdss|dsi|simple-panel", sget(dtb, path, "compatible") or "")
+                or name.startswith("qcom,mdss")
+                or sget(dtb, path, "qcom,mdss-spi-panel-name")):
+            # mdss nodes live in the shared msm8916.dtsi; the board-specific
+            # part is the panel node, which carries no compatible property
+            # (only qcom,mdss-spi-panel-name), so match on the node name too.
+            # The /proc/device-tree mirror prefixes paths with /device-tree;
+            # normalise so the merged sources do not list a node twice.
+            norm = path[len("/device-tree"):] if path.startswith("/device-tree/") else path
+            if norm not in info["display"]:
+                info["display"].append(norm)
 
         for prop in ("qcom,max-voltage-uv", "qcom,v-cutoff-uv",
                      "qcom,fcc-mah", "qcom,nom-batt-capacity-mah",
@@ -699,13 +745,100 @@ def collect(dtb):
         if (name == "qcom,pc-temp-ocv-lut" and lut and cols and rows
                 and len(lut) == len(cols) * len(rows)):
             info["lut"] = {"cols": cols, "rows": rows, "data": lut}
+    # mdss_spi panels: the panel node names itself in qcom,mdss-spi-panel-name
+    # and the reset/DC lines live on the qcom,mdss_spi node, with the SPI bus
+    # and chip-select on the qcom,mdss-spi-client node.
+    mdss_spi = None
+    for p, node in dtb.nodes.items():
+        if p.rsplit("/", 1)[-1] == "qcom,mdss_spi":
+            mdss_spi = p
+            break
+    def gpio_spec(path, prop):
+        cells = xget(dtb, path, prop)
+        if not cells or len(cells) < 2:
+            return None
+        return cells[1], bool((cells[2] if len(cells) > 2 else 0) & 1)
+    # The stock DTB lists every panel the platform can drive, not just
+    # the one fitted: qcom,spi-pref-prim-pan on the mdss_spi node names
+    # the primary one by phandle.  Emitting all of them would put two
+    # drivers on one SPI bus and one pair of reset/DC lines.
+    pref = None
+    if mdss_spi:
+        pref_cells = xget(dtb, mdss_spi, "qcom,spi-pref-prim-pan")
+        if pref_cells:
+            pref = pref_cells[0]
+    seen = set()
+    for path, name in nodes:
+        pname_str = sget(dtb, path, "qcom,mdss-spi-panel-name")
+        if not pname_str:
+            continue
+        panel = {"name": pname_str}
+        # Glass size comes from the node name (qcom,mdss_spi_gc9107_128128_cmd),
+        # not from qcom,mdss-spi-panel-width/height, which are the
+        # framebuffer destination (480x854 on a 128x128 glass).
+        m = re.search(r"_(\d+)x(\d+)(?:_|$)|_(\d{3})(\d{3})(?:_|$)", name)
+        if m:
+            panel["res"] = (int(m.group(1) or m.group(3)),
+                            int(m.group(2) or m.group(4)))
+        for prop in ("phandle", "linux,phandle"):
+            ph = xget(dtb, path, prop)
+            if ph:
+                panel["phandle"] = ph[0]
+                break
+        bl = sget(dtb, path, "qcom,mdss-spi-bl-pmic-control-type")
+        if bl:
+            panel["bl_pmic"] = bl
+        if mdss_spi:
+            if gpio_spec(mdss_spi, "qcom,platform-reset-gpio"):
+                panel["reset"] = gpio_spec(mdss_spi, "qcom,platform-reset-gpio")
+            if gpio_spec(mdss_spi, "qcom,platform-spi-dc-gpio"):
+                panel["dc"] = gpio_spec(mdss_spi, "qcom,platform-spi-dc-gpio")
+        for cp, cname in nodes:
+            if "qcom,mdss-spi-client" in (sget(dtb, cp, "compatible") or ""):
+                parent = cp.rsplit("/", 1)[0]
+                m = re.search(r"spi@([0-9a-fA-F]+)", parent)
+                if m:
+                    panel["spi_addr"] = int(m.group(1), 16)
+                reg = xget(dtb, cp, "reg")
+                if reg:
+                    panel["cs"] = reg[0]
+                mf = xget(dtb, cp, "spi-max-frequency")
+                if mf:
+                    panel["max_freq"] = mf[0]
+                break
+        key = (panel["name"], panel.get("spi_addr"), panel.get("cs"),
+               panel.get("reset"), panel.get("dc"))
+        if key in seen:
+            continue
+        seen.add(key)
+        info["panels"].append(panel)
+    if pref is not None:
+        preferred = [p for p in info["panels"] if p.get("phandle") == pref]
+        if preferred:
+            info["panels"] = preferred
     return info
+
+
+def led_function(label):
+    return next((m for p, m in LED_FUNCTIONS if re.search(p, label, re.I)), None)
+
+
+def led_kept(led):
+    """A stock LED is only worth generating when it is a SIM/enable line
+    or carries a function.  Generic labels (LED_1, LED_2, ...) have
+    neither, so they are dropped from the generated DTS and from the
+    duplicate evidence instead of being guessed at."""
+    return bool(GPIO_LINE.search(led["label"]) or led_function(led["label"]))
 
 
 def led_lines(info, warn):
     out = []
     pins = []
+    skipped = []
     for led in info["leds"]:
+        if not led_kept(led):
+            skipped.append(led)
+            continue
         label = led["label"]
         node = "led-" + slugify(label)
         pins.append(led["pin"])
@@ -715,11 +848,10 @@ def led_lines(info, warn):
                        "\t\tdefault-state = \"off\";\n\t};\n"
                        % (node, label, led["pin"], low))
             continue
-        func = next((m for p, m in LED_FUNCTIONS if re.search(p, label, re.I)), None)
+        func = led_function(label)
         color = next((m for p, m in LED_COLORS if re.search(p, label, re.I)), None)
-        if not func and not color:
-            warn.append("LED '%s' (gpio %d): no function or colour in the label, "
-                        "emitted as a plain GPIO" % (label, led["pin"]))
+        if not color:
+            warn.append("LED '%s' (gpio %d): no colour in the label" % (label, led["pin"]))
         body = "\t%s {\n\t\tlabel = \"%s\";\n\t\tgpios = <&tlmm %d %s>;\n" % (
             node, label, led["pin"], low)
         if func:
@@ -730,6 +862,10 @@ def led_lines(info, warn):
             body += "\t\t/* TODO colour: red / green / blue, from the board */\n"
         body += "\t\tdefault-state = \"%s\";\n\t};\n" % led["state"]
         out.append(body)
+    if skipped:
+        warn.append("%d LEDs with no function assigned were ignored: %s"
+                    % (len(skipped), ", ".join(
+                        "%s (gpio %d)" % (l["label"], l["pin"]) for l in skipped)))
     return out, sorted(set(pins))
 
 
@@ -760,65 +896,294 @@ def signed(v):
     return v - (1 << 32) if v >= (1 << 31) else v
 
 
-def battery_block(info, warn):
-    b = info["battery"]
-    if not b:
-        return None
-    vmax = b.get("qcom,max-voltage-uv")
-    vmin = b.get("qcom,v-cutoff-uv")
-    mah = b.get("qcom,fcc-mah") or b.get("qcom,nom-batt-capacity-mah")
-    term = b.get("qcom,chg-term-ua")
-    fast = b.get("qcom,fastchg-current-ma")
-    btype = b.get("qcom,battery-type")
-    if not (vmax and vmin and mah):
-        warn.append("battery profile is incomplete (voltage or capacity missing); "
-                    "emitted a commented template only")
-        return ("\t/* TODO battery: the stock profile lacks voltage/capacity.\n"
-                "\t * Fill in the cell's real values before enabling the gauge. */\n")
-    lines = ["\t/*\n\t * Values taken from the stock profile%s.  Check them\n"
-             "\t * against the pack label: vendors ship a reference profile that\n"
-             "\t * often does not match the fitted cell.\n\t */\n"
-             % (" '%s'" % btype if btype else ""),
-             "\tbattery: battery {\n", "\t\tcompatible = \"simple-battery\";\n",
-             "\t\tvoltage-min-design-microvolt = <%d>;\n" % vmin,
-             "\t\tvoltage-max-design-microvolt = <%d>;\n" % vmax,
-             "\t\tcharge-full-design-microamp-hours = <%d>;\n" % (mah * 1000)]
-    if term:
-        lines.append("\t\tcharge-term-current-microamp = <%d>;\n" % term)
-    if fast:
-        lines.append("\t\tconstant-charge-current-max-microamp = <%d>;\n" % (fast * 1000))
-    lines.append("\t\tconstant-charge-voltage-max-microvolt = <%d>;\n" % vmax)
+def parse_battery_dtsi(path):
+    """Profile of a msm8916-battery-*.dtsi, for duplicate checking.
 
+    The board DTS only ever overrides the cell capacity, so two profiles
+    are the same battery when their voltages, termination current,
+    charge limits and OCV tables all agree -- the capacity is the
+    per-board part and is not compared.
+    """
+    text = open(path).read()
+    prof = {}
+    for key, val in re.findall(
+            r"(voltage-min-design-microvolt|voltage-max-design-microvolt|"
+            r"charge-term-current-microamp|constant-charge-current-max-microamp|"
+            r"constant-charge-voltage-max-microvolt)\s*=\s*<(\d+)>", text):
+        prof[key] = int(val)
+    m = re.search(r"&pm8916_charger\s*\{([^}]*)\}", text)
+    if m:
+        for key, val in re.findall(
+                r"qcom,fast-charge-safe-(voltage|current)\s*=\s*<(\d+)>", m.group(1)):
+            prof["safe_" + key] = int(val)
+    m = re.search(r"ocv-capacity-celsius\s*=\s*<([^>]*)>", text)
+    if m:
+        prof["celsius"] = [int(v) for v in re.findall(r"-?\d+", m.group(1))]
+    tables = {}
+    for idx, body in re.findall(
+            r"ocv-capacity-table-(\d+)\s*=\s*((?:<[0-9 ]+>\s*,?\s*)+);", text):
+        tables[int(idx)] = sorted((int(v), int(s)) for v, s in
+                                  re.findall(r"<(\d+) (\d+)>", body))
+    if tables:
+        prof["tables"] = tables
+    return prof
+
+
+def battery_profile_from_info(info):
+    b = info["battery"]
+    prof = {}
+    if b.get("qcom,max-voltage-uv"):
+        prof["voltage-max-design-microvolt"] = b["qcom,max-voltage-uv"]
+    if b.get("qcom,v-cutoff-uv"):
+        prof["voltage-min-design-microvolt"] = b["qcom,v-cutoff-uv"]
+    if b.get("qcom,chg-term-ua"):
+        prof["charge-term-current-microamp"] = b["qcom,chg-term-ua"]
+    if b.get("qcom,fastchg-current-ma"):
+        prof["constant-charge-current-max-microamp"] = \
+            b["qcom,fastchg-current-ma"] * 1000
+    if b.get("qcom,max-voltage-uv"):
+        prof["voltage-max-design-microvolt"] = b["qcom,max-voltage-uv"]
+        prof["constant-charge-voltage-max-microvolt"] = b["qcom,max-voltage-uv"]
+        prof["safe_voltage"] = b["qcom,max-voltage-uv"]
+    prof["safe_current"] = (b["qcom,fastchg-current-ma"] * 1000
+                            if b.get("qcom,fastchg-current-ma") else 1000000)
     lut = info["lut"]
     if lut:
         cols = [signed(c) for c in lut["cols"]]
         rows = lut["rows"]
         data = lut["data"]
         n = len(cols)
-        lines.append("\t\tocv-capacity-celsius = <%s>;\n"
+        prof["celsius"] = cols
+        prof["tables"] = {c: sorted((data[r * n + c] * 1000, rows[r])
+                                    for r in range(len(rows)))
+                          for c in range(n)}
+    return prof
+
+
+def battery_profiles_match(a, b):
+    for key in ("voltage-min-design-microvolt", "voltage-max-design-microvolt",
+                "charge-term-current-microamp",
+                "constant-charge-current-max-microamp",
+                "constant-charge-voltage-max-microvolt",
+                "safe_voltage", "safe_current"):
+        if key in a and key in b and a[key] != b[key]:
+            return False
+    if "tables" in a:
+        return "tables" in b and a["tables"] == b["tables"]
+    return True
+
+
+def battery_dtsi_name(b):
+    """Name for a new battery dtsi: the stock battery-type when the DTB
+    names one (qrd_skub_4v2_1400mAh), else the voltage class."""
+    btype = b.get("qcom,battery-type")
+    if btype:
+        return "msm8916-battery-%s.dtsi" % slugify(btype)
+    vmax = b.get("qcom,max-voltage-uv") or 0
+    if vmax == 4200000:
+        return "msm8916-battery-4p2.dtsi"
+    if vmax == 4350000:
+        return "msm8916-battery-4p35.dtsi"
+    return "msm8916-battery-%dv.dtsi" % (vmax // 1000000)
+
+
+def render_battery_dtsi(info):
+    """A battery dtsi from the stock profile: battery node, charger and
+    BMS wiring.  Boards include it and override only the capacity."""
+    b = info["battery"]
+    vmax = b["qcom,max-voltage-uv"]
+    vmin = b["qcom,v-cutoff-uv"]
+    term = b.get("qcom,chg-term-ua")
+    fast = b.get("qcom,fastchg-current-ma")
+    safe_i = fast * 1000 if fast else 1000000
+    lines = ["// SPDX-License-Identifier: GPL-2.0-only\n",
+             "/* %s LiPo cell: battery node, charger and BMS wiring.\n"
+             " * Boards include this and override only the cell capacity.\n"
+             " */\n\n" % (b.get("qcom,battery-type") or "4.2 V"),
+             "battery: battery {\n",
+             "\tcompatible = \"simple-battery\";\n",
+             "\tdevice-chemistry = \"lithium-ion-polymer\";\n",
+             "\tvoltage-min-design-microvolt = <%d>;\n" % vmin,
+             "\tvoltage-max-design-microvolt = <%d>;\n" % vmax]
+    if term:
+        lines.append("\tcharge-term-current-microamp = <%d>;\n" % term)
+    if fast:
+        lines.append("\tconstant-charge-current-max-microamp = <%d>;\n"
+                     % (fast * 1000))
+    lines.append("\tconstant-charge-voltage-max-microvolt = <%d>;\n" % vmax)
+    lut = info["lut"]
+    if lut:
+        cols = [signed(c) for c in lut["cols"]]
+        rows = lut["rows"]
+        data = lut["data"]
+        n = len(cols)
+        lines.append("\tocv-capacity-celsius = <%s>;\n"
                      % " ".join("(%d)" % c if c < 0 else str(c) for c in cols))
         for c in range(n):
             pairs = ["<%d %d>" % (data[r * n + c] * 1000, rows[r])
                      for r in range(len(rows))]
-            lines.append("\t\tocv-capacity-table-%d =\n" % c)
+            lines.append("\tocv-capacity-table-%d =\n" % c)
             for i in range(0, len(pairs), 4):
-                lines.append("\t\t\t%s%s\n" % (", ".join(pairs[i:i + 4]),
-                                               ";" if i + 4 >= len(pairs) else ","))
+                lines.append("\t\t%s%s\n" % (", ".join(pairs[i:i + 4]),
+                                             ";" if i + 4 >= len(pairs) else ","))
     else:
-        warn.append("no qcom,pc-temp-ocv-lut in the stock profile; the OCV "
-                    "table still has to be written by hand")
-        lines.append("\t\t/* TODO ocv-capacity-table-0..N: not in the stock DTB */\n")
-    lines.append("\t};\n")
+        lines.append("\t/* TODO ocv-capacity-table-0..N: not in the stock DTB */\n")
+    lines.append("};\n")
+    lines.append("&pm8916_charger {\n")
+    lines.append("\tmonitored-battery = <&battery>;\n")
+    lines.append("\tqcom,fast-charge-safe-voltage = <%d>;\n" % vmax)
+    lines.append("\tqcom,fast-charge-safe-current = <%d>;\n" % safe_i)
+    lines.append("\tstatus = \"okay\";\n")
+    lines.append("};\n")
+    lines.append("&pm8916_bms {\n")
+    lines.append("\tmonitored-battery = <&battery>;\n")
+    lines.append("\tpower-supplies = <&pm8916_charger>;\n")
+    lines.append("\tstatus = \"okay\";\n")
+    lines.append("};\n")
     return "".join(lines)
 
 
-def build_dts(slug, info, name, vendor, warn, source):
+def find_battery_dtsi(root, info):
+    """An existing msm8916-battery-*.dtsi whose profile is the stock
+    profile in info, or None.  The second level of duplicate checking:
+    a board reuses a battery dtsi instead of growing a new one."""
+    if not root:
+        return None
+    d = os.path.join(root, "msm89xx/files/arch/arm64/boot/dts/qcom")
+    if not os.path.isdir(d):
+        return None
+    want = battery_profile_from_info(info)
+    for f in sorted(os.listdir(d)):
+        if not re.match(r"msm8916-battery-.+\.dtsi$", f):
+            continue
+        if battery_profiles_match(want, parse_battery_dtsi(os.path.join(d, f))):
+            return f
+    return None
+
+
+def battery_block(info, warn, root=None):
+    """Battery as a separate dtsi, included by the board DTS.
+
+    Returns {"kind": "dtsi", "include": name, "mah": ..., "dtsi": (name, text)}
+    when the profile matches an existing dtsi (dtsi is None) or a new one
+    has to be written (dtsi is its text), or {"kind": "template", ...} when
+    the stock profile lacks the voltage/capacity the gauge needs.
+    """
+    b = info["battery"]
+    if not b:
+        return None
+    vmax = b.get("qcom,max-voltage-uv")
+    vmin = b.get("qcom,v-cutoff-uv")
+    mah = b.get("qcom,fcc-mah") or b.get("qcom,nom-batt-capacity-mah")
+    if not (vmax and vmin and mah):
+        warn.append("battery profile is incomplete (voltage or capacity missing); "
+                    "emitted a commented template only")
+        return {"kind": "template",
+                "text": ("\t/* TODO battery: the stock profile lacks voltage/capacity.\n"
+                         "\t * Fill in the cell's real values before enabling the gauge. */\n")}
+    if root:
+        reused = find_battery_dtsi(root, info)
+        if reused:
+            return {"kind": "dtsi", "include": reused, "mah": mah, "dtsi": None}
+    name = battery_dtsi_name(b)
+    if root:
+        d = os.path.join(root, "msm89xx/files/arch/arm64/boot/dts/qcom")
+        if os.path.exists(os.path.join(d, name)):
+            # The name is taken but its profile did not match above.
+            alt = ("msm8916-battery-4p2.dtsi" if vmax == 4200000 else
+                   "msm8916-battery-4p35.dtsi" if vmax == 4350000 else name)
+            if alt == name or os.path.exists(os.path.join(d, alt)):
+                die("battery dtsi %s already exists but does not match the "
+                    "stock profile; rename or remove it first" % name)
+            name = alt
+    return {"kind": "dtsi", "include": name, "mah": mah,
+            "dtsi": (name, render_battery_dtsi(info))}
+
+
+def build_dts(slug, info, name, vendor, warn, source, root=None):
+    """Returns (body, new_battery_dtsi): the second is (filename, text)
+    when the battery profile needs a new msm8916-battery-*.dtsi, or None
+    when an existing one is reused or there is no battery at all."""
     compat = [c for c in info["compat"] if not c.startswith("qcom,")]
     if not compat:
         compat = ["%s,generic" % slug]
     led, pins = led_lines(info, warn)
     keys, reset = key_lines(info, warn)
-    batt = battery_block(info, warn)
+    batt = battery_block(info, warn, root)
+    new_battery_dtsi = batt["dtsi"] if batt and batt["kind"] == "dtsi" else None
+
+    # mdss_spi panels are driven in mainline over SPI, not through the
+    # vendor mdss_spi node.  The panel and its backlight stack go into
+    # the board DTS directly (no separate panel dtsi); a panel with no
+    # known driver stays a TODO listing the display nodes.
+    panel_out = []
+    backlight_stack = False
+    for panel in info.get("panels", []):
+        chip = panel["name"].split()[0].lower() if panel["name"] else ""
+        bus = PANEL_SPI_BUS.get(panel.get("spi_addr"))
+        pcompat = PANEL_COMPAT.get(chip)
+        # PANEL_COMPAT only carries the 128x128 variants, so a node name
+        # naming another glass size is not this driver.  (The vendor
+        # width/height properties are the framebuffer destination, not
+        # the glass, so they do not gate anything.)
+        if ("reset" not in panel or "dc" not in panel or not bus
+                or not pcompat or panel.get("res") not in (None, (128, 128))):
+            continue
+        body = "&%s {\n\tstatus = \"okay\";\n\n" % bus
+        if panel.get("spi_addr") in PANEL_SPI_CS:
+            body += "\tcs-gpios = <&tlmm %d GPIO_ACTIVE_LOW>;\n\n" % (
+                PANEL_SPI_CS[panel["spi_addr"]])
+        body += "\tpanel@%d {\n" % panel.get("cs", 0)
+        body += "\t\tcompatible = \"%s\";\n" % pcompat
+        body += "\t\treg = <%d>;\n" % panel.get("cs", 0)
+        if panel.get("max_freq"):
+            body += "\t\tspi-max-frequency = <%d>;\n" % panel["max_freq"]
+        body += "\t\treset-gpios = <&tlmm %d %s>;\n" % (
+            panel["reset"][0], "GPIO_ACTIVE_LOW" if panel["reset"][1] else "GPIO_ACTIVE_HIGH")
+        body += "\t\tdc-gpios = <&tlmm %d %s>;\n" % (
+            panel["dc"][0], "GPIO_ACTIVE_LOW" if panel["dc"][1] else "GPIO_ACTIVE_HIGH")
+        body += "\t\trotation = <0>;\n"
+        if panel.get("bl_pmic") == "bl_ctrl_wled":
+            body += "\t\tbacklight = <&lcd_backlight>;\n\n"
+            body += "\t\tpinctrl-names = \"default\";\n"
+            body += "\t\tpinctrl-0 = <&pm8916_mpp4_sink>;\n"
+            backlight_stack = True
+        else:
+            body += "\t\t/* TODO backlight: verify on hardware. */\n"
+        body += "\t};\n};\n\n"
+        panel_out.append(body)
+    if backlight_stack:
+        panel_out.append(
+            "/* Backlight on PMIC MPP4: the LED-class driver reports\n"
+            " * 5..40 mA, and led-backlight maps eight sysfs levels onto it. */\n"
+            "lcd_backlight: backlight-lcd {\n"
+            "\tcompatible = \"led-backlight\";\n"
+            "\tleds = <&lcd_wled>;\n"
+            "\tbrightness-levels = <0 5 10 15 20 25 30 35 40>;\n"
+            "\tdefault-brightness-level = <8>;\n"
+            "};\n\n")
+        panel_out.append(
+            "&pm8916_0 {\n"
+            "\tlcd_wled: lcd-wled@a300 {\n"
+            "\t\tcompatible = \"qcom,pm8916-mpp-led\";\n"
+            "\t\treg = <0xa300>;\n"
+            "\t\tlabel = \"lcdwled-backlight\";\n"
+            "\t\tstatus = \"okay\";\n"
+            "\t};\n};\n\n")
+        panel_out.append(
+            "&pm8916_rpm_regulators {\n"
+            "\tpm8916_l17: l17 {\n"
+            "\t\tregulator-min-microvolt = <2850000>;\n"
+            "\t\tregulator-max-microvolt = <2850000>;\n"
+            "\t};\n};\n\n")
+        panel_out.append(
+            "&pm8916_mpps {\n"
+            "\tpm8916_mpp4_sink: mpp4-sink-state {\n"
+            "\t\tpins = \"mpp4\";\n"
+            "\t\tfunction = \"sink\";\n"
+            "\t\toutput-high;\n"
+            "\t\tdrive-strength = <2>;\n"
+            "\t};\n};\n\n")
 
     # Every shipped board reserves the same 1 MiB ramoops window.  Without it
     # a failed boot has nowhere to write its crash log, so this is not optional
@@ -844,11 +1209,16 @@ def build_dts(slug, info, name, vendor, warn, source):
     out.append("#include <dt-bindings/gpio/gpio.h>\n")
     out.append("#include <dt-bindings/leds/common.h>\n")
     out.append("#include <dt-bindings/input/linux-event-codes.h>\n\n")
+    if batt and batt["kind"] == "dtsi":
+        out.append("#include \"%s\"\n\n" % batt["include"])
+        out.append("battery: battery {\n"
+                   "\tcharge-full-design-microamp-hours = <%d>;\n};\n\n"
+                   % (batt["mah"] * 1000))
     out.append("/ {\n")
     out.append("\tmodel = \"%s\";\n" % (info["model"] or name))
     out.append("\tcompatible = \"%s\", \"qcom,msm8916\";\n" % compat[0])
-    if batt:
-        out.append("\n" + batt)
+    if batt and batt["kind"] == "template":
+        out.append("\n" + batt["text"])
     out.append("};\n\n")
     out.append(ramoops)
 
@@ -876,6 +1246,8 @@ def build_dts(slug, info, name, vendor, warn, source):
                    % (reset["pin"], bias))
 
     if batt:
+        # With a battery dtsi the charger and BMS wiring comes from the
+        # include; only the USB extcon binding stays in the board DTS.
         b = info["battery"]
         safe_v = b.get("qcom,max-voltage-uv") or 4200000
         fast = b.get("qcom,fastchg-current-ma")
@@ -883,47 +1255,38 @@ def build_dts(slug, info, name, vendor, warn, source):
         out.append("/* pm8916_usbin and pm8916_charger both claim SPMI 0x1300 and\n"
                    " * the VBUS interrupt. Bind the charger: it also supplies the\n"
                    " * extcon the MSM HS PHY needs to enumerate the gadget. */\n"
-                   "&pm8916_usbin {\n\tstatus = \"disabled\";\n};\n\n"
-                   "&pm8916_charger {\n\tmonitored-battery = <&battery>;\n\n"
-                   "\t/* TODO verify these limits against the fitted cell. */\n"
-                   "\tqcom,fast-charge-safe-voltage = <%d>;\n"
-                   "\tqcom,fast-charge-safe-current = <%d>;\n\n"
-                   "\tstatus = \"okay\";\n};\n\n"
-                   "&usb {\n\tdr_mode = \"peripheral\";\n"
+                   "&pm8916_usbin {\n\tstatus = \"disabled\";\n};\n\n")
+        if batt["kind"] == "template":
+            out.append("&pm8916_charger {\n\tmonitored-battery = <&battery>;\n\n"
+                       "\t/* TODO verify these limits against the fitted cell. */\n"
+                       "\tqcom,fast-charge-safe-voltage = <%d>;\n"
+                       "\tqcom,fast-charge-safe-current = <%d>;\n\n"
+                       "\tstatus = \"okay\";\n};\n\n" % (safe_v, safe_i))
+            out.append("&pm8916_bms {\n\tmonitored-battery = <&battery>;\n"
+                       "\tpower-supplies = <&pm8916_charger>;\n\tstatus = \"okay\";\n};\n\n")
+        out.append("&usb {\n\tdr_mode = \"peripheral\";\n"
                    "\textcon = <&pm8916_charger>;\n};\n\n"
-                   "&usb_hs_phy {\n\textcon = <&pm8916_charger>;\n};\n\n"
-                   % (safe_v, safe_i))
-        out.append("&pm8916_bms {\n\tmonitored-battery = <&battery>;\n"
-                   "\tpower-supplies = <&pm8916_charger>;\n\tstatus = \"okay\";\n};\n\n")
+                   "&usb_hs_phy {\n\textcon = <&pm8916_charger>;\n};\n\n")
 
-    if info["display"]:
+    if info.get("baseband_fw"):
+        out.append("/* TODO A2 pin: baseband firmware %r was seen on this unit.\n"
+                   " * The stock DTB does not say whether the baseband wedges its\n"
+                   " * A2 quiesce handshake (the wedge is board/baseband hardware\n"
+                   " * behaviour, not a DT property).  Verify on hardware: if the\n"
+                   " * modem stalls after ~15 min of uptime, include\n"
+                   " * \"msm8916-a2-pin.dtsi\" (qcom,a2-pin on &bam_dmux) here. */\n\n"
+                   % info["baseband_fw"])
+
+    if panel_out:
+        out.extend(panel_out)
+    elif info["display"]:
         out.append("/* TODO display: the stock DTB carries %d display node(s):\n"
                    % len(info["display"]))
         for p in info["display"]:
             out.append(" *   %s\n" % p)
         out.append(" * Mainline panel bindings differ; wire the panel by hand.\n */\n")
 
-    return "".join(out)
-
-
-def next_patch_number(patches):
-    # A hole in the 8xx sequence is often a pending branch, not a free number:
-    # allocating the lowest unused one collides as soon as that branch lands.
-    used = []
-    for f in os.listdir(patches):
-        m = re.match(r"^(8\d\d)-", f)
-        if m:
-            used.append(int(m.group(1)))
-    return max(used, default=801) + 1
-
-
-def make_patch(dts_name, body):
-    lines = body.rstrip("\n").split("\n")
-    out = ["--- /dev/null\n",
-           "+++ b/arch/arm64/boot/dts/qcom/%s.dts\n" % dts_name,
-           "@@ -0,0 +1,%d @@\n" % len(lines)]
-    out.extend("+" + ln + "\n" for ln in lines)
-    return "".join(out)
+    return "".join(out), new_battery_dtsi
 
 
 def add_to_801(text, dts_name):
@@ -1064,7 +1427,7 @@ def manifest_doc(slug, info, vendor, root, ref, packages):
     }
 
 
-def registration_rows(root, slug, info, maintainer, patch_no, patch_name):
+def registration_rows(root, slug, info, maintainer, dts_path):
     """Add the human-facing board records that MAINTAINERS.md requires."""
     compat = [c for c in info["compat"] if not c.startswith("qcom,")]
     compat = compat[0] if compat else "%s,generic" % slug
@@ -1078,8 +1441,8 @@ def registration_rows(root, slug, info, maintainer, patch_no, patch_name):
         idx = max(i for i, ln in enumerate(lines) if ln.startswith("| `"))
         lines.insert(idx + 1,
                      "| `%s` | %s | `%s` | %s | **none — needs a tester** | "
-                     "patch %d; `diffconfigs/%s` |" %
-                     (slug, model, compat, maintainer, patch_no, slug))
+                     "`%s`; `diffconfigs/%s` |" %
+                     (slug, model, compat, maintainer, dts_path, slug))
         open(maint, "w").write("\n".join(lines))
         touched.append("MAINTAINERS.md")
 
@@ -1088,7 +1451,7 @@ def registration_rows(root, slug, info, maintainer, patch_no, patch_name):
         who = maintainer if maintainer == "@akbar-npj" else maintainer + " @akbar-npj"
         with open(owners, "a") as fh:
             fh.write("\n# --- %s (maintained by %s) ---\n" % (slug, maintainer))
-            fh.write("%s  %s\n" % (patch_name, who))
+            fh.write("%s  %s\n" % (dts_path, who))
             fh.write("diffconfigs/%-58s %s\n" % (slug, who))
         touched.append("CODEOWNERS")
 
@@ -1271,6 +1634,24 @@ def main():
         dtb = live_fdt(args.serial)
         info = collect(dtb)
         identity_slugs = adb_identity_slugs(args.serial)
+        # The stock DTB carries no signal for the A2 (BAM) quiesce wedge,
+        # so the only live evidence is the baseband firmware string.  It
+        # is recorded, not acted on: the wedge is board/baseband hardware
+        # behaviour, and guessing wrong either way is worse than a TODO.
+        # The firmware string is set by the modem stack during boot, well
+        # after adbd first enumerates, so poll instead of taking a single
+        # read: a device coming back from the EDL dance in live_fdt can
+        # take a minute before gsm.version.baseband is populated.
+        fw = ""
+        for _ in range(18):
+            adb_wait(args.serial, timeout=10)
+            fw = adb_shell(args.serial, "getprop", "gsm.version.baseband",
+                           check=False).strip()
+            if fw:
+                break
+            time.sleep(5)
+        if fw:
+            info["baseband_fw"] = fw
         cleanup = None
         if args.gpt_source in ("live", "auto"):
             gpt_tot = read_gpt_tot_sectors_live(args.serial)
@@ -1321,11 +1702,11 @@ def main():
         info["model"] = args.model
 
     warn = []
-    body = build_dts(slug, info, slug, args.vendor, warn,
-                     args.dtb if args.dtb else "live device")
+    body, new_battery_dtsi = build_dts(slug, info, slug, args.vendor, warn,
+                                       args.dtb if args.dtb else "live device",
+                                       root)
     dts_name = "msm8916-generic-" + slug
-    patch_no = next_patch_number(os.path.join(root, "msm89xx/patches"))
-    patch_name = "%d-arm64-dts-qcom-add-%s.patch" % (patch_no, dts_name)
+    dts_path = "msm89xx/files/arch/arm64/boot/dts/qcom/%s.dts" % dts_name
 
     existing = find_existing_board(root, slug, body, identity_slugs)
     if existing:
@@ -1336,33 +1717,25 @@ def main():
         else:
             print("board %s already exists" % existing)
         return
-    patch_no = next_patch_number(os.path.join(root, "msm89xx/patches"))
-    patch_name = "%d-arm64-dts-qcom-add-%s.patch" % (patch_no, dts_name)
-
-    existing = find_existing_board(root, slug, body, identity_slugs)
-    if existing:
-        if existing != slug:
-            print("board %s already exists (asked for %s)" % (existing, slug))
-        else:
-            print("board %s already exists" % existing)
-        return
 
     print("board     %s" % slug)
     print("model     %s" % (info["model"] or "-"))
     print("compatible %s" % ", ".join(compat))
-    print("LEDs      %d" % len(info["leds"]))
-    for led in info["leds"]:
+    kept_leds = [led for led in info["leds"] if led_kept(led)]
+    print("LEDs      %d" % len(kept_leds))
+    for led in kept_leds:
         print("  gpio %-3d %-20s %s" % (led["pin"], led["label"],
                                          "active-low" if led["low"] else "active-high"))
     print("keys      %d" % len(info["keys"]))
     for key in info["keys"]:
         print("  gpio %-3d %-20s code %s" % (key["pin"], key["label"], key["code"]))
     print("battery   %s" % ("yes" if info["battery"] else "no"))
+    print("baseband  %s" % (info.get("baseband_fw") or "-"))
     print("display   %s" % (", ".join(info["display"]) if info["display"] else "no"))
     print("writes    diffconfigs/%s" % slug)
     print("          msm89xx/boards/%s.json" % slug)
     print("          msm89xx/image/msm8916.mk (Device/generic-%s)" % slug)
-    print("          msm89xx/patches/%s" % patch_name)
+    print("          %s" % dts_path)
     print("          msm89xx/patches/801-arm64-dts-qcom-add-devices-makefile.patch")
     print("          .github/workflows/build.yml")
     print("          msm89xx/base-files/usr/share/board-profiles.sh")
@@ -1371,6 +1744,8 @@ def main():
 
     if args.inspect:
         print("\n--- %s.dts ---\n%s" % (dts_name, body))
+        if new_battery_dtsi:
+            print("\n--- %s (new battery profile) ---\n%s" % new_battery_dtsi)
         return
     if not args.write:
         print("\nnothing written (pass --write)")
@@ -1387,16 +1762,14 @@ def main():
     if re.search(r"^define Device/generic-%s$" % re.escape(slug), MK_TEXT, re.M):
         die("Device/generic-%s already exists" % slug)
 
-    # Switch before reading anything else.  The reference profile, the version
-    # stamp and the patch number must all come from the branch the board will
-    # actually live on; generating on one branch and switching afterwards
-    # produced an r10 diffconfig on an r9 branch on the first real run.
+    # Switch before reading anything else.  The reference profile and the
+    # version stamp must come from the branch the board will actually live
+    # on; generating on one branch and switching afterwards produced an
+    # r10 diffconfig on an r9 branch on the first real run.
     if not args.no_branch:
         subprocess.run(["git", "switch", "-c", "test/" + slug, "origin/staging-main"],
                        cwd=root, check=True)
         MK_TEXT = open(mk_path).read()
-        patch_no = next_patch_number(os.path.join(root, "msm89xx/patches"))
-        patch_name = "%d-arm64-dts-qcom-add-%s.patch" % (patch_no, dts_name)
 
     ref = args.reference
     ref_dev = "generic-" + ref if ("define Device/generic-%s\n" % ref) in MK_TEXT else ref
@@ -1417,7 +1790,6 @@ def main():
             "# compose with scripts/compose-diffconfig.sh (build.sh does this).\n"
             "CONFIG_TARGET_msm89xx_msm8916_DEVICE_generic-%s=y\n" % (slug, slug))
 
-    patch = make_patch(dts_name, body)
     p801 = os.path.join(root, "msm89xx/patches/801-arm64-dts-qcom-add-devices-makefile.patch")
     p801_new = add_to_801(open(p801).read(), dts_name)
     byml = os.path.join(root, ".github/workflows/build.yml")
@@ -1428,10 +1800,16 @@ def main():
     manifest = manifest_doc(slug, info, args.vendor, root, ref, packages)
     os.makedirs(os.path.join(root, "msm89xx/patches"), exist_ok=True)
     os.makedirs(os.path.join(root, "msm89xx/boards"), exist_ok=True)
+    if new_battery_dtsi:
+        os.makedirs(os.path.join(root, "msm89xx/files/arch/arm64/boot/dts/qcom"),
+                    exist_ok=True)
+        open(os.path.join(root, "msm89xx/files/arch/arm64/boot/dts/qcom",
+                          new_battery_dtsi[0]), "w").write(new_battery_dtsi[1])
     open(diffconfig, "w").write(conf)
     open(os.path.join(root, "msm89xx/boards", slug + ".json"), "w").write(
         json.dumps(manifest, indent=2) + "\n")
-    open(os.path.join(root, "msm89xx/patches", patch_name), "w").write(patch)
+    os.makedirs(os.path.dirname(os.path.join(root, dts_path)), exist_ok=True)
+    open(os.path.join(root, dts_path), "w").write(body)
     open(p801, "w").write(p801_new)
     open(byml, "w").write(byml_new)
 
@@ -1442,8 +1820,8 @@ def main():
         die("could not regenerate the board profile database and device blocks")
 
     extra = registration_rows(root, slug, info, args.maintainer,
-                              patch_no, patch_name) if args.maintainer else []
-    print("\nwrote %d files" % (7 + len(extra)))
+                              dts_path) if args.maintainer else []
+    print("\nwrote %d files" % (7 + (1 if new_battery_dtsi else 0) + len(extra)))
 
     # ./build.sh guard compares tracked sources with the *live* OpenWrt tree.
     # This tool only touches tracked sources, so that guard always reports
@@ -1460,8 +1838,11 @@ def main():
         return
     staged = ["diffconfigs/" + slug, "msm89xx/boards/" + slug + ".json",
               "msm89xx/base-files/usr/share/board-profiles.sh",
-              "msm89xx/image/msm8916.mk",
-              "msm89xx/patches", ".github/workflows/build.yml"] + extra
+              "msm89xx/image/msm8916.mk", dts_path,
+              "msm89xx/patches/801-arm64-dts-qcom-add-devices-makefile.patch",
+              ".github/workflows/build.yml"] + extra
+    if new_battery_dtsi:
+        staged.append("msm89xx/files/arch/arm64/boot/dts/qcom/" + new_battery_dtsi[0])
     subprocess.run(["git", "add"] + staged, cwd=root, check=True)
     subprocess.run(["git", "commit", "-m", "board: add %s support" % slug],
                    cwd=root, check=True)

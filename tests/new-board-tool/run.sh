@@ -50,7 +50,7 @@ scratch() {
 	cp -a "$ROOT/diffconfigs" "$ROOT/version" "$T/"
 	cp "$ROOT/MAINTAINERS.md" "$ROOT/CODEOWNERS" "$ROOT/README.md" "$T/"
 	mkdir -p "$T/msm89xx" "$T/.github" "$T/scripts" "$T/tests"
-	cp -a "$ROOT/msm89xx/image" "$ROOT/msm89xx/patches" "$ROOT/msm89xx/boards" "$T/msm89xx/"
+	cp -a "$ROOT/msm89xx/image" "$ROOT/msm89xx/patches" "$ROOT/msm89xx/boards" "$ROOT/msm89xx/files" "$T/msm89xx/"
 	cp "$ROOT/msm89xx/diffconfig-common" "$T/msm89xx/"
 	install -D "$ROOT/msm89xx/base-files/etc/uci-defaults/94-lcd-colour-order" \
 		"$T/msm89xx/base-files/etc/uci-defaults/94-lcd-colour-order"
@@ -160,27 +160,24 @@ EOF
 
 t_write() {
 	scratch
-	local patch_no patch
-	patch_no=$(ls "$T/msm89xx/patches" | grep -E '^8[0-9][0-9]-' | sed 's/-.*//' | sort -n | tail -1)
-	patch_no=$((patch_no + 1))
-	patch="msm89xx/patches/${patch_no}-arm64-dts-qcom-add-msm8916-generic-probe.patch"
+	local dts="msm89xx/files/arch/arm64/boot/dts/qcom/msm8916-generic-probe.dts"
 
 	run_tool --dtb "$DTB" --name probe --reference mifib-v12 --write --no-branch --no-validate
 	expect "a write exits 0" 0
 	has "the write reports seven files" "wrote 7 files"
 
 	exists "wrote the diffconfig" diffconfigs/probe
-	exists "wrote the DTS patch" "$patch"
+	exists "wrote the board DTS into files/" "$dts"
 	contains "the 801 patch gains the dtb line" \
 		msm89xx/patches/801-arm64-dts-qcom-add-devices-makefile.patch \
 		msm8916-generic-probe.dtb
 	contains "msm8916.mk gains the Device block" \
 		msm89xx/image/msm8916.mk "define Device/generic-probe"
 	contains "build.yml gains the board" .github/workflows/build.yml probe
-	contains "the generated DTS keeps its TODOs" "$patch" TODO
-	contains "the generated DTS reserves ramoops" "$patch" "&reserved_memory"
-	contains "the generated DTS binds the charger" "$patch" "&pm8916_charger"
-	contains "the generated DTS disables usbin" "$patch" "&pm8916_usbin"
+	contains "the generated DTS keeps its TODOs" "$dts" TODO
+	contains "the generated DTS reserves ramoops" "$dts" "&reserved_memory"
+	contains "the generated DTS binds the charger" "$dts" "&pm8916_charger"
+	contains "the generated DTS disables usbin" "$dts" "&pm8916_usbin"
 	contains "the device block keeps the GPT fields" \
 		msm89xx/image/msm8916.mk "GPT_TOT_SECTORS := 7634944"
 	contains "the diffconfig selects the new device" diffconfigs/probe \
@@ -217,7 +214,7 @@ t_twice() {
 	run_tool --dtb "$DTB" --name probe --reference mifib-v12 --write --no-branch --no-validate
 	run_tool --dtb "$DTB" --name probe --reference mifib-v12 --write --no-branch --no-validate
 	expect "a second write is refused" 1
-	has "the refusal says the diffconfig exists" "diffconfigs/probe already exists"
+	has "the refusal says the board already exists" "board probe already exists"
 }
 
 t_reset() {
@@ -334,9 +331,92 @@ t_branch() {
 	fi
 }
 
+# A vendor DTB lists every panel the platform can drive; the fitted one is
+# the qcom,spi-pref-prim-pan phandle, and its glass size is in the node
+# name, not in qcom,mdss-spi-panel-width/height (those are the framebuffer
+# destination, 480x854 on a 128x128 glass).  The panel on spi@78b7000
+# must come out on blsp_spi3 with its hardware CS (gpio10).
+t_panel() {
+	scratch
+	cat >"$TREE/panel.dts" <<EOF
+/dts-v1/;
+/ {
+	model = "Test Panel";
+	compatible = "test,panel", "qcom,msm8916";
+	tlmm: pinctrl@1000000 {
+		#gpio-cells = <2>;
+		gpio-controller;
+	};
+	soc {
+		qcom,mdss_spi {
+			compatible = "qcom,mdss-spi-display";
+			qcom,platform-reset-gpio = <&tlmm 11 0>;
+			qcom,platform-spi-dc-gpio = <&tlmm 30 0>;
+		};
+		qcom,mdss_mdp@1a00000 {
+			compatible = "qcom,mdss_mdp";
+			qcom,mdss_spi_st7735s_128128_cmd {
+				qcom,mdss-spi-panel-name = "st7735s 128128 command mode spi panel";
+				qcom,mdss-spi-panel-width = <480>;
+				qcom,mdss-spi-panel-height = <854>;
+				qcom,mdss-spi-bl-pmic-control-type = "bl_ctrl_wled";
+			};
+		};
+		spi@78b7000 {
+			compatible = "qcom,spi-qup-v2";
+			qcom,mdss_spi_client@0 {
+				compatible = "qcom,mdss-spi-client";
+				reg = <0>;
+				spi-max-frequency = <16000000>;
+			};
+		};
+	};
+};
+EOF
+	run_tool --dtb "$TREE/panel.dts" --name panelprobe --inspect
+	expect "a panel DTS inspects" 0
+	has "the panel is wired on blsp_spi3" "&blsp_spi3 {"
+	has "the panel gets the st7735s compatible" 'compatible = "sitronix,st7735s-128128";'
+	has "the panel gets the spi3 hardware CS" "cs-gpios = <&tlmm 10 GPIO_ACTIVE_LOW>;"
+	has "the panel keeps its reset line" "reset-gpios = <&tlmm 11 GPIO_ACTIVE_HIGH>;"
+	has "the panel keeps its dc line" "dc-gpios = <&tlmm 30 GPIO_ACTIVE_HIGH>;"
+	has "the panel gets the MPP4 backlight" "backlight = <&lcd_backlight>;"
+	lacks "a wired panel leaves no display TODO" "TODO display"
+}
+
+# The stock DTB carries no signal for the A2 (BAM) quiesce wedge, so the
+# tool must not guess: with a baseband firmware string seen over ADB it
+# emits a TODO naming the firmware, and without one it stays silent.
+t_a2() {
+	scratch
+	cat >"$TREE/a2-check.py" <<'EOF'
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("nb", sys.argv[1])
+nb = importlib.util.module_from_spec(spec); spec.loader.exec_module(nb)
+info = nb.collect(nb.Fdt(sys.argv[2]))
+warn = []
+body, _ = nb.build_dts("probe", info, "probe", "Generic", warn, "x")
+if "TODO A2 pin" in body:
+    print("FAIL: no firmware evidence, but an A2 TODO was emitted"); sys.exit(1)
+info["baseband_fw"] = "HM02_MODEM_V1.2"
+body, _ = nb.build_dts("probe", info, "probe", "Generic", warn, "x")
+if "TODO A2 pin" not in body or "HM02_MODEM_V1.2" not in body:
+    print("FAIL: firmware evidence did not produce a named A2 TODO"); sys.exit(1)
+if "\n&bam_dmux {" in body:
+    print("FAIL: A2 pin was wired without verification"); sys.exit(1)
+EOF
+	if python3 -I "$TREE/a2-check.py" "$T/scripts/new-board.py" "$DTB" >/dev/null 2>&1; then
+		ok "A2 need is reported as a TODO, never guessed"
+	else
+		bad "A2 need is reported as a TODO, never guessed"
+	fi
+}
+
 suite() {
 	TOOL=$1
 	T=$2
+	t_a2
+	t_panel
 	t_inspect
 	t_nomode
 	t_nameless
@@ -385,8 +465,10 @@ if [ "$SELF_CHECK" -eq 1 ]; then
 		's/^    if not os.path.exists(ref_path):$/    if False:/'
 	mutant "the diffconfig is not written" t_write \
 		's/^    open(diffconfig, "w").write(conf)$/    pass/'
-	mutant "the DTS patch is empty" t_write \
-		's/^def make_patch(dts_name, body):$/def make_patch(dts_name, body):\n    return ""/'
+	mutant "the board DTS is not written" t_write \
+		's/^    open(os.path.join(root, dts_path), "w").write(body)$/    pass/'
+	mutant "spi@78b7000 is wired to the wrong bus" t_panel \
+		's/0x78b7000: "blsp_spi3",/0x78b7000: "blsp_spi5",/'
 fi
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
