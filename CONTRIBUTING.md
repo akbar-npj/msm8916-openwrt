@@ -2,6 +2,21 @@
 
 Thanks for helping with the msm89xx OpenWrt firmware and its supported boards. This is a short entry point; the detailed guides live in [`Docs/`](Docs/).
 
+## Mandatory operating rules (SOP)
+
+1. **No pull request before local validation.** Do not open a PR until the
+   change has been tested locally — relevant test suites, build, and a
+   hardware/soak test on a real device where behavior needs it — and the
+   result is stable enough to merge. CI alone is not sufficient. If a PR was
+   opened before local validation finished, close it and keep testing locally
+   until it is stable.
+2. **Releases are TEST first; production promotion is explicit-only.** Every
+   release is built as a TEST prerelease (`build-and-release.yml`) and
+   validated before promotion. Never publish directly to production. Run
+   `promote-release.yml` only when the user explicitly says to publish that
+   release as a production release; a green build, passing CI, or successful
+   hardware validation is not authorization.
+
 ## Documentation
 
 - [Adding a device board](Docs/ADDING_A_DEVICE_BOARD.md)
