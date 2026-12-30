@@ -792,11 +792,15 @@ t_recovery_missing_allowed() {
 
     : > "$d/recovery-mf800b-lcd.img"
     out=$(run_flash_mode "$d" migrate "$TMP/dump-gated" --allow-missing-recovery); rc=$?
-    [ "$rc" = 0 ] && ok "empty recovery counts as missing with --allow-missing-recovery" \
-        || bad "empty recovery counts as missing with --allow-missing-recovery" "rc=$rc $out"
-    ! grep -q '^w recovery ' "$EDL_CALLS" \
-        && ok "empty recovery is not flashed with --allow-missing-recovery" \
-        || bad "empty recovery is not flashed with --allow-missing-recovery" "$(cat "$EDL_CALLS")"
+    [ "$rc" -ne 0 ] && ok "empty recovery is refused even with --allow-missing-recovery" \
+        || bad "empty recovery is refused even with --allow-missing-recovery" "rc=$rc $out"
+    case "$out" in
+    *"present but empty"*) ok "the empty recovery refusal says the file is present but empty" ;;
+    *) bad "the empty recovery refusal says the file is present but empty" "$out" ;;
+    esac
+    [ -z "$(mutating_edl_calls)" ] && ! grep -qx 'reset' "$EDL_CALLS" \
+        && ok "empty recovery with --allow-missing-recovery yields zero writes and no reset" \
+        || bad "empty recovery with --allow-missing-recovery yields zero writes and no reset" "$(cat "$EDL_CALLS")"
 
     out=$(run_flash_mode "$d" update "$TMP/dump-gated" --allow-missing-recovery); rc=$?
     [ "$rc" -ne 0 ] && ok "--allow-missing-recovery is rejected outside migrate/repartition" \

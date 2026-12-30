@@ -505,19 +505,14 @@ verify_selected_inputs() {  # $1..=files to verify (board gate already run)
     done
 }
 
-# A recovery file that is present but empty is a broken download, not a
-# missing one. Count it as missing only where the operator explicitly
-# allowed a missing recovery (migrate/repartition with
-# --allow-missing-recovery); everywhere else it is refused before any write.
-# Sets NORMALISED_RECOVERY rather than echoing, so die() always runs in the
-# caller's shell (a command substitution would swallow the exit).
+# A present but empty recovery file is a broken download and is refused
+# before any write even with --allow-missing-recovery; only an absent file
+# can be waived. Sets NORMALISED_RECOVERY rather than echoing, so die()
+# always runs in the caller's shell (a command substitution would swallow
+# the exit).
 normalise_recovery_path() {  # $1=path from find_optional_image
     NORMALISED_RECOVERY="$1"
     if [[ -n "$1" && ! -s "$1" ]]; then
-        if [[ "$ALLOW_MISSING_RECOVERY" == true && ( "$MODE" == "migrate" || "$MODE" == "repartition" ) ]]; then
-            NORMALISED_RECOVERY=""
-            return 0
-        fi
         die "recovery image $(basename "$1") is present but empty; refusing to flash with a broken rescue image. Re-download recovery-${BOARD_TOKEN}.img and re-run."
     fi
     return 0
