@@ -10,7 +10,7 @@
 #   repartition - existing OpenWrt -> OpenWrt with a new partition table
 #                 (GPT + misc + recovery + overlay wipe; boot/rootfs untouched)
 #   backup      - dump the ENTIRE device (all partitions) to ./dump/ via EDL,
-#                 before you flash anything.  Make a copy of it.
+#                 before you flash anything. Make a copy of it.
 # Prerequisites: edl
 # Usage: run from the build output directory (bin/targets/...)
 
@@ -33,8 +33,8 @@ trap 'rm -rf "$firmware_tmp" "$gpt_tmp" "$INPUT_DIGESTS"' EXIT
 ROOTFS_DATA_WIPE_SECTORS="${ROOTFS_DATA_WIPE_SECTORS:-4096}"
 
 # The DragonBoard 410c images an older release wrote to every board except
-# MF601.  A partition is 512 KiB but the .mbn files are shorter, so compare
-# only the leading .mbn bytes.  Used to warn/refuse when an old r1 install is
+# MF601. A partition is 512 KiB but the .mbn files are shorter, so compare
+# only the leading .mbn bytes. Used to warn/refuse when an old r1 install is
 # mistaken for a stock one; these hashes are the ones shipped in
 # dragonboard-410c-bootloader-emmc-linux-176.zip.
 DRAGONBOARD_SBL1_BYTES=258568
@@ -50,7 +50,7 @@ ALLOW_MISSING_RECOVERY=false  # migrate/repartition: allow no recovery-<board>.i
 LOCAL_MANIFEST=""             # --local-manifest: build-generated checksum record
 INPUT_DIGESTS=""             # temp file of verified basename/digest pairs
 # Written by restore_radio() before the first radio write and removed by a
-# successful do_migrate().  Its presence means ./saved/ belongs to THIS unit
+# successful do_migrate(). Its presence means ./saved/ belongs to THIS unit
 # and a restore of it was interrupted, so it must not be replaced.
 RADIO_RESTORE_MARKER="saved/.restore-in-progress"
 BOARD_TOKEN=""       # e.g. "mifib-v12"; selects which board's images to use
@@ -155,13 +155,13 @@ device_sectors() {
 # Units of the same board carry different eMMC sizes (7,634,944 vs 7,405,568
 # sectors on ufi003-mb-v02), and the table is laid out to end at the last
 # sector: flash_gpt writes the backup entries at TOT_SECTORS-33 and the backup
-# header at TOT_SECTORS-1.  Taking TOT_SECTORS from the image itself, as this
+# header at TOT_SECTORS-1. Taking TOT_SECTORS from the image itself, as this
 # script used to, can only ever agree with the image, so a table built for the
-# larger part was written past the end of a smaller one.  The firehose rejected
+# larger part was written past the end of a smaller one. The firehose rejected
 # those writes, the script still exited 0, and the unit stayed in EDL (#71).
 #
-# Exact match wins.  Otherwise take the largest table that fits, which is what
-# keeps a third population from bricking.  Otherwise refuse before the first
+# Exact match wins. Otherwise take the largest table that fits, which is what
+# keeps a third population from bricking. Otherwise refuse before the first
 # sector is written.
 select_gpt() {
     local dev img f size best="" best_size=0
@@ -327,7 +327,7 @@ find_image() {
 
 # The r2 shared-rootfs release ships one rootfs image for every board
 # (*-shared-squashfs-system.img); older releases and local per-board builds
-# shipped a board-specific *-squashfs-system.img.  Prefer the shared image and
+# shipped a board-specific *-squashfs-system.img. Prefer the shared image and
 # keep the per-board name as a compatibility fallback.
 find_rootfs() {
     local dir="$1" file
@@ -420,6 +420,7 @@ require_nonempty() {  # $1=file $2=label
 }
 
 record_input_digest() {  # $1=file
+    [[ -n "$INPUT_DIGESTS" ]] || INPUT_DIGESTS=$(mktemp) || return 1
     printf '%s %s\n' "$(basename "$1")" "$(sha256sum "$1" | awk '{print $1}')" >> "$INPUT_DIGESTS"
 }
 
@@ -437,7 +438,11 @@ check_input_digest() {  # $1=file
 verify_against_trusted_record() {  # $1=file; returns 1 when no record exists
     local f="$1" base want got
     base=$(basename "$f")
-    if [[ -s ./sha256sums ]]; then
+    if [[ -e ./sha256sums ]]; then
+        # A present but empty record is a broken published record, not an
+        # absent one: falling back to a local manifest here would let an
+        # explicit local build rescue a failed published check.
+        [[ -s ./sha256sums ]] || die "the published checksum record ./sha256sums is present but empty; refusing to trust it. Re-download the release (with sha256sums) and re-run; a local manifest is not a fallback for a broken published record."
         want=$(awk -v b="$base" '{ fn=$2; sub(/^\*/, "", fn); sub(/^\.\//, "", fn); if (fn == b) print $1 }' ./sha256sums | head -1)
         [[ -n "$want" ]] || die "no sha256sums entry for $base; refusing to write unverified input"
         got=$(sha256sum "$f" | awk '{print $1}')
@@ -486,14 +491,36 @@ require_board_evidence() {
 }
 
 preflight_selected_inputs() {  # $1..=files to verify
-    local f
     require_board_evidence
+    verify_selected_inputs "$@"
+}
+
+verify_selected_inputs() {  # $1..=files to verify (board gate already run)
+    local f
     INPUT_DIGESTS=$(mktemp) || die "cannot create the verified-inputs record"
     for f in "$@"; do
         require_nonempty "$f" "selected input"
         verify_against_trusted_record "$f" \
             || die "no trusted checksum record for $(basename "$f"): place the release sha256sums beside the inputs, or pass --local-manifest from the build that made them. Refusing to write unverified input."
     done
+}
+
+# A recovery file that is present but empty is a broken download, not a
+# missing one. Count it as missing only where the operator explicitly
+# allowed a missing recovery (migrate/repartition with
+# --allow-missing-recovery); everywhere else it is refused before any write.
+# Sets NORMALISED_RECOVERY rather than echoing, so die() always runs in the
+# caller's shell (a command substitution would swallow the exit).
+normalise_recovery_path() {  # $1=path from find_optional_image
+    NORMALISED_RECOVERY="$1"
+    if [[ -n "$1" && ! -s "$1" ]]; then
+        if [[ "$ALLOW_MISSING_RECOVERY" == true && ( "$MODE" == "migrate" || "$MODE" == "repartition" ) ]]; then
+            NORMALISED_RECOVERY=""
+            return 0
+        fi
+        die "recovery image $(basename "$1") is present but empty; refusing to flash with a broken rescue image. Re-download recovery-${BOARD_TOKEN}.img and re-run."
+    fi
+    return 0
 }
 
 detect_images_migrate() {
@@ -503,7 +530,8 @@ detect_images_migrate() {
     boot_path=$(find_image "." "*-squashfs-boot.img")     || exit 1
     rootfs_path=$(find_rootfs ".")                         || exit 1
     recovery_path=$(find_optional_image "." "recovery-${BOARD_TOKEN}.img")
-    [[ -s "${recovery_path:-}" ]] || recovery_path=""
+    normalise_recovery_path "$recovery_path"
+    recovery_path="$NORMALISED_RECOVERY"
 
     select_gpt
 
@@ -538,7 +566,8 @@ detect_images_update() {
     boot_path=$(find_image "." "*-squashfs-boot.img")     || exit 1
     rootfs_path=$(find_rootfs ".")                         || exit 1
     recovery_path=$(find_optional_image "." "recovery-${BOARD_TOKEN}.img")
-    [[ -s "${recovery_path:-}" ]] || recovery_path=""
+    normalise_recovery_path "$recovery_path"
+    recovery_path="$NORMALISED_RECOVERY"
 
     echo "[+] Boot:   $(basename "$boot_path")"
     echo "[+] Rootfs: $(basename "$rootfs_path")"
@@ -553,15 +582,18 @@ detect_images_update() {
 detect_images_bootloader() {
     resolve_board_token
     echo "[*] Detecting bootloader update images (board: $BOARD_TOKEN)..."
+    # The board gate runs for every write mode, including a bootloader-only
+    # run with no recovery file present: an optional file must never decide
+    # whether the device is identified.
+    require_board_evidence
     recovery_path=$(find_optional_image "." "recovery-${BOARD_TOKEN}.img")
-    [[ -s "${recovery_path:-}" ]] || recovery_path=""
+    normalise_recovery_path "$recovery_path"
+    recovery_path="$NORMALISED_RECOVERY"
     if [[ -n "$recovery_path" ]]; then
         echo "[+] Recovery: $(basename "$recovery_path")"
+        verify_selected_inputs "$recovery_path"
     else
         echo "[!] No recovery-${BOARD_TOKEN}.img found - recovery partition will be left untouched"
-    fi
-    if [[ -n "$recovery_path" ]]; then
-        preflight_selected_inputs "$recovery_path"
     fi
 }
 
@@ -592,7 +624,8 @@ detect_images_repartition() {
     echo "[*] Detecting OpenWrt images (board: $BOARD_TOKEN)..."
     gpt_path=$(find_image "." "*-squashfs-gpt_both0.bin") || exit 1
     recovery_path=$(find_optional_image "." "recovery-${BOARD_TOKEN}.img")
-    [[ -s "${recovery_path:-}" ]] || recovery_path=""
+    normalise_recovery_path "$recovery_path"
+    recovery_path="$NORMALISED_RECOVERY"
 
     select_gpt
 
@@ -645,12 +678,7 @@ extract_firmware() {
             die "failed to extract .mbn files from ZIP"
         firmware_dir="$firmware_tmp"
     else
-        echo "[!] No firmware ZIP found in the current directory"
-        echo "=== Qualcomm Firmware Directory (fallback) ==="
-        read -e -r -p "Drag the folder with .mbn files (aboot, hyp, tz): " firmware_dir
-        firmware_dir="${firmware_dir//\"/}"
-        firmware_dir="${firmware_dir//\'/}"
-        firmware_dir="${firmware_dir// /}"
+        die "no firmware ZIP found in the current directory. Refusing to use a loose .mbn folder: without a verified ZIP (or a --local-manifest from the build that made the files) there is no trusted source for the bootloader images. Download the firmware ZIP for $BOARD_TOKEN and re-run."
     fi
 
     [[ -n "$firmware_dir" && -d "$firmware_dir" ]] \
@@ -658,20 +686,31 @@ extract_firmware() {
 
     echo "[*] Using firmware directory: $firmware_dir"
     echo
+    # The extracted files are the bytes that will be written. Record their
+    # digests now (from the verified ZIP) so the write stages re-check the
+    # exact files instead of trusting a path that could be swapped later.
+    if [[ -z "$INPUT_DIGESTS" || ! -s "$INPUT_DIGESTS" ]]; then
+        INPUT_DIGESTS=$(mktemp) || die "cannot create the verified-inputs record"
+    fi
+    local part
+    for part in aboot hyp tz; do
+        require_nonempty "$firmware_dir/$part.mbn" "firmware $part"
+        record_input_digest "$firmware_dir/$part.mbn"
+    done
 }
 
 verify_mbn() {
     echo "[*] Verifying firmware partitions..."
     local parts=(aboot hyp tz) part missing=false
     for part in "${parts[@]}"; do
-        if [[ ! -f "$firmware_dir/${part}.mbn" ]]; then
-            echo "[-] ${part}.mbn not found"
+        if [[ ! -s "$firmware_dir/${part}.mbn" ]]; then
+            echo "[-] ${part}.mbn missing or empty"
             missing=true
         else
             echo "[+] ${part}.mbn"
         fi
     done
-    [[ "$missing" == false ]] || die "missing required .mbn files"
+    [[ "$missing" == false ]] || die "missing or empty required .mbn files"
 }
 
 prompt_config() {
@@ -752,9 +791,9 @@ saved_backup_complete() {
 }
 
 # True when ./saved/ belongs to the device currently connected: the unit-unique
-# partitions match the saved copies.  modemst1 holds the per-unit NV and sec the
+# partitions match the saved copies. modemst1 holds the per-unit NV and sec the
 # device security data, so a stick cloned from a donor's NV alone still fails on
-# sec.  A failed or empty read counts as "not this unit": the caller then moves
+# sec. A failed or empty read counts as "not this unit": the caller then moves
 # the old backup aside (never deletes it) and reads fresh.
 backup_belongs_to_this_unit() {
     local probe="saved/.probe" n
@@ -773,9 +812,9 @@ backup_belongs_to_this_unit() {
     return 0
 }
 
-# Short id for a radio backup: the CRC of its modemst1.  This is a LABEL for
+# Short id for a radio backup: the CRC of its modemst1. This is a LABEL for
 # humans (which directory belongs to which stick), never the reuse decision -
-# that stays the byte comparison above.  cksum is POSIX, so it is present on
+# that stays the byte comparison above. cksum is POSIX, so it is present on
 # both Linux and macOS hosts.
 radio_backup_id() { # <dir>
     local f="$1/modemst1.bin" id=""
@@ -786,12 +825,12 @@ radio_backup_id() { # <dir>
 }
 
 # Record which unit ./saved/ belongs to, so three identical-looking sticks can
-# still be told apart by hand.  Written once per backup; an old backup that
+# still be told apart by hand. Written once per backup; an old backup that
 # predates the marker is labelled from its own file mtime.
 write_unit_marker() { # <dir>
     local d="$1" when="" epoch
     # GNU date takes a FILE with -r, BSD/macOS takes epoch seconds, so ask stat
-    # for the epoch and try both forms.  Falling back to "now" only misdates a
+    # for the epoch and try both forms. Falling back to "now" only misdates a
     # backup that was taken before the marker existed.
     epoch=$(stat -c %Y "$d/modemst1.bin" 2>/dev/null ||
             stat -f %m "$d/modemst1.bin" 2>/dev/null) || epoch=""
@@ -831,7 +870,7 @@ describe_saved_unit() { # <dir>
 # "successful" but empty/truncated read can never slip through to the restore
 # step after the eMMC has been repartitioned.
 # True when <file> starts with the DragonBoard image an older release flashed
-# for <kind> (sbl1|rpm).  The partition is larger than the .mbn, so hash only
+# for <kind> (sbl1|rpm). The partition is larger than the .mbn, so hash only
 # the leading bytes that edl w wrote.
 sha256_stdin() {
     if command -v sha256sum >/dev/null 2>&1; then
@@ -857,7 +896,7 @@ is_dragonboard_blob() {  # <file> <sbl1|rpm>
     [[ "$got" == "$hash" ]]
 }
 
-# Read-only check used by --mode bootloader.  It never writes these partitions;
+# Read-only check used by --mode bootloader. It never writes these partitions;
 # it only tells the user whether the unit is an older r1 migration carrying the
 # DragonBoard images instead of its original stock copies.
 inspect_current_sbl1_rpm() {
@@ -888,10 +927,10 @@ inspect_current_sbl1_rpm() {
     fi
 }
 
-# Capture this unit's stock sbl1/rpm BEFORE rewriting the GPT.  The OpenWrt
+# Capture this unit's stock sbl1/rpm BEFORE rewriting the GPT. The OpenWrt
 # layout places those partitions at different offsets, so skipping the writes
 # after repartitioning would leave stale data there and the bootloader would
-# fail to start.  The saved copies are written back by flash_bootloader().
+# fail to start. The saved copies are written back by flash_bootloader().
 backup_stock_bootloader() {
     echo
     echo "=== Stock Bootloader Backup (EDL) ==="
@@ -961,16 +1000,16 @@ backup_radio() {
     (see the restore instructions printed by a completed migrate)."
     fi
 
-    # Guard: a COMPLETE backup is never overwritten.  Re-running a flash after a
+    # Guard: a COMPLETE backup is never overwritten. Re-running a flash after a
     # mid-flight failure must not replace the only good copy with the device's
-    # current (possibly half-restored) state.  An INCOMPLETE one is moved aside
+    # current (possibly half-restored) state. An INCOMPLETE one is moved aside
     # rather than merged, so a stale file from another layout can never slip in.
     #
     # "Complete" alone does not prove it belongs to THIS device: ./saved/ is per
     # directory, not per unit, so flashing a second stick from the same
     # directory would write the first stick's NV and calibration onto it and its
-    # modem would never attach.  Reuse is safe only when the device's modemst1
-    # and sec match the saved copies.  On a mismatch the old backup is MOVED
+    # modem would never attach. Reuse is safe only when the device's modemst1
+    # and sec match the saved copies. On a mismatch the old backup is MOVED
     # aside, never deleted.
     local reuse=false keep
     if saved_backup_complete && [[ "$REFRESH_BACKUP" != true ]]; then
@@ -1037,7 +1076,7 @@ backup_radio() {
     echo "    $(describe_saved_unit saved)"
 }
 
-# Read the small radio partitions back and compare them with the backup.  A
+# Read the small radio partitions back and compare them with the backup. A
 # silently truncated write is exactly what leaves a device with a corrupt
 # modemst2 (no IMEI, modem detached), so this is worth the extra EDL sessions.
 # Only the small partitions are read back - modem (64 MiB) and persist (32 MiB)
@@ -1093,13 +1132,13 @@ restore_radio() {
         fi
     done
 
-    # From here the radio partitions are being overwritten.  Mark ./saved/ as in
+    # From here the radio partitions are being overwritten. Mark ./saved/ as in
     # use so a re-run after an interruption keeps it instead of re-reading a
     # half-restored device.
     : > "$RADIO_RESTORE_MARKER"
 
     # A write can drop the EDL session (the device resets and comes back in
-    # Sahara error state).  Retry, and if it still fails print an exact recipe
+    # Sahara error state). Retry, and if it still fails print an exact recipe
     # instead of leaving the user to guess.
     for n in fsc fsg modemst1 modemst2 modem persist sec; do
         ok=false
@@ -1307,6 +1346,10 @@ flash_gpt() {
     echo
     echo "=== Flashing GPT (EDL) ==="
     check_input_digest "$gpt_path"
+    # The split below reads 67 sectors; a shorter file would silently leave
+    # the backup entries and header unwritten.
+    [[ $(wc -c < "$gpt_path" | tr -d ' ') -ge $((67 * 512)) ]] \
+        || die "GPT image $(basename "$gpt_path") is shorter than 67 sectors; refusing to flash a truncated table"
     gpt_tmp="$(mktemp -d)"
     dd if="$gpt_path" bs=512 count=34         of="${gpt_tmp}/primary.bin"        2>/dev/null
     dd if="$gpt_path" bs=512 skip=34 count=32 of="${gpt_tmp}/backup_entries.bin" 2>/dev/null
@@ -1334,30 +1377,37 @@ flash_gpt() {
 flash_bootloader() {
     echo
     echo "=== Flashing Bootloader (EDL) ==="
-    edl w aboot "$firmware_dir/aboot.mbn" || die "flashing aboot"
-    edl w hyp   "$firmware_dir/hyp.mbn"   || die "flashing hyp"
-    local n len fsz
+    # Everything is checked before the first write: digests recorded from
+    # the verified ZIP, and the destination Length from the GPT dump.
+    local n
+    for n in aboot hyp tz; do
+        check_input_digest "$firmware_dir/$n.mbn"
+        check_fits_partition "$firmware_dir/$n.mbn" "$n"
+    done
     for n in rpm sbl1; do
         [[ -s "saved/$n.bin" ]] || die "missing saved stock $n image (saved/$n.bin); refusing to write the bootloader"
-        len=$(gpt_field "$n" Length)
-        fsz=$(wc -c < "saved/$n.bin")
-        if [[ -n "$len" ]] && (( fsz > 0x$len )); then
-            die "saved/$n.bin is $fsz bytes but the '$n' partition is $((0x$len)) bytes; refusing to write it"
-        fi
+        check_fits_partition "saved/$n.bin" "$n"
     done
+    edl w aboot "$firmware_dir/aboot.mbn" || die "flashing aboot"
+    edl w hyp   "$firmware_dir/hyp.mbn"   || die "flashing hyp"
     echo "[*] restoring stock sbl1 and rpm saved from this device"
     edl w rpm   "saved/rpm.bin"  || die "flashing stock rpm"
     edl w sbl1  "saved/sbl1.bin" || die "flashing stock sbl1"
     edl w tz    "$firmware_dir/tz.mbn"   || die "flashing tz"
 }
 
-# Bootloader-only update: deliberately never writes sbl1/rpm.  Existing
+# Bootloader-only update: deliberately never writes sbl1/rpm. Existing
 # OpenWrt installs already have the forum-required partition layout; leaving
 # the pair untouched preserves both true stock copies and units previously
 # migrated with the old DragonBoard blobs.
 flash_bootloader_only() {
     echo
     echo "=== Flashing Bootloader (EDL) ==="
+    local n
+    for n in aboot hyp tz; do
+        check_input_digest "$firmware_dir/$n.mbn"
+        check_fits_partition "$firmware_dir/$n.mbn" "$n"
+    done
     edl w aboot "$firmware_dir/aboot.mbn" || die "flashing aboot"
     edl w hyp   "$firmware_dir/hyp.mbn"   || die "flashing hyp"
     edl w tz    "$firmware_dir/tz.mbn"    || die "flashing tz"
@@ -1369,6 +1419,8 @@ flash_boot_rootfs() {
     echo "=== Flashing OpenWrt images (EDL) ==="
     check_input_digest "$boot_path"
     check_input_digest "$rootfs_path"
+    check_fits_partition "$boot_path" boot
+    check_fits_partition "$rootfs_path" rootfs
     edl w boot   "$boot_path"   || die "flashing boot"
     edl w rootfs "$rootfs_path" || die "flashing rootfs"
 }
@@ -1422,6 +1474,7 @@ flash_recovery() {
     fi
     echo "[*] Flashing $(basename "$recovery_path")..."
     check_input_digest "$recovery_path"
+    check_fits_partition "$recovery_path" recovery
     edl w recovery "$recovery_path" || die "flashing recovery"
     echo "[+] recovery flashed"
 }
@@ -1435,12 +1488,25 @@ gpt_field() {  # $1=partition-name  $2=Offset|Length  -> hex value (no 0x)
     sed -n "s/^$1:[[:space:]]*.*$2 0x\([0-9a-fA-F]*\),.*/\1/p" <<<"$GPT_DUMP" | head -n 1
 }
 
+# Refuse to write <file> to <partition> when the GPT dump reports a Length
+# the file does not fit. An unknown Length is not a refusal: the dump may
+# predate the new layout, and the write stages re-read it where that matters.
+check_fits_partition() {  # $1=file $2=partition-name
+    local len fsz
+    len=$(gpt_field "$2" Length)
+    [[ -n "$len" ]] || return 0
+    fsz=$(wc -c < "$1" | tr -d ' ')
+    if (( fsz > 0x$len )); then
+        die "$(basename "$1") is $fsz bytes but the '$2' partition is $((0x$len)) bytes; refusing to write it"
+    fi
+}
+
 wipe_rootfs_data() {
     local off_hex start count
     # The GPT may have just been rewritten by flash_gpt (migrate mode), so
     # re-read it instead of trusting the pre-flash dump in $GPT_DUMP: on an
     # Android -> OpenWrt migration that dump is the *Android* GPT, which has
-    # no rootfs_data at all.  If rootfs_data is genuinely absent there is
+    # no rootfs_data at all. If rootfs_data is genuinely absent there is
     # nothing to wipe - a fresh one is created and formatted on first boot.
     GPT_DUMP="$(edl printgpt 2>&1)" || true
     off_hex="$(gpt_field rootfs_data Offset)"
@@ -1473,8 +1539,30 @@ wipe_rootfs_data() {
     echo "[+] rootfs_data wiped and verified"
 }
 
+MIGRATE_MARKER="saved/.migrate-in-progress"
+
+# Refuse to start when a previous migrate was interrupted after its first
+# write. The marker is created after the read-only backups and before
+# flash_gpt, so its presence means the GPT may already have been rewritten
+# and the radio restore may be half done. Only a supervised bench procedure
+# may clear it.
+check_migrate_marker() {
+    if [[ -e "$MIGRATE_MARKER" ]]; then
+        die "a previous migrate was interrupted after its first write ($MIGRATE_MARKER present). Refusing to start again: the GPT and radio partitions may be half-migrated. Inspect ./saved/ and the device first; do not delete the marker to force a retry."
+    fi
+}
+
+# Create the pending marker exclusively: two processes in the same directory
+# must not both pass the check above and both write.
+begin_migrate_transaction() {
+    mkdir -p saved
+    ( set -o noclobber; : > "$MIGRATE_MARKER" ) 2>/dev/null \
+        || die "cannot create $MIGRATE_MARKER: another migrate may already be running in this directory. Refusing to write."
+}
+
 do_migrate() {
     detect_images_migrate
+    check_migrate_marker
     encourage_backup
     extract_firmware
     verify_mbn
@@ -1482,6 +1570,7 @@ do_migrate() {
 
     backup_radio
     backup_stock_bootloader
+    begin_migrate_transaction
     flash_gpt
     # The GPT was just rewritten: re-read it so all partition-name lookups
     # below (misc zeroing, recovery flash, rootfs_data wipe) resolve against
@@ -1490,7 +1579,7 @@ do_migrate() {
     zero_misc
     flash_bootloader
     # Restore the device-unique radio/calibration partitions BEFORE writing the
-    # OpenWrt boot/rootfs images.  These blobs (modem firmware, NV/EFS, fsg, ...)
+    # OpenWrt boot/rootfs images. These blobs (modem firmware, NV/EFS, fsg, ...)
     # are what make the modem work, so they are put back first: if a restore fails
     # we abort while the boot/rootfs partitions still hold their previous (working)
     # content, and the large boot/rootfs writes can never leave the device with a
@@ -1502,7 +1591,7 @@ do_migrate() {
 
     # Every step that used ./saved/ is done: it now holds a finished backup of
     # this unit, not an interrupted restore.
-    rm -f "$RADIO_RESTORE_MARKER"
+    rm -f "$RADIO_RESTORE_MARKER" "$MIGRATE_MARKER"
 
     echo
     echo "[+] Flash completed successfully"
@@ -1549,7 +1638,7 @@ do_bootloader() {
 # Enable the rescue system on a board that is ALREADY running OpenWrt.
 # Nothing the boot path needs moves: boot (p13), rootfs (p14) and the START of
 # rootfs_data are at identical offsets in the gated and ungated layouts - only
-# the tail of rootfs_data is carved into misc + recovery.  So this mode rewrites
+# the tail of rootfs_data is carved into misc + recovery. So this mode rewrites
 # the GPT and adds those two partitions, and leaves boot/rootfs/bootloader and
 # the radio partitions completely alone.
 do_repartition() {
@@ -1559,7 +1648,7 @@ do_repartition() {
 
     flash_gpt
     # The GPT was just rewritten: re-read it so misc / recovery / rootfs_data
-    # resolve against the NEW layout.  The pre-flash dump describes the old one,
+    # resolve against the NEW layout. The pre-flash dump describes the old one,
     # whose rootfs_data runs ~17 MB past the new end.
     GPT_DUMP="$(edl printgpt 2>&1)" || die "re-reading the GPT after repartition"
     if ! grep -qw misc <<<"$GPT_DUMP" || ! grep -qw recovery <<<"$GPT_DUMP"; then
@@ -1569,12 +1658,12 @@ do_repartition() {
     zero_misc
     flash_recovery required
     # Mandatory, not optional: the new rootfs_data is ~17 MB smaller than the
-    # filesystem currently on it, so ext4 would refuse to mount.  Zeroing the
+    # filesystem currently on it, so ext4 would refuse to mount. Zeroing the
     # superblock makes preinit format a fresh one sized to the new partition.
     wipe_rootfs_data
 
     # boot/rootfs were deliberately left alone, so the running system may still
-    # predate the boot-count hook.  Say so here instead of letting the user
+    # predate the boot-count hook. Say so here instead of letting the user
     # discover it three boots later, when a healthy board drops into recovery.
     echo
     echo "[!] boot + rootfs were NOT touched.  If the installed image predates"

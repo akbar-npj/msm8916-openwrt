@@ -3,9 +3,9 @@
 # POST /cgi-bin/flash?mode=partition&target=X  body = raw image for partition X
 #
 # The body is buffered in a per-request staging directory in /tmp (tmpfs)
-# first: a truncated or short upload must never touch the flash.  Nothing is
+# first: a truncated or short upload must never touch the flash. Nothing is
 # written until the archive/image has been validated and fits the target
-# partition.  sysupgrade uploads must carry FW-anchored metadata whose
+# partition. sysupgrade uploads must carry FW-anchored metadata whose
 # supported_devices list names the running board exactly, and the CONTROL
 # board and archive directory must agree with that metadata.
 . /www/cgi-bin/lib.sh
@@ -29,7 +29,7 @@ write_dev() {  # write_dev SRC DEV LABEL
 }
 
 # First device-tree compatible string, from the identity file /init writes
-# or directly from the device tree.  Never from the request or the upload.
+# or directly from the device tree. Never from the request or the upload.
 runtime_board() {
 	if [ -s /tmp/sysinfo/board_name ]; then
 		head -1 /tmp/sysinfo/board_name
@@ -44,24 +44,43 @@ runtime_board() {
 	return 1
 }
 
-# Verify the FW-anchored metadata at the end of the upload.  Sets
-# META_DEVICES to the supported_devices list and META_BOARD to the
-# version.board value.  The last 17 bytes must start with LF "FW", so a
+# Parse and validate the fwtool trailer record at the end of the upload.
+# The last 16 bytes are: magic "FWx0", a 4-byte CRC, a 4-byte type (1),
+# and a 4-byte big-endian size covering the 8-byte header, the JSON
+# payload and the 16-byte trailer itself. The header is eight zero
+# bytes. The payload is extracted by the recorded size, so a
 # supported_devices string inside the tar body cannot pass as metadata.
+# Sets META_DEVICES to the supported_devices list and META_BOARD to the
+# version.board value.
 check_metadata() {  # check_metadata UPLOAD
-	_tail=$STAGE/tail.bin
-	tail -c 4096 "$1" >"$_tail" || fail "cannot read upload tail"
-	_hex=$(tail -c 17 "$1" | od -An -tx1 | tr -d ' \n')
+	_sz=$(wc -c < "$1" | tr -d ' ')
+	[ "${_sz:-0}" -ge 41 ] || fail "upload too small to carry FW metadata"
+	_hex=$(tail -c 16 "$1" | od -An -tx1 | tr -d ' \n')
 	case "$_hex" in
-	0a4657*) ;;
+	46577830????????01000000????????) ;;
 	*) fail "upload has no FW metadata trailer" ;;
 	esac
-	_count=$(grep -a -c '"supported_devices":' "$_tail" 2>/dev/null)
-	[ "${_count:-0}" = 1 ] || fail "upload metadata must carry exactly one supported_devices list"
-	META_DEVICES=$(sed -n 's/.*"supported_devices":\[\([^]]*\)\].*/\1/p' "$_tail" | head -1)
-	[ -n "$META_DEVICES" ] || fail "upload metadata has no supported_devices entries"
-	META_BOARD=$(sed -n 's/.*"board": *"\([^"]*\)".*/\1/p' "$_tail" | head -1)
-	[ -n "$META_BOARD" ] || fail "upload metadata has no version.board"
+	_size=$((0x${_hex#????????????????????????}))
+	# The size covers the 8-byte header, the JSON payload and the
+	# 16-byte trailer; fwtool bounds the payload to 30720 bytes.
+	[ "$_size" -ge 25 ] && [ "$_size" -le 30744 ] || fail "FW metadata record size $_size is out of range"
+	_start=$(( _sz - _size ))
+	[ "$_start" -ge 0 ] || fail "FW metadata record extends before the start of the upload"
+	_head=$(tail -c +$(( _start + 1 )) "$1" | head -c 8 | od -An -tx1 | tr -d ' \n')
+	[ "$_head" = "0000000000000000" ] || fail "FW metadata header is not eight zero bytes"
+	_blob=$STAGE/meta.json
+	tail -c +$(( _start + 9 )) "$1" | head -c $(( _size - 24 )) > "$_blob" || fail "cannot extract FW metadata payload"
+	[ "$(head -c 1 "$_blob")" = "{" ] || fail "FW metadata payload is not a JSON object"
+	case "$(tail -c 2 "$_blob" | od -An -tx1 | tr -d ' \n')" in
+	7d0a|7d7d) ;;
+	*) fail "FW metadata payload is not a JSON object" ;;
+	esac
+	_count=$(grep -a -c '"supported_devices":' "$_blob" 2>/dev/null)
+	[ "${_count:-0}" = 1 ] || fail "FW metadata must carry exactly one supported_devices list"
+	META_DEVICES=$(sed -n 's/.*"supported_devices":\[\([^]]*\)\].*/\1/p' "$_blob" | head -1)
+	[ -n "$META_DEVICES" ] || fail "FW metadata has no supported_devices entries"
+	META_BOARD=$(sed -n 's/.*"board": *"\([^"]*\)".*/\1/p' "$_blob" | head -1)
+	[ -n "$META_BOARD" ] || fail "FW metadata has no version.board"
 	return 0
 }
 
@@ -105,6 +124,16 @@ sysupgrade)
 	rootfs=$(find_part rootfs) || fail "no 'rootfs' partition on this board"
 	data=$(find_part rootfs_data) || fail "no 'rootfs_data' partition on this board"
 
+	# Bound the extraction before making the allocation: the upload plus
+	# the two extracted members must fit the space free now, not the space
+	# left after extraction.
+	extracted=$(tar -tvf "$UPLOAD" 2>/dev/null | awk -v b="$board/" '$NF == b"kernel" || $NF == b"root" { s += $3 } END { print s + 0 }')
+	[ "${extracted:-0}" -gt 0 ] || fail "cannot read kernel/root sizes from the archive"
+	avail3=$(df -k /tmp | awk 'NR==2 {print $4}')
+	[ $(( len + extracted )) -le $(( ${avail3:-0} * 1024 )) ] || fail "extracted image does not fit available RAM"
+
+	check_metadata "$UPLOAD"
+
 	tar -xf "$UPLOAD" -C "$STAGE" "$board/CONTROL" "$board/kernel" "$board/root" || fail "extracting the archive failed"
 	for m in CONTROL kernel root; do
 		[ -f "$STAGE/$board/$m" ] && [ ! -L "$STAGE/$board/$m" ] && [ -s "$STAGE/$board/$m" ] || fail "archive member $board/$m is not a regular non-empty file"
@@ -113,8 +142,6 @@ sysupgrade)
 	ctrl_board=$(sed -n 's/^BOARD=//p' "$STAGE/$board/CONTROL" | head -1)
 	[ -n "$ctrl_board" ] || fail "CONTROL has no BOARD entry"
 	[ "$ctrl_board" = "${board#sysupgrade-}" ] || fail "CONTROL BOARD $ctrl_board does not match archive directory $board"
-
-	check_metadata "$UPLOAD"
 	[ "$META_BOARD" = "$ctrl_board" ] || fail "metadata board $META_BOARD does not match CONTROL board $ctrl_board"
 	matched=0
 	for dev in $(printf '%s' "$META_DEVICES" | sed 's/","/\n/g' | tr -d ' "'); do
@@ -127,8 +154,6 @@ sysupgrade)
 	bs=$(part_size "$boot"); rsz=$(part_size "$rootfs")
 	[ "$ks" -le "$bs" ] || fail "kernel ($ks B) does not fit boot ($bs B)"
 	[ "$rs" -le "$rsz" ] || fail "rootfs ($rs B) does not fit rootfs ($rsz B)"
-	avail2=$(df -k /tmp | awk 'NR==2 {print $4}')
-	[ $(( ks + rs )) -le $(( ${avail2:-0} * 1024 )) ] || fail "extracted image does not fit available RAM"
 
 	echo "board: $board"
 	echo "kernel: $ks bytes -> boot ($boot)"
@@ -139,7 +164,7 @@ sysupgrade)
 	write_dev "$STAGE/$board/root" "$rootfs" "rootfs"
 	echo "rootfs written"
 
-	# sysupgrade -n: no config is preserved, so drop the overlay too.  Zeroing
+	# sysupgrade -n: no config is preserved, so drop the overlay too. Zeroing
 	# the head of the partition destroys the filesystem superblock; fstools
 	# then formats a fresh overlay on the next boot.
 	echo "erasing overlay ($data)"
@@ -172,6 +197,6 @@ partition)
 	;;
 esac
 
-sync
+sync || fail "final sync failed"
 rm -rf "$STAGE"
 echo "DONE"

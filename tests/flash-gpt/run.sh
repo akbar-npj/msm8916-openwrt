@@ -4,7 +4,7 @@
 # flash.sh is a 1000-line flashing script with no way to run it without a
 # device, so the suite sources it with FLASH_LIB_ONLY=1 (everything defined,
 # main not called) and drives select_gpt / flash_gpt against a stub edl and
-# hand-built GPT images.  No device, no root, no EDL.
+# hand-built GPT images. No device, no root, no EDL.
 #
 #   bash tests/flash-gpt/run.sh [--self-check]
 #
@@ -300,7 +300,7 @@ run_inspect_current() { # <fake-device-dir>
 t_bootloader_stock_gate() {
     local d="$TMP/fw-stock" w="$TMP/w-fw-stock" out rc token
     mkdir -p "$d" "$w/saved"
-    for p in aboot hyp tz; do : > "$d/$p.mbn"; done
+    for p in aboot hyp tz; do printf 'mbn-%s\n' "$p" > "$d/$p.mbn"; done
     printf 'stock-sbl1\n' > "$w/saved/sbl1.bin"
     printf 'stock-rpm\n'  > "$w/saved/rpm.bin"
 
@@ -696,7 +696,7 @@ new_recovery_dir() {
     local d="$1" board="$2"
     local -a parts=(boot rootfs rootfs_data)
     mkdir -p "$d"
-    if [ "$3" = gated ]; then parts+=(misc recovery); fi
+    if [ "${3:-}" = gated ]; then parts+=(misc recovery); fi
     make_gpt_parts "$d/msm8916-openwrt-msm89xx-msm8916-generic-$board-squashfs-gpt_both0.bin" \
         7634944 "${parts[@]}"
     printf 'placeholder\n' > "$d/msm8916-openwrt-msm89xx-msm8916-generic-$board-squashfs-boot.img"
@@ -706,7 +706,7 @@ new_recovery_dir() {
 make_small_gpt() {
     local d="$1" board="$2"
     local -a parts=(boot rootfs rootfs_data)
-    if [ "$3" = gated ]; then parts+=(misc recovery); fi
+    if [ "${3:-}" = gated ]; then parts+=(misc recovery); fi
     make_gpt_parts "$d/msm8916-openwrt-msm89xx-msm8916-generic-$board-squashfs-gpt-7405568.bin" \
         7405568 "${parts[@]}"
 }
@@ -1080,7 +1080,7 @@ t_tree() {
         && ok "both image-detection paths call select_gpt" \
         || bad "both image-detection paths call select_gpt" "$(grep -n 'select_gpt' "$FLASH" | tr '\n' '|')"
 
-    # The fallback only helps if a smaller table is shipped.  Drop this and a
+    # The fallback only helps if a smaller table is shipped. Drop this and a
     # small-eMMC unit is refused instead of flashed, so the release must carry
     # the second table for every board.
     grep -q 'ARTIFACT/squashfs-gpt-7405568.bin := generate-squashfs-gpt-size 7405568' "$MK" \
@@ -1091,7 +1091,7 @@ t_tree() {
         || bad "the small-eMMC table is in ARTIFACTS" "$(grep -n 'ARTIFACTS' "$MK" | tr '\n' '|')"
 
     # An artifact that is built but never uploaded is invisible to the user:
-    # flash.sh would ask for a file that is not in the release.  Check every
+    # flash.sh would ask for a file that is not in the release. Check every
     # declared artifact against the release workflow rather than this one name.
     local missing="" name
     for name in $(sed -n 's/^[[:space:]]*ARTIFACT\/\([^ ]*\)[[:space:]]*:=.*/\1/p' "$MK"); do
@@ -1112,6 +1112,186 @@ t_tree() {
     grep -q '^[[:space:]]*run: \./build\.sh build-all$' "$RELEASE" \
         && ok "release uses the single shared-rootfs build" \
         || bad "release uses the single shared-rootfs build"
+}
+
+
+make_fw_zip() {  # $1=dir; create a ZIP with three non-empty .mbn files
+    python3 - "$1" <<'PY'
+import os, sys, zipfile
+d = sys.argv[1]
+with zipfile.ZipFile(os.path.join(d, "firmware.zip"), "w") as z:
+    for part in ("aboot.mbn", "hyp.mbn", "tz.mbn"):
+        z.writestr(part, ("mbn:" + part + "\n").encode() * 16)
+PY
+}
+
+run_extract_firmware() {  # $1=dir
+    (
+        cd "$1" || exit 99
+        FLASH_LIB_ONLY=1 . "$FLASH"
+        BOARD_TOKEN="mf800b-lcd"
+        INPUT_DIGESTS=$(mktemp)
+        extract_firmware
+    ) 2>&1
+}
+
+run_boot_rootfs_fit() {  # $1=GPT_DUMP $2=boot-file $3=rootfs-file
+    (
+        FLASH_LIB_ONLY=1 . "$FLASH"
+        export GPT_DUMP="$1"
+        boot_path="$2"
+        rootfs_path="$3"
+        INPUT_DIGESTS=$(mktemp)
+        record_input_digest "$boot_path"
+        record_input_digest "$rootfs_path"
+        flash_boot_rootfs
+    ) 2>&1
+}
+
+t_qa_bootloader_board_gate() {
+    local board with_rec d out rc
+    for board in mf800b-lcd mf800b; do
+        for with_rec in 0 1; do
+            d="$TMP/qa-bl-$board-$with_rec"
+            new_recovery_dir "$d" "$board"
+            make_fw_zip "$d"
+            if [ "$with_rec" = 1 ]; then
+                printf 'rescue\n' > "$d/recovery-$board.img"
+            fi
+            out=$(EDL_BOARD_OFF=1 run_flash_mode "$d" bootloader "$TMP/dump-gated" --board "$board"); rc=$?
+            [ "$rc" -ne 0 ] \
+                && ok "bootloader ($board, recovery=$with_rec) refuses without board evidence" \
+                || bad "bootloader ($board, recovery=$with_rec) refuses without board evidence" "rc=$rc $out"
+            [ -z "$(mutating_edl_calls)" ] && ! grep -qx 'reset' "$EDL_CALLS" \
+                && ok "bootloader ($board, recovery=$with_rec) has zero writes and no reset" \
+                || bad "bootloader ($board, recovery=$with_rec) has zero writes and no reset" "$(cat "$EDL_CALLS")"
+            ! grep -q '^milestone:' <<<"$out" \
+                && ok "bootloader ($board, recovery=$with_rec) runs no write stage" \
+                || bad "bootloader ($board, recovery=$with_rec) runs no write stage" "$out"
+
+            out=$(EDL_BOARD="$board" run_flash_mode "$d" bootloader "$TMP/dump-gated" --board "$board"); rc=$?
+            [ "$rc" = 0 ] && grep -qx 'milestone:flash_bootloader_only' <<<"$out" \
+                && ok "bootloader ($board, recovery=$with_rec) proceeds with verified identity" \
+                || bad "bootloader ($board, recovery=$with_rec) proceeds with verified identity" "rc=$rc $out"
+        done
+    done
+}
+
+t_qa_full_write_set() {
+    local d out rc
+    # Loose .mbn folder with zero-byte files and no verified ZIP.
+    d="$TMP/qa-loose"; new_recovery_dir "$d" mf800b-lcd
+    for part in aboot hyp tz; do : > "$d/$part.mbn"; done
+    out=$(run_extract_firmware "$d"); rc=$?
+    [ "$rc" -ne 0 ] && grep -q 'no firmware ZIP' <<<"$out" \
+        && ok "unverified loose .mbn files are refused before any mutation" \
+        || bad "unverified loose .mbn files are refused before any mutation" "rc=$rc $out"
+
+    # Present but zero-byte optional recovery is invalid, not missing.
+    d="$TMP/qa-empty-rec"; new_recovery_dir "$d" mf800b-lcd
+    : > "$d/recovery-mf800b-lcd.img"
+    out=$(EDL_BOARD=mf800b-lcd run_flash_mode "$d" update "$TMP/dump-gated" --board mf800b-lcd); rc=$?
+    [ "$rc" -ne 0 ] && [ -z "$(mutating_edl_calls)" ] && ! grep -qx 'reset' "$EDL_CALLS" \
+        && ok "a zero-byte optional recovery is refused before any mutation" \
+        || bad "a zero-byte optional recovery is refused before any mutation" "rc=$rc $out $(cat "$EDL_CALLS")"
+
+    # A present but empty published checksum record must not fall back to a
+    # valid explicit local manifest.
+    d="$TMP/qa-empty-sums"; new_recovery_dir "$d" mf800b-lcd
+    printf 'rescue\n' > "$d/recovery-mf800b-lcd.img"
+    out=$(EDL_BOARD=mf800b-lcd run_flash_mode "$d" migrate "$TMP/dump-gated" --board mf800b-lcd); rc=$?
+    [ "$rc" = 0 ] || bad "fixture for empty published checksum record did not build" "rc=$rc $out"
+    python3 "$ROOT/scripts/gen-local-manifest.py" --board mf800b-lcd --dir "$d" --out "$TMP/qa-manifest" 2>/dev/null
+    : > "$d/sha256sums"
+    out=$(PREFLIGHT_NO_SUMS=1 EDL_BOARD=mf800b-lcd run_flash_mode "$d" migrate "$TMP/dump-gated" \
+        --board mf800b-lcd --local-manifest "$TMP/qa-manifest"); rc=$?
+    [ "$rc" -ne 0 ] && [ -z "$(mutating_edl_calls)" ] && ! grep -qx 'reset' "$EDL_CALLS" \
+        && ok "an empty published checksum record refuses without local fallback" \
+        || bad "an empty published checksum record refuses without local fallback" "rc=$rc $out $(cat "$EDL_CALLS")"
+
+    # Exact destination bounds before the first write.
+    d="$TMP/qa-fit"; mkdir -p "$d"
+    dd if=/dev/zero of="$d/boot.img" bs=1024 count=200 2>/dev/null
+    dd if=/dev/zero of="$d/root.img" bs=1024 count=200 2>/dev/null
+    : > "$EDL_CALLS"
+    out=$(run_boot_rootfs_fit $'boot: Start 0x1000, Length 0x2000, flags 0x0\nrootfs: Start 0x3000, Length 0x1000000, flags 0x0' \
+        "$d/boot.img" "$d/root.img"); rc=$?
+    [ "$rc" -ne 0 ] && [ -z "$(mutating_edl_calls)" ] \
+        && ok "an image larger than its GPT partition is refused before any write" \
+        || bad "an image larger than its GPT partition is refused before any write" "rc=$rc $out $(cat "$EDL_CALLS")"
+    : > "$EDL_CALLS"
+    out=$(run_boot_rootfs_fit $'boot: Start 0x1000, Length 0x100000, flags 0x0\nrootfs: Start 0x3000, Length 0x1000000, flags 0x0' \
+        "$d/boot.img" "$d/root.img"); rc=$?
+    [ "$rc" = 0 ] && grep -qx 'w boot '"$d"'/boot.img' "$EDL_CALLS" \
+        && grep -qx 'w rootfs '"$d"'/root.img' "$EDL_CALLS" \
+        && ok "the official matching write set proceeds when it fits" \
+        || bad "the official matching write set proceeds when it fits" "rc=$rc $out $(cat "$EDL_CALLS")"
+}
+
+t_qa_transaction_guard() {
+    local d out rc
+    # Pre-existing pending marker refuses before any mutation.
+    d="$TMP/qa-marker"; new_recovery_dir "$d" mf800b-lcd; make_fw_zip "$d"
+    mkdir -p "$d/saved"
+    printf 'saved-radio\n' > "$d/saved/modemst1.bin"
+    printf 'saved-radio\n' > "$d/saved/sec.bin"
+    printf 'pending\n' > "$d/saved/.migrate-in-progress"
+    out=$(EDL_BOARD=mf800b-lcd run_flash_mode "$d" migrate "$TMP/dump-gated" --board mf800b-lcd); rc=$?
+    [ "$rc" -ne 0 ] && [ -z "$(mutating_edl_calls)" ] && ! grep -q '^milestone:' <<<"$out" \
+        && ok "a pre-existing migrate marker refuses before any mutation" \
+        || bad "a pre-existing migrate marker refuses before any mutation" "rc=$rc $out"
+    cmp -s "$d/saved/modemst1.bin" <(printf 'saved-radio\n') \
+        && cmp -s "$d/saved/sec.bin" <(printf 'saved-radio\n') \
+        && [ "$(cat "$d/saved/.migrate-in-progress")" = "pending" ] \
+        && ok "the pre-existing backup and marker are preserved byte-for-byte" \
+        || bad "the pre-existing backup and marker are preserved byte-for-byte"
+
+    # Injected failure after the first mutation: pending marker starts before
+    # flash_gpt and survives, then a second process refuses in the same dir.
+    d="$TMP/qa-fail"; new_recovery_dir "$d" mf800b-lcd; make_fw_zip "$d"
+    mkdir -p "$d/saved"
+    printf 'saved-radio\n' > "$d/saved/modemst1.bin"
+    printf 'saved-radio\n' > "$d/saved/sec.bin"
+    out=$(
+        cd "$d" || exit 99
+        sha256sum ./* > sha256sums 2>/dev/null || true
+        FLASH_LIB_ONLY=1 . "$FLASH"
+        install_flash_stubs
+        flash_gpt() { echo "milestone:flash_gpt"; return 1; }
+        : > "$EDL_CALLS"
+        export EDL_DUMP="$TMP/dump-gated"
+        export EDL_BOARD=mf800b-lcd
+        check_edl
+        do_migrate
+    ) 2>&1
+    rc=$?
+    [ "$rc" -ne 0 ] && grep -qx 'milestone:backup_stock_bootloader' <<<"$out" \
+        && grep -qx 'milestone:flash_gpt' <<<"$out" \
+        && [ -f "$d/saved/.migrate-in-progress" ] \
+        && ok "pending state starts before the first mutation and survives injected failure" \
+        || bad "pending state starts before the first mutation and survives injected failure" "rc=$rc $out"
+    cmp -s "$d/saved/modemst1.bin" <(printf 'saved-radio\n') \
+        && cmp -s "$d/saved/sec.bin" <(printf 'saved-radio\n') \
+        && ok "the saved backup survives injected failure byte-for-byte" \
+        || bad "the saved backup survives injected failure byte-for-byte"
+    out=$(PREFLIGHT_NO_SUMS=1 EDL_BOARD=mf800b-lcd run_flash_mode "$d" migrate "$TMP/dump-gated" --board mf800b-lcd); rc=$?
+    [ "$rc" -ne 0 ] && [ -z "$(mutating_edl_calls)" ] && ! grep -q '^milestone:' <<<"$out" \
+        && ok "a second process in the same directory is refused" \
+        || bad "a second process in the same directory is refused" "rc=$rc $out $(cat "$EDL_CALLS")"
+
+    d="$TMP/qa-excl"; mkdir -p "$d"
+    out=$(
+        (
+            cd "$d" || exit 99
+            FLASH_LIB_ONLY=1 . "$FLASH"
+            begin_migrate_transaction
+            begin_migrate_transaction
+        ) 2>&1
+    )
+    rc=$?
+    [ "$rc" -ne 0 ] && grep -q 'cannot create saved/.migrate-in-progress' <<<"$out" \
+        && ok "exclusive marker creation blocks a concurrent start" \
+        || bad "exclusive marker creation blocks a concurrent start" "rc=$rc $out"
 }
 
 run_suite() {
@@ -1157,6 +1337,9 @@ run_suite() {
     t_preflight_manifest
     t_preflight_no_fallback
     t_preflight_board_evidence
+    t_qa_bootloader_board_gate
+    t_qa_full_write_set
+    t_qa_transaction_guard
     t_tree
     echo
     printf '%d passed, %d failed\n' "$PASS" "$FAIL"
