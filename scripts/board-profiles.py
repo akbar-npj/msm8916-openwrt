@@ -35,6 +35,7 @@ KNOWN_FEATURES = {
     "battery",
     "lcd",
     "voice",
+    "ap_ims",
     "qmi_raw",
     "qmi_utils",
     "qcom_time",
@@ -206,6 +207,8 @@ def validate_manifest(alias, doc, root, mk, errors, check_mk=True):
             err("unknown features: %s" % ", ".join(sorted(unknown)))
         if len(set(features)) != len(features):
             err("features contains duplicates")
+        if "ap_ims" in features and "battery" in features:
+            err("feature ap_ims must not be combined with battery: battery boards use the modem's native IMS stack")
 
     gpt = doc.get("gpt")
     if not isinstance(gpt, dict) or not {"sectors", "recovery"} <= set(gpt) or \

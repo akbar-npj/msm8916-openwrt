@@ -39,6 +39,7 @@ setup() {
     export LOG="$TMP/log"
     export NETWORK_INIT="$TMP/network"
     export BOARD_NAME_FILE="$TMP/board_name"
+    export BOARD_PROFILE_DB="$ROOT/msm89xx/base-files/usr/share/board-profiles.sh"
     printf 'mf800b,generic\n' > "$BOARD_NAME_FILE"
     : > "$UCI_FILE"
     : > "$UCI_CALLS"
@@ -92,7 +93,9 @@ EOF
 #!/bin/sh
 printf 'network %s\n' "$*" >> "$CALLS"
 EOF
-    chmod +x "$TMP/bin/uci" "$TMP/bin/logger" "$TMP/bin/sleep" "$NETWORK_INIT"
+    cp "$ROOT/msm89xx/base-files/usr/bin/board-profile" "$TMP/bin/board-profile"
+    chmod +x "$TMP/bin/uci" "$TMP/bin/logger" "$TMP/bin/sleep" "$NETWORK_INIT" \
+        "$TMP/bin/board-profile"
     export CALLS="$TMP/calls"
     : > "$CALLS"
 
@@ -1339,6 +1342,7 @@ EOF
 # volte-setup must write the IMS EFS items when ufi-voice is enabled.
 t_mcfg_generic_row_activates_official_and_voice() {
     setup_mcfg
+    printf 'ufi003,mb-v02\n' > "$BOARD_NAME_FILE"
     mkdir -p "$MCFG_DIR/mcfg_sw/generic/common/row/gen_3gpp"
     dd if=/dev/zero of="$MCFG_DIR/mcfg_sw/generic/common/row/gen_3gpp/mcfg_sw.mbn" \
         bs=24772 count=1 2>/dev/null
@@ -1364,6 +1368,7 @@ EOF
 
 t_mcfg_generic_row_official_active_runs_voice() {
     setup_mcfg
+    printf 'ufi003,mb-v02\n' > "$BOARD_NAME_FILE"
     mkdir -p "$MCFG_DIR/mcfg_sw/generic/common/row/gen_3gpp"
     dd if=/dev/zero of="$MCFG_DIR/mcfg_sw/generic/common/row/gen_3gpp/mcfg_sw.mbn" \
         bs=24772 count=1 2>/dev/null
@@ -1388,6 +1393,7 @@ EOF
 
 t_mcfg_generic_row_voice_disabled_noop() {
     setup_mcfg
+    printf 'hmuf02v5,250605v0s\n' > "$BOARD_NAME_FILE"
     mkdir -p "$MCFG_DIR/mcfg_sw/generic/common/row/gen_3gpp"
     dd if=/dev/zero of="$MCFG_DIR/mcfg_sw/generic/common/row/gen_3gpp/mcfg_sw.mbn" \
         bs=24772 count=1 2>/dev/null
@@ -1412,6 +1418,7 @@ EOF
 
 t_mcfg_generic_row_activates_existing_official() {
     setup_mcfg
+    printf 'ufi003,mb-v02\n' > "$BOARD_NAME_FILE"
     mkdir -p "$MCFG_DIR/mcfg_sw/generic/common/row/gen_3gpp"
     dd if=/dev/zero of="$MCFG_DIR/mcfg_sw/generic/common/row/gen_3gpp/mcfg_sw.mbn" \
         bs=24772 count=1 2>/dev/null
@@ -1435,6 +1442,47 @@ EOF
     has "$LOG" "ACTIVATE software,44:44" "the existing official Gen_3GPP is activated"
     lacks "$LOG" "ACTIVATE software,11:11" "the stripped ROW fallback is not activated"
     has "$VOLTE_LOG" "VOLTE apply --restart" "IMS EFS is applied after activating Gen_3GPP"
+}
+
+# Battery boards use the modem's native IMS stack: with AP IMS off (volte=0)
+# they still need the IMS-capable Gen_3GPP profile, but no hybrid-mode EFS.
+t_mcfg_generic_row_battery_native_ims_no_volte_setup() {
+    setup_mcfg
+    mkdir -p "$MCFG_DIR/mcfg_sw/generic/common/row/gen_3gpp"
+    dd if=/dev/zero of="$MCFG_DIR/mcfg_sw/generic/common/row/gen_3gpp/mcfg_sw.mbn" \
+        bs=24772 count=1 2>/dev/null
+    export LOAD_DESC=Gen_3GPP LOAD_SIZE=24772 LOAD_VERSION=0x2010809
+    export VOLTE_SETUP_BIN="$TMP/bin/volte-setup" VOLTE_LOG="$TMP/volte"
+    : > "$VOLTE_LOG"
+    printf 'ufivoice.main.volte=0\n' >> "$UCI_FILE"
+    cat > "$LISTFILE" <<'EOF'
+	Description: ROW_Generic_3GPP
+	Size:        8984
+	Status:      Active
+	Version:     0x2010801
+	ID:          11:11
+EOF
+    run_mcfg generic/common/row/gen_3gpp/mcfg_sw.mbn
+    has "$LOG" "LOAD" "battery native-IMS board uploads Gen_3GPP"
+    has "$LOG" "ACTIVATE software,33:33" "battery native-IMS board activates Gen_3GPP"
+    lacks "$VOLTE_LOG" "VOLTE" "battery native-IMS board does not write AP-side hybrid EFS"
+}
+
+# Native-IMS boards clear a leftover AP hybrid EFS bit; ap_ims boards do not.
+t_native_ims_mode_gating() {
+    setup_mcfg
+    export VOLTE_SETUP_BIN="$TMP/bin/volte-setup" VOLTE_LOG="$TMP/volte"
+    : > "$VOLTE_LOG"
+    printf 'mf800b,generic\n' > "$BOARD_NAME_FILE"
+    ( load_script; provision_native_ims_mode ) >/dev/null 2>&1
+    has "$VOLTE_LOG" "VOLTE native --restart" "battery board runs native IMS mode cleanup"
+
+    setup_mcfg
+    export VOLTE_SETUP_BIN="$TMP/bin/volte-setup" VOLTE_LOG="$TMP/volte"
+    : > "$VOLTE_LOG"
+    printf 'hmuf02v5,250605v0s\n' > "$BOARD_NAME_FILE"
+    ( load_script; provision_native_ims_mode ) >/dev/null 2>&1
+    lacks "$VOLTE_LOG" "VOLTE" "ap_ims board does not run native IMS cleanup"
 }
 
 # The NV item is only restored when this package is the one that cleared it.
@@ -1548,6 +1596,8 @@ run_suite() {
     t_mcfg_generic_row_official_active_runs_voice
     t_mcfg_generic_row_voice_disabled_noop
     t_mcfg_generic_row_activates_existing_official
+    t_mcfg_generic_row_battery_native_ims_no_volte_setup
+    t_native_ims_mode_gating
     t_mcfg_restore_only_when_owned
     t_mcfg_restore_command
     t_mcfg_restore_names_only_uploaded

@@ -331,7 +331,7 @@ Configuration is `/etc/config/ufivoice`:
 
 | Option | Default | Meaning |
 |---|---|---|
-| `volte` | `1` | run the AP-side IMS data service |
+| `volte` | `0` | run the AP-side IMS data service (only on `ap_ims` batteryless boards; battery boards use native IMS) |
 | `mode` | `both` | `bt` \| `asterisk` \| `both` \| `none` — where calls go |
 | `session` | `auto` | `cs` \| `volte` \| `auto` |
 | `bt_headset` | *(empty)* | MAC of the paired headset |

@@ -62,7 +62,7 @@ msgstr ""
 msgid "Run the IMS data service"
 msgstr ""
 
-msgid "Lets the modem register for VoLTE. Without it the modem has no IMS data connection and calls fall back to the circuit-switched network (which this device does not have on 4G)."
+msgid "Runs the AP-side IMS data service for boards without a native IMS stack (batteryless dongles). Off by default; enable it only if this board needs the AP to provide the IMS PDN."
 msgstr ""
 
 msgid "Where calls go"

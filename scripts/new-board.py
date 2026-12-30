@@ -623,6 +623,8 @@ def manifest_doc(slug, info, vendor, root, ref, packages):
     ):
         if pkg in pkg_list:
             features.append(feat)
+    if "battery" not in features:
+        features.append("ap_ims")
 
     ref_manifest = os.path.join(root, "msm89xx/boards", ref + ".json")
     gpt = {"sectors": 7569408, "recovery": False}

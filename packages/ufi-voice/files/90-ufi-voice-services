@@ -1,24 +1,31 @@
 #!/bin/sh
-# Start the AP side of the modem's IMS data service (QMI 770).
+# Enable the voice services that match this board.
 #
-# imsdcm is the only implementation in the tree: two servers for QMI 770 make
-# them fight over the modem's requests, the IMS bearer is created and removed
-# in a loop and IMS never registers.
+# - Call audio/manager services (ufi-voiced, hfp-ag, asterisk) only run on
+#   boards with voice hardware.
+# - The AP-side IMS data service (imsdcm + ims-profile*) is only for boards
+#   without a modem-native IMS stack (battery boards have native IMS and must
+#   not run it). It defaults to off via ufivoice.main.volte=0; the init scripts
+#   self-gate on that option, so enabling the rc.d links is harmless.
 
-# Shared-rootfs runtime gate: only boards with a voice-capable DTS may enable
-# the IMS/call services.
-board-profile has voice 2>/dev/null || exit 0
-
-if [ -x /etc/init.d/imsdcm ]; then
-	rm -f /etc/rc.d/S96imsdcm
-	/etc/init.d/imsdcm enable
+if board-profile has voice 2>/dev/null; then
+	for svc in ufi-voiced hfp-ag asterisk; do
+		[ -x "/etc/init.d/$svc" ] && "/etc/init.d/$svc" enable
+	done
 fi
 
-# Enable the rest of the voice stack so calls work out of the box.  Each
-# init script gates itself on ufivoice.main.mode at start time, so enabling
-# them is safe even when the call manager is not wanted.
-for svc in ufi-voiced hfp-ag asterisk; do
-	[ -x "/etc/init.d/$svc" ] && "/etc/init.d/$svc" enable
-done
+if board-profile has ap_ims 2>/dev/null; then
+	if [ -x /etc/init.d/imsdcm ]; then
+		rm -f /etc/rc.d/S96imsdcm
+		/etc/init.d/imsdcm enable
+	fi
+	[ -x /etc/init.d/ims-profile ] && /etc/init.d/ims-profile enable
+	[ -x /etc/init.d/ims-profile-watch ] && /etc/init.d/ims-profile-watch enable
+else
+	# Battery/native-IMS board: keep the AP-side IMS stack out of boot.
+	for svc in imsdcm ims-profile ims-profile-watch; do
+		[ -x "/etc/init.d/$svc" ] && "/etc/init.d/$svc" disable 2>/dev/null
+	done
+fi
 
 exit 0

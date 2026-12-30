@@ -58,9 +58,13 @@ Short version:
   with the modem's own data services. In hybrid mode
   (`ims_hybrid_enable` = 1) it asks an AP-side **IMS data connection
   service** (QMI service 770, "DCM") to do it. This is what Android's
-  `imsdatadaemon` / postmarketOS `81voltd` serve. On the UFI003 we use hybrid
-  mode with our own `imsdcm`, so the bearer goes through ModemManager and
-  netifd sees it.
+  `imsdatadaemon` / postmarketOS `81voltd` serve. Battery-equipped boards run
+  the modem's native internal IMS stack and do not use the AP-side stack.
+  Batteryless boards (board-profile feature `ap_ims`, e.g. the UFI003 and
+  other dongles) may use hybrid mode with our `imsdcm`, so the bearer goes
+  through ModemManager and netifd sees it. The AP-side stack is **off by
+  default** (`ufivoice.main.volte=0`) and can be enabled on those boards when
+  needed.
 - **Call control** stays in ModemManager (QMI VOICE). A VoLTE call looks
   like any other call to ModemManager.
 - **Audio.** VoLTE voice is decoded in the DSP, on its own **VoLTE voice
@@ -73,12 +77,15 @@ Short version:
 
 Use the official generic ROW `Gen_3GPP` MCFG referenced by `volte-setup`; it
 must include IMS support and the settings required by the target network. The
-stripped `ROW_Generic_3GPP` fallback has no IMS configuration. When
-`ufi-voice` is installed and `ufivoice.main.volte=1`, `qcom-carrier-autocfg`
-activates the packaged `generic/common/row/gen_3gpp/mcfg_sw.mbn` for unknown
-carriers and generic ROW rows and runs `volte-setup apply --restart`. Keep
-network-specific profile data device-local and out of shared configuration or
-documentation.
+stripped `ROW_Generic_3GPP` fallback has no IMS configuration. On batteryless
+boards with the `ap_ims` feature, when `ufi-voice` is installed and
+`ufivoice.main.volte=1`, `qcom-carrier-autocfg` activates the packaged
+`generic/common/row/gen_3gpp/mcfg_sw.mbn` for unknown carriers and generic ROW
+rows and runs `volte-setup apply --restart`. Battery boards, which use the
+modem's native IMS stack, activate the IMS-capable profile without writing
+hybrid-mode EFS and never run the AP-side stack. `volte-setup apply` refuses
+to run on a board without `ap_ims`. Keep network-specific profile data
+device-local and out of shared configuration or documentation.
 
 ### 2.2 EFS items
 
@@ -94,12 +101,17 @@ The `voice_domain_pref` size matters. The ROW MCFG leaves a 2-byte item;
 with it the modem registers IMS for **SMS only** (IMS registered, voice
 service unavailable, calls on 3G).
 
-`volte-setup` (package `ufi-voice`) does all of it:
+`volte-setup` (package `ufi-voice`) does all of it on `ap_ims` boards:
 
 ```sh
 volte-setup status            # MCFG, the items, IMS registration, SMS/voice service
 volte-setup apply --restart   # write what differs, sync the EFS, restart the modem
 ```
+
+Battery/native-IMS boards do not run `volte-setup apply`; upgrading one from
+an earlier AP-side IMS release clears a leftover `ims_hybrid_enable=01` once
+with `volte-setup native --restart` (run automatically by
+`qcom-carrier-autocfg`) so the modem returns to its internal IMS mode.
 
 How it works, in case it has to be done by hand:
 
@@ -137,10 +149,12 @@ client id. A polling loop has exhausted client ids before
 
 ## 3. imsdcm: the AP side of the IMS data connection
 
-`/usr/sbin/imsdcm` (Python, procd service `imsdcm`, enabled by
-`ufivoice.main.volte`) serves QMI service 770 version 1 instance 0 over
-`AF_QIPCRTR`. The message layout follows postmarketOS OpenIMSD's `81voltd`
-(`imsd.qmi`).
+`/usr/sbin/imsdcm` (Python, procd service `imsdcm`) serves QMI service 770
+version 1 instance 0 over `AF_QIPCRTR`. It runs only on boards with the
+`ap_ims` board-profile feature (batteryless dongles without native IMS) and
+only when `ufivoice.main.volte=1` (the shipped default is `0`; battery boards
+ignore the option and never run this service). The message layout follows
+postmarketOS OpenIMSD's `81voltd` (`imsd.qmi`).
 
 ### 3.1 Protocol, as this modem uses it
 

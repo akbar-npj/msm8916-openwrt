@@ -9,7 +9,8 @@ START=94
 STOP=10
 
 start() {
-	board-profile has voice 2>/dev/null || return 0
+	board-profile has ap_ims 2>/dev/null || return 0
+	[ "$(uci -q get ufivoice.main.volte)" = "1" ] || return 0
 	/usr/sbin/ims-profile-setup
 }
 

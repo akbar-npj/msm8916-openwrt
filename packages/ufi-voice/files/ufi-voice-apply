@@ -3,8 +3,9 @@
 #
 # ufi-voiced reads its options from uci on every call (mode, session, jitter,
 # sip_ring, ...), so a change needs no daemon restart. What does need work is
-# the Asterisk configuration, which is generated from uci, and the IMS data
-# service, which is started or skipped according to its on/off switch.
+# the Asterisk configuration, which is generated from uci, and the AP-side
+# IMS data service, which is started or stopped according to its on/off
+# switch on boards without a native IMS stack.
 #
 #   -r   also restart ufi-voiced (only needed when manage_answer changed)
 
@@ -17,10 +18,28 @@ if pidof asterisk >/dev/null 2>&1; then
 fi
 
 volte=$(uci -q get ufivoice.main.volte)
-if [ -f /var/run/ufi-voice.volte ] &&
-   [ "$volte" != "$(cat /var/run/ufi-voice.volte)" ]; then
-	/etc/init.d/imsdcm restart >/dev/null 2>&1
+old=$(cat /var/run/ufi-voice.volte 2>/dev/null)
+
+if board-profile has ap_ims 2>/dev/null; then
+	if [ "$volte" = "1" ] && [ "$volte" != "$old" ]; then
+		[ -x /usr/sbin/volte-setup ] && /usr/sbin/volte-setup apply --restart >/dev/null 2>&1
+		/etc/init.d/ims-profile enable >/dev/null 2>&1
+		/etc/init.d/ims-profile-watch enable >/dev/null 2>&1
+		/etc/init.d/imsdcm enable >/dev/null 2>&1
+		/etc/init.d/ims-profile start >/dev/null 2>&1
+		/etc/init.d/ims-profile-watch restart >/dev/null 2>&1
+		/etc/init.d/imsdcm restart >/dev/null 2>&1
+	elif [ "$volte" != "1" ] && [ "$volte" != "$old" ]; then
+		/etc/init.d/imsdcm stop >/dev/null 2>&1
+		/etc/init.d/ims-profile-watch stop >/dev/null 2>&1
+	fi
+else
+	# Battery/native-IMS board: the AP-side IMS stack is never used. Stop any
+	# stale instance left by an older config that still had volte=1.
+	/etc/init.d/imsdcm stop >/dev/null 2>&1
+	/etc/init.d/ims-profile-watch stop >/dev/null 2>&1
 fi
+
 echo "$volte" > /var/run/ufi-voice.volte
 
 [ "$1" = "-r" ] && /etc/init.d/ufi-voiced restart >/dev/null 2>&1

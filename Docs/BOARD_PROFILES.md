@@ -66,9 +66,12 @@ Fields:
 - `packages` — the OpenWrt `DEVICE_PACKAGES` list, including any `-pkg`
   removal tokens; this is the input for the shared rootfs build.
 - `features` — runtime capabilities consumed by the profile helper:
-  `battery`, `lcd`, `voice`, `qmi_raw`, `qmi_utils`, `qcom_time`,
+  `battery`, `lcd`, `voice`, `ap_ims`, `qmi_raw`, `qmi_utils`, `qcom_time`,
   `sim_hotplug`, `sim_select`, `modem_autoconnect`,
   `modem_factory_mode_fix`, `modem_keepalive`, `pwrkey_hold_actions`.
+  `ap_ims` marks boards without a modem-native IMS stack (the batteryless
+  dongles) that may use the AP-side IMS data service; it must not be combined
+  with `battery` (battery boards use their modem's native IMS stack).
 - `gpt` — eMMC sector count and whether the 17-partition recovery layout is
   used.
 - `boot` — lk2nd boot key/failover. `failover` is `"recovery"` when
@@ -126,7 +129,12 @@ whose service/config behaviour is board-specific must gate at runtime through
 - LCD packages (`lcd-dashboard`, `luci-app-lcd-dashboard` services, boot logo
   and defaults) check `board-profile has lcd`.
 - Battery services and the LuCI page check `board-profile has battery`.
-- The voice stack services/hotplug/defaults check `board-profile has voice`.
+- The AP-side IMS stack (`imsdcm`, `ims-profile-*`, the `20-ims-profile`
+  hotplug and `volte-setup apply`) checks `board-profile has ap_ims` and
+  `ufivoice.main.volte=1` (default `0`). It is available only on batteryless
+  boards without native IMS; battery boards never run it.
+- Call-audio services (`ufi-voiced`, `hfp-ag`, Asterisk) check
+  `board-profile has voice`.
 
 Wi-Fi uses the shared patch-464 default `ra_start_rate=135` on every board.
 The r1 MF601-only `wcn36xx-mf601` package (`ra_start_rate=-1`) was removed for
