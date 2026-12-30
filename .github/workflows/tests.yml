@@ -126,6 +126,12 @@ jobs:
       - name: flash-gpt
         run: bash tests/flash-gpt/run.sh --self-check
 
+      - name: recovery-flash
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bubblewrap busybox-static
+          bash tests/recovery-flash/run.sh
+
       # Runs the first-boot firmware dumper inside a private mount namespace.
       # No sudo here on purpose: the suite re-execs itself under sudo only when
       # the host restricts CLONE_NEWUSER (Ubuntu 24.04 does), and a missing
