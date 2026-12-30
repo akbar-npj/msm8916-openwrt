@@ -684,7 +684,12 @@ install_flash_stubs() {
     confirm_update() { :; }
     prompt_config() { :; }
     backup_radio() { echo "milestone:backup_radio"; }
-    backup_stock_bootloader() { echo "milestone:backup_stock_bootloader"; }
+    backup_stock_bootloader() {
+        echo "milestone:backup_stock_bootloader"
+        mkdir -p saved
+        printf 'stock\n' > saved/sbl1.bin
+        printf 'stock\n' > saved/rpm.bin
+    }
     flash_gpt() { echo "milestone:flash_gpt"; }
     zero_misc() { echo "milestone:zero_misc"; }
     flash_bootloader() { echo "milestone:flash_bootloader"; }
@@ -1243,6 +1248,50 @@ t_qa_full_write_set() {
         || bad "the official matching write set proceeds when it fits" "rc=$rc $out $(cat "$EDL_CALLS")"
 }
 
+t_qa_update_preflight_and_wipe() {
+    local d out rc
+    d="$TMP/qa-small-recovery"; new_recovery_dir "$d" mf800b-lcd gated
+    dd if=/dev/zero of="$d/recovery-mf800b-lcd.img" bs=1024 count=9 2>/dev/null
+    printf 'sectors:0x748000\nboot: Offset 0x1000, Length 0x100000, Flags 0\nrootfs: Offset 0x2000, Length 0x100000, Flags 0\nrootfs_data: Offset 0x3000, Length 0x100000, Flags 0\nrecovery: Offset 0x4000, Length 0x2000, Flags 0\n' > "$TMP/dump-sizes"
+    out=$(EDL_BOARD=mf800b-lcd run_flash_mode "$d" update "$TMP/dump-sizes" --board mf800b-lcd); rc=$?
+    [ "$rc" -ne 0 ] && grep -q "'recovery' partition is 8192 bytes" <<<"$out" \
+        && [ -z "$(mutating_edl_calls)" ] && ! grep -q '^milestone:' <<<"$out" \
+        && ok "an undersized recovery partition refuses update before any write" \
+        || bad "an undersized recovery partition refuses update before any write" "rc=$rc $out $(cat "$EDL_CALLS")"
+
+    d="$TMP/qa-no-overlay"; new_recovery_dir "$d" mf800b-lcd gated
+    printf 'sectors:0x748000\nboot: Offset 0x1000, Length 0x100000, Flags 0\nrootfs: Offset 0x2000, Length 0x100000, Flags 0\nrecovery: Offset 0x4000, Length 0x100000, Flags 0\n' > "$TMP/dump-no-overlay"
+    out=$(EDL_BOARD=mf800b-lcd run_flash_mode "$d" update "$TMP/dump-no-overlay" --board mf800b-lcd --erase-config); rc=$?
+    [ "$rc" -ne 0 ] && grep -q 'no rootfs_data partition' <<<"$out" \
+        && [ -z "$(mutating_edl_calls)" ] && ! grep -q '^milestone:' <<<"$out" \
+        && ok "erase-config refuses a missing rootfs_data before any write" \
+        || bad "erase-config refuses a missing rootfs_data before any write" "rc=$rc $out $(cat "$EDL_CALLS")"
+
+    out=$( (
+        FLASH_LIB_ONLY=1 . "$FLASH"
+        ROOTFS_DATA_WIPE_SECTORS=4
+        edl() { echo "fixture: GPT reread failed" >&2; return 5; }
+        wipe_rootfs_data
+    ) 2>&1 ); rc=$?
+    [ "$rc" -ne 0 ] && grep -q 'edl printgpt failed while locating rootfs_data' <<<"$out" \
+        && ! grep -q 'skipping overlay wipe' <<<"$out" \
+        && ok "a failed GPT reread fails the wipe instead of skipping it" \
+        || bad "a failed GPT reread fails the wipe instead of skipping it" "rc=$rc $out"
+
+    d="$TMP/qa-lock"; mkdir -p "$d"
+    ( exec 9>"$d/.flash-backup.lock"; flock -n 9 || exit 9; sleep 3 ) &
+    local holder=$!
+    for i in $(seq 1 100); do
+        flock -n "$d/.flash-backup.lock" true 2>/dev/null || break
+        sleep 0.02
+    done
+    out=$( ( cd "$d" && FLASH_LIB_ONLY=1 . "$FLASH" && acquire_backup_lock ) 2>&1 ); rc=$?
+    wait "$holder" 2>/dev/null || true
+    [ "$rc" -ne 0 ] && grep -q 'another flash is already using ./saved/' <<<"$out" \
+        && ok "backup lock refuses a concurrent run" \
+        || bad "backup lock refuses a concurrent run" "rc=$rc $out"
+}
+
 t_qa_transaction_guard() {
     local d out rc
     d="$TMP/qa-marker"; new_recovery_dir "$d" mf800b-lcd; make_fw_zip "$d"
@@ -1353,6 +1402,7 @@ run_suite() {
     t_preflight_board_evidence
     t_qa_bootloader_board_gate
     t_qa_full_write_set
+    t_qa_update_preflight_and_wipe
     t_qa_transaction_guard
     t_tree
     echo

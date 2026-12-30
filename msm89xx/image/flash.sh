@@ -594,6 +594,11 @@ detect_images_migrate() {
     local -a selected=("$gpt_path" "$boot_path" "$rootfs_path")
     [[ -n "$recovery_path" ]] && selected+=("$recovery_path")
     preflight_selected_inputs "${selected[@]}"
+    check_fits_partition "$boot_path" boot "$gpt_path"
+    check_fits_partition "$rootfs_path" rootfs "$gpt_path"
+    if [[ -n "$recovery_path" ]]; then
+        check_fits_partition "$recovery_path" recovery "$gpt_path"
+    fi
 }
 
 detect_images_update() {
@@ -613,6 +618,11 @@ detect_images_update() {
     local -a selected=("$boot_path" "$rootfs_path")
     [[ -n "$recovery_path" ]] && selected+=("$recovery_path")
     preflight_selected_inputs "${selected[@]}"
+    check_fits_partition "$boot_path" boot
+    check_fits_partition "$rootfs_path" rootfs
+    if [[ -n "$recovery_path" ]]; then
+        check_fits_partition "$recovery_path" recovery
+    fi
 }
 
 detect_images_bootloader() {
@@ -628,6 +638,7 @@ detect_images_bootloader() {
     if [[ -n "$recovery_path" ]]; then
         echo "[+] Recovery: $(basename "$recovery_path")"
         verify_selected_inputs "$recovery_path"
+        check_fits_partition "$recovery_path" recovery
     else
         echo "[!] No recovery-${BOARD_TOKEN}.img found - recovery partition will be left untouched"
     fi
@@ -653,6 +664,29 @@ gpt_has_partition() {  # $1=image  $2=partition-name
     blob=$(dd if="$img" bs=512 skip="$lba" count="$sectors" status=none \
            | od -An -tx1 -v | tr -d '[:space:]')
     [[ "$blob" == *"$hex"* ]]
+}
+
+# Partition Length in bytes from a GPT image's primary entry array.
+gpt_image_length() {  # $1=image  $2=partition-name
+    local img="$1" want="$2" lba nent esz i base name start end
+    lba=$(od -An -tu8 -j 584 -N 8 "$img" | tr -d '[:space:]')
+    nent=$(od -An -tu4 -j 592 -N 4 "$img" | tr -d '[:space:]')
+    esz=$(od -An -tu4 -j 596 -N 4 "$img" | tr -d '[:space:]')
+    if ! [[ "$lba" =~ ^[0-9]+$ && "$nent" =~ ^[0-9]+$ && "$esz" =~ ^[0-9]+$ ]]; then
+        return 1
+    fi
+    for ((i = 0; i < nent; i++)); do
+        base=$(( lba * 512 + i * esz ))
+        name=$(dd if="$img" bs=1 skip=$(( base + 56 )) count=72 status=none 2>/dev/null \
+               | tr -d '\000')
+        [[ "$name" == "$want" ]] || continue
+        start=$(od -An -tu8 -j $(( base + 32 )) -N 8 "$img" | tr -d '[:space:]')
+        end=$(od -An -tu8 -j $(( base + 40 )) -N 8 "$img" | tr -d '[:space:]')
+        [[ "$start" =~ ^[0-9]+$ && "$end" =~ ^[0-9]+$ ]] || return 1
+        echo $(( (end - start + 1) * 512 ))
+        return 0
+    done
+    return 1
 }
 
 detect_images_repartition() {
@@ -695,6 +729,9 @@ detect_images_repartition() {
     local -a selected=("$gpt_path")
     [[ -n "$recovery_path" ]] && selected+=("$recovery_path")
     preflight_selected_inputs "${selected[@]}"
+    if [[ -n "$recovery_path" ]]; then
+        check_fits_partition "$recovery_path" recovery "$gpt_path"
+    fi
 }
 
 # Extract the Qualcomm bootloader blobs (migrate and bootloader modes).
@@ -967,7 +1004,22 @@ inspect_current_sbl1_rpm() {
 # layout places those partitions at different offsets, so skipping the writes
 # after repartitioning would leave stale data there and the bootloader would
 # fail to start. The saved copies are written back by flash_bootloader().
+BACKUP_LOCK_FILE=".flash-backup.lock"
+BACKUP_LOCK_HELD=false
+
+acquire_backup_lock() {
+    [[ "$BACKUP_LOCK_HELD" == true ]] && return 0
+    command -v flock >/dev/null 2>&1 \
+        || die "flock is required to guard ./saved/; refusing to touch the backup or the device."
+    exec 9>"$BACKUP_LOCK_FILE" || die "cannot create $BACKUP_LOCK_FILE"
+    if ! flock -n 9; then
+        die "another flash is already using ./saved/ in this directory. Refusing to touch the backup or the device."
+    fi
+    BACKUP_LOCK_HELD=true
+}
+
 backup_stock_bootloader() {
+    acquire_backup_lock
     echo
     echo "=== Stock Bootloader Backup (EDL) ==="
     mkdir -p saved
@@ -1014,6 +1066,7 @@ backup_stock_bootloader() {
 }
 
 backup_radio() {
+    acquire_backup_lock
     mkdir -p saved
     echo
     echo "=== Partition Backup (EDL) ==="
@@ -1143,6 +1196,7 @@ verify_radio_restore() {
 }
 
 restore_radio() {
+    acquire_backup_lock
     echo
     echo "=== Partition Restoration (EDL) ==="
     local n len fsz attempt ok
@@ -1526,14 +1580,33 @@ gpt_field() {  # $1=partition-name  $2=Offset|Length  -> hex value (no 0x)
 # Refuse to write <file> to <partition> when the GPT dump reports a Length
 # the file does not fit. An unknown Length is not a refusal: the dump may
 # predate the new layout, and the write stages re-read it where that matters.
-check_fits_partition() {  # $1=file $2=partition-name
+check_fits_partition() {  # $1=file $2=partition-name [$3=GPT image]
     local len fsz
-    len=$(gpt_field "$2" Length)
+    if [[ -n "${3:-}" ]]; then
+        len=$(gpt_image_length "$3" "$2") || len=""
+    else
+        len=$(gpt_field "$2" Length)
+    fi
     [[ -n "$len" ]] || return 0
     fsz=$(wc -c < "$1" | tr -d ' ')
     if (( fsz > 0x$len )); then
         die "$(basename "$1") is $fsz bytes but the '$2' partition is $((0x$len)) bytes; refusing to write it"
     fi
+}
+
+preflight_mbn_fits() {  # [$1=GPT image]
+    local n
+    for n in aboot hyp tz; do
+        check_fits_partition "$firmware_dir/$n.mbn" "$n" "${1:-}"
+    done
+}
+
+preflight_saved_bootloader_fits() {  # [$1=GPT image]
+    local n
+    for n in rpm sbl1; do
+        [[ -s "saved/$n.bin" ]] || die "missing saved stock $n image (saved/$n.bin); refusing to write the bootloader"
+        check_fits_partition "saved/$n.bin" "$n" "${1:-}"
+    done
 }
 
 wipe_rootfs_data() {
@@ -1543,7 +1616,11 @@ wipe_rootfs_data() {
     # Android -> OpenWrt migration that dump is the *Android* GPT, which has
     # no rootfs_data at all. If rootfs_data is genuinely absent there is
     # nothing to wipe - a fresh one is created and formatted on first boot.
-    GPT_DUMP="$(edl printgpt 2>&1)" || true
+    local gpt_out
+    if ! gpt_out="$(edl printgpt 2>&1)"; then
+        die "edl printgpt failed while locating rootfs_data for the overlay wipe: $gpt_out"
+    fi
+    GPT_DUMP="$gpt_out"
     off_hex="$(gpt_field rootfs_data Offset)"
     if [[ -z "$off_hex" ]]; then
         echo "[!] rootfs_data not present in the device GPT; skipping overlay wipe"
@@ -1595,14 +1672,17 @@ begin_migrate_transaction() {
 
 do_migrate() {
     detect_images_migrate
+    acquire_backup_lock
     check_migrate_marker
     encourage_backup
     extract_firmware
     verify_mbn
+    preflight_mbn_fits "$gpt_path"
     confirm_migrate
 
     backup_radio
     backup_stock_bootloader
+    preflight_saved_bootloader_fits "$gpt_path"
     begin_migrate_transaction
     flash_gpt
     # The GPT was just rewritten: re-read it so all partition-name lookups
@@ -1636,6 +1716,10 @@ do_update() {
     detect_images_update
     encourage_backup
     prompt_config
+    if [[ "$ERASE_CONFIG" == "erase" ]]; then
+        [[ -n "$(gpt_field rootfs_data Offset)" ]] \
+            || die "the device GPT has no rootfs_data partition; cannot erase the overlay"
+    fi
     confirm_update
 
     flash_boot_rootfs
@@ -1655,6 +1739,7 @@ do_bootloader() {
     encourage_backup
     extract_firmware
     verify_mbn
+    preflight_mbn_fits
     inspect_current_sbl1_rpm
     confirm_bootloader
 
