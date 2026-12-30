@@ -1364,3 +1364,16 @@ Recovery's **Flash sysupgrade** button writes the tar's `kernel` member (the
 squashfs `root` to `rootfs`, and zeroes the head of `rootfs_data` (equivalent
 to `sysupgrade -n`), so overlay settings and the dumped-firmware marker are
 lost and re-dumped on the next boot.
+
+Hardware check on the MF601 bench unit (2026-12-30): a clean `sysupgrade -n`
+to the fixed build started `S95msm-firmware-dumper` immediately (no S94 wait),
+brought up USB/SSH in ~56 s, created `/var/run/ims-profile-ready` and the
+`ims` WDS profile, and started the Wi-Fi AP. The new `flash-recovery` helper
+updated `p17` in place from the old r1 image (`4318bb32…`) to the r4 image
+(`e68e1a91…`) with readback verified; `reboot-recovery` brought up the r4
+recovery UI at `192.168.10.1`, and **Reset to defaults** erased a test marker
+in the overlay and booted clean OpenWrt. The LuCI System menu lists **Reboot
+to Fastboot**; selecting it put the unit in fastboot (`fastboot devices`
+found `fe41ca7`) and `fastboot reboot` returned to OpenWrt. The unit's
+`aboot`/`hyp`/`tz` already match the r4 firmware ZIP
+(`b7483294…`/`c6414843…`/`2daaedaa…`), so no bootloader rewrite was needed.

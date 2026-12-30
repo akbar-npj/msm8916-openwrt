@@ -540,6 +540,13 @@ Safety rules in `flash`:
 * partitions are resolved by `PARTNAME=` in `/sys/class/block/*/uevent`, so
   the code needs no udev and no hard-coded partition numbers.
 
+The recovery partition can also be updated directly from a running OpenWrt
+system with `flash-recovery <recovery-board>.img` (from the `reboot-edl`
+package); it writes only `p17` with `conv=fsync`, checks the `ANDROID!` header,
+board token, size and optional `--sha256`, and verifies the readback.  Bootloader
+partitions (`aboot`/`hyp`/`tz`) still need EDL/fastboot because an interrupted
+bootloader write can brick the unit.
+
 The **Reset to defaults** button on the web UI erases only the configuration
 overlay (`rootfs_data`) and reboots: settings and packages in the overlay are
 gone, while the OpenWrt firmware, bootloader and radio/calibration partitions

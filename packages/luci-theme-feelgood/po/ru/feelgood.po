@@ -49,6 +49,9 @@ msgstr "Перезагрузить в EDL"
 msgid "Reboot to Recovery"
 msgstr "Перезагрузить в Recovery"
 
+msgid "Reboot to Fastboot"
+msgstr "Перезагрузить в Fastboot"
+
 msgid "Expected tool:"
 msgstr "Ожидаемая утилита:"
 
@@ -69,6 +72,9 @@ msgstr "режим загрузки Qualcomm EDL (9008)"
 
 msgid "the recovery system"
 msgstr "режим восстановления (Recovery)"
+
+msgid "Fastboot (bootloader) mode"
+msgstr "режим Fastboot (загрузчик)"
 
 msgid "The reboot tool is not installed on this device."
 msgstr "Утилита перезагрузки не установлена на этом устройстве."

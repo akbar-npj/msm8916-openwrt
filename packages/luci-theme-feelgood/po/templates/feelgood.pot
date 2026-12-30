@@ -46,6 +46,9 @@ msgstr ""
 msgid "Reboot to Recovery"
 msgstr ""
 
+msgid "Reboot to Fastboot"
+msgstr ""
+
 msgid "Expected tool:"
 msgstr ""
 
@@ -65,6 +68,9 @@ msgid "Qualcomm EDL (9008) download mode"
 msgstr ""
 
 msgid "the recovery system"
+msgstr ""
+
+msgid "Fastboot (bootloader) mode"
 msgstr ""
 
 msgid "The reboot tool is not installed on this device."
