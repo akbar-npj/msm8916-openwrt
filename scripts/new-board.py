@@ -360,7 +360,9 @@ def dtb_from_fs_tree(tree_dir):
             "/proc/device-tree")
     tmp = tempfile.NamedTemporaryFile(suffix=".dtb", delete=False)
     tmp.close()
-    p = sh(["dtc", "-I", "fs", "-O", "dtb", "-o", tmp.name, tree_dir],
+    # -f: a single property with a name dtc rejects (e.g. ':' in it) must
+    # not throw away the whole /proc/device-tree source.
+    p = sh(["dtc", "-f", "-I", "fs", "-O", "dtb", "-o", tmp.name, tree_dir],
            check=False)
     if p.returncode != 0:
         os.unlink(tmp.name)
@@ -369,13 +371,144 @@ def dtb_from_fs_tree(tree_dir):
     return tmp.name
 
 
-def dtb_from_boot_image(serial, workdir):
-    """Dump the boot partition, pull it, and cut the DTB out of it.
+def dtb_blobs(data):
+    """All (offset, blob) pairs of flattened DTBs in a boot image.
 
-    The DTB sits inside the boot image after the kernel; find the
-    flattened-device-tree magic (0xd00dfeed) and take everything from
-    there on.
+    An MSM8916 boot image carries a table of DTBs, one per board
+    variant; aboot picks the one for the hardware at boot.  The first
+    blob is usually the generic CDP, not the board the unit is.
     """
+    out = []
+    pos = 0
+    while True:
+        off = data.find(b"\xd0\x0d\xfe\xed", pos)
+        if off < 0 or off + 8 > len(data):
+            return out
+        total = struct.unpack_from(">I", data, off + 4)[0]
+        if total <= 0 or off + total > len(data):
+            return out
+        out.append((off, data[off:off + total]))
+        pos = off + 1
+
+
+def parse_dtb_blob(blob):
+    tmp = tempfile.NamedTemporaryFile(suffix=".dtb", delete=False)
+    try:
+        tmp.write(blob)
+        tmp.close()
+        return Fdt(tmp.name)
+    except SystemExit:
+        return None
+    finally:
+        try:
+            os.unlink(tmp.name)
+        except OSError:
+            pass
+
+
+def dtb_has_compatible(fdt, compat):
+    # The mdss SPI panel is named by its node name
+    # (qcom,mdss_spi_gc9107_128128_cmd), not by a compatible property.
+    for path, node in fdt.nodes.items():
+        if path.rsplit("/", 1)[-1] == compat:
+            return True
+        raw = node["props"].get("compatible")
+        if raw and compat in raw.decode("utf-8", "replace").split("\0"):
+            return True
+    return False
+
+
+def device_evidence(serial):
+    """What the running system says about itself, to pick among the
+    DTBs in the boot image: kernel cmdline (mdss_mdp.panel, baseband)
+    and, when /proc/device-tree is present, its root model/compatible.
+    """
+    ev = {}
+    cmdline = adb_shell(serial, "cat", "/proc/cmdline", check=False).strip()
+    if cmdline:
+        for tok in cmdline.split():
+            if tok.startswith("mdss_mdp.panel="):
+                ev["panel"] = tok.split("=", 1)[1].rsplit(":", 1)[-1]
+            elif tok.startswith("androidboot.baseband="):
+                ev["baseband"] = tok.split("=", 1)[1]
+    model = adb_shell(serial, "cat", "/proc/device-tree/model",
+                      check=False).strip()
+    if model:
+        ev["model"] = model
+    compat = adb_shell(serial, "cat", "/proc/device-tree/compatible",
+                       check=False).strip()
+    if compat:
+        ev["compat"] = compat.split()
+    meminfo = adb_shell(serial, "cat", "/proc/meminfo", check=False)
+    m = re.search(r"MemTotal:\s+(\d+)", meminfo)
+    if m:
+        ev["memtotal_kb"] = int(m.group(1))
+    return ev
+
+
+def select_boot_dtb(candidates, evidence):
+    """Pick the DTB aboot actually booted, scored against evidence.
+
+    Panel from mdss_mdp.panel and root model/compatible from
+    /proc/device-tree are strong evidence; baseband and RAM size only
+    break ties between the MTP variants (MSM8916 vs APQ8016, 512MB).
+    Without any evidence, fall back to the first parseable DTB.
+    """
+    scored = []
+    for off, fdt in candidates:
+        score, why = 0, []
+        if evidence.get("panel") and dtb_has_compatible(fdt, evidence["panel"]):
+            score += 10
+            why.append("panel %s" % evidence["panel"])
+        if evidence.get("model") and fdt.string("/", "model") == evidence["model"]:
+            score += 10
+            why.append("model %s" % evidence["model"])
+        if evidence.get("compat"):
+            # fdt.string returns a space-joined string list; compare tokens.
+            common = set(evidence["compat"]) & set((fdt.string("/", "compatible") or "").split())
+            if common:
+                score += len(common)
+                why.append("compatible %s" % ", ".join(sorted(common)))
+        model = fdt.string("/", "model") or ""
+        compat = fdt.string("/", "compatible") or ""
+        if evidence.get("baseband") == "msm" and "apq8016" not in compat:
+            score += 1
+            why.append("baseband msm")
+        mem = evidence.get("memtotal_kb")
+        if mem is not None:
+            if mem <= 600 * 1024 and "512MB" in model:
+                score += 2
+                why.append("512MB RAM")
+            elif mem > 600 * 1024 and "512MB" not in model:
+                score += 1
+                why.append("RAM not 512MB")
+        scored.append((score, off, fdt, why))
+    scored.sort(key=lambda t: -t[0])
+    if not scored:
+        return None
+    score, off, fdt, why = scored[0]
+    if len(scored) > 1 and score == scored[1][0]:
+        print("warning: %d boot-image DTBs tie on evidence (%s); "
+              "using offset %s" % (len(scored), "; ".join(why), hex(off)))
+    elif why:
+        print("boot image DTB: offset %s, model %r (%s)"
+              % (hex(off), fdt.string("/", "model"), "; ".join(why)))
+    return fdt
+
+
+def fdt_from_boot_data(data, evidence):
+    candidates = [(off, f) for off, blob in dtb_blobs(data)
+                  if (f := parse_dtb_blob(blob)) is not None]
+    if not candidates:
+        return None
+    if not evidence:
+        return candidates[0][1]
+    return select_boot_dtb(candidates, evidence)
+
+
+def dtb_from_boot_image(serial, workdir, evidence=None):
+    """Dump the boot partition, pull it, and pick this unit's DTB out
+    of the table of DTBs the boot image carries."""
     adb_shell(serial, "dd", "if=/dev/block/platform/soc.0/by-name/boot",
               "of=/sdcard/boot.img", check=False)
     local = os.path.join(workdir, "boot.img")
@@ -384,40 +517,20 @@ def dtb_from_boot_image(serial, workdir):
     if p.returncode != 0 or not os.path.exists(local):
         return None
     with open(local, "rb") as fh:
-        data = fh.read()
-    off = data.find(b"\xd0\x0d\xfe\xed")
-    if off < 0:
-        return None
-    dtb_path = os.path.join(workdir, "device-boot.dtb")
-    with open(dtb_path, "wb") as fh:
-        fh.write(data[off:])
-    try:
-        return Fdt(dtb_path)
-    except SystemExit:
-        return None
+        return fdt_from_boot_data(fh.read(), evidence)
 
 
-def dtb_from_boot_edl(serial, workdir):
-    """Read the boot partition via EDL and cut the DTB out of it.
-
-    Used when adbd is not root, so the `dd` dump is not possible.
+def dtb_from_boot_edl(serial, workdir, evidence=None):
+    """Read the boot partition via EDL and pick this unit's DTB out of
+    the table.  Used when adbd is not root, so the `dd` dump is not
+    possible; evidence is gathered while the device is still booted.
     """
     local = os.path.join(workdir, "boot-edl.img")
     p = edl_run(serial, ["r", "boot", local])
     if p.returncode != 0 or not os.path.exists(local):
         return None
     with open(local, "rb") as fh:
-        data = fh.read()
-    off = data.find(b"\xd0\x0d\xfe\xed")
-    if off < 0:
-        return None
-    dtb_path = os.path.join(workdir, "device-boot-edl.dtb")
-    with open(dtb_path, "wb") as fh:
-        fh.write(data[off:])
-    try:
-        return Fdt(dtb_path)
-    except SystemExit:
-        return None
+        return fdt_from_boot_data(fh.read(), evidence)
 
 
 def merge_fdt(base, overlay):
@@ -444,15 +557,16 @@ def live_fdt(serial):
     workdir = tempfile.mkdtemp(prefix="new-board-live-")
     sources = {}
     root = ensure_root(serial)
+    evidence = device_evidence(serial)
     try:
         tree_dir = os.path.join(workdir, "device-tree")
         pull_proc_device_tree(serial, tree_dir)
         sources["/proc/device-tree"] = Fdt(dtb_from_fs_tree(tree_dir))
     except SystemExit as e:
         print("warning: /proc/device-tree source unavailable: %s" % e)
-    boot = dtb_from_boot_image(serial, workdir) if root else None
+    boot = dtb_from_boot_image(serial, workdir, evidence) if root else None
     if boot is None:
-        boot = dtb_from_boot_edl(serial, workdir)
+        boot = dtb_from_boot_edl(serial, workdir, evidence)
     if boot is not None:
         sources["boot"] = boot
     if not sources:
@@ -992,6 +1106,128 @@ def registration_rows(root, slug, info, maintainer, patch_no, patch_name):
     return touched
 
 
+def strip_dts_header(text):
+    """Drop the leading SPDX line and /* ... */ comment from a generated
+    DTS, so two generations of the same board compare equal regardless of
+    the source name in the header."""
+    if text.startswith("// SPDX-License-Identifier:"):
+        text = text.split("\n", 1)[1]
+    if text.startswith("/*"):
+        end = text.find("*/")
+        if end >= 0:
+            text = text[end + 2:]
+    return text.lstrip("\n")
+
+
+def adb_identity_slugs(serial):
+    """Slugs from the device's own Android identity (ro.product.*).
+
+    The DTB of a live device often only carries the generic qcom
+    compatible (this unit says "MSM 8916 CDP"), so the vendor identity
+    that names the board only shows up in getprop.
+    """
+    slugs = []
+    for prop in ("ro.product.model", "ro.product.name", "ro.product.device"):
+        out = adb_shell(serial, "getprop", prop, check=False).strip()
+        if out:
+            s = slugify(out)
+            if s and s not in slugs:
+                slugs.append(s)
+    return slugs
+
+
+def dts_features(text):
+    """The hardware-identifying parts of a board DTS, LEDs aside.
+
+    Generic LEDs are cosmetic and get reworked when a board is
+    hand-tuned, so they do not identify a board.  The SIM select lines,
+    the reset button and its default, the battery limits and the
+    display do: a hand-edited existing DTS keeps them, in either of
+    the two shapes they are written in -- generated LED nodes, or
+    &tlmm gpio-hogs for the SIM rails.
+    """
+    sim = set()
+    for label, pin in re.findall(
+            r'label\s*=\s*"([^"]+)"\s*;\s*gpios\s*=\s*<(?:&tlmm\s*)?(\d+)',
+            text):
+        if GPIO_LINE.search(label):
+            sim.add(int(pin))
+    for name, pin in re.findall(
+            r'([A-Za-z][\w-]*)\s*\{\s*(?:gpio-hog;\s*)?gpios\s*=\s*<(?:&tlmm\s*)?(\d+)',
+            text):
+        if GPIO_LINE.search(name):
+            sim.add(int(pin))
+    m = re.search(r'&button_restart\s*\{[^}]*gpios\s*=\s*<(?:&tlmm\s*)?(\d+)\s+'
+                  r'(GPIO_ACTIVE_LOW|GPIO_ACTIVE_HIGH)', text)
+    restart = (int(m.group(1)), m.group(2) == "GPIO_ACTIVE_LOW") if m else None
+    default = None
+    m = re.search(r'&button_default\s*\{([^}]*)\}', text)
+    if m:
+        p = re.search(r'pins\s*=\s*"gpio(\d+)"', m.group(1))
+        b = re.search(r'bias-pull-(up|down)', m.group(1))
+        if p:
+            default = (int(p.group(1)), b.group(1) if b else None)
+    battery = {}
+    for key, val in re.findall(
+            r'(charge-full-design-microamp-hours|voltage-min-design-microvolt|'
+            r'voltage-max-design-microvolt|constant-charge-voltage-max-microvolt|'
+            r'qcom,fast-charge-safe-voltage|qcom,fast-charge-safe-current)\s*=\s*<(\d+)>',
+            text):
+        battery[key] = int(val)
+    return {"sim": sim, "restart": restart, "button_default": default,
+            "battery": battery,
+            "display": bool(re.search(r'mdss_spi|blsp_spi|panel@|simple-panel|'
+                                      r'TODO display', text))}
+
+
+def dts_features_match(a, b):
+    """Same board, by the features that survive hand-editing."""
+    if not a["sim"] or a["sim"] != b["sim"]:
+        return False
+    if not a["restart"] or a["restart"] != b["restart"]:
+        return False
+    if a["button_default"] and b["button_default"] \
+            and a["button_default"] != b["button_default"]:
+        return False
+    for key in set(a["battery"]) & set(b["battery"]):
+        if a["battery"][key] != b["battery"][key]:
+            return False
+    return a["display"] and b["display"]
+
+
+def find_existing_board(root, slug, body, aliases=()):
+    """Slug of a board this generated DTS already describes, or None.
+
+    A board counts as existing when its name is taken (diffconfig, Device
+    block, or a files/ .dts), when some files/ board DTS is identical
+    to the generated one header comment aside, or when an existing
+    board DTS carries the same SIM / reset-button / battery / display
+    features.  Aliases (the device's ro.product.* identity in --live
+    mode) are checked the same way as the name: the name the user
+    passes need not be the name the board was registered under.
+    """
+    files_dir = os.path.join(root, "msm89xx/files/arch/arm64/boot/dts/qcom")
+    for cand in [slug] + [a for a in aliases if a != slug]:
+        if (os.path.exists(os.path.join(root, "diffconfigs", cand))
+                or re.search(r"^define Device/generic-%s$" % re.escape(cand),
+                             MK_TEXT, re.M)
+                or os.path.exists(os.path.join(files_dir,
+                                               "msm8916-generic-%s.dts" % cand))):
+            return cand
+    if os.path.isdir(files_dir):
+        target = strip_dts_header(body)
+        gen = dts_features(body)
+        for f in sorted(os.listdir(files_dir)):
+            m = re.match(r"^msm8916-generic-(.+)\.dts$", f)
+            if not m:
+                continue
+            text = open(os.path.join(files_dir, f)).read()
+            if strip_dts_header(text) == target \
+                    or dts_features_match(gen, dts_features(text)):
+                return m.group(1)
+    return None
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -1030,9 +1266,11 @@ def main():
         die("pass --dtb <file> or --live")
 
     gpt_tot = None
+    identity_slugs = []
     if args.live:
         dtb = live_fdt(args.serial)
         info = collect(dtb)
+        identity_slugs = adb_identity_slugs(args.serial)
         cleanup = None
         if args.gpt_source in ("live", "auto"):
             gpt_tot = read_gpt_tot_sectors_live(args.serial)
@@ -1053,21 +1291,27 @@ def main():
 
     compat = info["compat"]
     if args.live and not args.name:
-        if not sys.stdin.isatty():
+        if args.inspect:
+            slug = identity_slugs[0] if identity_slugs \
+                else pick_slug(compat, info["model"], None) or "unnamed"
+        elif not sys.stdin.isatty():
             die("--live needs --name when stdin is not interactive")
-        slug = input("Board name: ").strip()
-        if not slug:
-            die("no board name given")
+        else:
+            slug = input("Board name: ").strip()
+            if not slug:
+                die("no board name given")
     else:
         slug = pick_slug(compat, info["model"], args.name)
-    generic = not any(not c.startswith("qcom,") for c in compat)
-    if generic and not args.name and not args.live:
-        if sys.stdin.isatty():
-            slug = input("DTS identifies itself as %r; board name: " %
-                         (compat[0] if compat else "nothing")).strip()
-        if not slug:
-            die("this DTS has no vendor compatible (%s); pass --name <board>"
-                % (", ".join(compat) or "none"))
+        generic = not any(not c.startswith("qcom,") for c in compat)
+        if generic and not args.name:
+            if sys.stdin.isatty():
+                slug = input("DTS identifies itself as %r; board name: " %
+                             (compat[0] if compat else "nothing")).strip()
+            if not slug:
+                die("this DTS has no vendor compatible (%s); pass --name <board>"
+                    % (", ".join(compat) or "none"))
+    if not slug and args.inspect:
+        slug = "unnamed"
     if not slug:
         die("could not derive a board name; pass --name")
     slug = slugify(slug)
@@ -1077,10 +1321,31 @@ def main():
         info["model"] = args.model
 
     warn = []
-    body = build_dts(slug, info, slug, args.vendor, warn, args.dtb if args.dtb else "live device")
+    body = build_dts(slug, info, slug, args.vendor, warn,
+                     args.dtb if args.dtb else "live device")
     dts_name = "msm8916-generic-" + slug
     patch_no = next_patch_number(os.path.join(root, "msm89xx/patches"))
     patch_name = "%d-arm64-dts-qcom-add-%s.patch" % (patch_no, dts_name)
+
+    existing = find_existing_board(root, slug, body, identity_slugs)
+    if existing:
+        if args.write:
+            die("board %s already exists" % existing)
+        if existing != slug:
+            print("board %s already exists (asked for %s)" % (existing, slug))
+        else:
+            print("board %s already exists" % existing)
+        return
+    patch_no = next_patch_number(os.path.join(root, "msm89xx/patches"))
+    patch_name = "%d-arm64-dts-qcom-add-%s.patch" % (patch_no, dts_name)
+
+    existing = find_existing_board(root, slug, body, identity_slugs)
+    if existing:
+        if existing != slug:
+            print("board %s already exists (asked for %s)" % (existing, slug))
+        else:
+            print("board %s already exists" % existing)
+        return
 
     print("board     %s" % slug)
     print("model     %s" % (info["model"] or "-"))
