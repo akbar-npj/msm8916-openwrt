@@ -21,9 +21,11 @@ import argparse
 import json
 import os
 import re
+import shutil
 import struct
 import subprocess
 import sys
+import time
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -68,6 +70,146 @@ def sh(cmd, check=True):
     if check and p.returncode != 0:
         die("%s failed: %s" % (" ".join(cmd), p.stderr.strip()))
     return p
+
+
+def adb_cmd(args, serial=None, check=True, capture=True, timeout=None):
+    cmd = ["adb"]
+    if serial:
+        cmd += ["-s", serial]
+    cmd += args
+    try:
+        p = subprocess.run(cmd, capture_output=bool(capture),
+                           text=bool(capture), timeout=timeout)
+    except subprocess.TimeoutExpired:
+        if check:
+            die("%s timed out after %ss" % (" ".join(cmd), timeout))
+        return subprocess.CompletedProcess(cmd, 1, stdout="",
+                                           stderr="timed out")
+    if check and p.returncode != 0:
+        die("%s failed: %s" % (" ".join(cmd), (p.stderr or "").strip()))
+    return p
+
+
+def adb_wait(serial, timeout=30):
+    """wait-for-device, but bounded: the bare adb call blocks forever if
+    the device is in EDL mode, rebooting, or unplugged."""
+    return adb_cmd(["wait-for-device"], serial=serial, check=False,
+                   timeout=timeout).returncode == 0
+
+
+def adb_shell(serial, *args, check=True):
+    """adb shell <args...>, returning stdout."""
+    p = adb_cmd(["shell"] + list(args), serial=serial, check=check)
+    return p.stdout
+
+
+def read_gpt_tot_sectors_live(serial):
+    """GPT_TOT_SECTORS from a booted device: /sys/block/mmcblk0/size."""
+    adb_wait(serial)
+    out = adb_shell(serial, "cat", "/sys/block/mmcblk0/size", check=False)
+    try:
+        return int(out.strip())
+    except ValueError:
+        return None
+
+
+def edl_run(serial, argv):
+    """Run an edl command against a device rebooted into EDL (9008) mode.
+
+    The device is rebooted with `adb reboot edl`, polled for until it
+    enumerates as 05c6:9008, then reset back to normal afterwards
+    (even on failure).  If it never enumerates, the command is not run
+    and a failed result is returned instead of hanging.
+    """
+    if not adb_wait(serial, timeout=10):
+        return subprocess.CompletedProcess(
+            ["edl"] + argv, 1, stdout="",
+            stderr="device not available over ADB")
+    adb_cmd(["reboot", "edl"], serial=serial, check=False)
+    deadline = time.time() + 30
+    while time.time() < deadline:
+        if shutil.which("lsusb") and "05c6:9008" in subprocess.run(
+                ["lsusb"], capture_output=True, text=True).stdout:
+            break
+        time.sleep(1)
+    try:
+        if time.time() >= deadline:
+            return subprocess.CompletedProcess(
+                ["edl"] + argv, 1, stdout="", stderr="device did not enter EDL mode")
+        return subprocess.run(["edl"] + argv, capture_output=True, text=True,
+                              timeout=120)
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(
+            ["edl"] + argv, 1, stdout="", stderr="edl command timed out")
+    finally:
+        try:
+            subprocess.run(["edl", "reset"], capture_output=True, text=True,
+                           timeout=30)
+        except subprocess.TimeoutExpired:
+            pass
+
+
+def read_gpt_tot_sectors_edl(serial):
+    """GPT_TOT_SECTORS from EDL (9008) mode, via `edl printgpt`.
+
+    The last `sectors:0x...` in the printout is the total sector count
+    (generate_squashfs_gpt.sh reads it the same way).
+    """
+    if shutil.which("edl") is None:
+        return None
+    p = edl_run(serial, ["printgpt"])
+    hits = re.findall(r"sectors:(0x[0-9A-Fa-f]+)", p.stdout + p.stderr)
+    if not hits:
+        return None
+    return int(hits[-1], 16)
+
+
+def ensure_root(serial):
+    """Best-effort root for adbd.  Returns True if it runs as root.
+
+    Try `adb root` first (it restarts adbd as root on a rooted device).
+    Only if that fails is the setprop trick used: persist.sys.adb.auth 0,
+    service.adb.root 1, then `adb root` again -- on this build ctl.restart
+    alone brings adbd back as shell, and it is the `adb root` issued after
+    the props are set that promotes it.  Root is only needed for the
+    `dd` boot dump; the EDL path reads the boot partition without it.
+    """
+    if shutil.which("adb") is None:
+        die("adb is not on PATH; install platform-tools and retry")
+
+    def is_root():
+        return "uid=0" in adb_shell(serial, "id", check=False)
+
+    # adbd takes a few seconds to come back as root after a restart, and
+    # wait-for-device can return before the restart has taken effect, so
+    # poll instead of checking once.
+    if is_root():
+        return True
+    adb_cmd(["root"], serial=serial, check=False)
+    for _ in range(10):
+        adb_wait(serial, timeout=10)
+        if is_root():
+            return True
+        time.sleep(1)
+    print("adb root did not work; enabling root via setprop trick")
+    adb_shell(serial, "setprop", "persist.sys.adb.auth", "0", check=False)
+    adb_shell(serial, "setprop", "service.adb.root", "1", check=False)
+    # Promote with `adb root` after the props are set, retrying with a
+    # ctl.restart in between: which of the two actually restarts adbd as
+    # root varies, and a restart can race the property taking effect.
+    for _ in range(5):
+        adb_cmd(["root"], serial=serial, check=False)
+        adb_wait(serial, timeout=10)
+        if is_root():
+            return True
+        adb_shell(serial, "setprop", "ctl.restart", "adbd", check=False)
+        adb_wait(serial, timeout=10)
+        if is_root():
+            return True
+        time.sleep(1)
+    print("warning: adbd is not root; the boot partition will be "
+          "read via EDL instead")
+    return False
 
 
 class Fdt:
@@ -151,6 +293,13 @@ class Fdt:
         if not ended:
             die("%s is truncated (no end-of-tree token)" % path)
 
+    @classmethod
+    def from_nodes(cls, nodes):
+        """An Fdt built from a node dict, for merged live sources."""
+        obj = cls.__new__(cls)
+        obj.nodes = nodes
+        return obj
+
     def child_names(self, path):
         node = self.nodes.get(path)
         return node["children"] if node else None
@@ -175,6 +324,143 @@ class Fdt:
         if not raw or len(raw) % 4:
             return None
         return list(struct.unpack(">%dI" % (len(raw) // 4), raw))
+
+
+def pull_proc_device_tree(serial, dest):
+    """Mirror /proc/device-tree into dest, recursively.
+
+    `adb pull -a -p` first; if that yields nothing (procfs files are not
+    regular files on some daemons), fall back to walking the tree with
+    `adb shell find` and `adb exec-out cat` per file.
+    """
+    os.makedirs(dest, exist_ok=True)
+    p = adb_cmd(["pull", "-a", "-p", "/proc/device-tree", dest],
+                serial=serial, check=False)
+    if p.returncode == 0 and any(dest for _, _, fs in os.walk(dest) for _ in fs):
+        return
+    listing = adb_shell(serial, "find", "/proc/device-tree", "-type", "f",
+                        check=False)
+    if not listing.strip():
+        die("could not read /proc/device-tree on the device")
+    for remote in listing.splitlines():
+        rel = remote[len("/proc/device-tree/"):]
+        local = os.path.join(dest, rel)
+        os.makedirs(os.path.dirname(local), exist_ok=True)
+        with open(local, "wb") as fh:
+            fh.write(subprocess.run(
+                ["adb"] + (["-s", serial] if serial else [])
+                + ["exec-out", "cat", remote],
+                capture_output=True).stdout)
+
+
+def dtb_from_fs_tree(tree_dir):
+    """Compile a /proc/device-tree mirror into a .dtb with dtc -I fs."""
+    if shutil.which("dtc") is None:
+        die("dtc is not on PATH; needed to rebuild a DTB from "
+            "/proc/device-tree")
+    tmp = tempfile.NamedTemporaryFile(suffix=".dtb", delete=False)
+    tmp.close()
+    p = sh(["dtc", "-I", "fs", "-O", "dtb", "-o", tmp.name, tree_dir],
+           check=False)
+    if p.returncode != 0:
+        os.unlink(tmp.name)
+        die("dtc -I fs failed on the /proc/device-tree mirror:\n%s"
+            % p.stderr.strip())
+    return tmp.name
+
+
+def dtb_from_boot_image(serial, workdir):
+    """Dump the boot partition, pull it, and cut the DTB out of it.
+
+    The DTB sits inside the boot image after the kernel; find the
+    flattened-device-tree magic (0xd00dfeed) and take everything from
+    there on.
+    """
+    adb_shell(serial, "dd", "if=/dev/block/platform/soc.0/by-name/boot",
+              "of=/sdcard/boot.img", check=False)
+    local = os.path.join(workdir, "boot.img")
+    p = adb_cmd(["pull", "/sdcard/boot.img", local], serial=serial,
+                check=False)
+    if p.returncode != 0 or not os.path.exists(local):
+        return None
+    with open(local, "rb") as fh:
+        data = fh.read()
+    off = data.find(b"\xd0\x0d\xfe\xed")
+    if off < 0:
+        return None
+    dtb_path = os.path.join(workdir, "device-boot.dtb")
+    with open(dtb_path, "wb") as fh:
+        fh.write(data[off:])
+    try:
+        return Fdt(dtb_path)
+    except SystemExit:
+        return None
+
+
+def dtb_from_boot_edl(serial, workdir):
+    """Read the boot partition via EDL and cut the DTB out of it.
+
+    Used when adbd is not root, so the `dd` dump is not possible.
+    """
+    local = os.path.join(workdir, "boot-edl.img")
+    p = edl_run(serial, ["r", "boot", local])
+    if p.returncode != 0 or not os.path.exists(local):
+        return None
+    with open(local, "rb") as fh:
+        data = fh.read()
+    off = data.find(b"\xd0\x0d\xfe\xed")
+    if off < 0:
+        return None
+    dtb_path = os.path.join(workdir, "device-boot-edl.dtb")
+    with open(dtb_path, "wb") as fh:
+        fh.write(data[off:])
+    try:
+        return Fdt(dtb_path)
+    except SystemExit:
+        return None
+
+
+def merge_fdt(base, overlay):
+    """Overlay's nodes on top of base's: overlay properties win, nodes
+    only in base are kept."""
+    merged = {path: {"props": dict(n["props"]),
+                     "children": list(n["children"])}
+              for path, n in base.nodes.items()}
+    for path, node in overlay.nodes.items():
+        if path not in merged:
+            merged[path] = {"props": dict(node["props"]),
+                            "children": list(node["children"])}
+        else:
+            merged[path]["props"].update(node["props"])
+            for c in node["children"]:
+                if c not in merged[path]["children"]:
+                    merged[path]["children"].append(c)
+    return Fdt.from_nodes(merged)
+
+
+def live_fdt(serial):
+    """The device tree of a connected device, from /proc/device-tree and
+    from the boot partition, merged (boot is the base, /proc wins)."""
+    workdir = tempfile.mkdtemp(prefix="new-board-live-")
+    sources = {}
+    root = ensure_root(serial)
+    try:
+        tree_dir = os.path.join(workdir, "device-tree")
+        pull_proc_device_tree(serial, tree_dir)
+        sources["/proc/device-tree"] = Fdt(dtb_from_fs_tree(tree_dir))
+    except SystemExit as e:
+        print("warning: /proc/device-tree source unavailable: %s" % e)
+    boot = dtb_from_boot_image(serial, workdir) if root else None
+    if boot is None:
+        boot = dtb_from_boot_edl(serial, workdir)
+    if boot is not None:
+        sources["boot"] = boot
+    if not sources:
+        die("no device tree source available from the device")
+    print("device tree sources: %s" % ", ".join(sorted(sources)))
+    if len(sources) == 1:
+        return next(iter(sources.values()))
+    return merge_fdt(sources["boot"], sources["/proc/device-tree"])
 
 
 def to_dtb(path):
@@ -581,7 +867,7 @@ def board_compatibles(slug, info):
     return compat or ["%s,generic" % slug]
 
 
-def device_block(slug, info, vendor, reference_mk):
+def device_block(slug, info, vendor, reference_mk, gpt_tot=None):
     """Clone the reference profile's package list, write a clean block."""
     m = re.search(r"^define Device/%s\n(.*?)^endef" % re.escape(reference_mk),
                   MK_TEXT, re.S | re.M)
@@ -593,6 +879,12 @@ def device_block(slug, info, vendor, reference_mk):
     compat = board_compatibles(slug, info)
     supported = " ".join(compat)
     gpt = "".join(line + "\n" for line in gpt_lines(body))
+    if gpt_tot is not None:
+        if re.search(r"^\tGPT_TOT_SECTORS := .*$", gpt, re.M):
+            gpt = re.sub(r"^\tGPT_TOT_SECTORS := .*$",
+                         "\tGPT_TOT_SECTORS := %d" % gpt_tot, gpt, flags=re.M)
+        else:
+            gpt = "\tGPT_TOT_SECTORS := %d\n" % gpt_tot + gpt
     return (
         "define Device/generic-%s\n"
         "\t$(Device/msm8916)\n"
@@ -703,7 +995,17 @@ def registration_rows(root, slug, info, maintainer, patch_no, patch_name):
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--dtb", required=True, help="stock .dtb (or a decompiled .dts)")
+    ap.add_argument("--dtb", help="stock .dtb (or a decompiled .dts)")
+    ap.add_argument("--live", action="store_true",
+                    help="take the device tree from a connected device over "
+                    "ADB instead of a --dtb file (root is required; the "
+                    "setprop trick is tried when `adb root` fails)")
+    ap.add_argument("--serial", help="ADB device serial (default: the only device)")
+    ap.add_argument("--gpt-source", choices=["live", "edl", "auto"],
+                    default="auto",
+                    help="where GPT_TOT_SECTORS comes from in --live mode: "
+                    "the booted device (/sys/block/mmcblk0/size), EDL "
+                    "(edl printgpt), or either (default: try live, then EDL)")
     ap.add_argument("--name", help="board slug when the DTS does not identify itself")
     ap.add_argument("--vendor", default="Generic")
     ap.add_argument("--model", help="override the model string")
@@ -722,17 +1024,44 @@ def main():
     mk_path = os.path.join(root, "msm89xx/image/msm8916.mk")
     MK_TEXT = open(mk_path).read()
 
-    dtb, cleanup = to_dtb(args.dtb)
-    try:
+    if args.live and args.dtb:
+        die("--live and --dtb are mutually exclusive")
+    if not args.live and not args.dtb:
+        die("pass --dtb <file> or --live")
+
+    gpt_tot = None
+    if args.live:
+        dtb = live_fdt(args.serial)
         info = collect(dtb)
-    finally:
-        if cleanup:
-            os.unlink(cleanup)
+        cleanup = None
+        if args.gpt_source in ("live", "auto"):
+            gpt_tot = read_gpt_tot_sectors_live(args.serial)
+        if gpt_tot is None and args.gpt_source in ("edl", "auto"):
+            gpt_tot = read_gpt_tot_sectors_edl(args.serial)
+        if gpt_tot is None:
+            print("warning: could not read GPT_TOT_SECTORS from the device; "
+                  "keeping the reference profile's value")
+        else:
+            print("GPT_TOT_SECTORS: %d" % gpt_tot)
+    else:
+        dtb, cleanup = to_dtb(args.dtb)
+        try:
+            info = collect(dtb)
+        finally:
+            if cleanup:
+                os.unlink(cleanup)
 
     compat = info["compat"]
-    slug = pick_slug(compat, info["model"], args.name)
+    if args.live and not args.name:
+        if not sys.stdin.isatty():
+            die("--live needs --name when stdin is not interactive")
+        slug = input("Board name: ").strip()
+        if not slug:
+            die("no board name given")
+    else:
+        slug = pick_slug(compat, info["model"], args.name)
     generic = not any(not c.startswith("qcom,") for c in compat)
-    if generic and not args.name:
+    if generic and not args.name and not args.live:
         if sys.stdin.isatty():
             slug = input("DTS identifies itself as %r; board name: " %
                          (compat[0] if compat else "nothing")).strip()
@@ -748,7 +1077,7 @@ def main():
         info["model"] = args.model
 
     warn = []
-    body = build_dts(slug, info, slug, args.vendor, warn, args.dtb)
+    body = build_dts(slug, info, slug, args.vendor, warn, args.dtb if args.dtb else "live device")
     dts_name = "msm8916-generic-" + slug
     patch_no = next_patch_number(os.path.join(root, "msm89xx/patches"))
     patch_name = "%d-arm64-dts-qcom-add-%s.patch" % (patch_no, dts_name)
@@ -829,7 +1158,7 @@ def main():
     byml = os.path.join(root, ".github/workflows/build.yml")
     byml_new = add_to_build_yml(open(byml).read(), slug)
 
-    _, packages = device_block(slug, info, args.vendor, ref_dev)
+    _, packages = device_block(slug, info, args.vendor, ref_dev, gpt_tot)
 
     manifest = manifest_doc(slug, info, args.vendor, root, ref, packages)
     os.makedirs(os.path.join(root, "msm89xx/patches"), exist_ok=True)
