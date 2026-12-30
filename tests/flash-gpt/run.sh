@@ -563,6 +563,10 @@ t_radio_interrupted() {
     *"Automatic resume is refused"*) ok "the refusal explains the fail-closed stop" ;;
     *) bad "the refusal explains the fail-closed stop" "$out" ;;
     esac
+    case "$out" in
+    *"does not identify the device that owns the backup"*) ok "the refusal names the marker's limit" ;;
+    *) bad "the refusal names the marker's limit" "$out" ;;
+    esac
     grep -q 'dev-a-modemst1' "$w/saved/modemst1.bin" \
         && ok "the interrupted backup is preserved" \
         || bad "the interrupted backup is preserved" "$(cat "$w/saved/modemst1.bin")"
@@ -1205,6 +1209,7 @@ t_qa_full_write_set() {
     for part in aboot hyp tz; do : > "$d/$part.mbn"; done
     out=$(run_extract_firmware "$d"); rc=$?
     [ "$rc" -ne 0 ] && grep -q 'no firmware ZIP' <<<"$out" \
+        && grep -q 'a --local-manifest can verify a locally built firmware ZIP, not an unpacked .mbn folder' <<<"$out" \
         && ok "unverified loose .mbn files are refused before any mutation" \
         || bad "unverified loose .mbn files are refused before any mutation" "rc=$rc $out"
 
@@ -1259,6 +1264,7 @@ t_qa_transaction_guard() {
     printf 'pending\n' > "$d/saved/.migrate-in-progress"
     out=$(EDL_BOARD=mf800b-lcd run_flash_mode "$d" migrate "$TMP/dump-gated" --board mf800b-lcd); rc=$?
     [ "$rc" -ne 0 ] && [ -z "$(mutating_edl_calls)" ] && ! grep -q '^milestone:' <<<"$out" \
+        && grep -q 'an earlier migration may be incomplete' <<<"$out" \
         && ok "a pre-existing migrate marker refuses before any mutation" \
         || bad "a pre-existing migrate marker refuses before any mutation" "rc=$rc $out"
     cmp -s "$d/saved/modemst1.bin" <(printf 'saved-radio\n') \
