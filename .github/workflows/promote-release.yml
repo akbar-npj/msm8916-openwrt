@@ -5,11 +5,13 @@ name: Promote Release to Production
 # releases/<base> feed and the root firmware.json are left alone.  Nothing a
 # running device polls can see it.
 #
-# This is the second half.  Once the test build has passed on hardware, this
-# workflow copies its feed into releases/<base>, publishes the root manifest
-# that devices ask for first, prunes kernel/kmod generations, and flips the
-# GitHub release to "latest".  It rebuilds nothing: everything it needs was
-# already published by the test build.
+# This is the second half.  Once the test build has passed on hardware AND the
+# user has explicitly instructed us to publish it as production, this workflow
+# copies its feed into releases/<base>, publishes the root manifest that devices
+# ask for first, prunes kernel/kmod generations, and flips the GitHub release
+# to "latest".  Never run it automatically or on green CI/hardware validation
+# alone.  It rebuilds nothing: everything it needs was already published by the
+# test build.
 
 on:
   workflow_dispatch:

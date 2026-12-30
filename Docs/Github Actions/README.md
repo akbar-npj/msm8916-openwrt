@@ -162,6 +162,8 @@ keeps naming the previous release, so no unit is offered an upgrade.
 ### Promotion — `promote-release.yml`
 
 The second half of a release: `workflow_dispatch` with `tag`, plus `dry_run`.
+Run it **only when explicitly instructed to publish the validated TEST release
+as production** — never automatically and never directly to production.
 
 1. Verifies the tag exists, is a **prerelease**, is not a draft, and carries at least eight assets.
 2. Copies `releases/<version>` into `releases/<base>` and prunes every `kernel-*.apk` /
