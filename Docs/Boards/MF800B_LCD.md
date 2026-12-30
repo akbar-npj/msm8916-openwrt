@@ -53,6 +53,13 @@ flashed later with `--mode bootloader`. Do not substitute a sibling file
 downloads against the published SHA-256 checksums, and keep backups of the
 original device's stock and radio data private.
 
+Host EDL writes (`--mode migrate`, `update`, `bootloader` and `repartition`)
+for `mf800b-lcd` and `mf800b` remain blocked unless `edl getstorageinfo`
+reports a matching `board:` line. The current EDL loader does not supply one,
+so these modes refuse before any write; read-only `--mode backup` and
+`sysupgrade` remain available. Offline write controls use a synthetic identity
+only, and a bench procedure needs separate approval.
+
 ### Choose the right upgrade or reset
 
 Two ways to update an OpenWrt device, plus a reset that is not an

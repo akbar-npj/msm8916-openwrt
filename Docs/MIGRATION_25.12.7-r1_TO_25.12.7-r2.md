@@ -290,6 +290,12 @@ board's firmware or another unit's dump.
 > Existing OpenWrt installs can still use `sysupgrade` and `--mode update`;
 > `--mode bootloader` updates `aboot`/`hyp`/`tz` and leaves recovery untouched
 > when no matching recovery image is present.
+>
+> For `mf800b` and `mf800b-lcd`, host writes (`migrate`, `update`, `bootloader`
+> and `repartition`) stay blocked unless `edl getstorageinfo` reports a
+> matching `board:` line; the current EDL loader does not supply one. Read-only
+> `--mode backup` and `sysupgrade` remain available, and the offline write
+> controls use a synthetic identity only.
 
 **Never** feed `firmware.zip`, `boot.img`, `system.img`/shared rootfs image or
 a GPT image to `sysupgrade` or LuCI.

@@ -524,14 +524,21 @@ busybox httpd pipes the POST body to the CGI's stdin and sets
 
 Safety rules in `flash`:
 
-* the body is buffered in `/tmp` (tmpfs) and the size is checked against
-  `Content-Length` before anything is written - a short upload never touches
-  the flash;
+* the body is buffered in a per-request staging directory under `/tmp` and the
+  size is checked against `Content-Length` before anything is written - a
+  short upload never touches the flash;
+* `mode=sysupgrade` parses the fwtool trailer, requires `supported_devices` to
+  name the runtime board exactly, and checks the trailer CRC over the whole
+  upload before extraction; the CRC detects corruption across the upload and
+  publisher authentication is separate;
+* the archive's `CONTROL` board and `sysupgrade-<board>/` directory must agree
+  with the metadata and the runtime board identity;
 * the image must fit the target partition (size from
   `/sys/class/block/*/size`);
 * `mode=sysupgrade` requires `sysupgrade-<board>/{kernel,root}` in the tar and
   writes them to the `boot`/`rootfs` partitions, then zeroes the head of
   `rootfs_data` so fstools formats a fresh overlay (that is what `-n` means);
+* raw single-partition writes are disabled on `mf800b-lcd`;
 * partitions are resolved by `PARTNAME=` in `/sys/class/block/*/uevent`, so
   the code needs no udev and no hard-coded partition numbers.
 
