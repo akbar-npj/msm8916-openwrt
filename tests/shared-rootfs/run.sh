@@ -71,6 +71,12 @@ for f in ims-profile.init ims-profile-setup hotplug.d/wwan/20-ims-profile; do
     check "native-IMS WDS profile gate present in $f" \
         contains 'board-profile has battery' "$ROOT/packages/ufi-voice/files/$f"
 done
+check "ims-profile init does not block rcS waiting for the modem" \
+    contains '( /usr/sbin/ims-profile-setup ) </dev/null >/dev/null 2>&1 &' \
+    "$ROOT/packages/ufi-voice/files/ims-profile.init"
+check "ims-profile setup serialises init and hotplug runs" \
+    contains 'LOCK=/var/run/ims-profile.lock' \
+    "$ROOT/packages/ufi-voice/files/ims-profile-setup"
 for f in hfp-ag.init ufi-voiced.init 91-ufi-voice-asterisk ufi-voice-asterisk-apply; do
     check "voice gate present in $f" \
         contains 'board-profile has voice' "$ROOT/packages/ufi-voice/files/$f"

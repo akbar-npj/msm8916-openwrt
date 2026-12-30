@@ -530,8 +530,13 @@ Safety rules in `flash`:
 * the image must fit the target partition (size from
   `/sys/class/block/*/size`);
 * `mode=sysupgrade` requires `sysupgrade-<board>/{kernel,root}` in the tar and
-  writes them to the `boot`/`rootfs` partitions, then zeroes the head of
-  `rootfs_data` so fstools formats a fresh overlay (that is what `-n` means);
+  writes them raw to the `boot`/`rootfs` partitions, then zeroes the head of
+  `rootfs_data` so fstools formats a fresh overlay (that is what `-n` means).
+  In the r2+ format `kernel` is the full **16 MiB ext2 bootfs image** (kernel +
+  `/dtbs/qcom/*.dtb` + `/extlinux/extlinux.conf` + `/extlinux/board-id`), not a
+  bare kernel: writing it replaces the old boot filesystem and restores DTB
+  detection for the uploaded image. Writing an r1 `ANDROID!` boot image there
+  would not create the ext2 layout lk2nd needs;
 * partitions are resolved by `PARTNAME=` in `/sys/class/block/*/uevent`, so
   the code needs no udev and no hard-coded partition numbers.
 

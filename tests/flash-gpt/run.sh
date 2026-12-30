@@ -842,6 +842,23 @@ t_board_mixed_assets() {
         || bad "no sibling board asset is selected" "$out $(cat "$EDL_CALLS")"
 }
 
+t_board_token_typo() {
+    local d="$TMP/board-typo" out rc
+    new_recovery_dir "$d" mf601stc-v02 gated
+    printf 'payload\n' > "$d/recovery-mf601stc-v02.img"
+    out=$(run_flash_mode "$d" bootloader "$TMP/dump-gated" --board mf601stc-v2); rc=$?
+    [ "$rc" -ne 0 ] && ok "bootloader mode rejects an unknown board token" \
+        || bad "bootloader mode rejects an unknown board token" "rc=$rc $out"
+    grep -Fq "unknown board token 'mf601stc-v2'" <<<"$out" \
+        && ok "the typo is named in the error" \
+        || bad "the typo is named in the error" "$out"
+    grep -Fq "Did you mean 'mf601stc-v02'?" <<<"$out" \
+        && ok "the error suggests the matching board token" \
+        || bad "the error suggests the matching board token" "$out"
+    [ -z "$(mutating_edl_calls)" ] && ok "unknown board token makes zero EDL writes" \
+        || bad "unknown board token makes zero EDL writes" "$(mutating_edl_calls)"
+}
+
 t_board_sibling_fallback() {
     local d="$TMP/board-fallback" out rc
     new_recovery_dir "$d" mf800b gated
@@ -1011,6 +1028,7 @@ run_suite() {
     t_recovery_ungated_gpt
     t_recovery_prefix_sibling
     t_board_mixed_assets
+    t_board_token_typo
     t_board_sibling_fallback
     t_empty_recovery
     t_shared_rootfs

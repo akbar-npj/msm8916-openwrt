@@ -1340,3 +1340,27 @@ kernel command line.
   was already above 85 % when the limit applied, so it is held at 100 % until
   it drains to the 80 % resume point. The dashboard shows the raw fuel-gauge
   capacity, not a clamped limit.
+
+### Update (2026-12-30): r4 clean-boot USB/Wi-Fi delay and recovery reset option
+
+On r1 MF601 the shared r4 rootfs adds `ufi-voice`. Its `S94ims-profile`
+service called `ims-profile-setup` synchronously, and that helper waited up to
+60 s for `/dev/wwan0qmi0`. On a clean first boot the modem firmware is not
+dumped yet (that is `S95msm-firmware-dumper`, which cannot start until S94
+finishes), so the wait always burned the full 60 s and delayed `S99usb-gadget`
+and Wi-Fi bring-up by roughly a minute. `S94ims-profile` now launches the
+idempotent helper detached and the `wwan` hotplug handles the QMI port when it
+appears; the firmware dump (~45 s on a clean overlay) is the only expected
+first-boot delay.
+
+`recovery-mf601stc-v02.img` from the r4 release has the Reset-to-defaults web
+UI (`e68e1a91…`). The r1 frozen recovery (`4318bb32…`) predates that UI. In
+`flash.sh --mode bootloader`, make sure the complete r4 release asset set —
+including `recovery-mf601stc-v02.img` — is in the working directory and the
+board token is exact (`mf601stc-v02`, not `mf601stc-v2`); the script now
+rejects an unknown token instead of silently skipping the recovery update.
+Recovery's **Flash sysupgrade** button writes the tar's `kernel` member (the
+16 MiB ext2 bootfs with `/dtbs` and `/extlinux/board-id`) raw to `boot`, the
+squashfs `root` to `rootfs`, and zeroes the head of `rootfs_data` (equivalent
+to `sysupgrade -n`), so overlay settings and the dumped-firmware marker are
+lost and re-dumped on the next boot.

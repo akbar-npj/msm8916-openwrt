@@ -23,6 +23,15 @@ READY=/var/run/ims-profile-ready
 
 log() { logger -t ims-profile "$*"; }
 
+# The init fallback and the wwan hotplug can both invoke this helper around
+# the same modem boot.  Serialise them so they cannot create two profiles;
+# the loser exits immediately and the winner's result is idempotent.
+LOCK=/var/run/ims-profile.lock
+if ! mkdir "$LOCK" 2>/dev/null; then
+	exit 0
+fi
+trap 'rmdir "$LOCK" 2>/dev/null' EXIT
+
 rm -f "$READY"
 
 i=0
