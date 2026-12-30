@@ -54,6 +54,12 @@ BOARD_NAME_FILE="${BOARD_NAME_FILE:-/tmp/sysinfo/board_name}"
 VOLTE_SETUP_BIN="${VOLTE_SETUP_BIN:-/usr/sbin/volte-setup}"
 GENERIC_ROW_MBN="generic/common/row/gen_3gpp/mcfg_sw.mbn"
 
+# Boards without a modem-native IMS stack (batteryless dongles) may use the
+# AP-side IMS data service; battery boards use their modem's native IMS stack.
+board_has_ap_ims() {
+	board-profile has ap_ims 2>/dev/null
+}
+
 # mmcli mode values contain ": "; split on the first colon.
 carrier_kv_get() {
 	local kv="$1" key="$2"
@@ -629,6 +635,7 @@ provision_generic_row_voice() {
 	local qmi="$1" out
 
 	[ -x "$VOLTE_SETUP_BIN" ] || return 0
+	board_has_ap_ims || return 0
 	[ "$(uci -q get ufivoice.main.volte)" = "1" ] || return 0
 	ims_stack_present && return 0
 
@@ -639,6 +646,25 @@ provision_generic_row_voice() {
 			;;
 	esac
 	log "Generic Gen_3GPP IMS EFS settings applied; restarted the modem."
+	[ -n "$qmi" ] && wait_modem_back "$qmi"
+	return 0
+}
+
+# Battery boards run the modem's own IMS stack. Clear a hybrid-mode EFS bit left
+# by earlier AP-side releases so the modem does not wait for an AP-provided PDN.
+provision_native_ims_mode() {
+	local qmi out
+
+	board_has_ap_ims && return 0
+	[ -x "$VOLTE_SETUP_BIN" ] || return 0
+	out=$("$VOLTE_SETUP_BIN" native --restart 2>&1)
+	case "$out" in
+		*"nothing to change"*)
+			return 0
+			;;
+	esac
+	log "Native IMS mode restored: $out"
+	qmi=$(ls /dev/wwan*qmi* 2>/dev/null | head -n 1)
 	[ -n "$qmi" ] && wait_modem_back "$qmi"
 	return 0
 }
@@ -668,13 +694,20 @@ provision_carrier_mbn() {
 	# fallback alone.  Other generic ROW paths are still data-only.
 	case "$rel" in
 		"$GENERIC_ROW_MBN")
-			if [ ! -x "$VOLTE_SETUP_BIN" ] ||
-			   [ "$(uci -q get ufivoice.main.volte)" != "1" ]; then
-				log "Carrier MCFG $rel is the generic ROW profile and IMS voice is disabled; nothing to activate."
-				rm -f "$MCFG_ATTEMPTS"
-				return 0
+			if board_has_ap_ims; then
+				if [ ! -x "$VOLTE_SETUP_BIN" ] ||
+				   [ "$(uci -q get ufivoice.main.volte)" != "1" ]; then
+					log "Carrier MCFG $rel is the generic ROW profile and AP IMS is disabled; nothing to activate."
+					rm -f "$MCFG_ATTEMPTS"
+					return 0
+				fi
+				is_generic_row=1
+			else
+				# Battery boards use the modem's native IMS stack. The factory
+				# ROW fallback carries no IMS, so activate the official Gen_3GPP
+				# profile without writing AP-side hybrid-mode EFS.
+				log "Carrier MCFG $rel is the generic ROW profile; activating it for the modem's native IMS stack."
 			fi
-			is_generic_row=1
 			;;
 		*common/row/*)
 			log "Carrier MCFG $rel is the generic ROW profile; nothing to activate."
@@ -1612,6 +1645,7 @@ while true; do
 					# Make sure a profile that carries IMS is active; it
 					# is what lets the modem start its IMS stack.
 					provision_carrier_mbn "$CARRIER_MBN"
+					provision_native_ims_mode
 
 					check_and_flush_radio_cache "$MODEM_PATH" "$CARRIER_APN" "$CARRIER_IPTYPE" "$IMSI" "$OP_CODE" "$CARRIER_NAME" "$is_jio" "$CARRIER_MODE"
 					provision_network "$CARRIER_APN" "$CARRIER_IPTYPE" "$CARRIER_MODE"

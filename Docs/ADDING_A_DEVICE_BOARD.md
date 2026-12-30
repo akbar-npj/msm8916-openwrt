@@ -157,6 +157,10 @@ Rules:
   and set the manifest `lcd` feature/runtime fields.
 - For a voice board, include the voice DTS/audio wiring and add `voice` to the
   manifest features/packages.
+- Add `ap_ims` to every batteryless board (it lacks a modem-native IMS stack
+  and may opt into the AP-side IMS data service, which defaults off). Never
+  combine `ap_ims` with `battery`: battery boards use the modem's native IMS
+  stack and must not run the AP-side IMS service.
 
 Then register the DTB in the qcom Makefile patch:
 
@@ -232,9 +236,10 @@ Key fields (full schema in [BOARD_PROFILES.md](BOARD_PROFILES.md)):
 - `packages` — per-board package list, matching the former `DEVICE_PACKAGES`.
   The shared r2 rootfs builds the **union** of all manifests' packages.
 - `features` — runtime capability flags consumed by `board-profile`:
-  `battery`, `lcd`, `voice`, `qmi_raw`, `qmi_utils`, `qcom_time`,
+  `battery`, `lcd`, `voice`, `ap_ims`, `qmi_raw`, `qmi_utils`, `qcom_time`,
   `sim_hotplug`, `sim_select`, `modem_autoconnect`, `modem_factory_mode_fix`,
-  `modem_keepalive`, `pwrkey_hold_actions`.
+  `modem_keepalive`, `pwrkey_hold_actions`. `ap_ims` is for batteryless
+  boards without a native IMS stack and is mutually exclusive with `battery`.
 - `gpt.sectors` — eMMC size in 512-byte sectors; `gpt.recovery: true` adds
   `misc` + `recovery` (17-partition layout).
 - `boot` — lk2nd/unified boot selection: `key_kind` (`edl`, `recovery`,
@@ -309,6 +314,7 @@ profile helper from `board-profile` (see
 board-profile has lcd || return 0
 board-profile has battery || exit 0
 board-profile has voice || return 0
+board-profile has ap_ims || return 0
 [ "$(board-profile get alias)" = "<board>" ] || exit 0
 order="$(board-profile get lcd_colour_order 2>/dev/null)"
 ```

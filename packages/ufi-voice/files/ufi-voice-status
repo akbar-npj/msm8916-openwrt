@@ -117,8 +117,12 @@ bridge=$(svc_bin voicebridge)
 
 # --- output --------------------------------------------------------------
 
+ap_ims=false
+board-profile has ap_ims 2>/dev/null && ap_ims=true
+
 cat <<EOF
 {
+  "ap_ims": $ap_ims,
   "ufi_voiced": "$(svc_script ufi-voiced)",
   "imsdcm": "$(svc_script imsdcm)",
   "asterisk": "$(svc_bin asterisk)",

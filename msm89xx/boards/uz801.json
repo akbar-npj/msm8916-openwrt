@@ -27,7 +27,9 @@
     "luci-app-update-notify",
     "luci-app-led-setup"
   ],
-  "features": [],
+  "features": [
+    "ap_ims"
+  ],
   "notes": [
     "Some uz801v3 sticks report 7,400,000 sectors from `edl printgpt` (#173);",
     "the other tables do not fit those and flash.sh refuses rather than",

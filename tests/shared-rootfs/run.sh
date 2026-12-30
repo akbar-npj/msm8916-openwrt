@@ -62,12 +62,31 @@ check "battery LED service gates on battery feature" \
     contains 'board-profile has battery' "$ROOT/packages/luci-app-battery/root/etc/init.d/battery-led-monitor"
 check "battery LuCI controller hides on non-battery boards" \
     contains 'board-profile has battery' "$ROOT/packages/luci-app-battery/root/usr/lib/lua/luci/controller/battery.lua"
-for f in imsdcm.init ims-profile.init ims-profile-watch.init hfp-ag.init ufi-voiced.init \
-         90-ufi-voice-services 91-ufi-voice-asterisk ufi-voice-asterisk-apply \
-         ims-profile-setup ims-profile-watch hotplug.d/wwan/20-ims-profile; do
+for f in imsdcm.init ims-profile-watch.init 90-ufi-voice-services \
+         ims-profile-setup ims-profile-watch hotplug.d/wwan/20-ims-profile volte-setup; do
+    check "AP IMS gate present in $f" \
+        contains 'board-profile has ap_ims' "$ROOT/packages/ufi-voice/files/$f"
+done
+for f in ims-profile.init ims-profile-setup hotplug.d/wwan/20-ims-profile; do
+    check "native-IMS WDS profile gate present in $f" \
+        contains 'board-profile has battery' "$ROOT/packages/ufi-voice/files/$f"
+done
+for f in hfp-ag.init ufi-voiced.init 91-ufi-voice-asterisk ufi-voice-asterisk-apply; do
     check "voice gate present in $f" \
         contains 'board-profile has voice' "$ROOT/packages/ufi-voice/files/$f"
 done
+check "ufivoice.config has no global volte default" \
+    not_contains 'option volte' "$ROOT/packages/ufi-voice/files/ufivoice.config"
+check "uci-defaults seeds AP IMS off on ap_ims boards" \
+    contains "uci set ufivoice.main.volte='0'" "$ROOT/packages/ufi-voice/files/90-ufi-voice-services"
+check "uci-defaults seeds VoLTE on for native-IMS boards" \
+    contains "uci set ufivoice.main.volte='1'" "$ROOT/packages/ufi-voice/files/90-ufi-voice-services"
+check "ufi-voice-apply gates AP IMS on ap_ims" \
+    contains 'board-profile has ap_ims' "$ROOT/packages/ufi-voice/files/ufi-voice-apply"
+check "battery boards do not get ap_ims" \
+    not_contains '"ap_ims"' "$ROOT/msm89xx/boards/mifib-v12.json"
+check "batteryless boards get ap_ims" \
+    contains '"ap_ims"' "$ROOT/msm89xx/boards/hmuf02v5.json"
 check "MF601 has no board-specific wcn36xx workaround package" \
     not_contains 'wcn36xx-mf601' "$ROOT/msm89xx/boards/mf601stc-v02.json"
 check "runtime profile database has no wcn36xx-mf601 entry" \

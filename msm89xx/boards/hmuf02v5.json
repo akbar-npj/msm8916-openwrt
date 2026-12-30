@@ -32,7 +32,8 @@
   "features": [
     "modem_keepalive",
     "qcom_time",
-    "sim_hotplug"
+    "sim_hotplug",
+    "ap_ims"
   ],
   "notes": [
     "Real eMMC confirmed from the stock Android GPT: 0x748000 sectors",

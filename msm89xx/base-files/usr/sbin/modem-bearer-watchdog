@@ -246,31 +246,70 @@ modem_dns() {   # $1 = 4|6
         head -n1
 }
 
-# Per-family reachability: return 0 when that family carries traffic.  Bind the
-# probe to $DATA_IF so a second uplink (Wi-Fi STA) cannot answer for the modem;
-# fall back to a route-selected source only if -I is refused.
+# Per-family reachability: return 0 when that family carries traffic.
+# BOARDS: all - carrier ICMP filtering and probe reachability are not board-specific.
+#
+# Do NOT treat a failed ICMP echo to the carrier's DNS resolver as proof of an
+# outage: carriers commonly filter ICMP to their own resolver while the data
+# path works (Airtel, 2026-12-30: ping to 125.22.47.102 failed while DNS and
+# HTTPS over IPv4 both worked).  Probe the bearer's resolver first, then
+# well-known anycast anchors, all bound to $DATA_IF so a second uplink (Wi-Fi
+# STA) cannot answer for the modem.  Only if every ICMP probe fails (networks
+# that filter ICMP entirely) fall back to an actual DNS query over that family.
+probe_family_ping() {  # $1=4|6 $2=bearer resolver (may be empty)
+    local h
+    case "$1" in
+    4)
+        for h in "$2" 1.1.1.1 8.8.8.8; do
+            [ -n "$h" ] || continue
+            ping -4 -c1 -W3 -I "$DATA_IF" "$h" >/dev/null 2>&1 && return 0
+        done
+        ;;
+    6)
+        for h in "$2" 2606:4700:4700::1111 2001:4860:4860::8888; do
+            [ -n "$h" ] || continue
+            ping -6 -c1 -W3 -I "$DATA_IF" "$h" >/dev/null 2>&1 && return 0
+        done
+        ;;
+    esac
+    return 1
+}
+
+probe_family_dns() {  # $1=family DNS server (may be empty)
+    local dns="$1"
+    [ -n "$dns" ] || return 1
+    timeout 4 nslookup "${KEEPALIVE_TARGET:-openwrt.org}" "$dns" >/dev/null 2>&1
+}
+
 probe_v4() {
     local t; t=$(modem_dns 4); [ -n "$t" ] || t="1.1.1.1"
-    ping -4 -c1 -W3 -I "$DATA_IF" "$t" >/dev/null 2>&1 && return 0
-    ping -4 -c1 -W3 "$t" >/dev/null 2>&1
+    probe_family_ping 4 "$t" && return 0
+    other_uplink && return 1
+    probe_family_dns "$t"
 }
 probe_v6() {
     local t; t=$(modem_dns 6); [ -n "$t" ] || t="2606:4700:4700::1111"
-    ping -6 -c1 -W3 -I "$DATA_IF" "$t" >/dev/null 2>&1 && return 0
-    ping -6 -c1 -W3 "$t" >/dev/null 2>&1
+    probe_family_ping 6 "$t" && return 0
+    other_uplink && return 1
+    probe_family_dns "$t"
 }
 
-# Strict NATIVE-path probes for the carrier gate.  Unlike probe_v4/v6 these do
-# NOT fall back to a route-selected source: while the CLAT fallback is engaged
-# it owns the IPv4 default, so a route-selected probe would be answered by the
-# CLAT and would wrongly report the native IPv4 path as recovered.
+# Strict NATIVE-path probes for the carrier gate.  A route-selected DNS query
+# would be answered by CLAT while engaged, and could be answered by another
+# uplink if present; never let either fake native IPv4 recovery.  (CLAT only
+# carries IPv4, so the native IPv6 DNS fallback is not affected by it.)
 probe_v4_native() {
     local t; t=$(modem_dns 4); [ -n "$t" ] || t="1.1.1.1"
-    ping -4 -c1 -W3 -I "$DATA_IF" "$t" >/dev/null 2>&1
+    probe_family_ping 4 "$t" && return 0
+    [ -f "$CLAT_MARK" ] && return 1
+    other_uplink && return 1
+    probe_family_dns "$t"
 }
 probe_v6_native() {
     local t; t=$(modem_dns 6); [ -n "$t" ] || t="2606:4700:4700::1111"
-    ping -6 -c1 -W3 -I "$DATA_IF" "$t" >/dev/null 2>&1
+    probe_family_ping 6 "$t" && return 0
+    other_uplink && return 1
+    probe_family_dns "$t"
 }
 
 # --- 464XLAT / CLAT fallback --------------------------------------------------

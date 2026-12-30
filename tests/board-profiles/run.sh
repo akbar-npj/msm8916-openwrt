@@ -103,7 +103,7 @@ PY
         [ "$all_ok" -eq 1 ] && ok "$alias field queries match manifest"
 
         all_ok=1
-        for feat in battery lcd voice qmi_raw qmi_utils qcom_time sim_hotplug sim_select modem_autoconnect modem_factory_mode_fix modem_keepalive pwrkey_hold_actions; do
+        for feat in battery lcd voice ap_ims qmi_raw qmi_utils qcom_time sim_hotplug sim_select modem_autoconnect modem_factory_mode_fix modem_keepalive pwrkey_hold_actions; do
             case " $features " in *" $feat "*) want_rc=0 ;; *) want_rc=1 ;; esac
             sh "$BP" has "$feat" >/dev/null 2>&1
             rc=$?
@@ -306,6 +306,31 @@ t_unknown_board_and_usage() {
     [ "$?" -eq 0 ] && ok "--help exits 0" || bad "--help exits 0"
 }
 
+t_ap_ims_policy() {
+    setup
+    local out
+    out="$(python3 - "$ROOT" <<'PY'
+import glob, json, os, sys
+root = sys.argv[1]
+bad = []
+for path in sorted(glob.glob(os.path.join(root, 'msm89xx/boards/*.json'))):
+    d = json.load(open(path))
+    alias = d['alias']
+    f = set(d['features'])
+    if 'battery' in f and 'ap_ims' in f:
+        bad.append('%s: battery board has ap_ims' % alias)
+    if 'battery' not in f and 'ap_ims' not in f:
+        bad.append('%s: batteryless board lacks ap_ims' % alias)
+print('\n'.join(bad))
+PY
+)"
+    if [ -z "$out" ]; then
+        ok "ap_ims is set only on batteryless boards"
+    else
+        bad "ap_ims is set only on batteryless boards" "$out"
+    fi
+}
+
 t_show() {
     setup
     printf 'mf800b-lcd,generic\n' > "$BOARD_NAME_FILE"
@@ -333,6 +358,7 @@ run_suite() {
     t_lk2nd_dts
     t_runtime_defaults
     t_unknown_board_and_usage
+    t_ap_ims_policy
     t_show
     echo
     printf '%d passed, %d failed\n' "$PASS" "$FAIL"
@@ -392,6 +418,16 @@ d['features'].remove('battery')
 json.dump(d, open(p, 'w'), indent=2)
 PY
     try_mutant 'feature does not match packages' 'feature battery must match'
+
+    stage_tree
+    python3 - "$TMP/stage/msm89xx/boards/mf800b-lcd.json" <<'PY'
+import json, sys
+p = sys.argv[1]
+d = json.load(open(p))
+d['features'].append('ap_ims')
+json.dump(d, open(p, 'w'), indent=2)
+PY
+    try_mutant 'battery board with ap_ims' 'ap_ims must not be combined with battery'
 
     stage_tree
     sed -i 's/"model": "MF601STC_V02"/"model": "MF601STC_V03"/' \

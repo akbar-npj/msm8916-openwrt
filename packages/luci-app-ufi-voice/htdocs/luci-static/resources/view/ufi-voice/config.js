@@ -44,6 +44,7 @@ return view.extend({
 		}
 
 		var m, s, o;
+		var ap_ims = !!(st && st.ap_ims);
 
 		m = new form.Map('ufivoice', _('Phone'),
 			_('Calls are carried by the mobile network (VoLTE) and handed to a Bluetooth ' +
@@ -89,14 +90,16 @@ return view.extend({
 					])));
 
 				var svcs = [];
-
-				[
+				var serviceList = [
 					['ufi_voiced', _('Call daemon')],
-					['imsdcm', _('IMS data service')],
 					['asterisk', 'Asterisk'],
 					['hfp_ag', _('Bluetooth HFP')],
 					['voicebridge', _('Audio bridge')]
-				].forEach(function(p) {
+				];
+				if (ap_ims)
+					serviceList.splice(1, 0, ['imsdcm', _('IMS data service')]);
+
+				serviceList.forEach(function(p) {
 					svcs.push(E('span', { 'style': 'margin-right:1.2em;white-space:nowrap' }, [
 						p[1] + ': ',
 						(st[p[0]] === 'running') ? good(_('running')) : dim(_('stopped'))
@@ -119,12 +122,14 @@ return view.extend({
 
 		s = m.section(form.NamedSection, 'main', 'ufivoice', _('Service'));
 
-		o = s.option(form.Flag, 'volte', _('Run the IMS data service'),
-			_('Lets the modem register for VoLTE. Without it the modem has no IMS ' +
-			  'data connection and calls fall back to the circuit-switched network ' +
-			  '(which this device does not have on 4G).'));
-		o.default = '1';
-		o.rmempty = false;
+		if (ap_ims) {
+			o = s.option(form.Flag, 'volte', _('Run the IMS data service'),
+				_('Runs the AP-side IMS data service for boards without a native IMS ' +
+				  'stack (batteryless dongles). Off by default; enable it only if ' +
+				  'this board needs the AP to provide the IMS PDN.'));
+			o.default = '0';
+			o.rmempty = false;
+		}
 
 		o = s.option(form.ListValue, 'mode', _('Where calls go'));
 		o.value('both', _('Bluetooth headset and SIP phones'));
