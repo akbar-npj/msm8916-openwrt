@@ -66,6 +66,11 @@ check_metadata() {  # check_metadata UPLOAD
 	[ "$_size" -ge 25 ] && [ "$_size" -le 30744 ] || fail "FW metadata record size $_size is out of range"
 	_start=$(( _sz - _size ))
 	[ "$_start" -ge 0 ] || fail "FW metadata record extends before the start of the upload"
+	_stored_crc=$(tail -c 12 "$1" | head -c 4 | od -An -tx1 | tr -d ' \n')
+	_got_crc=$(head -c $(( _sz - 16 )) "$1" | crc32) || fail "cannot compute upload CRC"
+	[ -n "$_got_crc" ] || fail "cannot compute upload CRC"
+	_want_crc=$(printf '%08x' $(( 0x${_got_crc} ^ 0xffffffff )))
+	[ "$_stored_crc" = "$_want_crc" ] || fail "upload failed full-image CRC check"
 	_head=$(tail -c +$(( _start + 1 )) "$1" | head -c 8 | od -An -tx1 | tr -d ' \n')
 	[ "$_head" = "0000000000000000" ] || fail "FW metadata header is not eight zero bytes"
 	_blob=$STAGE/meta.json
@@ -124,13 +129,12 @@ sysupgrade)
 	rootfs=$(find_part rootfs) || fail "no 'rootfs' partition on this board"
 	data=$(find_part rootfs_data) || fail "no 'rootfs_data' partition on this board"
 
-	# Bound the extraction before making the allocation: the upload plus
-	# the two extracted members must fit the space free now, not the space
-	# left after extraction.
+	# The upload is already in /tmp, so only the two extracted members
+	# must fit the space free now.
 	extracted=$(tar -tvf "$UPLOAD" 2>/dev/null | awk -v b="$board/" '$NF == b"kernel" || $NF == b"root" { s += $3 } END { print s + 0 }')
 	[ "${extracted:-0}" -gt 0 ] || fail "cannot read kernel/root sizes from the archive"
 	avail3=$(df -k /tmp | awk 'NR==2 {print $4}')
-	[ $(( len + extracted )) -le $(( ${avail3:-0} * 1024 )) ] || fail "extracted image does not fit available RAM"
+	[ "$extracted" -le $(( ${avail3:-0} * 1024 )) ] || fail "extracted image does not fit available RAM"
 
 	check_metadata "$UPLOAD"
 
