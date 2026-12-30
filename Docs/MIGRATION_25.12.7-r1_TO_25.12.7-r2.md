@@ -19,6 +19,13 @@ This guide covers upgrading an existing **25.12.7-r1** installation to
 >   [Already migrated r1 units](#already-migrated-r1-units-dragonboard-sbl1rpm)
 >   before running `--mode migrate`.
 
+> **EDL stop for `mf800b` and `mf800b-lcd`:** host writes require
+> `edl getstorageinfo` to report a matching `board:` line. The current EDL
+> loader does not supply that line, so `--mode migrate`, `update`, `bootloader`
+> and `repartition` stop before any write. Path B and Path C below do not apply
+> to these two boards until that check is available. Read-only `--mode backup`
+> and normal `sysupgrade` (Path A) remain available.
+
 ---
 
 ## What changes in r2
@@ -72,6 +79,18 @@ showed `fastboot` unless the board was MF601).
 4. Use the exact board image and pass `--board <board>` to `flash.sh` when the
    directory contains files for more than one board. Do not cross-flash another
    board's sysupgrade file, `firmware.zip`, GPT or recovery image.
+5. Verify every downloaded file against the release `sha256sums` file.
+   `flash.sh` requires that record and refuses a missing or empty one. For a
+   locally built image set, generate an explicit manifest:
+
+   ```sh
+   python3 scripts/gen-local-manifest.py --board <board> \
+       --dir <build-dir> --out local-manifest.txt
+   ```
+
+   then pass `--local-manifest local-manifest.txt`. A manifest verifies a
+   locally built firmware ZIP and the selected images. A loose `.mbn` folder is
+   still refused.
 
 ---
 
@@ -133,7 +152,9 @@ backup afterwards with `sysupgrade -r /tmp/backup-r1.tar.gz` if needed.
 ## Path B — also update the bootloader / recovery (EDL)
 
 Do this after Path A if you want the unified lk2nd, reset-button → EDL and the
-r2 rescue image. This does **not** wipe your configuration.
+r2 rescue image. This does **not** wipe your configuration. Path B does not
+apply to `mf800b` or `mf800b-lcd` while the EDL stop at the top of this guide
+is in place.
 
 ### 1. Enter EDL
 
@@ -205,6 +226,9 @@ still uses `reboot-edl` or fastboot.
 
 ## Path C — fresh install from stock Android
 
+This path does not apply to `mf800b` or `mf800b-lcd` while the EDL stop at the
+top of this guide is in place.
+
 On a unit still running stock Android, use the r2 EDL migration. It rewrites
 the GPT, backs up the radio partitions, saves the unit's own stock `sbl1`/`rpm`,
 flashes r2, and restores the radio + stock bootloader partitions.
@@ -226,7 +250,19 @@ not an ELF image, or if it detects that the device is already carrying known
 DragonBoard `sbl1`/`rpm` images (see below).
 
 If you want a clean configuration on an existing OpenWrt install, use Path A
-with `sysupgrade -n` and then Path B; you do not need to run `--mode migrate`.
+with `sysupgrade -n` and then Path B where it applies; you do not need to run
+`--mode migrate`.
+
+---
+
+## If a migration or radio restore is interrupted
+
+Stop and preserve `./saved/` together with `saved/.migrate-in-progress` or
+`saved/.restore-in-progress`. Do not delete the marker, do not run
+`--refresh-backup`, and do not retry until the device and backup have been
+inspected. The marker records that an operation was interrupted; it does not
+identify which device owns the backup. Restore manually only after checking the
+saved radio data against the connected unit.
 
 ---
 
@@ -291,11 +327,9 @@ board's firmware or another unit's dump.
 > `--mode bootloader` updates `aboot`/`hyp`/`tz` and leaves recovery untouched
 > when no matching recovery image is present.
 >
-> For `mf800b` and `mf800b-lcd`, host writes (`migrate`, `update`, `bootloader`
-> and `repartition`) stay blocked unless `edl getstorageinfo` reports a
-> matching `board:` line; the current EDL loader does not supply one. Read-only
-> `--mode backup` and `sysupgrade` remain available, and the offline write
-> controls use a synthetic identity only.
+> For `mf800b` and `mf800b-lcd`, host writes stay blocked as described in the
+> EDL stop at the top of this guide; only read-only `--mode backup` and
+> `sysupgrade` remain available.
 
 **Never** feed `firmware.zip`, `boot.img`, `system.img`/shared rootfs image or
 a GPT image to `sysupgrade` or LuCI.
