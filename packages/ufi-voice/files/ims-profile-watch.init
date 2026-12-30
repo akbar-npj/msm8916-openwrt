@@ -2,7 +2,7 @@
 
 # ims-profile-watch: re-create the "ims" WDS profile after a runtime modem boot.
 #
-# The AP-boot case is handled synchronously by S94 ims-profile; this daemon only
+# The AP-boot case is handled by S94 ims-profile; this daemon only
 # has to notice the modem restarting later (crash recovery, Stage 3 SSR) and
 # redo the profile + the imsdcm restart.  See
 # Docs/Modem Stability/220_VOLTE_ENABLEMENT_SOP.md (F29/F30, S23).

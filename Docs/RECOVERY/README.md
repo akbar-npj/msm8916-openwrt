@@ -88,7 +88,8 @@ reboot recovery          # same thing, via the generic wrapper
 
 In LuCI: **System → Reboot to Recovery**.  The entry only appears when
 `/sys/class/block/*/uevent` reports `PARTNAME=recovery`, i.e. when the
-partition actually exists.
+partition actually exists.  The System menu also offers **Reboot to Fastboot**
+(`reboot-bootloader`).
 
 ### c) Automatically, after three failed boots
 
@@ -157,13 +158,35 @@ ls -l /etc/rc.d/S99recovery-bootcount
 strings /dev/mmcblk0p12 2>/dev/null | grep -c "boot failover"   # aboot patched?
 ```
 
-Flashing the image into `recovery` from a running system:
+The preferred way to update `recovery` from a running OpenWrt system is the
+safe `flash-recovery` helper shipped by the `reboot-edl` package (no EDL or
+fastboot needed):
+
+```sh
+scp recovery-<board>.img root@<device-ip>:/tmp/
+ssh root@<device-ip> 'flash-recovery --sha256 <release-sha256> /tmp/recovery-<board>.img'
+```
+
+It verifies the `ANDROID!` boot-image header, the board token in the filename,
+the size against the 16 MiB `recovery` partition, optional SHA-256, writes
+with `conv=fsync`, and reads the front of the partition back with `cmp`.
+Only `recovery` (`p17`) is written; `boot`, `rootfs`, overlay, `misc`, GPT,
+`aboot`, `hyp`, `tz` and radio/calibration partitions are untouched.  A failed
+or interrupted write loses only the rescue image, not the normal boot.  After
+writing, test it with `reboot-recovery`.
+
+Do not rewrite `aboot`/`hyp`/`tz` from the running system: a power loss during
+a bootloader write bricks the unit and needs EDL to recover; use
+`flash.sh --mode bootloader` for those.  If EDL is not available, recovery's
+own **Flash one partition** UI can write `aboot`/`hyp`/`tz`, or fastboot can
+flash them; either path still needs EDL as the last-resort unbrick if power is
+lost mid-write.
+
+The older manual procedure is equivalent:
 
 ```sh
 cat msm89xx/recovery/<board>.img | ssh root@192.168.10.1 'cat > /tmp/r.img'
 ssh root@192.168.10.1 'dd if=/tmp/r.img of=/dev/mmcblk0p17 bs=1M conv=fsync; sync'
-ssh root@192.168.10.1 'echo 3 > /proc/sys/vm/drop_caches; \
-    dd if=/dev/mmcblk0p17 bs=11991040 count=1 2>/dev/null | sha256sum'
 ```
 
 `conv=fsync` is load-bearing: without it the write is still in the page cache

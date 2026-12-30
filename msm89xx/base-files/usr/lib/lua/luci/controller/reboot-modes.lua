@@ -1,17 +1,19 @@
 -- SPDX-License-Identifier: GPL-2.0-only
 --
--- "Reboot to EDL" and "Reboot to Recovery" entries in the System menu.
+-- "Reboot to EDL", "Reboot to Recovery" and "Reboot to Fastboot" entries in
+-- the System menu.
 --
--- Both commands come from the reboot-edl package, which installs
--- /sbin/reboot-edl and /sbin/reboot-recovery as symlinks to reboot-mode;
--- reboot-mode picks the target from its own name, quiesces the services,
--- remounts the filesystems read-only and only then hands the reboot reason to
--- the bootloader.  That teardown is why the command has to run last and why
--- the page is rendered before it starts.
+-- All commands come from the reboot-edl package, which installs
+-- /sbin/reboot-edl, /sbin/reboot-recovery and /sbin/reboot-bootloader as
+-- symlinks to reboot-mode; reboot-mode picks the target from its own name,
+-- quiesces the services, remounts the filesystems read-only and only then
+-- hands the reboot reason to the bootloader.  That teardown is why the
+-- command has to run last and why the page is rendered before it starts.
 --
--- BOARDS: all - both entries appear wherever the reboot tool or the recovery
--- partition exists; the check is at runtime, so no board list is needed, and
--- the controller is loaded by the same dispatcher on every board.
+-- BOARDS: all - each entry appears wherever the reboot tool (or the recovery
+-- partition for recovery) exists; the check is at runtime, so no board list
+-- is needed, and the controller is loaded by the same dispatcher on every
+-- board.
 --
 -- The strings below are wrapped in _() only to mark them for build/i18n-scan.pl
 -- (it is a pass-through that returns its argument).  The page is translated at
@@ -47,6 +49,11 @@ local MODES = {
         tool  = "/sbin/reboot-recovery",
         -- Only meaningful where the 16-partition layout was actually written.
         needs_recovery_partition = true,
+    },
+    fastboot = {
+        title = _("Reboot to Fastboot"),
+        what  = _("Fastboot (bootloader) mode"),
+        tool  = "/sbin/reboot-bootloader",
     },
 }
 
@@ -86,6 +93,10 @@ function index()
               call("action_reboot_mode", "recovery"),
               _("Reboot to Recovery"), 92)
     end
+
+    entry({"admin", "system", "reboot_fastboot"},
+          call("action_reboot_mode", "fastboot"),
+          _("Reboot to Fastboot"), 93)
 end
 
 function action_reboot_mode(mode)

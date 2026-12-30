@@ -112,8 +112,10 @@ Options:
                      --mode bootloader when it becomes available.
   --refresh-backup   Re-read the 7 radio partitions into ./saved/ even when a
                      complete backup is already there (default: keep it).
-  --board <name>     Use this board's images, e.g. --board mifib-v12.
-                     Required when the directory holds more than one board.
+  --board <name>     Use this board's images, e.g. --board mifib-v12.  The
+                     token must match the board filenames exactly (e.g.
+                     mf601stc-v02, not mf601stc-v2).  Required when the
+                     directory holds more than one board.
   --help             Show this help.
 
 With no options an interactive menu is shown.
@@ -358,6 +360,43 @@ board_token() {
     base=${base%%-squashfs-*}
     base=${base%%-firmware.zip}
     printf '%s\n' "$base"
+}
+
+# Refuse an unknown --board token before EDL is touched.  In bootloader mode
+# a typo used to flash aboot/hyp/tz and silently skip recovery-<typo>.img,
+# leaving the old rescue partition (and its old web UI) in place.
+validate_board_token() {
+    [[ -n "$BOARD_TOKEN" ]] || return 0
+
+    local tokens f token near
+    tokens=$(
+        find . -maxdepth 1 -type f \
+            \( -name '*-squashfs-gpt_both0.bin' -o -name '*-squashfs-boot.img' \
+               -o -name '*-squashfs-sysupgrade.bin' -o -name '*-firmware.zip' \
+               -o -name 'recovery-*.img' \) 2>/dev/null \
+        | while read -r f; do
+              case "$f" in
+                  ./recovery-*.img)
+                      token="${f#./recovery-}"
+                      printf '%s\n' "${token%.img}"
+                      ;;
+                  *)
+                      board_token "$f"
+                      ;;
+              esac
+          done | grep -v '^$' | sort -u
+    )
+    [ -n "$tokens" ] || return 0
+    printf '%s\n' "$tokens" | grep -qx "$BOARD_TOKEN" && return 0
+
+    echo "[-] Error: unknown board token '$BOARD_TOKEN'." >&2
+    echo "    Boards present in this directory:" >&2
+    printf '      %s\n' $tokens >&2
+    near=$(printf '%s\n' "$tokens" | grep -i "^${BOARD_TOKEN%%-*}" | head -n 1 || true)
+    if [[ -n "$near" ]]; then
+        echo "    Did you mean '$near'?" >&2
+    fi
+    exit 1
 }
 
 # Like find_image but silent when absent (the recovery image only exists for
@@ -1471,6 +1510,7 @@ main() {
     # Resolve before touching the device: a directory holding several boards'
     # images must never reach the flashing stage.
     resolve_board_token
+    validate_board_token
 
     check_edl
 
