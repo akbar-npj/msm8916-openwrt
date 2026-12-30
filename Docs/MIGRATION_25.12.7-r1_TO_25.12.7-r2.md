@@ -260,9 +260,8 @@ with `sysupgrade -n` and then Path B where it applies; you do not need to run
 Stop and preserve `./saved/` together with `saved/.migrate-in-progress` or
 `saved/.restore-in-progress`. Do not delete the marker, do not run
 `--refresh-backup`, and do not retry until the device and backup have been
-inspected. The marker records that an operation was interrupted; it does not
-identify which device owns the backup. Restore manually only after checking the
-saved radio data against the connected unit.
+inspected. The marker records an interrupted operation only. Check the saved
+radio data and the connected unit before any manual restore.
 
 ---
 

@@ -1105,9 +1105,6 @@ t_tree() {
         && ok "both image-detection paths call select_gpt" \
         || bad "both image-detection paths call select_gpt" "$(grep -n 'select_gpt' "$FLASH" | tr '\n' '|')"
 
-    # The fallback only helps if a smaller table is shipped. Drop this and a
-    # small-eMMC unit is refused instead of flashed, so the release must carry
-    # the second table for every board.
     grep -q 'ARTIFACT/squashfs-gpt-7405568.bin := generate-squashfs-gpt-size 7405568' "$MK" \
         && ok "the small-eMMC table is generated" \
         || bad "the small-eMMC table is generated" "$(grep -n 'squashfs-gpt' "$MK" | tr '\n' '|')"
@@ -1115,9 +1112,6 @@ t_tree() {
         && ok "the small-eMMC table is in ARTIFACTS" \
         || bad "the small-eMMC table is in ARTIFACTS" "$(grep -n 'ARTIFACTS' "$MK" | tr '\n' '|')"
 
-    # An artifact that is built but never uploaded is invisible to the user:
-    # flash.sh would ask for a file that is not in the release. Check every
-    # declared artifact against the release workflow rather than this one name.
     local missing="" name
     for name in $(sed -n 's/^[[:space:]]*ARTIFACT\/\([^ ]*\)[[:space:]]*:=.*/\1/p' "$MK"); do
         grep -q -- "$name" "$RELEASE" || missing="$missing $name"
@@ -1204,7 +1198,6 @@ t_qa_bootloader_board_gate() {
 
 t_qa_full_write_set() {
     local d out rc
-    # Loose .mbn folder with zero-byte files and no verified ZIP.
     d="$TMP/qa-loose"; new_recovery_dir "$d" mf800b-lcd
     for part in aboot hyp tz; do : > "$d/$part.mbn"; done
     out=$(run_extract_firmware "$d"); rc=$?
@@ -1213,7 +1206,6 @@ t_qa_full_write_set() {
         && ok "unverified loose .mbn files are refused before any mutation" \
         || bad "unverified loose .mbn files are refused before any mutation" "rc=$rc $out"
 
-    # Present but zero-byte optional recovery is invalid, not missing.
     d="$TMP/qa-empty-rec"; new_recovery_dir "$d" mf800b-lcd
     : > "$d/recovery-mf800b-lcd.img"
     out=$(EDL_BOARD=mf800b-lcd run_flash_mode "$d" update "$TMP/dump-gated" --board mf800b-lcd); rc=$?
@@ -1221,8 +1213,6 @@ t_qa_full_write_set() {
         && ok "a zero-byte optional recovery is refused before any mutation" \
         || bad "a zero-byte optional recovery is refused before any mutation" "rc=$rc $out $(cat "$EDL_CALLS")"
 
-    # A present but empty published checksum record must not fall back to a
-    # valid explicit local manifest.
     d="$TMP/qa-empty-sums"; new_recovery_dir "$d" mf800b-lcd
     printf 'rescue\n' > "$d/recovery-mf800b-lcd.img"
     out=$(EDL_BOARD=mf800b-lcd run_flash_mode "$d" migrate "$TMP/dump-gated" --board mf800b-lcd); rc=$?
@@ -1235,7 +1225,6 @@ t_qa_full_write_set() {
         && ok "an empty published checksum record refuses without local fallback" \
         || bad "an empty published checksum record refuses without local fallback" "rc=$rc $out $(cat "$EDL_CALLS")"
 
-    # Exact destination bounds before the first write.
     d="$TMP/qa-fit"; mkdir -p "$d"
     dd if=/dev/zero of="$d/boot.img" bs=1024 count=200 2>/dev/null
     dd if=/dev/zero of="$d/root.img" bs=1024 count=200 2>/dev/null
@@ -1256,7 +1245,6 @@ t_qa_full_write_set() {
 
 t_qa_transaction_guard() {
     local d out rc
-    # Pre-existing pending marker refuses before any mutation.
     d="$TMP/qa-marker"; new_recovery_dir "$d" mf800b-lcd; make_fw_zip "$d"
     mkdir -p "$d/saved"
     printf 'saved-radio\n' > "$d/saved/modemst1.bin"
@@ -1273,8 +1261,6 @@ t_qa_transaction_guard() {
         && ok "the pre-existing backup and marker are preserved byte-for-byte" \
         || bad "the pre-existing backup and marker are preserved byte-for-byte"
 
-    # Injected failure after the first mutation: pending marker starts before
-    # flash_gpt and survives, then a second process refuses in the same dir.
     d="$TMP/qa-fail"; new_recovery_dir "$d" mf800b-lcd; make_fw_zip "$d"
     mkdir -p "$d/saved"
     printf 'saved-radio\n' > "$d/saved/modemst1.bin"

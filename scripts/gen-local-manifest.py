@@ -1,19 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-only
 #
-# gen-local-manifest.py - emit the local-build checksum record that
-# msm89xx/image/flash.sh accepts via --local-manifest.
-#
-# The record binds one board to the exact files a single local build just
-# produced, so an operator flashing local (unpublished) images can use the
-# same preflight as a published release without trusting loose files.
-# It is only ever consulted when no published sha256sums record is present;
-# it is never a fallback for a failed published check.
-#
+# Emit the local-build checksum record accepted by flash.sh --local-manifest.
 # Format:
 #   board=<BOARD_TOKEN>
 #   <sha256>  <size>  <basename>
-#
 # Usage:
 #   gen-local-manifest.py --board mf800b-lcd --dir ./build-output \
 #       --out ./local-manifest.txt

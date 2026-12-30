@@ -29,12 +29,12 @@ cat /tmp/sysinfo/board_name
 It must read `mf800b-lcd,generic`. On stock firmware, use the board
 and panel identifiers in the hardware notes below instead.
 
-**Host EDL writes are stopped for `mf800b` and `mf800b-lcd`.** `flash.sh`
-requires `edl getstorageinfo` to report a matching `board:` line before any
-write. The current EDL loader does not supply that line, so `--mode migrate`,
-`update`, `bootloader` and `repartition` stop before any write. Read-only
-`--mode backup` and normal `sysupgrade` on an existing OpenWrt install remain
-available. Do not start a stock migration until this check can pass.
+**Host EDL writes stop for `mf800b` and `mf800b-lcd`.** `flash.sh` requires
+`edl getstorageinfo` to report a matching `board:` line before any write. The
+current EDL loader does not supply that line, so `--mode migrate`, `update`,
+`bootloader` and `repartition` stop before any write. Read-only `--mode backup`
+and normal `sysupgrade` on an existing OpenWrt install remain available. Do not
+start a stock migration until this check can pass.
 
 Two different downloads exist, and they are not interchangeable:
 
@@ -58,8 +58,8 @@ be flashed later with `--mode bootloader`. Do not substitute a sibling file
 (`recovery-mf800b.img` is a different board). The OTA manifest lists
 `mf800b-lcd,generic`; that only confirms the sysupgrade target.
 
-Release files must be verified against the release `sha256sums` file. `flash.sh`
-requires that record and refuses a missing or empty one. For a locally built
+Verify release files against the release `sha256sums` file. `flash.sh` requires
+that record and refuses a missing or empty one. For a locally built
 image set, generate an explicit manifest with:
 
 ```sh

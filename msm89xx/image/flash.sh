@@ -512,8 +512,8 @@ verify_against_trusted_record() {  # $1=file; returns 1 when no record exists
 # mf800b and mf800b-lcd share GPT geometry and chip identity, so a stock
 # target cannot be told apart from the other board by printgpt or
 # getstorageinfo alone. Require an explicit board line from the device;
-# no current EDL response supplies one, so stock flashing for the pair
-# stays blocked pending a separately approved bench procedure.
+# the current EDL loader does not supply one, so host writes for the pair
+# stay blocked.
 require_board_evidence() {
     case "$BOARD_TOKEN" in
         mf800b|mf800b-lcd) ;;
@@ -542,7 +542,7 @@ verify_selected_inputs() {  # $1..=files to verify (board gate already run)
     for f in "$@"; do
         require_nonempty "$f" "selected input"
         verify_against_trusted_record "$f" \
-            || die "no trusted checksum record for $(basename "$f"): place the release sha256sums beside the inputs, or pass --local-manifest from the build that made them. Refusing to write unverified input."
+            || die "no trusted checksum record for $(basename "$f"): place the release sha256sums beside the inputs, or generate a manifest for this local build with scripts/gen-local-manifest.py and pass --local-manifest. Refusing to write unverified input."
     done
 }
 
@@ -1024,10 +1024,8 @@ backup_radio() {
     # sec are writable partitions, so matching them only corroborates that
     # this backup was read from a unit with the same NV and security data; it
     # does not prove the same physical unit, and a half-restored device may
-    # already have diverged. Without independently verified unit identity,
-    # refuse automatic resume before any mutation and preserve ./saved/ and
-    # the marker byte-for-byte. Manual restore stays a supervised bench
-    # procedure, not a --refresh-backup or --yes override.
+    # already have diverged. Refuse automatic resume before any mutation and
+    # preserve ./saved/ and the marker byte-for-byte.
     if [[ -e "$RADIO_RESTORE_MARKER" ]]; then
         die "an interrupted radio restore left $RADIO_RESTORE_MARKER in ./saved/.
     Automatic resume is refused: the marker records an interrupted restore
