@@ -117,6 +117,11 @@ route but a black-holed native IPv4 path (IPv4 TX increases, RX stays zero)
 while IPv6 and DNS still work. The watchdog probes the two families separately
 on the normal loop (pinned to the modem data interface, so a second uplink
 cannot answer for it), even when aggregate RX keeps advancing via IPv6.
+Each probe tries the bearer's own resolver **and** public anycast anchors by
+ICMP; a resolver that filters ICMP (as Airtel's IPv4 resolver does) no longer
+looks like an outage. If every ICMP probe fails on an ICMP-filtering network,
+the probe falls back to a family-specific DNS query (skipped while CLAT owns
+the IPv4 default or another uplink is present).
 
 - On confirmation it sets `CARRIER_V4_DOWN` and does **not** run the ordinary
   stall ladder (which would churn a healthy IPv6 bearer).

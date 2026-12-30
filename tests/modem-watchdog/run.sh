@@ -101,6 +101,24 @@ EOF
     printf '#!/bin/sh\nexit 0\n' > "$TMP/bin/sleep"
     printf '#!/bin/sh\nexit 0\n' > "$TMP/bin/logger"
 
+    # Network probes: default to failure so real probes never depend on the
+    # host's connectivity; tests opt in with PING_OK_PATTERN / NS_LOOKUP_RC.
+    cat > "$TMP/bin/ping" <<'EOF'
+#!/bin/sh
+echo "ping $*" >> "$CALLS"
+if [ -n "${PING_OK_PATTERN:-}" ]; then
+    case "$*" in
+        *"$PING_OK_PATTERN"*) exit 0 ;;
+    esac
+fi
+exit "${PING_RC:-1}"
+EOF
+    cat > "$TMP/bin/nslookup" <<'EOF'
+#!/bin/sh
+echo "nslookup $*" >> "$CALLS"
+exit "${NS_LOOKUP_RC:-1}"
+EOF
+
     # CLAT fallback stubs: ifstatus reports "up" iff $TMP/clat_up exists; ifup
     # creates it (unless IFUP_FAIL=1), ifdown removes it.
     cat > "$TMP/bin/ifstatus" <<'EOF'
@@ -630,6 +648,93 @@ t_carrier_v4_recovery() {
     DATA_IF="wwan0"
 }
 
+t_probe_health() {
+    load
+    modem_dns() { [ "$1" = 4 ] && echo "125.22.47.102" || echo "2401:4900:50:9::65"; }
+    unset PING_OK_PATTERN PING_RC NS_LOOKUP_RC
+    : > "$CALLS"
+
+    # Airtel regression (2026-12-30): the carrier IPv4 resolver drops ICMP
+    # while native IPv4 still works via public anchors.  A resolver ping alone
+    # must not be reported as an outage.
+    export PING_OK_PATTERN=' 1.1.1.1' PING_RC=1 NS_LOOKUP_RC=1
+    if probe_v4_native; then
+        ok "probe_v4_native succeeds when carrier resolver filters ICMP"
+    else
+        bad "probe_v4_native succeeds when carrier resolver filters ICMP"
+    fi
+    if grep -q 'ping -4 .*125.22.47.102' "$CALLS" &&        grep -q 'ping -4 .*1.1.1.1' "$CALLS"; then
+        ok "probe_v4_native tries the bearer resolver before public anchors"
+    else
+        bad "probe_v4_native tries the bearer resolver before public anchors" "$(cat "$CALLS")"
+    fi
+
+    export PING_OK_PATTERN=' 2606:4700:4700::1111' PING_RC=1 NS_LOOKUP_RC=1
+    if probe_v6_native; then
+        ok "probe_v6_native has the same public-anchor fallback"
+    else
+        bad "probe_v6_native has the same public-anchor fallback"
+    fi
+
+    # Networks that filter all ICMP: a DNS query over the family resolver is
+    # still a real data-path test while the modem is the only uplink.
+    unset PING_OK_PATTERN
+    export PING_RC=1 NS_LOOKUP_RC=0
+    ROUTES=""
+    OTHER_UPLINK_AT=0
+    : > "$CALLS"
+    if probe_v4_native && probe_v6_native; then
+        ok "family probes fall back to DNS when all ICMP is filtered"
+    else
+        bad "family probes fall back to DNS when all ICMP is filtered"
+    fi
+    if grep -q '^nslookup .* 125.22.47.102$' "$CALLS" &&        grep -q '^nslookup .* 2401:4900:50:9::65$' "$CALLS"; then
+        ok "DNS fallback queries the family-specific resolver"
+    else
+        bad "DNS fallback queries the family-specific resolver" "$(cat "$CALLS")"
+    fi
+
+    # A real IPv4 black-hole still fails both ICMP and DNS.
+    export NS_LOOKUP_RC=1
+    if ! probe_v4_native; then
+        ok "a true IPv4 black-hole still fails the probe"
+    else
+        bad "a true IPv4 black-hole still fails the probe"
+    fi
+
+    # While CLAT owns the IPv4 default, a DNS answer must not fake native IPv4
+    # recovery.
+    export NS_LOOKUP_RC=0
+    : > "$CLAT_MARK"
+    : > "$CALLS"
+    if ! probe_v4_native && ! grep -q '^nslookup ' "$CALLS"; then
+        ok "native IPv4 probe skips route-selected DNS while CLAT is active"
+    else
+        bad "native IPv4 probe skips route-selected DNS while CLAT is active"
+    fi
+    rm -f "$CLAT_MARK"
+
+    # Another default uplink must not be able to answer the DNS fallback for
+    # the modem path either.
+    ROUTES="default via 192.168.1.1 dev eth0"
+    OTHER_UPLINK_AT=0
+    NOW=1000
+    : > "$CALLS"
+    if ! probe_v4_native && ! grep -q '^nslookup ' "$CALLS"; then
+        ok "family probe skips DNS fallback when another uplink has a default"
+    else
+        bad "family probe skips DNS fallback when another uplink has a default"
+    fi
+    ROUTES=""
+    OTHER_UPLINK_AT=0
+
+    unset PING_OK_PATTERN PING_RC NS_LOOKUP_RC
+    # Restore the real functions (modem_dns was overridden above).
+    # shellcheck disable=SC1090
+    MODEM_WATCHDOG_LIB_ONLY=1 . "$WATCHDOG"
+    DATA_IF="wwan0"
+}
+
 run_suite() {
     setup
     load
@@ -645,6 +750,7 @@ run_suite() {
     t_route_round_trip
     t_data_if_resolution
     t_carrier_v4_gate
+    t_probe_health
     t_clat_fallback
     t_carrier_v4_recovery
     printf '\n%d passed, %d failed, %d skipped\n' "$PASS" "$FAIL" "$SKIP"
@@ -710,6 +816,15 @@ self_check() {
         failed=$((failed + 1))
     else
         echo "  ok   mutant 'carrier v4 proactive probe disabled' caught"
+    fi
+
+    cp "$WATCHDOG" "$mutant"
+    sed -i 's/^        for h in "\$2" 1.1.1.1 8.8.8.8; do$/        for h in "\$2"; do/' "$mutant"
+    if WATCHDOG="$mutant" bash "$0" >/dev/null 2>&1; then
+        echo "  FAIL mutant 'single ICMP resolver probe only' was not caught"
+        failed=$((failed + 1))
+    else
+        echo "  ok   mutant 'single ICMP resolver probe only' caught"
     fi
 
     rm -f "$mutant"
