@@ -215,15 +215,18 @@ jobs:
           sudo apt-get clean
 
       # Restore in the shared build job; save once after a cache miss.
+      # Key on the OpenWrt base (e.g. 25.12.7), not the -rN revision: the
+      # toolchain/dl/host cache is identical across maintenance revisions and
+      # keying on the revision created a duplicate ~3.1 GiB cache per release.
       - name: Restore OpenWrt Cache
         id: cache
         uses: actions/cache/restore@v5
         with:
           path: ${{ env.CACHE_PATHS }}
-          key: openwrt-cache-${{ needs.setup.outputs.version }}-${{ hashFiles('openwrt/feeds.conf.default', 'diffconfigs/hmuf02v5') }}
+          key: openwrt-cache-${{ needs.setup.outputs.base }}-${{ hashFiles('openwrt/feeds.conf.default', 'diffconfigs/hmuf02v5') }}
           restore-keys: |
-            openwrt-cache-${{ needs.setup.outputs.version }}-${{ hashFiles('openwrt/feeds.conf.default', 'diffconfigs/hmuf02v5') }}-
-            openwrt-cache-${{ needs.setup.outputs.version }}-
+            openwrt-cache-${{ needs.setup.outputs.base }}-${{ hashFiles('openwrt/feeds.conf.default', 'diffconfigs/hmuf02v5') }}-
+            openwrt-cache-${{ needs.setup.outputs.base }}-
             openwrt-cache-
 
       # build.sh builds the Docker image, prepares the tree and configures the
