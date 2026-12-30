@@ -173,6 +173,16 @@ if grep -Fq 'b-reset' "$ROOT/msm89xx/recovery/irfs/www/index.html" &&
 else
     bad "recovery web UI is missing Reset to defaults"
 fi
+INFO_CGI="$ROOT/msm89xx/recovery/irfs/www/cgi-bin/info"
+if sh -n "$INFO_CGI" &&
+   grep -Fq 'runtime_board' "$INFO_CGI" &&
+   grep -Fq '"board":"%s"' "$INFO_CGI" &&
+   grep -Fq 'id="part-card" hidden' "$ROOT/msm89xx/recovery/irfs/www/index.html" &&
+   grep -Fq 'board.split(",").includes("mf800b-lcd")' "$ROOT/msm89xx/recovery/irfs/www/index.html"; then
+    ok "recovery web UI hides the raw partition card for mf800b-lcd"
+else
+    bad "recovery web UI still offers raw partition writes for mf800b-lcd"
+fi
 
 RAMOOPS_PATCH="$ROOT/msm89xx/patches/893-arm64-dts-qcom-add-ramoops-to-uf02-uz801.patch"
 if [ -f "$RAMOOPS_PATCH" ] &&

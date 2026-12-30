@@ -8,8 +8,23 @@ mem_avail=$(awk '/^MemAvailable:/ {print int($2/1024)}' /proc/meminfo)
 tmp_avail=$(df -k /tmp | awk 'NR==2 {print int($4/1024)}')
 uptime=$(cut -d. -f1 /proc/uptime)
 
-printf '{"kernel":"%s","uptime":%s,"mem_total":%s,"mem_available":%s,"tmp_available":%s,"parts":[\n' \
-	"$(uname -r)" "$uptime" "${mem_total:-0}" "${mem_avail:-0}" "${tmp_avail:-0}"
+runtime_board() {
+	if [ -s /tmp/sysinfo/board_name ]; then
+		head -1 /tmp/sysinfo/board_name
+		return 0
+	fi
+	_dt=/proc/device-tree/compatible
+	[ -r "$_dt" ] || _dt=/sys/firmware/devicetree/base/compatible
+	if [ -r "$_dt" ]; then
+		tr '\0' '\n' <"$_dt" 2>/dev/null | head -1
+		return 0
+	fi
+	return 1
+}
+board=$(runtime_board || true)
+
+printf '{"board":"%s","kernel":"%s","uptime":%s,"mem_total":%s,"mem_available":%s,"tmp_available":%s,"parts":[\n' \
+	"$board" "$(uname -r)" "$uptime" "${mem_total:-0}" "${mem_avail:-0}" "${tmp_avail:-0}"
 
 first=1
 for d in /dev/mmcblk*p*; do
