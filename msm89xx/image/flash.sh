@@ -596,7 +596,7 @@ detect_images_migrate() {
     preflight_selected_inputs "${selected[@]}"
     check_fits_partition "$boot_path" boot "$gpt_path"
     check_fits_partition "$rootfs_path" rootfs "$gpt_path"
-    if [[ -n "$recovery_path" ]]; then
+    if [[ -n "$recovery_path" ]] && gpt_has_partition "$gpt_path" recovery; then
         check_fits_partition "$recovery_path" recovery "$gpt_path"
     fi
 }
@@ -1577,20 +1577,25 @@ gpt_field() {  # $1=partition-name  $2=Offset|Length  -> hex value (no 0x)
     sed -n "s/^$1:[[:space:]]*.*$2 0x\([0-9a-fA-F]*\),.*/\1/p" <<<"$GPT_DUMP" | head -n 1
 }
 
-# Refuse to write <file> to <partition> when the GPT dump reports a Length
-# the file does not fit. An unknown Length is not a refusal: the dump may
-# predate the new layout, and the write stages re-read it where that matters.
+# Refuse to write <file> to <partition> when the GPT reports a Length the file
+# does not fit. An unknown Length in the live dump is not a refusal: the dump
+# may predate the new layout, and the write stages re-read it where that
+# matters. A selected GPT must provide the Length for a required destination.
 check_fits_partition() {  # $1=file $2=partition-name [$3=GPT image]
-    local len fsz
+    local len bytes fsz
     if [[ -n "${3:-}" ]]; then
-        len=$(gpt_image_length "$3" "$2") || len=""
+        if ! len=$(gpt_image_length "$3" "$2") || [[ -z "$len" ]]; then
+            die "cannot read the '$2' partition Length from $(basename "$3"); refusing to write it"
+        fi
+        bytes=$len
     else
         len=$(gpt_field "$2" Length)
+        [[ -n "$len" ]] || return 0
+        bytes=$((0x$len))
     fi
-    [[ -n "$len" ]] || return 0
     fsz=$(wc -c < "$1" | tr -d ' ')
-    if (( fsz > 0x$len )); then
-        die "$(basename "$1") is $fsz bytes but the '$2' partition is $((0x$len)) bytes; refusing to write it"
+    if (( fsz > bytes )); then
+        die "$(basename "$1") is $fsz bytes but the '$2' partition is $bytes bytes; refusing to write it"
     fi
 }
 

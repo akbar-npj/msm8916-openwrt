@@ -667,17 +667,31 @@ blob = bytearray(70 * 512)
 struct.pack_into("<Q", blob, 544, sectors - 1)
 struct.pack_into("<Q", blob, 584, 2)
 struct.pack_into("<II", blob, 592, 128, 128)
+lengths = {
+    "aboot": 1 << 20, "hyp": 1 << 20, "tz": 1 << 20,
+    "sbl1": 1 << 20, "rpm": 1 << 20, "boot": 64 << 20,
+    "rootfs": 64 << 20, "rootfs_data": 1 << 20, "misc": 1 << 20,
+    "recovery": 16 << 20,
+}
+pos = 2048
 for i, name in enumerate(names):
-    off = 2 * 512 + i * 128 + 56
+    e = 2 * 512 + i * 128
+    length = lengths.get(name, 1 << 20) // 512
+    struct.pack_into("<QQ", blob, e + 32, pos, pos + length - 1)
     enc = (name + "\0").encode("utf-16le")
-    blob[off:off + len(enc)] = enc
+    blob[e + 56:e + 56 + len(enc)] = enc
+    pos += length
 open(path, "wb").write(blob)
 PY
 }
 
 install_flash_stubs() {
     encourage_backup() { :; }
-    extract_firmware() { :; }
+    extract_firmware() {
+        firmware_dir="$PWD/.stub-fw"
+        mkdir -p "$firmware_dir"
+        for p in aboot hyp tz; do printf 'mbn\n' > "$firmware_dir/$p.mbn"; done
+    }
     verify_mbn() { :; }
     confirm_migrate() { :; }
     confirm_repartition() { :; }
@@ -703,7 +717,7 @@ install_flash_stubs() {
 
 new_recovery_dir() {
     local d="$1" board="$2"
-    local -a parts=(boot rootfs rootfs_data)
+    local -a parts=(aboot hyp tz sbl1 rpm boot rootfs rootfs_data)
     mkdir -p "$d"
     if [ "${3:-}" = gated ]; then parts+=(misc recovery); fi
     make_gpt_parts "$d/msm8916-openwrt-msm89xx-msm8916-generic-$board-squashfs-gpt_both0.bin" \
@@ -714,7 +728,7 @@ new_recovery_dir() {
 
 make_small_gpt() {
     local d="$1" board="$2"
-    local -a parts=(boot rootfs rootfs_data)
+    local -a parts=(aboot hyp tz sbl1 rpm boot rootfs rootfs_data)
     if [ "${3:-}" = gated ]; then parts+=(misc recovery); fi
     make_gpt_parts "$d/msm8916-openwrt-msm89xx-msm8916-generic-$board-squashfs-gpt-7405568.bin" \
         7405568 "${parts[@]}"
@@ -975,7 +989,7 @@ t_shared_rootfs() {
     mkdir -p "$d"
     make_gpt_parts \
         "$d/msm8916-openwrt-msm89xx-msm8916-generic-mf800b-squashfs-gpt_both0.bin" \
-        7634944 boot rootfs rootfs_data misc recovery
+        7634944 aboot hyp tz sbl1 rpm boot rootfs rootfs_data misc recovery
     printf 'placeholder\n' > "$d/msm8916-openwrt-msm89xx-msm8916-generic-mf800b-squashfs-boot.img"
     printf 'shared-rootfs\n' > "$d/msm8916-openwrt-msm89xx-msm8916-shared-squashfs-system.img"
     printf 'recovery\n' > "$d/recovery-mf800b.img"
@@ -1170,6 +1184,175 @@ run_boot_rootfs_fit() {  # $1=GPT_DUMP $2=boot-file $3=rootfs-file
         record_input_digest "$rootfs_path"
         flash_boot_rootfs
     ) 2>&1
+}
+
+# Build a GPT image with real partition lengths for the real-CLI preflight
+# tests. $3 is the recovery partition length in bytes.
+make_cli_gpt() {  # $1=path $2=sectors $3=recovery-bytes
+    python3 - "$1" "$2" "$3" <<'PY'
+import struct, sys
+path, sectors, rec = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+parts = [
+    ("aboot", 1 << 20), ("hyp", 1 << 20), ("tz", 1 << 20),
+    ("sbl1", 1 << 20), ("rpm", 1 << 20), ("boot", 64 << 20),
+    ("rootfs", 64 << 20), ("rootfs_data", 1 << 20), ("misc", 1 << 20),
+    ("recovery", rec),
+]
+blob = bytearray(70 * 512)
+struct.pack_into("<Q", blob, 544, sectors - 1)
+struct.pack_into("<Q", blob, 584, 2)
+struct.pack_into("<II", blob, 592, len(parts), 128)
+pos = 2048
+for i, (name, length) in enumerate(parts):
+    e = 2 * 512 + i * 128
+    struct.pack_into("<QQ", blob, e + 32, pos, pos + length // 512 - 1)
+    enc = (name + "\0").encode("utf-16le")
+    blob[e + 56:e + 56 + len(enc)] = enc
+    pos += length // 512
+open(path, "wb").write(blob)
+PY
+}
+
+make_cli_fixture() {  # $1=dir $2=recovery-gpt-bytes
+    local d="$1" rec_bytes="$2" gpt
+    mkdir -p "$d/stub"
+    gpt="msm8916-openwrt-msm89xx-msm8916-generic-mf800b-lcd-squashfs-gpt_both0.bin"
+    make_cli_gpt "$d/$gpt" 7634944 "$rec_bytes"
+    printf 'boot\n' > "$d/msm8916-openwrt-msm89xx-msm8916-generic-mf800b-lcd-squashfs-boot.img"
+    printf 'rootfs\n' > "$d/msm8916-openwrt-msm89xx-msm8916-shared-squashfs-system.img"
+    truncate -s 12163072 "$d/recovery-mf800b-lcd.img"
+    python3 - "$d/msm8916-openwrt-msm89xx-msm8916-generic-mf800b-lcd-firmware.zip" <<'PY'
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1], "w") as z:
+    for part in ("aboot.mbn", "hyp.mbn", "tz.mbn"):
+        z.writestr(part, ("mbn:" + part + "\n").encode() * 16)
+PY
+    cat > "$d/stub/lsusb" <<'EOF'
+#!/bin/sh
+echo 05c6:9008 fixture
+EOF
+    cat > "$d/stub/edl" <<'PY'
+#!/usr/bin/env python3
+import os, pathlib, struct, sys
+args = sys.argv[1:]
+mode = args[0]
+if mode == "printgpt":
+    p = pathlib.Path(".active-gpt")
+    if p.exists():
+        d = p.read_bytes()
+    elif os.environ.get("STUB_GPT"):
+        d = pathlib.Path(os.environ["STUB_GPT"]).read_bytes()
+    else:
+        d = next(pathlib.Path(".").glob("*-squashfs-gpt_both0.bin")).read_bytes()
+    print("sectors:0x748000")
+    lba, nent, esz = struct.unpack_from("<QII", d, 584)
+    for i in range(nent):
+        e = d[lba * 512 + i * esz:lba * 512 + (i + 1) * esz]
+        name = e[56:128].decode("utf-16le").rstrip("\0")
+        if name:
+            a, b = struct.unpack_from("<QQ", e, 32)
+            print(f"{name}: Offset {a * 512:#x}, Length {(b - a + 1) * 512:#x}, Flags 0")
+    sys.exit(0)
+if mode == "getstorageinfo":
+    print("prod_name: fixture")
+    print("board: mf800b-lcd")
+    sys.exit(0)
+if mode == "r":
+    pathlib.Path(args[2]).write_bytes(b"\x7fELF" + args[1].encode())
+    sys.exit(0)
+if mode == "rs":
+    pathlib.Path(args[3]).write_bytes(bytes(int(args[2]) * 512))
+    sys.exit(0)
+if mode in ("w", "ws", "reset"):
+    with open("writes", "a") as log:
+        if mode == "reset":
+            print("reset", file=log)
+            sys.exit(0)
+        p = pathlib.Path(args[2])
+        print(mode, args[1], p.name, p.stat().st_size, file=log)
+        if mode == "ws" and args[1] == "0":
+            pathlib.Path(".active-gpt").write_bytes(p.read_bytes())
+    sys.exit(0)
+print("unhandled", args, file=sys.stderr)
+sys.exit(99)
+PY
+    chmod +x "$d/stub/lsusb" "$d/stub/edl"
+}
+
+run_cli_case() {  # $1=dir $2=manifest $3=mode
+    local d="$1" manifest="$2" mode="$3"
+    (
+        cd "$d" || exit 99
+        PATH="$d/stub:$PATH" bash "$FLASH" --mode "$mode" --board mf800b-lcd --yes \
+            --local-manifest "$manifest"
+    ) 2>&1
+}
+
+run_cli_case_update() {  # $1=dir $2=manifest
+    local d="$1" manifest="$2"
+    (
+        cd "$d" || exit 99
+        PATH="$d/stub:$PATH" bash "$FLASH" --mode update --board mf800b-lcd --yes \
+            --keep-config --local-manifest "$manifest"
+    ) 2>&1
+}
+
+t_qa_selected_gpt_migrate() {
+    local d="$TMP/cli-migrate-small" fit="$TMP/cli-migrate-fit" man out rc
+    make_cli_fixture "$d" 10485760
+    man="$TMP/cli-migrate-small.manifest"
+    python3 "$ROOT/scripts/gen-local-manifest.py" --board mf800b-lcd --dir "$d" --out "$man" 2>/dev/null
+    out=$(run_cli_case "$d" "$man" migrate); rc=$?
+    [ "$rc" -ne 0 ] && grep -q '12163072 bytes' <<<"$out" \
+        && grep -q '10485760 bytes' <<<"$out" \
+        && [ ! -e "$d/writes" ] && ok "migrate refuses undersized selected-GPT recovery with zero writes" \
+        || bad "migrate refuses undersized selected-GPT recovery with zero writes" "rc=$rc writes=$(cat "$d/writes" 2>/dev/null) $out"
+    ! grep -q '^reset' "$d/writes" 2>/dev/null \
+        && ok "migrate undersized selected-GPT recovery does not reset" \
+        || bad "migrate undersized selected-GPT recovery does not reset" "$(cat "$d/writes" 2>/dev/null)"
+
+    make_cli_fixture "$fit" 16777216
+    man="$TMP/cli-migrate-fit.manifest"
+    python3 "$ROOT/scripts/gen-local-manifest.py" --board mf800b-lcd --dir "$fit" --out "$man" 2>/dev/null
+    out=$(run_cli_case "$fit" "$man" migrate); rc=$?
+    [ "$rc" -eq 0 ] && grep -qx 'reset' "$fit/writes" 2>/dev/null \
+        && ok "migrate fitting selected-GPT recovery completes" \
+        || bad "migrate fitting selected-GPT recovery completes" "rc=$rc writes=$(cat "$fit/writes" 2>/dev/null) $out"
+}
+
+t_qa_selected_gpt_repartition() {
+    local d="$TMP/cli-repart-small" fit="$TMP/cli-repart-fit" man out rc
+    make_cli_fixture "$d" 10485760
+    man="$TMP/cli-repart-small.manifest"
+    python3 "$ROOT/scripts/gen-local-manifest.py" --board mf800b-lcd --dir "$d" --out "$man" 2>/dev/null
+    out=$(run_cli_case "$d" "$man" repartition); rc=$?
+    [ "$rc" -ne 0 ] && grep -q '12163072 bytes' <<<"$out" \
+        && grep -q '10485760 bytes' <<<"$out" \
+        && [ ! -e "$d/writes" ] && ok "repartition refuses undersized selected-GPT recovery with zero writes" \
+        || bad "repartition refuses undersized selected-GPT recovery with zero writes" "rc=$rc writes=$(cat "$d/writes" 2>/dev/null) $out"
+    ! grep -q '^reset' "$d/writes" 2>/dev/null \
+        && ok "repartition undersized selected-GPT recovery does not reset" \
+        || bad "repartition undersized selected-GPT recovery does not reset" "$(cat "$d/writes" 2>/dev/null)"
+
+    make_cli_fixture "$fit" 16777216
+    man="$TMP/cli-repart-fit.manifest"
+    python3 "$ROOT/scripts/gen-local-manifest.py" --board mf800b-lcd --dir "$fit" --out "$man" 2>/dev/null
+    out=$(run_cli_case "$fit" "$man" repartition); rc=$?
+    [ "$rc" -eq 0 ] && grep -qx 'reset' "$fit/writes" 2>/dev/null \
+        && ok "repartition fitting selected-GPT recovery completes" \
+        || bad "repartition fitting selected-GPT recovery completes" "rc=$rc writes=$(cat "$fit/writes" 2>/dev/null) $out"
+}
+
+t_qa_current_gpt_update_refusal() {
+    local d="$TMP/cli-update-small" man out rc
+    make_cli_fixture "$d" 8192
+    man="$TMP/cli-update-small.manifest"
+    python3 "$ROOT/scripts/gen-local-manifest.py" --board mf800b-lcd --dir "$d" --out "$man" 2>/dev/null
+    out=$(run_cli_case_update "$d" "$man"); rc=$?
+    [ "$rc" -ne 0 ] && grep -q '12163072 bytes' <<<"$out" \
+        && grep -q '8192 bytes' <<<"$out" && [ ! -e "$d/writes" ] \
+        && ok "update refuses undersized live-GPT recovery with zero writes" \
+        || bad "update refuses undersized live-GPT recovery with zero writes" "rc=$rc writes=$(cat "$d/writes" 2>/dev/null) $out"
 }
 
 t_qa_bootloader_board_gate() {
@@ -1400,6 +1583,9 @@ run_suite() {
     t_preflight_manifest
     t_preflight_no_fallback
     t_preflight_board_evidence
+    t_qa_selected_gpt_migrate
+    t_qa_selected_gpt_repartition
+    t_qa_current_gpt_update_refusal
     t_qa_bootloader_board_gate
     t_qa_full_write_set
     t_qa_update_preflight_and_wipe
