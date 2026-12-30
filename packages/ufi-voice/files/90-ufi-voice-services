@@ -1,24 +1,56 @@
 #!/bin/sh
-# Start the AP side of the modem's IMS data service (QMI 770).
+# Enable the voice services that match this board.
 #
-# imsdcm is the only implementation in the tree: two servers for QMI 770 make
-# them fight over the modem's requests, the IMS bearer is created and removed
-# in a loop and IMS never registers.
+# - Call audio/manager services (ufi-voiced, hfp-ag, asterisk) only run on
+#   boards with voice hardware.
+# - The AP-side IMS data service (imsdcm + ims-profile-watch) is only for
+#   boards without a modem-native IMS stack (battery boards have native IMS
+#   and must not run it). It defaults to off on ap_ims boards and on for
+#   battery/native IMS boards; the init scripts self-gate on that option, so
+#   enabling the rc.d links is harmless.
+# - Early `ims` WDS profile creation (ims-profile) is needed by both stacks:
+#   always on battery/native-IMS boards, and only when AP IMS is enabled on
+#   ap_ims boards.
 
-# Shared-rootfs runtime gate: only boards with a voice-capable DTS may enable
-# the IMS/call services.
-board-profile has voice 2>/dev/null || exit 0
-
-if [ -x /etc/init.d/imsdcm ]; then
-	rm -f /etc/rc.d/S96imsdcm
-	/etc/init.d/imsdcm enable
+# Seed ufivoice.main.volte once when the option is not present yet. Only ap_ims
+# boards (no native IMS stack) default the AP-side IMS data service off.
+if ! uci -q get ufivoice.main >/dev/null 2>&1; then
+	uci set ufivoice.main=ufivoice
+fi
+if [ -z "$(uci -q get ufivoice.main.volte)" ]; then
+	if board-profile has ap_ims 2>/dev/null; then
+		uci set ufivoice.main.volte='0'
+	else
+		uci set ufivoice.main.volte='1'
+	fi
+	uci commit ufivoice
 fi
 
-# Enable the rest of the voice stack so calls work out of the box.  Each
-# init script gates itself on ufivoice.main.mode at start time, so enabling
-# them is safe even when the call manager is not wanted.
-for svc in ufi-voiced hfp-ag asterisk; do
-	[ -x "/etc/init.d/$svc" ] && "/etc/init.d/$svc" enable
-done
+if board-profile has voice 2>/dev/null; then
+	for svc in ufi-voiced hfp-ag asterisk; do
+		[ -x "/etc/init.d/$svc" ] && "/etc/init.d/$svc" enable
+	done
+fi
+
+if board-profile has ap_ims 2>/dev/null; then
+	if [ -x /etc/init.d/imsdcm ]; then
+		rm -f /etc/rc.d/S96imsdcm
+		/etc/init.d/imsdcm enable
+	fi
+	[ -x /etc/init.d/ims-profile ] && /etc/init.d/ims-profile enable
+	[ -x /etc/init.d/ims-profile-watch ] && /etc/init.d/ims-profile-watch enable
+else
+	# Battery/native-IMS board: keep the AP-side data service and its watcher
+	# out of boot, but keep the early `ims` WDS profile setup the modem's own
+	# IMS stack needs (the carrier MCFG declares that PDN Override_Type:API).
+	for svc in imsdcm ims-profile-watch; do
+		[ -x "/etc/init.d/$svc" ] && "/etc/init.d/$svc" disable 2>/dev/null
+	done
+	if board-profile has battery 2>/dev/null; then
+		[ -x /etc/init.d/ims-profile ] && /etc/init.d/ims-profile enable
+	else
+		[ -x /etc/init.d/ims-profile ] && /etc/init.d/ims-profile disable 2>/dev/null
+	fi
+fi
 
 exit 0

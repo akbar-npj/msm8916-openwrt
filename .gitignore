@@ -11,6 +11,9 @@ openwrt/
 # Temporary build cache (if you ever create it)
 dl/
 
+# Compiler cache shared by local and CI builds
+.ccache/
+
 # Recovery images (build output of ./build-recovery.sh)
 msm89xx/recovery/*.img
 

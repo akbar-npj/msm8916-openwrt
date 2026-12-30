@@ -1340,3 +1340,40 @@ kernel command line.
   was already above 85 % when the limit applied, so it is held at 100 % until
   it drains to the 80 % resume point. The dashboard shows the raw fuel-gauge
   capacity, not a clamped limit.
+
+### Update (2026-12-30): r4 clean-boot USB/Wi-Fi delay and recovery reset option
+
+On r1 MF601 the shared r4 rootfs adds `ufi-voice`. Its `S94ims-profile`
+service called `ims-profile-setup` synchronously, and that helper waited up to
+60 s for `/dev/wwan0qmi0`. On a clean first boot the modem firmware is not
+dumped yet (that is `S95msm-firmware-dumper`, which cannot start until S94
+finishes), so the wait always burned the full 60 s and delayed `S99usb-gadget`
+and Wi-Fi bring-up by roughly a minute. `S94ims-profile` now launches the
+idempotent helper detached and the `wwan` hotplug handles the QMI port when it
+appears; the firmware dump (~45 s on a clean overlay) is the only expected
+first-boot delay.
+
+`recovery-mf601stc-v02.img` from the r4 release has the Reset-to-defaults web
+UI (`e68e1a91…`). The r1 frozen recovery (`4318bb32…`) predates that UI. In
+`flash.sh --mode bootloader`, make sure the complete r4 release asset set —
+including `recovery-mf601stc-v02.img` — is in the working directory and the
+board token is exact (`mf601stc-v02`, not `mf601stc-v2`); the script now
+rejects an unknown token instead of silently skipping the recovery update.
+Recovery's **Flash sysupgrade** button writes the tar's `kernel` member (the
+16 MiB ext2 bootfs with `/dtbs` and `/extlinux/board-id`) raw to `boot`, the
+squashfs `root` to `rootfs`, and zeroes the head of `rootfs_data` (equivalent
+to `sysupgrade -n`), so overlay settings and the dumped-firmware marker are
+lost and re-dumped on the next boot.
+
+Hardware check on the MF601 bench unit (2026-12-30): a clean `sysupgrade -n`
+to the fixed build started `S95msm-firmware-dumper` immediately (no S94 wait),
+brought up USB/SSH in ~56 s, created `/var/run/ims-profile-ready` and the
+`ims` WDS profile, and started the Wi-Fi AP. The new `flash-recovery` helper
+updated `p17` in place from the old r1 image (`4318bb32…`) to the r4 image
+(`e68e1a91…`) with readback verified; `reboot-recovery` brought up the r4
+recovery UI at `192.168.10.1`, and **Reset to defaults** erased a test marker
+in the overlay and booted clean OpenWrt. The LuCI System menu lists **Reboot
+to Fastboot**; selecting it put the unit in fastboot (`fastboot devices`
+found `fe41ca7`) and `fastboot reboot` returned to OpenWrt. The unit's
+`aboot`/`hyp`/`tz` already match the r4 firmware ZIP
+(`b7483294…`/`c6414843…`/`2daaedaa…`), so no bootloader rewrite was needed.

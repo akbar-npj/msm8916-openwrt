@@ -32,9 +32,16 @@ gh pr merge --merge
 gh workflow run build-and-release.yml --ref main
 gh run list --workflow=build-and-release.yml --limit 1
 
-# 6. flash it on a bench unit, then promote it to production (see §7.2)
+# 6. flash it on a bench unit; promote ONLY when explicitly told to publish
+#    it as the production release (see §7.2)
 gh workflow run promote-release.yml --ref main -f tag=v25.12.6-r4
 ```
+
+> **Production promotion is explicit-only.** All release builds are TEST
+> prereleases. Do not run `promote-release.yml` until the user explicitly says
+> to publish that tested release as production; never infer permission from a
+> green build, passing CI, or successful hardware validation. Do not publish a
+> production release directly.
 
 ---
 
@@ -383,6 +390,11 @@ in the same commit, so the two cannot drift apart. If `RECOVERY_SOURCE_TAG` is e
 frozen images to the new tag first: the workflow fails the release if it cannot
 download them.
 ### 7.2 Promote to production
+
+> **Wait for explicit instruction.** Run this workflow only after the user says
+> to publish the validated TEST release as production (for example, “publish
+> it as a production release”). Never promote automatically or on the strength
+> of a green CI run or a successful bench test alone.
 
 ```sh
 gh workflow run promote-release.yml --ref main -f tag=v25.12.6-r4

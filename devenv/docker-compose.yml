@@ -19,6 +19,9 @@ services:
 
     network_mode: host
 
+    environment:
+      CCACHE_MAXSIZE: ${CCACHE_MAXSIZE:-3G}
+
     volumes:
       - ..:/repo
 

@@ -66,9 +66,12 @@ Fields:
 - `packages` — the OpenWrt `DEVICE_PACKAGES` list, including any `-pkg`
   removal tokens; this is the input for the shared rootfs build.
 - `features` — runtime capabilities consumed by the profile helper:
-  `battery`, `lcd`, `voice`, `qmi_raw`, `qmi_utils`, `qcom_time`,
+  `battery`, `lcd`, `voice`, `ap_ims`, `qmi_raw`, `qmi_utils`, `qcom_time`,
   `sim_hotplug`, `sim_select`, `modem_autoconnect`,
   `modem_factory_mode_fix`, `modem_keepalive`, `pwrkey_hold_actions`.
+  `ap_ims` marks boards without a modem-native IMS stack (the batteryless
+  dongles) that may use the AP-side IMS data service; it must not be combined
+  with `battery` (battery boards use their modem's native IMS stack).
 - `gpt` — eMMC sector count and whether the 17-partition recovery layout is
   used.
 - `boot` — lk2nd boot key/failover. `failover` is `"recovery"` when
@@ -126,7 +129,17 @@ whose service/config behaviour is board-specific must gate at runtime through
 - LCD packages (`lcd-dashboard`, `luci-app-lcd-dashboard` services, boot logo
   and defaults) check `board-profile has lcd`.
 - Battery services and the LuCI page check `board-profile has battery`.
-- The voice stack services/hotplug/defaults check `board-profile has voice`.
+- The AP-side IMS data service (`imsdcm`, `ims-profile-watch` and
+  `volte-setup apply`) checks `board-profile has ap_ims` and
+  `ufivoice.main.volte=1` (seeded default `0` on `ap_ims` boards, `1` on
+  battery/native-IMS boards). Battery boards never run the AP data service.
+- Early `ims` WDS profile creation (`ims-profile-setup`, the `ims-profile`
+  init and the `20-ims-profile` hotplug) is still needed by the modem's own
+  IMS stack on battery boards (the carrier MCFG declares that PDN
+  `Override_Type:API`), so it is enabled on `battery` boards and on `ap_ims`
+  boards only when `ufivoice.main.volte=1`.
+- Call-audio services (`ufi-voiced`, `hfp-ag`, Asterisk) check
+  `board-profile has voice`.
 
 Wi-Fi uses the shared patch-464 default `ra_start_rate=135` on every board.
 The r1 MF601-only `wcn36xx-mf601` package (`ra_start_rate=-1`) was removed for

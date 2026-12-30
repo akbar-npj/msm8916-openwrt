@@ -4,6 +4,7 @@
 #
 #   volte-setup status            show the IMS items and the IMS state
 #   volte-setup apply [--restart] write the missing items, sync the EFS
+#   volte-setup native [--restart] clear AP hybrid mode for battery/native IMS
 #
 # apply writes only what differs:
 #   /nv/item_files/ims/IMS_enable                 01
@@ -52,6 +53,10 @@ status() {
 }
 
 apply() {
+	board-profile has ap_ims 2>/dev/null || {
+		echo "volte-setup apply: AP-side IMS is only for boards without a native IMS stack (ap_ims); battery boards use the modem's own IMS stack" >&2
+		return 1
+	}
 	changed=0
 	[ "$(efs_hex $IMS/IMS_enable)" = "01" ] || { put_hex $IMS/IMS_enable 01; changed=1; }
 	[ "$(efs_hex $IMS/ims_hybrid_enable)" = "01" ] || { put_hex $IMS/ims_hybrid_enable 01; changed=1; }
@@ -80,8 +85,35 @@ apply() {
 	fi
 }
 
+# Battery boards use the modem's native IMS stack and must not stay in hybrid
+# mode (ims_hybrid_enable=1), where the modem waits forever for an AP-side PDN.
+# This only clears a leftover hybrid bit; factory/default native mode is left
+# untouched.
+native() {
+	board-profile has ap_ims 2>/dev/null && {
+		echo "volte-setup native: board has the AP-side IMS stack (ap_ims); use apply" >&2
+		return 1
+	}
+	if [ "$(efs_hex $IMS/ims_hybrid_enable)" != "01" ]; then
+		echo "nothing to change"
+		return 0
+	fi
+	put_hex $IMS/ims_hybrid_enable 00
+	efs_sync
+	echo "IMS hybrid mode disabled for the modem's native IMS stack"
+	if [ "$1" = "--restart" ]; then
+		r=$(grep -l 4080000.remoteproc /sys/class/remoteproc/*/name | head -n1)
+		if [ -n "$r" ]; then
+			r=${r%/name}
+			echo stop > "$r/state"; sleep 3; echo start > "$r/state"
+			echo "modem restarted"
+		fi
+	fi
+}
+
 case "$1" in
 	status) status ;;
 	apply) apply "$2" ;;
-	*) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+	native) native "$2" ;;
+	*) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

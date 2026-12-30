@@ -200,3 +200,6 @@ jobs:
 
       - name: docs-coverage
         run: bash tests/docs-coverage/run.sh --self-check
+
+      - name: reboot-modes
+        run: bash tests/reboot-modes/run.sh

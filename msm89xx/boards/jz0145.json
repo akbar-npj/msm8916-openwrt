@@ -34,7 +34,8 @@
   ],
   "features": [
     "qmi_raw",
-    "voice"
+    "voice",
+    "ap_ims"
   ],
   "gpt": {
     "sectors": 7569408,

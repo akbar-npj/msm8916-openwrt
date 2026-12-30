@@ -21,13 +21,33 @@ A production-ready, fully open-source OpenWrt port for Qualcomm Snapdragon 410 (
 
 Features a modern **Linux 6.12 mainline kernel**, **ModemManager 1.24**, **Qualcomm WCN36xx Wi-Fi with WPA3-SAE**, **Bluetooth (BlueZ 5.83 + SPP)**, **USB ConfigFS CDC NCM/ACM**, **mainline CPR CPU-rail scaling**, **true persistent eMMC EXT4 overlay storage**, and working **reboot-to-EDL and reboot-to-Fastboot recovery paths**.
 
+## 🤖 AI-assisted development
+
+Some code, tests, documentation, and automation changes in this project are
+drafted with the help of AI tools when it is useful. AI is used only as an
+assistant: every AI-assisted change is reviewed by a human, checked locally
+with the relevant tests and build, and tested on real hardware where behavior
+needs it before it is proposed or released.
+
+The project's safeguards still apply:
+
+- Changes reach `main` only through reviewed pull requests with passing CI.
+- No PR is opened until the change has been tested locally and is stable
+  enough.
+- Releases are always built and validated first as **TEST prereleases**;
+  production promotion happens only after validation and explicit approval.
+- AI tools are not given private signing keys, device credentials, or
+  personal/account secrets.
+- The maintainer remains responsible for every merged change and published
+  release.
+
 > 📚 **Docs:** [Wiki](https://github.com/akbar-npj/msm8916-openwrt/wiki) · [Build & Flashing Reference](https://github.com/akbar-npj/msm8916-openwrt/wiki/Build-and-Flashing-Reference) · [Architecture](Docs/ARCHITECTURE.md) · [Upstreaming Strategy](Docs/OPENWRT_UPSTREAMING_STRATEGY.md) · [BBR](Docs/BBR_TCP_CONGESTION_CONTROL.md) · [Stock Android Debug Toolkit](Docs/STOCK_ANDROID_SSH_AND_DEBUG_TOOLKIT_GUIDE.md) · [CI/CD Pipelines](Docs/Github%20Actions/README.md) · [LED Setup](Docs/LED_SETUP.md) · [LED hotfix for r8](Docs/LED_HOTFIX.md) · [Printing &amp; scanning](Docs/Printing.md) · [Releasing Firmware](Docs/RELEASING_FIRMWARE.md) · [Releases & Hotfixes](https://github.com/akbar-npj/msm8916-openwrt/wiki/How-Releases-and-Hotfixes-Work) · [Release notes](RELEASE_NOTES.md)
 
 ---
 
 ## ⬇️ Download Firmware
 
-**Latest production release:** [**OpenWrt 25.12.7-r3**](https://github.com/akbar-npj/msm8916-openwrt/releases/latest) · [All releases](https://github.com/akbar-npj/msm8916-openwrt/releases) · [Release notes](RELEASE_NOTES.md) · [SHA-256 checksums](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/sha256sums)
+**Latest production release:** [**OpenWrt 25.12.7-r4**](https://github.com/akbar-npj/msm8916-openwrt/releases/latest) · [All releases](https://github.com/akbar-npj/msm8916-openwrt/releases) · [Release notes](RELEASE_NOTES.md) · [SHA-256 checksums](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/sha256sums)
 
 Every download link below resolves to the **latest release**, so you do not
 need to scroll through the release page's asset list. Download the **fresh
@@ -83,7 +103,7 @@ Recent additions on top of the base port:
 * **🌡️ Thermal & power** — the CPU rail is now managed by **mainline CPR** (matching Android's rail voltage), the top CPU OPP is capped at 800 MHz, the DDR clock runs at **400 MHz** (exact Android parity, patch 860 + `opp-peak-kBps` 3200000), and Wi-Fi + PMIC cooling maps are in the shared `msm8916-ufi.dtsi` so every board gets them.
 * **🛡️ Modem stability** — the A2 power rail is held on in the driver (`a2_pin=1`), the modem NV `HiMI_OK` marker is rewritten after every boot, the passive bearer watchdog escalates confirmed stalls through a bounded recovery ladder (zombie/bearer re-drive and async SSR), also detects an IPv6-alive/carrier-IPv4-black-holed bearer and recovers it with a bounded async SSR (or opt-in CLAT where NAT64 exists), and a failed `--simple-connect` no longer latches the interface dead (the proto reports `MM_CONNECT_FAILED` so netifd retries with `autostart` intact).
 * **🔑 Signed package feed with self-heal** — the OTA `apk` feed is signed with a pinned key, and every device re-syncs that key from a stable URL at boot, **on any interface coming up**, before an apk commit and from an `apk()` shell wrapper — best-effort, so it never blocks or fails the package command.
-* **🔐 HTTPS on by default** — every board ships `px5g-mbedtls` and generates a per-device self-signed certificate on first boot, so LuCI answers on `https://192.168.8.1` as well as HTTP. **Reboot to EDL** and **Reboot to Recovery** are now in the System menu. See [`Docs/HTTPS.md`](Docs/HTTPS.md).
+* **🔐 HTTPS on by default** — every board ships `px5g-mbedtls` and generates a per-device self-signed certificate on first boot, so LuCI answers on `https://192.168.8.1` as well as HTTP. **Reboot to EDL**, **Reboot to Recovery** and **Reboot to Fastboot** are now in the System menu. See [`Docs/HTTPS.md`](Docs/HTTPS.md).
 * **🎨 Feelgood theme** — the vendored **Feelgood** theme is the default UI, with a fixed horizontal-nav drawer (no more frozen page scroll) and a login page whose icon no longer covers the form.
 * **📡 Carrier auto-provisioning** — automatic SIM/carrier MBN deployment with the QMI time daemon anchoring the modem clock before LTE attach.
 * **🔋 Battery, power button and LEDs** — seven boards (`mifib-v12`, `mf800b`, `mf800b-lcd`, `mifid`, `jz02`, `jz08c-v50`, `mf601stc-v02`) report real capacity and charge status, with an 85 % charge limit and a `luci-app-battery` page (battery temperature too where a thermistor is wired); on the PMIC-power-key boards (`mifib-v12`, `mf800b`, `jz02`, `mf800b-lcd`, `mf601stc-v02`), `pwrkey-monitor` also gives double-press reboot and long-press power-off.
@@ -309,7 +329,7 @@ Put the USB modem into **Qualcomm Emergency Download (EDL) Mode** using any of t
 * Short the hardware **EDL test points** while plugging the stick into a USB port.
 * From Android shell (where ADB is available): `adb reboot edl`
 * From OpenWrt shell: `reboot-edl`
-* From LuCI: **System → Reboot to EDL** (installed by the `reboot-edl` package). On boards with a recovery partition (`hmuf02v5` / `jz02` / `jz0145` / `jz08c-v50` / `mf800b` / `mf800b-lcd` / `mifib-v12` / `mifid` / `mf601stc-v02`) the same menu also offers **System → Reboot to Recovery**.
+* From LuCI: **System → Reboot to EDL** (installed by the `reboot-edl` package). The same menu offers **System → Reboot to Fastboot**, and on boards with a recovery partition (`hmuf02v5` / `jz02` / `jz0145` / `jz08c-v50` / `mf800b` / `mf800b-lcd` / `mifib-v12` / `mifid` / `mf601stc-v02`) also **System → Reboot to Recovery**.
 
 Verify that the host detects the device in Qualcomm EDL mode:
 

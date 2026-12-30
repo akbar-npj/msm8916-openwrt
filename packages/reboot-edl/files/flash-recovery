@@ -1,0 +1,176 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# flash-recovery - update the rescue/recovery partition from running OpenWrt.
+#
+# Only the recovery partition (p17, PARTNAME=recovery) is written.  boot,
+# rootfs, rootfs_data, misc, GPT, aboot and the radio/calibration partitions
+# are untouched, so a failed/aborted write leaves the normal system bootable
+# (the rescue image can simply be rewritten).  This is not a replacement for
+# flashing the bootloader: aboot/hyp/tz still belong in EDL/fastboot because a
+# power loss while rewriting the bootloader can brick the unit.
+
+set -eu
+
+die() {
+	echo "flash-recovery: ERROR: $*" >&2
+	exit 1
+}
+
+log() {
+	echo "flash-recovery: $*"
+}
+
+usage() {
+	cat <<'EOF'
+Usage: flash-recovery [--force] [--sha256 HASH] <recovery-image.img>
+
+Write a matching recovery-<board>.img directly to the recovery partition
+(p17) of the running OpenWrt system.  The image is checked for the Android
+boot image magic, size, optional SHA-256, and read back with cmp/conv=fsync
+after writing.  Only the recovery partition is touched.
+
+The filename must be recovery-<board>.img (for the board reported by
+board-profile); --force allows an arbitrary filename or a different board.
+
+  --sha256 HASH  Require the source image to match this SHA-256
+  --force        Skip the filename/board-token check
+  -h, --help     Show this help
+
+After a successful write, test it with:  reboot-recovery
+EOF
+}
+
+FORCE=0
+WANT_SHA=""
+while [ $# -gt 0 ]; do
+	case "$1" in
+		-f|--force)
+			FORCE=1
+			shift
+			;;
+		--sha256)
+			[ $# -ge 2 ] || die "--sha256 requires a hash"
+			WANT_SHA=$(printf '%s' "$2" | tr 'A-F' 'a-f')
+			shift 2
+			;;
+		-h|--help)
+			usage
+			exit 0
+			;;
+		--)
+			shift
+			break
+			;;
+		-*)
+			die "unknown option: $1 (try --help)"
+			;;
+		*)
+			break
+			;;
+	esac
+done
+
+[ $# -eq 1 ] || die "usage: flash-recovery [--force] [--sha256 HASH] <recovery-image.img>"
+IMG=$1
+
+[ -f "$IMG" ] || die "image not found: $IMG"
+[ -r "$IMG" ] || die "image not readable: $IMG"
+
+base=$(basename "$IMG")
+size=$(wc -c < "$IMG" | tr -d ' ')
+case "$size" in
+	''|*[!0-9]*|0) die "cannot read image size: $IMG" ;;
+esac
+
+current_board() {
+	local alias=""
+	if command -v board-profile >/dev/null 2>&1; then
+		alias=$(board-profile alias 2>/dev/null || true)
+	fi
+	if [ -z "$alias" ] && [ -r /tmp/sysinfo/board_name ]; then
+		alias=$(cut -d, -f1 /tmp/sysinfo/board_name 2>/dev/null | head -n 1 || true)
+	fi
+	printf '%s\n' "$alias"
+}
+
+# Keep the image/board check on by default: recovery images contain a
+# board-specific kernel/DTB and the wrong one can fail to bring up USB or LCD.
+case "$base" in
+	recovery-*.img)
+		token=${base#recovery-}
+		token=${token%.img}
+		board=$(current_board)
+		if [ -n "$board" ] && [ "$token" != "$board" ] && [ "$FORCE" -ne 1 ]; then
+			die "image is for '$token' but this device is '$board' (use --force to override)"
+		fi
+		;;
+	*)
+		if [ "$FORCE" -ne 1 ]; then
+			die "filename must be recovery-<board>.img (use --force for '$base')"
+		fi
+		;;
+esac
+
+magic=$(dd if="$IMG" bs=8 count=1 2>/dev/null || true)
+[ "$magic" = "ANDROID!" ] || die "not an Android boot image (missing ANDROID! magic): $IMG"
+
+sum=$(sha256sum "$IMG" | awk '{print $1}')
+if [ -n "$WANT_SHA" ] && [ "$sum" != "$WANT_SHA" ]; then
+	die "sha256 mismatch: got $sum expected $WANT_SHA"
+fi
+
+find_recovery_part() {
+	local d p
+	for d in /dev/mmcblk[0-9]p[0-9]*; do
+		[ -b "$d" ] || continue
+		p=${d##*/}
+		if grep -qx 'PARTNAME=recovery' "/sys/class/block/$p/uevent" 2>/dev/null; then
+			printf '%s\n' "$d"
+			return 0
+		fi
+	done
+	for d in /dev/disk/by-partlabel/recovery /dev/block/by-name/recovery; do
+		if [ -L "$d" ]; then
+			readlink -f "$d" 2>/dev/null
+			return 0
+		fi
+	done
+	return 1
+}
+
+DEV=$(find_recovery_part) || die "no recovery partition (PARTNAME=recovery) on this device"
+[ -b "$DEV" ] || die "recovery partition is not a block device: $DEV"
+
+part=${DEV##*/}
+case "$part" in
+	mmcblk[0-9]p[0-9]*) ;;
+	*) die "unexpected recovery partition path: $DEV" ;;
+esac
+
+sectors=$(cat "/sys/class/block/$part/size" 2>/dev/null || true)
+case "$sectors" in
+	''|*[!0-9]*) die "cannot read sector count for $DEV" ;;
+esac
+part_bytes=$((sectors * 512))
+[ "$part_bytes" -gt 0 ] || die "recovery partition has zero size: $DEV"
+[ "$size" -le "$part_bytes" ] || die "image ($size bytes) does not fit recovery partition ($part_bytes bytes)"
+
+if grep -q " $DEV " /proc/mounts 2>/dev/null; then
+	die "refusing to write a mounted partition: $DEV"
+fi
+
+log "image: $base ($size bytes)"
+log "sha256: $sum"
+log "target: $DEV ($part_bytes bytes)"
+
+sync
+dd if="$IMG" of="$DEV" bs=4096 conv=fsync 2>/dev/null || die "write to $DEV failed"
+sync
+
+log "verifying readback..."
+cmp -s -n "$size" "$IMG" "$DEV" || die "readback verification failed for $DEV"
+sync
+
+log "recovery updated and verified"
+log "reboot into it with: reboot-recovery"

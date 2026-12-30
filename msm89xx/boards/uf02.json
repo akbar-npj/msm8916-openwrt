@@ -27,7 +27,9 @@
     "luci-app-update-notify",
     "luci-app-led-setup"
   ],
-  "features": [],
+  "features": [
+    "ap_ims"
+  ],
   "gpt": {
     "sectors": 7569408,
     "recovery": false

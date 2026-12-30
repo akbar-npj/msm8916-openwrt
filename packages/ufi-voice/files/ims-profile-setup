@@ -12,12 +12,25 @@
 # Nothing here restarts anything -- it only has to win the race against the
 # modem's IMS bring-up.
 
-board-profile has voice 2>/dev/null || exit 0
+if board-profile has ap_ims 2>/dev/null; then
+	[ "$(uci -q get ufivoice.main.volte)" = "1" ] || exit 0
+elif ! board-profile has battery 2>/dev/null; then
+	exit 0
+fi
 
 DEV=/dev/wwan0qmi0
 READY=/var/run/ims-profile-ready
 
 log() { logger -t ims-profile "$*"; }
+
+# The init fallback and the wwan hotplug can both invoke this helper around
+# the same modem boot.  Serialise them so they cannot create two profiles;
+# the loser exits immediately and the winner's result is idempotent.
+LOCK=/var/run/ims-profile.lock
+if ! mkdir "$LOCK" 2>/dev/null; then
+	exit 0
+fi
+trap 'rmdir "$LOCK" 2>/dev/null' EXIT
 
 rm -f "$READY"
 

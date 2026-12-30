@@ -806,6 +806,24 @@ check_board() {
 # Build helpers
 ###############################################################################
 
+# Enable ccache in the generated .config.  The cache lives at /repo/.ccache
+# (the repository root, outside openwrt/) so a fresh OpenWrt clone cannot
+# delete it and CI can cache it across runs.  CONFIG_DEVEL is required because
+# the CCACHE options are menuconfig-gated in OpenWrt's Config-devel.in.
+enable_ccache_config() {
+
+    docker_exec sh -c "
+        cd $CONTAINER_OPENWRT_DIR &&
+        sed -i -e '/^CONFIG_DEVEL=/d' -e '/^# CONFIG_DEVEL is not set/d' \
+               -e '/^CONFIG_CCACHE=/d' -e '/^# CONFIG_CCACHE is not set/d' \
+               -e '/^CONFIG_CCACHE_DIR=/d' .config &&
+        printf '%s\n' \
+            'CONFIG_DEVEL=y' \
+            'CONFIG_CCACHE=y' \
+            'CONFIG_CCACHE_DIR=\"$CONTAINER_REPO_DIR/.ccache\"' >> .config
+    "
+}
+
 prepare_config() {
 
     local board="$1" release
@@ -833,6 +851,7 @@ prepare_config() {
                 sed -i 's|^CONFIG_VERSION_NUMBER=.*|CONFIG_VERSION_NUMBER=\"$release\"|' .config
             fi
         "
+        enable_ccache_config
     fi
 
     run_openwrt_make "make defconfig V=sc"
@@ -863,6 +882,7 @@ prepare_all_config() {
                 sed -i 's|^CONFIG_VERSION_NUMBER=.*|CONFIG_VERSION_NUMBER=\"$release\"|' .config
             fi
         "
+        enable_ccache_config
     fi
 
     run_openwrt_make "make defconfig V=sc"
