@@ -65,8 +65,12 @@ def write_script(path, body):
     path.chmod(0o755)
 
 
+def shell_setting():
+    return os.environ.get("RECOVERY_TEST_SHELL") or "/bin/sh"
+
+
 def copy_host_shell(root):
-    shell = pathlib.Path(os.environ.get("RECOVERY_TEST_SHELL", "/bin/sh")).resolve()
+    shell = pathlib.Path(shell_setting()).resolve()
     dest = root / "bin/sh"
     shutil.copyfile(shell, dest)
     dest.chmod(0o755)
@@ -200,12 +204,13 @@ def main():
     verify_fixture(LCD_FIXTURE, LCD_SHA256)
     verify_fixture(SIBLING_FIXTURE, SIBLING_SHA256)
 
-    use_busybox_shell = os.environ.get("RECOVERY_TEST_SHELL", "") == "busybox"
+    shell_name = shell_setting()
+    use_busybox_shell = shell_name == "busybox"
     print(f"runtime busybox applets: {first_line([str(busybox), '--help'])}")
     if use_busybox_shell:
         print("runtime shell: /bin/busybox sh")
     else:
-        print(f"runtime shell: {os.environ.get('RECOVERY_TEST_SHELL', '/bin/sh')} -> {pathlib.Path(os.environ.get('RECOVERY_TEST_SHELL', '/bin/sh')).resolve()}")
+        print(f"runtime shell: {shell_name} -> {pathlib.Path(shell_name).resolve()}")
     print(f"runtime cgi: {CGI} sha256 {sha256(CGI)}")
     print(f"runtime bwrap: {first_line([bwrap, '--version'])}")
 

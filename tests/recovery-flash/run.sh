@@ -21,11 +21,17 @@ if [ -z "${RECOVERY_TEST_BUSYBOX:-}" ] && ! command -v busybox >/dev/null 2>&1; 
 fi
 if ! bwrap --unshare-user --unshare-net --unshare-pid --die-with-parent --ro-bind / / -- true 2>/dev/null; then
     if [ "$(id -u)" -ne 0 ] && command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null; then
-        exec sudo -n env ROOT="$ROOT" \
-            RECOVERY_TEST_BUSYBOX="${RECOVERY_TEST_BUSYBOX:-}" \
-            RECOVERY_TEST_CGI="${RECOVERY_TEST_CGI:-}" \
-            RECOVERY_TEST_SHELL="${RECOVERY_TEST_SHELL:-}" \
-            bash "$0" "$@"
+        retry_env=(env ROOT="$ROOT")
+        if [ -n "${RECOVERY_TEST_BUSYBOX:-}" ]; then
+            retry_env+=(RECOVERY_TEST_BUSYBOX="$RECOVERY_TEST_BUSYBOX")
+        fi
+        if [ -n "${RECOVERY_TEST_CGI:-}" ]; then
+            retry_env+=(RECOVERY_TEST_CGI="$RECOVERY_TEST_CGI")
+        fi
+        if [ -n "${RECOVERY_TEST_SHELL:-}" ]; then
+            retry_env+=(RECOVERY_TEST_SHELL="$RECOVERY_TEST_SHELL")
+        fi
+        exec sudo -n "${retry_env[@]}" bash "$0" "$@"
     fi
     echo "recovery-flash: bwrap user namespaces are required" >&2
     exit 2
