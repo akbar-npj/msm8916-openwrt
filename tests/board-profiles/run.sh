@@ -277,7 +277,7 @@ t_runtime_defaults() {
     got="$(sh "$BP" show 2>/dev/null)"
     printf '%s\n' "$got" | grep -qx 'lcd_colour_order=rgb' &&
     printf '%s\n' "$got" | grep -qx 'lcd_layout=status' &&
-    printf '%s\n' "$got" | grep -qx 'lcd_timeout=45' &&
+    printf '%s\n' "$got" | grep -qx 'lcd_timeout=60' &&
     printf '%s\n' "$got" | grep -qx 'lcd_tile1=traffic' &&
     printf '%s\n' "$got" | grep -qx 'lcd_tile4=cpu_temp' \
         && ok "mf601stc-v02 exposes its RGB/layout/tile runtime defaults" \
@@ -319,15 +319,17 @@ for path in sorted(glob.glob(os.path.join(root, 'msm89xx/boards/*.json'))):
     f = set(d['features'])
     if 'battery' in f and 'ap_ims' in f:
         bad.append('%s: battery board has ap_ims' % alias)
-    if 'battery' not in f and 'ap_ims' not in f:
-        bad.append('%s: batteryless board lacks ap_ims' % alias)
+    if alias == 'hmuf02v5' and 'ap_ims' not in f:
+        bad.append('hmuf02v5: missing ap_ims (no native IMS stack)')
+    if alias != 'hmuf02v5' and 'ap_ims' in f:
+        bad.append('%s: native-IMS board has ap_ims' % alias)
 print('\n'.join(bad))
 PY
 )"
     if [ -z "$out" ]; then
-        ok "ap_ims is set only on batteryless boards"
+        ok "ap_ims is limited to boards without native IMS (hmuf02v5)"
     else
-        bad "ap_ims is set only on batteryless boards" "$out"
+        bad "ap_ims is limited to boards without native IMS (hmuf02v5)" "$out"
     fi
 }
 

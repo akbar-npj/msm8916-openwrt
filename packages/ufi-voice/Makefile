@@ -15,7 +15,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=ufi-voice
 PKG_VERSION:=1.0
-PKG_RELEASE:=34
+PKG_RELEASE:=45
 PKG_LICENSE:=GPL-2.0-only
 
 include $(INCLUDE_DIR)/package.mk
@@ -39,6 +39,7 @@ define Package/ufi-voice/description
  in-call audio for the Asterisk phones. volte-setup: modem EFS items.
  ims-profile-setup / ims-profile-watch: create the "ims" WDS profile at every
  modem boot, AP boot and runtime restart alike.
+ lcd-reader: power-button SMS / missed-call reader on LCD boards.
 endef
 
 define Package/ufi-voice/conffiles
@@ -84,12 +85,14 @@ define Package/ufi-voice/install
 	$(INSTALL_BIN) ./files/imsdcm ./files/ufi-voiced ./files/voicectl \
 		./files/volte-setup ./files/ufi-voice-dial ./files/ufi-voice-apply \
 		./files/ufi-voice-status ./files/ims-profile-setup \
-		./files/ims-profile-watch ./files/ufi-voice-notify $(1)/usr/sbin/
+		./files/ims-profile-watch ./files/ufi-voice-notify \
+		./files/lcd-reader $(1)/usr/sbin/
 	$(INSTALL_BIN) ./files/imsdcm.init $(1)/etc/init.d/imsdcm
 	$(INSTALL_BIN) ./files/ims-profile.init $(1)/etc/init.d/ims-profile
 	$(INSTALL_BIN) ./files/ims-profile-watch.init $(1)/etc/init.d/ims-profile-watch
 	$(INSTALL_BIN) ./files/hfp-ag.init $(1)/etc/init.d/hfp-ag
 	$(INSTALL_BIN) ./files/ufi-voiced.init $(1)/etc/init.d/ufi-voiced
+	$(INSTALL_BIN) ./files/lcd-reader.init $(1)/etc/init.d/lcd-reader
 	$(INSTALL_DIR) $(1)/etc/rc.d
 	$(LN) ../init.d/imsdcm $(1)/etc/rc.d/S61imsdcm
 	$(LN) ../init.d/ims-profile $(1)/etc/rc.d/S94ims-profile
@@ -98,6 +101,7 @@ define Package/ufi-voice/install
 	# ufivoice.main.mode, so enabling them here is safe on every board.
 	$(LN) ../init.d/hfp-ag $(1)/etc/rc.d/S97hfp-ag
 	$(LN) ../init.d/ufi-voiced $(1)/etc/rc.d/S99ufi-voiced
+	$(LN) ../init.d/lcd-reader $(1)/etc/rc.d/S19lcd-reader
 	$(INSTALL_DIR) $(1)/etc/hotplug.d/wwan
 	$(INSTALL_BIN) ./files/hotplug.d/wwan/20-ims-profile \
 		$(1)/etc/hotplug.d/wwan/20-ims-profile

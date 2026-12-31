@@ -61,6 +61,15 @@ set_one() {
 				return 1
 			fi ;;
 		custom1|custom2) ;;
+		screen_timeout)
+			case "$val" in ''|*[!0-9]*) echo "bad value for $key" >&2; return 1 ;; esac
+			if [ "$val" -lt 5 ] || [ "$val" -gt 86400 ]; then
+				echo "screen_timeout out of range (want 5..86400 seconds)" >&2
+				return 1
+			fi
+			uci -q set "lcd-control.general.timeout=$val"
+			uci -q commit lcd-control
+			return 0 ;;
 		*) echo "unknown key: $key" >&2; return 1 ;;
 	esac
 
@@ -91,11 +100,14 @@ case "$cmd" in
 			esac
 			printf '%s\t%s\n' "$k" "$v"
 		done
+		st=$(uci -q get lcd-control.general.timeout 2>/dev/null || true)
+		[ -n "$st" ] || st=60
+		printf 'screen_timeout\t%s\n' "$st"
 		;;
 	--status)
 		echo "fb: $([ -c /dev/fb0 ] && echo present || echo absent)"
 		echo "daemon: $(pgrep -f '/usr/sbin/lcd-dashboardd' >/dev/null && echo running || echo stopped)"
-		for f in state view notify; do
+		for f in state view notify reader; do
 			echo "$f: $([ -f /var/run/lcd-dashboard/$f ] && echo present || echo absent)"
 		done
 		[ -f /var/run/lcd-dashboard/state ] && cat /var/run/lcd-dashboard/state || true
@@ -104,6 +116,7 @@ case "$cmd" in
 		[ $# -ge 1 ] || usage
 		for kv in "$@"; do set_one "$kv"; done
 		uci commit lcd-dashboard
+		[ -x /usr/sbin/lcd-control ] && /usr/sbin/lcd-control activity 2>/dev/null || true
 		printf '%s %s\n' "$(date +%s)" "$$" > "$SETTINGS"
 		/usr/sbin/lcd-dashboard-collect
 		printf '%s %s\n' "$(date +%s)" "$$" > "$VIEW_READY"
@@ -125,25 +138,16 @@ case "$cmd" in
 		board=$(cut -d, -f1 /tmp/sysinfo/board_name 2>/dev/null || true)
 		reset_order=bgr
 		reset_icons=classic
-		reset_layout=standard
-		reset_tile1=sim
+		reset_layout=status
+		reset_tile1=traffic
 		reset_tile2=wifi
-		reset_tile3=traffic
-		reset_tile4=battery
+		reset_tile3=battery
+		reset_tile4=cpu_temp
 		case "$board" in
 			jz08c-v50|mf800b-lcd|mf601stc-v02) reset_order=rgb ;;
 		esac
 		case "$board" in
 			mf800b-lcd) reset_icons=modern ;;
-		esac
-		case "$board" in
-			mf601stc-v02)
-				reset_layout=status
-				reset_tile1=traffic
-				reset_tile2=wifi
-				reset_tile3=battery
-				reset_tile4=cpu_temp
-				;;
 		esac
 		uci set lcd-dashboard.main.colour_order=$reset_order
 		uci set lcd-dashboard.main.icon_set=$reset_icons
@@ -155,7 +159,7 @@ case "$cmd" in
 		uci set lcd-dashboard.main.color_bottom_bg=#1e6fe0
 		uci set lcd-dashboard.main.color_bottom_fg=#ffffff
 		uci set lcd-dashboard.main.color_tile_on=#3fb34f
-		uci set lcd-dashboard.main.color_tile_off=#c62828
+		uci set lcd-dashboard.main.color_tile_off=#ff5252
 		uci set lcd-dashboard.main.color_tile_warn=#f9a825
 		uci set lcd-dashboard.main.color_popup_bg=#b71c1c
 		uci set lcd-dashboard.main.color_popup_fg=#ffffff
@@ -169,7 +173,12 @@ case "$cmd" in
 		uci set lcd-dashboard.main.bottom2=key
 		uci set lcd-dashboard.notification.enabled=1
 		uci set lcd-dashboard.notification.duration=6
+		reset_timeout=$(board-profile get lcd_timeout 2>/dev/null || true)
+		case "$reset_timeout" in ''|*[!0-9]*|0) reset_timeout=60 ;; esac
+		uci -q set lcd-control.general.timeout="$reset_timeout"
+		uci -q commit lcd-control
 		uci commit lcd-dashboard
+		[ -x /usr/sbin/lcd-control ] && /usr/sbin/lcd-control activity 2>/dev/null || true
 		printf '%s %s\n' "$(date +%s)" "$$" > "$SETTINGS"
 		/usr/sbin/lcd-dashboard-collect
 		printf '%s %s\n' "$(date +%s)" "$$" > "$VIEW_READY"

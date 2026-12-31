@@ -24,6 +24,8 @@
 #
 # This daemon never restarts the modem itself.
 
+# Only boards explicitly lacking native IMS (ap_ims) need the AP-side data
+# service watcher; native-IMS boards rely on the hotplug/init profile setup.
 board-profile has ap_ims 2>/dev/null || exit 0
 [ "$(uci -q get ufivoice.main.volte)" = "1" ] || exit 0
 

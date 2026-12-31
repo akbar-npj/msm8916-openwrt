@@ -8,9 +8,18 @@
 #
 # Behaviour (kept clear of the PMIC own ~10-15 s hard-reset, which
 # power-cycles the board regardless of software):
-#   * short press (under SHORT_MAX s on mf800b-lcd) -> toggle the LCD on boards
-#                                                       with backlight-lcd (no-op elsewhere)
-#   * two short presses        -> reboot      (within DBL_WINDOW ms)
+#   * short single tap         -> toggle the LCD on boards with backlight-lcd
+#                                 (no-op elsewhere); on boards with lcd-reader a
+#                                 single tap is delayed by DBL_WINDOW (300 ms) so a
+#                                 double tap can be recognized:
+#                                   dashboard: single = wake/toggle LCD,
+#                                              double = open INBOX menu
+#                                   reader:    single = next item/page,
+#                                              double = open/read/back
+#   * two short presses        -> reboot      (within DBL_WINDOW ms; disabled by
+#                                 default on LCD boards so it cannot eat reader presses;
+#                                 re-enable with lcd-control.general.double_press_reboot=1;
+#                                 the reboot path is only used on boards without lcd-reader)
 #   * hold >= LONG_HOLD s      -> power off (shutdown)
 #
 # mf800b-lcd only: pwrkey-monitor fires ACTION=long at LONG_HOLD while the key
@@ -24,16 +33,85 @@ LONG_HOLD=4
 # dedupe below (PRESS_ID, set by pwrkey-monitor) is the primary guard
 # against a duplicate handler run from a second evdev reader; this window
 # only arbitrates genuine second presses.
-DBL_WINDOW=400
+DBL_WINDOW=300
 STATE=/var/run/powerbtn.dbl
+TAP_PENDING=/var/run/powerbtn.tap
+TAP_GEN=/var/run/powerbtn.gen
+READER_FILE=/var/run/lcd-dashboard/reader
+READER_FIFO=/var/run/lcd-reader.fifo
+READER_PID=/var/run/lcd-reader.pid
 SEEN_ID=/var/run/powerbtn.seen_id
 
 MF800B_LCD=0
-# board_name/device-tree profile feature for held-dependent power actions.
-if command -v board-profile >/dev/null 2>&1 &&
-   board-profile has pwrkey_hold_actions 2>/dev/null; then
-    MF800B_LCD=1
-fi
+# Only mf800b-lcd uses held-dependent power actions; avoid running
+# board-profile on every press for the other boards.
+board_name=
+read board_name < /tmp/sysinfo/board_name 2>/dev/null
+case "$board_name" in
+    *mf800b-lcd*)
+        if command -v board-profile >/dev/null 2>&1 &&
+           board-profile has pwrkey_hold_actions 2>/dev/null; then
+            MF800B_LCD=1
+        fi
+        ;;
+esac
+
+# SMS / missed-call reader (installed by ufi-voice on LCD boards).
+reader_available() {
+    [ -x /usr/sbin/lcd-reader ] || return 1
+    lcd_enabled
+}
+
+reader_active() {
+    # Checking the state file directly avoids a Python start on every tap.
+    [ -f "$READER_FILE" ]
+}
+
+reader_daemon_alive() {
+    [ -p "$READER_FIFO" ] && [ -r "$READER_PID" ] || return 1
+    pid=
+    read pid < "$READER_PID" 2>/dev/null
+    [ -n "$pid" ] || return 1
+    kill -0 "$pid" 2>/dev/null || return 1
+    comm=
+    read comm < "/proc/$pid/comm" 2>/dev/null
+    [ "$comm" = "lcd-reader" ]
+}
+
+# Open the FIFO read-write so a dead/missing daemon can never block the power
+# button waiting for a reader; the daemon holds the read end while alive.
+reader_fifo_write() {
+    [ -p "$READER_FIFO" ] || return 1
+    { printf '%s\n' "$1" >&9; } 9<>"$READER_FIFO" 2>/dev/null
+}
+
+# Send commands to the resident lcd-reader daemon when it is alive; otherwise
+# fall back to the one-shot script so behaviour is identical without it.
+reader_send() {
+    if reader_daemon_alive && reader_fifo_write "$1"; then
+        return 0
+    fi
+    /usr/sbin/lcd-reader "$1"
+}
+
+lcd_enabled() {
+    [ -e /sys/class/backlight/backlight-lcd ] && return 0
+    command -v board-profile >/dev/null 2>&1 &&
+        board-profile has lcd 2>/dev/null
+}
+
+# Double-press reboot is opt-in on LCD boards: the same short presses are the
+# SMS/missed-call reader pager and an accidental double tap must not reboot.
+double_press_reboot_enabled() {
+    local v
+    v=$(uci -q get lcd-control.general.double_press_reboot 2>/dev/null)
+    case "$v" in
+        1|true|yes|on) return 0 ;;
+        0|false|no|off) return 1 ;;
+    esac
+    lcd_enabled && return 1
+    return 0
+}
 
 vbus_online() {
     for p in /sys/class/power_supply/*; do
@@ -118,7 +196,44 @@ fi
 [ -n "$PRESS_ID" ] && echo "$PRESS_ID" > "$SEEN_ID"
 
 if [ "$ACTION" = "released" ] && [ "$SEEN" -le "$SHORT_MAX" ] 2>/dev/null; then
-    if [ -f "$STATE" ]; then
+    if reader_available; then
+        rm -f "$STATE"
+        # Fast path: the resident reader daemon owns the 300 ms single/double
+        # tap arbiter, so no background sleep or shell state is needed.
+        if reader_daemon_alive && reader_fifo_write tap; then
+            exit 0
+        fi
+        if [ -f "$TAP_PENDING" ]; then
+            last=$(cat "$TAP_PENDING" 2>/dev/null)
+            if [ -n "$last" ] && [ $((now_ms - last)) -le "$DBL_WINDOW" ] 2>/dev/null; then
+                rm -f "$TAP_PENDING"
+                gen=$(($(cat "$TAP_GEN" 2>/dev/null || echo 0) + 1))
+                echo "$gen" > "$TAP_GEN"
+                reader_send double
+                exit 0
+            fi
+        fi
+        gen=$(($(cat "$TAP_GEN" 2>/dev/null || echo 0) + 1))
+        echo "$gen" > "$TAP_GEN"
+        echo "$now_ms" > "$TAP_PENDING"
+        (
+            if command -v usleep >/dev/null 2>&1; then
+                usleep 400000
+            else
+                sleep 0.4 2>/dev/null || sleep 1
+            fi
+            [ "$(cat "$TAP_PENDING" 2>/dev/null)" = "$now_ms" ] || exit 0
+            [ "$(cat "$TAP_GEN" 2>/dev/null)" = "$gen" ] || exit 0
+            rm -f "$TAP_PENDING"
+            if reader_active; then
+                reader_send single
+            else
+                [ -x /usr/sbin/lcd-control ] && /usr/sbin/lcd-control toggle
+            fi
+        ) >/dev/null 2>&1 &
+        exit 0
+    fi
+    if double_press_reboot_enabled && [ -f "$STATE" ]; then
         last=$(cat "$STATE" 2>/dev/null)
         if [ -n "$last" ] && [ $((now_ms - last)) -le "$DBL_WINDOW" ] 2>/dev/null; then
             rm -f "$STATE"

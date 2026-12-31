@@ -246,6 +246,59 @@ def test_layout_setting(harness):
     print("ok layout-setting")
 
 
+def test_screen_timeout_setting(harness):
+    harness.ctl_set("screen_timeout=90")
+    assert harness.uci_get("lcd-control.general.timeout") == "90"
+    result = subprocess.run(["sh", str(harness.ctl), "--show"],
+                            env=harness.env, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, timeout=30)
+    assert result.returncode == 0
+    assert b"screen_timeout\t90" in result.stdout, result.stdout
+    for bad in ("screen_timeout=0", "screen_timeout=4",
+                "screen_timeout=86401", "screen_timeout=abc"):
+        result = subprocess.run(["sh", str(harness.ctl), "--set", bad],
+                                env=harness.env, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, timeout=30)
+        assert result.returncode != 0, (bad, result.stdout)
+    assert harness.uci_get("lcd-control.general.timeout") == "90"
+    print("ok screen-timeout")
+
+
+def test_collector_lte_dbm(harness):
+    qmicli = harness.bin / "qmicli"
+    fake = (
+        "#!/bin/sh\n"
+        "cat <<'EOF'\n"
+        "[/dev/wwan0qmi0] Successfully got signal strength\n"
+        "Current:\n"
+        "\tNetwork 'lte': '-76 dBm'\n"
+        "RSSI:\n"
+        "\tNetwork 'lte': '-76 dBm'\n"
+        "RSRP:\n"
+        "\tNetwork 'lte': '-104 dBm'\n"
+        "EOF\n"
+    )
+    executable(qmicli, fake)
+    result = subprocess.run([str(harness.collector)], env=harness.env,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            timeout=30)
+    assert result.returncode == 0, result.stdout
+    state = dict(line.split("=", 1) for line in
+                 (harness.run / "state").read_text().splitlines() if "=" in line)
+    assert state.get("lte_dbm") == "-104", state
+    # -128 dBm is the QMI no-service sentinel and must be suppressed.
+    executable(qmicli, "#!/bin/sh\nprintf \"RSRP:\\n\\tNetwork 'lte': '-128 dBm'\\n\"\n")
+    result = subprocess.run([str(harness.collector)], env=harness.env,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            timeout=30)
+    assert result.returncode == 0, result.stdout
+    state = dict(line.split("=", 1) for line in
+                 (harness.run / "state").read_text().splitlines() if "=" in line)
+    assert state.get("lte_dbm", "") == "", state
+    executable(qmicli, "#!/bin/sh\nexit 1\n")
+    print("ok collector-lte-dbm")
+
+
 def test_rotation_booleans(harness):
     for key, other in (("tile_rotate", "bottom_rotate"),
                        ("bottom_rotate", "tile_rotate")):
@@ -284,7 +337,7 @@ def test_collector_sources(harness):
         assert state.get("call_active") == call, state
         assert state.get("operator") == operator, state
         assert state.get("speed", "").isdigit(), state
-        assert "missed_calls" not in state, state
+        assert state.get("missed_calls") == "0", state
     print("ok collector-sources")
 
 
@@ -305,6 +358,35 @@ if [ "$1" = "-brief" ] && [ "$2" = "link" ]; then
 fi
 exit 1
 '''
+
+
+def test_collector_missed_calls(harness):
+    missed = harness.tmp / "missed-calls"
+    missed.write_text("1700000000\t31/12 01:00\t+910000000001\n"
+                      "1700000001\t31/12 01:01\t+910000000002\n")
+    env = dict(harness.env, UFIVOICE_MISSED_FILE=str(missed))
+    (harness.run / "notify").unlink(missing_ok=True)
+    result = subprocess.run([str(harness.collector)], env=env,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            timeout=30)
+    assert result.returncode == 0, result.stdout
+    state = {}
+    for line in (harness.run / "state").read_text().splitlines():
+        if "=" in line:
+            key, value = line.split("=", 1)
+            state[key] = value
+    assert state.get("missed_calls") == "2", state
+    notify = harness.run / "notify"
+    if notify.exists():
+        notify.unlink()
+    missed.write_text("1700000002\t31/12 01:02\t+910000000003\n" +
+                      missed.read_text())
+    result = subprocess.run([str(harness.collector)], env=env,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            timeout=30)
+    assert result.returncode == 0, result.stdout
+    assert notify.exists() and "Missed call" in notify.read_text(), notify
+    print("ok collector-missed-calls")
 
 
 def test_collector_vpn(harness):
@@ -840,8 +922,11 @@ def main():
         harness = Harness(tmp / "ctl")
         test_long_page_list(harness)
         test_layout_setting(harness)
+        test_screen_timeout_setting(harness)
         test_rotation_booleans(harness)
         test_collector_sources(harness)
+        test_collector_lte_dbm(harness)
+        test_collector_missed_calls(harness)
         test_collector_vpn(harness)
         test_daemon_cadence(tmp)
         test_daemon_live_refresh(tmp)

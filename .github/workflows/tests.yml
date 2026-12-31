@@ -100,6 +100,9 @@ jobs:
           sudo apt-get install -y -qq bubblewrap
           bash tests/lcd-render/run.sh
 
+      - name: lcd-reader
+        run: bash tests/lcd-reader/run.sh
+
       - name: feed-packages
         run: bash tests/feed-packages/run.sh --self-check
 

@@ -4,7 +4,7 @@
 #
 #   volte-setup status            show the IMS items and the IMS state
 #   volte-setup apply [--restart] write the missing items, sync the EFS
-#   volte-setup native [--restart] clear AP hybrid mode for battery/native IMS
+#   volte-setup native [--restart] clear AP hybrid mode for native-IMS boards
 #
 # apply writes only what differs:
 #   /nv/item_files/ims/IMS_enable                 01
@@ -54,7 +54,7 @@ status() {
 
 apply() {
 	board-profile has ap_ims 2>/dev/null || {
-		echo "volte-setup apply: AP-side IMS is only for boards without a native IMS stack (ap_ims); battery boards use the modem's own IMS stack" >&2
+		echo "volte-setup apply: AP-side IMS is only for boards without a native IMS stack (ap_ims); native-IMS boards use the modem's own IMS stack" >&2
 		return 1
 	}
 	changed=0
@@ -85,8 +85,9 @@ apply() {
 	fi
 }
 
-# Battery boards use the modem's native IMS stack and must not stay in hybrid
-# mode (ims_hybrid_enable=1), where the modem waits forever for an AP-side PDN.
+# Native-IMS boards (battery or batteryless) use the modem's own IMS stack and
+# must not stay in hybrid mode (ims_hybrid_enable=1), where the modem waits
+# forever for an AP-side PDN.
 # This only clears a leftover hybrid bit; factory/default native mode is left
 # untouched.
 native() {

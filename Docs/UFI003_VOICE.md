@@ -12,11 +12,12 @@ The UFI003 image carries a call stack built on the modem's own IMS client:
 | `ufi-voiced` | Call manager: modem calls (ModemManager) to the headset and/or Asterisk |
 | `ufi-voice-asterisk` | Asterisk with PJSIP phones 100-110 (default password `1234567890`) and AudioSocket to `ufi-voiced` |
 
-Configuration: `/etc/config/ufivoice` (comments in the file). The UFI003 is a
-batteryless `ap_ims` board: the AP-side IMS data service is off by default
-(`ufivoice.main.volte=0`). Enable it (`ufivoice.main.volte=1`) if this unit
-needs VoLTE/hybrid IMS. Battery boards use their modem's native IMS stack and
-never run the AP-side stack.
+Configuration: `/etc/config/ufivoice` (comments in the file). UFI003 is not
+an `ap_ims` board: it uses the modem's native IMS stack, so the AP-side IMS
+data service (`imsdcm`) and its watcher stay off. The AP-side service is
+gated to explicit `ap_ims` hardware (currently `hmuf02v5`) with
+`ufivoice.main.volte=1`; the `imsdcm`/EFS recipe below documents that AP-side
+implementation and is not active on UFI003 by default.
 
 ## Modem configuration (EFS)
 

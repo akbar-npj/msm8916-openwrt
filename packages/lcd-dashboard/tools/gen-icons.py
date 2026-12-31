@@ -83,6 +83,19 @@ def finish_bits(name, w, h, bits):
     MASKS.append((name, w, h, rowbytes, bytes(bits)))
 
 
+def finish_alpha(name, rows):
+    """Pack an explicit 4-bit alpha matrix (rows of 0..15)."""
+    h = len(rows)
+    w = len(rows[0])
+    data = bytearray()
+    for row in rows:
+        for x in range(0, w, 2):
+            hi = max(0, min(15, row[x]))
+            lo = max(0, min(15, row[x + 1])) if x + 1 < w else 0
+            data.append((hi << 4) | lo)
+    MASKS.append((name, w, h, (w + 1) // 2, bytes(data)))
+
+
 def polygon_bits(w, h, pts):
     """Rasterise a polygon directly at native pixel centres with SxS coverage.
 
@@ -155,11 +168,13 @@ def build_masks():
     finish("icon_slash", w, h, im)
 
     # ---- Wi-Fi arcs (classic) --------------------------------------------
-    w, h = 16, 16
+    # 24x22 with three clearly separated arcs plus a dot, so all three bars
+    # read distinctly at 128x128 instead of merging into two.
+    w, h = 24, 22
     im = new(w, h)
-    for r in (3.2, 7.4, 11.6):
-        arc(im, 8, 13.2, r, r, 225, 315, width=1.5)
-    ellipse(im, 8, 13.2, 1.5, 1.5)
+    for r in (5.2, 9.4, 13.6):
+        arc(im, 12, 19.2, r, r, 225, 315, width=1.8)
+    ellipse(im, 12, 19.2, 1.5, 1.5)
     finish("icon_wifi", w, h, im)
 
     # ---- Wi-Fi router + phone (modern), three face states ----------------
@@ -167,12 +182,12 @@ def build_masks():
         w, h = 23, 15
         im = new(w, h)
         # Monitor/router outline and stand.
-        box(im, 0.8, 0.8, 13.2, 10.8, radius=1.6, width=1.2)
+        box(im, 0.8, 0.8, 13.2, 10.8, radius=1.6, width=1.5)
         box(im, 5.8, 10.6, 8.2, 12.6, radius=0.4)
         box(im, 2.5, 12.6, 11.5, 14.2, radius=0.8)
         # Face.
-        ellipse(im, 5.0, 4.3, 0.8, 0.8)
-        ellipse(im, 9.0, 4.3, 0.8, 0.8)
+        ellipse(im, 5.0, 4.3, 1.0, 1.0)
+        ellipse(im, 9.0, 4.3, 1.0, 1.0)
         if state == "connected":
             arc(im, 7.0, 6.0, 2.4, 2.2, 20, 160, width=1.0)
         elif state == "error":
@@ -180,7 +195,7 @@ def build_masks():
         else:
             line(im, [(4.7, 6.8), (9.3, 6.8)], width=1.0)
         # Phone to the right.
-        box(im, 15.0, 2.0, 22.0, 13.2, radius=1.5, width=1.0)
+        box(im, 15.0, 2.0, 22.0, 13.2, radius=1.5, width=1.3)
         line(im, [(17.5, 3.6), (19.5, 3.6)], width=0.7)
         ellipse(im, 18.5, 11.4, 0.55, 0.55)
         if state == "error":
@@ -208,23 +223,23 @@ def build_masks():
         arrow(up, False)
         arrow(up, True)
 
-    # ---- battery outline + fill levels -----------------------------------
-    w, h = 15, 16
-    for fill in range(11):
-        im = new(w, h)
-        # Body outline and terminal.
-        box(im, 1, 4, 13, 16, radius=2.0, width=1.25)
-        box(im, 13, 8, 15, 12, radius=1.0)
-        if fill:
-            # Fill 10 rows inside the body from the bottom.
-            box(im, 2.2, 15 - fill, 11.8, 15, radius=0.6)
-        finish(f"icon_battery_{fill}", w, h, im)
-
-    # ---- charging bolt ---------------------------------------------------
-    # Crisp 9x12 bolt, drawn at native-pixel subpixel coverage like the arrows.
-    bolt = [(5.0, 0.0), (9.0, 6.0), (5.8, 6.0), (4.0, 12.0),
-            (3.2, 6.0), (0.0, 6.0)]
-    finish_bits("icon_bolt", 9, 12, polygon_bits(9, 12, bolt))
+    # ---- charging lightning bolt -----------------------------------------
+    # 9x12 zig-zag lightning bolt (traced from DejaVu Sans U+26A1).
+    # The old 9x12 polygon was a symmetric diamond that read as an arrow.
+    finish_alpha("icon_bolt", [
+        [0, 0, 0, 0, 0, 0, 0, 4, 6],
+        [0, 0, 0, 0, 0, 0, 8, 7, 0],
+        [0, 0, 0, 0, 3, 12, 6, 0, 0],
+        [0, 0, 0, 7, 14, 4, 0, 0, 0],
+        [0, 3, 12, 15, 2, 0, 0, 0, 0],
+        [0, 8, 13, 14, 12, 9, 5, 2, 0],
+        [0, 0, 0, 2, 4, 14, 15, 8, 0],
+        [0, 0, 0, 0, 5, 13, 6, 0, 0],
+        [0, 0, 0, 7, 13, 3, 0, 0, 0],
+        [0, 0, 8, 9, 0, 0, 0, 0, 0],
+        [0, 7, 5, 0, 0, 0, 0, 0, 0],
+        [5, 2, 0, 0, 0, 0, 0, 0, 0],
+    ])
 
     # ---- classic padlock -------------------------------------------------
     w, h = 14, 19

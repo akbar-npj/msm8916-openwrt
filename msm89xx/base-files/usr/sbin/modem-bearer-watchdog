@@ -34,7 +34,7 @@ Configuration (uci, section.option = default):
   modem-watchdog.general.cell_poll_secs         15
   modem-watchdog.keepalive.enabled              1
   modem-watchdog.keepalive.interval             10
-  modem-watchdog.keepalive.target               1.1.1.1
+  modem-watchdog.keepalive.target               openwrt.org (hostname for nslookup, not IP)
   modem-watchdog.recovery.bearer_down_recover_secs  30
   modem-watchdog.recovery.zombie_nudge_secs     60
   modem-watchdog.recovery.voice_alive           0
@@ -501,7 +501,7 @@ verify_rx_connectivity() {
 
     for attempt in 1 2 3; do
         rx_pre=$(if_rx)
-        nslookup "${KEEPALIVE_TARGET:-openwrt.org}" "$dns_server" >/dev/null 2>&1 || true
+        timeout 4 nslookup "${KEEPALIVE_TARGET:-openwrt.org}" "$dns_server" >/dev/null 2>&1 || true
         rx_post=$(if_rx)
         if [ "$rx_post" -gt "$rx_pre" ]; then
             [ "$attempt" -gt 1 ] && logger -t modem-stall-watchdog \
@@ -832,7 +832,8 @@ while true; do
     COOLDOWN_SECS=$(uci -q get modem-watchdog.general.cooldown_seconds || echo 60)
     KEEPALIVE_ENABLED=$(uci -q get modem-watchdog.keepalive.enabled || echo 1)
     KEEPALIVE_INTERVAL=$(uci -q get modem-watchdog.keepalive.interval || echo 10)
-    KEEPALIVE_TARGET=$(uci -q get modem-watchdog.keepalive.target || echo "1.1.1.1")
+    # BOARDS: all - keepalive.target is passed to nslookup, so fallback must be a hostname.
+    KEEPALIVE_TARGET=$(uci -q get modem-watchdog.keepalive.target || echo "openwrt.org")
     BEARER_DOWN_RECOVER_SECS=$(uci -q get modem-watchdog.recovery.bearer_down_recover_secs || echo 30)
     ZOMBIE_NUDGE_SECS=$(uci -q get modem-watchdog.recovery.zombie_nudge_secs || echo 60)
     CARRIER_V4_RECOVER_SECS=$(uci -q get modem-watchdog.recovery.carrier_v4_recover_secs || echo 120)
@@ -1137,7 +1138,7 @@ while true; do
                 DNS_SERVER=$(ubus call network.interface.modem status 2>/dev/null | jsonfilter -e '@["dns-server"][0]' 2>/dev/null)
                 [ -z "$DNS_SERVER" ] && DNS_SERVER="8.8.8.8"
                 RX_PRE=$(if_rx)
-                nslookup "${KEEPALIVE_TARGET:-openwrt.org}" "$DNS_SERVER" >/dev/null 2>&1 || true
+                timeout 4 nslookup "${KEEPALIVE_TARGET:-openwrt.org}" "$DNS_SERVER" >/dev/null 2>&1 || true
                 RX_POST=$(if_rx)
                 if [ $((NOW - LAST_KEEPALIVE_LOG)) -ge 60 ]; then
                     LAST_KEEPALIVE_LOG="$NOW"

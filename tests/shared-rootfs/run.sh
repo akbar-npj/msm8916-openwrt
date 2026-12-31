@@ -68,8 +68,8 @@ for f in imsdcm.init ims-profile-watch.init 90-ufi-voice-services \
         contains 'board-profile has ap_ims' "$ROOT/packages/ufi-voice/files/$f"
 done
 for f in ims-profile.init ims-profile-setup hotplug.d/wwan/20-ims-profile; do
-    check "native-IMS WDS profile gate present in $f" \
-        contains 'board-profile has battery' "$ROOT/packages/ufi-voice/files/$f"
+    check "native-IMS WDS profile does not depend on battery in $f" \
+        not_contains 'board-profile has battery' "$ROOT/packages/ufi-voice/files/$f"
 done
 check "ims-profile init does not block rcS waiting for the modem" \
     contains '( /usr/sbin/ims-profile-setup ) </dev/null >/dev/null 2>&1 &' \
@@ -91,8 +91,12 @@ check "ufi-voice-apply gates AP IMS on ap_ims" \
     contains 'board-profile has ap_ims' "$ROOT/packages/ufi-voice/files/ufi-voice-apply"
 check "battery boards do not get ap_ims" \
     not_contains '"ap_ims"' "$ROOT/msm89xx/boards/mifib-v12.json"
-check "batteryless boards get ap_ims" \
+check "hmuf02v5 (no native IMS) gets ap_ims" \
     contains '"ap_ims"' "$ROOT/msm89xx/boards/hmuf02v5.json"
+for b in jz0145 uf02 uf896 ufi001b ufi003 uz801; do
+    check "$b native-IMS board does not get ap_ims" \
+        not_contains '"ap_ims"' "$ROOT/msm89xx/boards/$b.json"
+done
 check "MF601 has no board-specific wcn36xx workaround package" \
     not_contains 'wcn36xx-mf601' "$ROOT/msm89xx/boards/mf601stc-v02.json"
 check "runtime profile database has no wcn36xx-mf601 entry" \

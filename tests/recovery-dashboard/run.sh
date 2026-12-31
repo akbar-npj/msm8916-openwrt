@@ -114,10 +114,10 @@ done
 LCD_CONTROL="$ROOT/msm89xx/base-files/usr/sbin/lcd-control"
 if grep -Fq 'board-profile get lcd_timeout' "$LCD_CONTROL" &&
    grep -Fq 'default_timeout' "$LCD_CONTROL" &&
-   grep -Fq '"lcd_timeout": "45"' "$ROOT/msm89xx/boards/mf601stc-v02.json"; then
-    ok "lcd-control gets 45 s for mf601stc-v02 from the board profile"
+   grep -Fq '"lcd_timeout": "60"' "$ROOT/msm89xx/boards/mf601stc-v02.json"; then
+    ok "lcd-control gets 60 s for mf601stc-v02 from the board profile"
 else
-    bad "lcd-control has no 45 s recovery fallback"
+    bad "lcd-control has no 60 s recovery fallback"
 fi
 if grep -Fq 'lcd-dashboardd' "$ROOT/msm89xx/recovery/irfs/usr/sbin/lcd-dashboardd" &&
    grep -Fq '!= 0' "$ROOT/msm89xx/recovery/irfs/usr/sbin/lcd-dashboardd"; then

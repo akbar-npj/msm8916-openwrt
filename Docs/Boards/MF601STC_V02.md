@@ -1323,13 +1323,49 @@ kernel command line.
 - **Data/traffic icon:** redrawn as crisp 11x16 masks with solid 3px idle /
   5px active shafts; both arrows and the speed/DATA label now use full-bright
   `tile_on` green like the other tiles, with activity shown by arrow weight.
-- **Battery charging:** the charging bolt is drawn in both classic and modern
-  icon sets (new 9x12 crisp cutout mask). The collector marks `charging=1`
-  when the BMS reports Charging/Full **or** a USB power supply is online, so
-  the cable/hold state at the 85 % charge limit is visible.
+- **Battery:** enlarged to a 24x20 cell with a 2px terminal.  While
+  discharging the empty part is white and the charge fill is green, drawn from
+  the bottom in proportion to the percentage (5 % is one green row, 95 % is
+  nineteen green rows).  Charging overlays a yellow `tile_warn` 9x12 lightning
+  bolt (not an arrow) with a `mid_bg` halo, so it stays readable over both the
+  white empty area and the green fill.  The percentage label stays red below
+  20 % as the low-battery warning.  The collector marks `charging=1` when the
+  BMS reports Charging/Full **or** a USB power supply is online, so the
+  cable/hold state at the 85 % charge limit is visible.
 - **Wi-Fi:** the AP icon is green whenever the AP is healthy, even with zero
   clients; the client-count label (`W0` classic, `0` modern) is red at zero
-  clients (and red on an AP error).
+  clients (and red on an AP error).  Classic Wi-Fi is a 24x22 icon with three
+  clearly separated arcs plus a dot (the old layout merged into two arcs), and
+  the modern router/phone outlines are heavier so it matches the other tiles.
+- **Top-bar alerts:** in `layout=status` the bottom strip already shows the
+  SMS counter, so the top-right SMS alert plate is suppressed (the CALL fallback
+  and live-call plate still work when the call source is hidden).
+- **Typography/red:** tile labels (below DATA/WIFI/BATTERY/TEMP and the other
+  middle-band tiles) use a new 11 px Noto Sans Bold face (scale 3) and sit 1 px
+  higher; the red `tile_off` default moved from dark `#c62828` to brighter
+  `#ff5252`, with a one-shot migration for existing configs.
+- **LTE signal dBm:** the top bar shows LTE RSRP in dBm under the signal bars
+  on a dark plate: green >= -90 dBm, yellow >= -105 dBm, red below; hidden
+  when no live RSRP is available.  Parsed from the same `qmicli` strength
+  response as the signal bars (no extra QMI transaction).
+- **Screen timeout:** default is 60 s on MF601 (was 45 s) and configurable
+  from LuCI LCD Dashboard (`screen_timeout`, 5–86400 s) or
+  `lcd-control.general.timeout`.  The timeout also closes an open SMS/call
+  reader without repainting and blanks the panel; an old 45 s default is
+  migrated once, custom values kept.
+- **Reader text:** INBOX menu, SMS/CALL lists, message pages, headers and both
+  footer hint lines use the larger 11 px Noto Sans Bold tile face; long
+  headers keep the full sender/number and shorten the date to DD/MM first.
+- **Reader navigation:** dashboard double tap opens the INBOX menu; single
+  tap moves/scrolls, double tap opens/selects/back; two-line footer always
+  explains single/double action in context; 3 s hold toggle removed.
+- **Shared finalized defaults:** the packaged config and `lcd-dashboard-ctl
+  --reset` now default every LCD board to `layout=status` and the second row
+  `traffic / wifi / battery / cpu_temp`; `95-lcd-dashboard` migrates only the
+  old shipped `standard` + `sim/wifi/traffic/battery` defaults via
+  `layout_defaults=status` / `tile_defaults=final-v1`, preserving custom
+  choices.  Hardware-specific colour order, icon set and backlight settings
+  remain in the board profiles.
 - **VPN:** three states are tracked: `off` (blue), connected `on` (green), and
   enabled-but-disconnected `down` (red). The collector detects
   `wg/awg/tun/tap/ovpn/ipsec/tailscale/zt` interfaces (fixed the interface

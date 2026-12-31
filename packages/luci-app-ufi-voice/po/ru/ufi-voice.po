@@ -65,8 +65,8 @@ msgstr "Служба"
 msgid "Run the IMS data service"
 msgstr "Запускать службу данных IMS"
 
-msgid "Runs the AP-side IMS data service for boards without a native IMS stack (batteryless dongles). Off by default; enable it only if this board needs the AP to provide the IMS PDN."
-msgstr "Запускает службу данных IMS на стороне AP для плат без встроенного в модем стека IMS (USB-донглы без батареи). По умолчанию выключено; включайте только если этой плате нужно, чтобы AP предоставляла PDN IMS."
+msgid "Runs the AP-side IMS data service for boards without a native IMS stack (ap_ims boards). Off by default; enable it only if this board needs the AP to provide the IMS PDN."
+msgstr "Запускает службу данных IMS на стороне AP для плат без встроенного в модем стека IMS (платы ap_ims). По умолчанию выключено; включайте только если этой плате нужно, чтобы AP предоставляла PDN IMS."
 
 msgid "Where calls go"
 msgstr "Маршрутизация вызовов"
