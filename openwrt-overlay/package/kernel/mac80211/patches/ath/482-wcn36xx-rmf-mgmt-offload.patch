@@ -1,0 +1,104 @@
+--- a/drivers/net/wireless/ath/wcn36xx/main.c
++++ b/drivers/net/wireless/ath/wcn36xx/main.c
+@@ -648,6 +648,13 @@
+ 			 key_conf->key,
+ 			 key_conf->keylen);
+ 
++	/* PMF/802.11w: remember that this BSS negotiates robust management. */
++	if (key_conf->cipher == WLAN_CIPHER_SUITE_AES_CMAC ||
++	    key_conf->cipher == WLAN_CIPHER_SUITE_BIP_CMAC_256 ||
++	    key_conf->cipher == WLAN_CIPHER_SUITE_BIP_GMAC_128 ||
++	    key_conf->cipher == WLAN_CIPHER_SUITE_BIP_GMAC_256)
++		vif_priv->rmf = true;
++
+ 	/*
+ 	 * AP-mode group key (GTK).
+ 	 *
+@@ -694,8 +701,6 @@
+ 
+ 	switch (cmd) {
+ 	case SET_KEY:
+-		if (key_conf->cipher == WLAN_CIPHER_SUITE_CCMP)
+-			key_conf->flags |= IEEE80211_KEY_FLAG_SW_MGMT_TX;
+ 		if (WCN36XX_HAL_ED_TKIP == vif_priv->encrypt_type) {
+ 			/*
+ 			 * Supplicant is sending key in the wrong order:
+--- a/drivers/net/wireless/ath/wcn36xx/smd.c
++++ b/drivers/net/wireless/ath/wcn36xx/smd.c
+@@ -433,7 +433,9 @@
+ 	sta_params->short_preamble_supported = true;
+ 
+ 	sta_params->rifs_mode = 0;
+-	sta_params->rmf = 0;
++	sta_params->rmf = sta ? (sta->mfp ? 1 : 0) :
++				 (vif_priv->rmf ||
++				  vif->type == NL80211_IFTYPE_AP);
+ 	sta_params->action = 0;
+ 	sta_params->uapsd = 0;
+ 	sta_params->mimo_ps = WCN36XX_HAL_HT_MIMO_PS_STATIC;
+@@ -1723,7 +1725,8 @@
+ 	memcpy(bss->ssid.ssid, vif_priv->ssid.ssid, vif_priv->ssid.length);
+ 
+ 	bss->obss_prot_enabled = 0;
+-	bss->rmf = 0;
++	bss->rmf = (vif_priv->rmf || vif->type == NL80211_IFTYPE_AP ||
++		    (sta && sta->mfp)) ? 1 : 0;
+ 	bss->max_probe_resp_retry_limit = 0;
+ 	bss->hidden_ssid = vif->bss_conf.hidden_ssid;
+ 	bss->proxy_probe_resp = 0;
+--- a/drivers/net/wireless/ath/wcn36xx/txrx.c
++++ b/drivers/net/wireless/ath/wcn36xx/txrx.c
+@@ -358,8 +358,7 @@
+ 	status.antenna = 1;
+ 	status.flag = 0;
+ 	status.rx_flags = 0;
+-	if (!bd->dpu_ne && !ieee80211_is_mgmt(hdr->frame_control) &&
+-	    ieee80211_has_protected(hdr->frame_control))
++	if (!bd->dpu_ne && ieee80211_has_protected(hdr->frame_control))
+ 		status.flag |= RX_FLAG_IV_STRIPPED |
+ 			       RX_FLAG_MMIC_STRIPPED |
+ 			       RX_FLAG_DECRYPTED;
+@@ -641,6 +640,33 @@
+ 	bd->dpu_desc_idx = __vif_priv->self_dpu_desc_index;
+ 	bd->dpu_ne = 1;
+ 
++	/*
++	 * 802.11w robust management frames (action/deauth/disassoc) to an
++	 * MFP peer need the peer STA/PTK DPU entry and the RMF bit.  When
++	 * the Protected bit is set, let the DPU encrypt with the peer PTK;
++	 * otherwise leave dpu_ne set so it goes out in the clear.
++	 */
++	if (!bcast && ieee80211_is_mgmt(hdr->frame_control) &&
++	    (ieee80211_is_action(hdr->frame_control) ||
++	     ieee80211_is_deauth(hdr->frame_control) ||
++	     ieee80211_is_disassoc(hdr->frame_control))) {
++		struct ieee80211_sta *peer;
++
++		rcu_read_lock();
++		peer = ieee80211_find_sta_by_ifaddr(wcn->hw, hdr->addr1,
++						    hdr->addr2);
++		if (peer && peer->mfp) {
++			struct wcn36xx_sta *peer_priv = wcn36xx_sta_to_priv(peer);
++
++			bd->sta_index = peer_priv->sta_index;
++			bd->dpu_desc_idx = peer_priv->dpu_desc_index;
++			bd->dpu_sign = peer_priv->ucast_dpu_sign;
++			bd->rmf = 1;
++			bd->dpu_ne = !ieee80211_has_protected(hdr->frame_control);
++		}
++		rcu_read_unlock();
++	}
++
+ 	/* default rate for unicast */
+ 	if (ieee80211_is_mgmt(hdr->frame_control))
+ 		bd->bd_rate = (WCN36XX_BAND(wcn) == NL80211_BAND_5GHZ) ?
+--- a/drivers/net/wireless/ath/wcn36xx/wcn36xx.h
++++ b/drivers/net/wireless/ath/wcn36xx/wcn36xx.h
+@@ -132,6 +132,7 @@
+ 	enum ani_ed_type encrypt_type;
+ 	bool is_joining;
+ 	bool sta_assoc;
++	bool rmf;
+ 	struct wcn36xx_hal_mac_ssid ssid;
+ 	enum wcn36xx_hal_bss_type bss_type;
+ 

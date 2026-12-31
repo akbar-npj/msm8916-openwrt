@@ -70,10 +70,3 @@ msgstr "Доступно обновление 1 пакета."
 
 msgid "%d package updates are available."
 msgstr "Доступно обновлений пакетов: %d."
-
-
-msgid "WPA3/PMF reduces Wi-Fi speed by about 5x"
-msgstr "WPA3/PMF снижает скорость Wi-Fi примерно в 5 раз"
-
-msgid "The WCN3620 firmware cannot send AP Action frames with PMF enabled, so Block Ack never forms and downlink drops from ~32 Mbit/s to ~6 Mbit/s. Use WPA2-PSK (encryption psk2, ieee80211w 0) for full speed; WPA3 remains available if you need it. See Docs/WiFi/WPA3_PMF_AND_AGGREGATION.md."
-msgstr "Прошивка WCN3620 не может отправлять кадры AP Action при включённом PMF, из-за чего не формируется Block Ack и скорость загрузки падает с ~32 Мбит/с до ~6 Мбит/с. Используйте WPA2-PSK (encryption psk2, ieee80211w 0) для полной скорости; WPA3 остаётся доступным при необходимости. См. Docs/WiFi/WPA3_PMF_AND_AGGREGATION.md."
