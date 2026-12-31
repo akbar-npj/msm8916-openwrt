@@ -159,6 +159,8 @@ jobs:
 
       - name: board-profiles
         run: bash tests/board-profiles/run.sh --self-check
+      - name: wifi-2g-ht20
+        run: bash tests/wifi-2g-ht20/run.sh
       - name: shared-rootfs
         run: bash tests/shared-rootfs/run.sh
 
