@@ -742,6 +742,7 @@ setup_mcfg() {
     export LISTFILE="$TMP/pdc" NVDIR="$TMP/nv"
     export MCFG_DIR="$TMP/mcfg" MCFG_ATTEMPTS="$TMP/attempts" MCFG_OWNED="$TMP/owned"
     export MCFG_UPLOADED="$TMP/uploaded"
+    export MODEM_ONLINE_BIN="$TMP/bin/uf896-modem-online"
     mkdir -p "$NVDIR" "$MCFG_DIR/mcfg_sw/generic/china/cu/csfb/ss/commerci"
     echo 05 > "$NVDIR/val"
     : > "$LISTFILE"
@@ -1342,7 +1343,7 @@ EOF
 # volte-setup must write the IMS EFS items when ufi-voice is enabled.
 t_mcfg_generic_row_activates_official_and_voice() {
     setup_mcfg
-    printf 'ufi003,mb-v02\n' > "$BOARD_NAME_FILE"
+    printf 'hmuf02v5,250605v0s\n' > "$BOARD_NAME_FILE"
     mkdir -p "$MCFG_DIR/mcfg_sw/generic/common/row/gen_3gpp"
     dd if=/dev/zero of="$MCFG_DIR/mcfg_sw/generic/common/row/gen_3gpp/mcfg_sw.mbn" \
         bs=24772 count=1 2>/dev/null
@@ -1368,7 +1369,7 @@ EOF
 
 t_mcfg_generic_row_official_active_runs_voice() {
     setup_mcfg
-    printf 'ufi003,mb-v02\n' > "$BOARD_NAME_FILE"
+    printf 'hmuf02v5,250605v0s\n' > "$BOARD_NAME_FILE"
     mkdir -p "$MCFG_DIR/mcfg_sw/generic/common/row/gen_3gpp"
     dd if=/dev/zero of="$MCFG_DIR/mcfg_sw/generic/common/row/gen_3gpp/mcfg_sw.mbn" \
         bs=24772 count=1 2>/dev/null
@@ -1418,7 +1419,7 @@ EOF
 
 t_mcfg_generic_row_activates_existing_official() {
     setup_mcfg
-    printf 'ufi003,mb-v02\n' > "$BOARD_NAME_FILE"
+    printf 'hmuf02v5,250605v0s\n' > "$BOARD_NAME_FILE"
     mkdir -p "$MCFG_DIR/mcfg_sw/generic/common/row/gen_3gpp"
     dd if=/dev/zero of="$MCFG_DIR/mcfg_sw/generic/common/row/gen_3gpp/mcfg_sw.mbn" \
         bs=24772 count=1 2>/dev/null
@@ -1444,8 +1445,9 @@ EOF
     has "$VOLTE_LOG" "VOLTE apply --restart" "IMS EFS is applied after activating Gen_3GPP"
 }
 
-# Battery boards use the modem's native IMS stack: with AP IMS off (volte=0)
-# they still need the IMS-capable Gen_3GPP profile, but no hybrid-mode EFS.
+# Native-IMS boards (battery or batteryless) use the modem's native IMS stack:
+# with the legacy AP-side switch off they still need the IMS-capable Gen_3GPP
+# profile, but no hybrid-mode EFS.
 t_mcfg_generic_row_battery_native_ims_no_volte_setup() {
     setup_mcfg
     mkdir -p "$MCFG_DIR/mcfg_sw/generic/common/row/gen_3gpp"
@@ -1468,6 +1470,44 @@ EOF
     lacks "$VOLTE_LOG" "VOLTE" "battery native-IMS board does not write AP-side hybrid EFS"
 }
 
+# UF896/UFI001B are batteryless but have native IMS.  An existing r4-era
+# volte=1 config must not route them through the AP-side hybrid EFS; they
+# activate the IMS-capable Gen_3GPP profile and run native IMS cleanup.
+t_mcfg_generic_row_uf896_upgrade_volte1_native() {
+    setup_mcfg
+    cat > "$TMP/bin/uf896-modem-online" <<'EOF'
+#!/bin/sh
+echo "MODEM_ONLINE $*" >> "$CALLS"
+exit 0
+EOF
+    chmod +x "$TMP/bin/uf896-modem-online"
+    printf 'uf896,v1.1\n' > "$BOARD_NAME_FILE"
+    mkdir -p "$MCFG_DIR/mcfg_sw/generic/common/row/gen_3gpp"
+    dd if=/dev/zero of="$MCFG_DIR/mcfg_sw/generic/common/row/gen_3gpp/mcfg_sw.mbn" \
+        bs=24772 count=1 2>/dev/null
+    export LOAD_DESC=Gen_3GPP LOAD_SIZE=24772 LOAD_VERSION=0x2010809
+    export VOLTE_SETUP_BIN="$TMP/bin/volte-setup" VOLTE_LOG="$TMP/volte"
+    : > "$VOLTE_LOG"
+    printf 'ufivoice.main.volte=1\n' >> "$UCI_FILE"
+    cat > "$LISTFILE" <<'EOF'
+	Description: ROW_Generic_3GPP
+	Size:        8984
+	Status:      Active
+	Version:     0x2010801
+	ID:          11:11
+EOF
+    run_mcfg generic/common/row/gen_3gpp/mcfg_sw.mbn
+    has "$LOG" "LOAD" "UF896 uploads Gen_3GPP even with legacy volte=1"
+    has "$LOG" "ACTIVATE software,33:33" "UF896 activates Gen_3GPP with legacy volte=1"
+    lacks "$VOLTE_LOG" "VOLTE apply" "UF896 with legacy volte=1 does not write AP hybrid EFS"
+    has "$CALLS" "MODEM_ONLINE start" "UF896 MCFG activation re-asserts DMS online"
+    ( load_script; provision_native_ims_mode ) >/dev/null 2>&1
+    has "$VOLTE_LOG" "VOLTE native --restart" "UF896 runs native IMS cleanup with legacy volte=1"
+    [ "$(grep -c '^MODEM_ONLINE start$' "$CALLS")" -ge 2 ] \
+        && ok "UF896 native cleanup restart re-asserts DMS online" \
+        || bad "UF896 native cleanup restart re-asserts DMS online" "$(cat "$CALLS")"
+}
+
 # Native-IMS boards clear a leftover AP hybrid EFS bit; ap_ims boards do not.
 t_native_ims_mode_gating() {
     setup_mcfg
@@ -1475,7 +1515,18 @@ t_native_ims_mode_gating() {
     : > "$VOLTE_LOG"
     printf 'mf800b,generic\n' > "$BOARD_NAME_FILE"
     ( load_script; provision_native_ims_mode ) >/dev/null 2>&1
-    has "$VOLTE_LOG" "VOLTE native --restart" "battery board runs native IMS mode cleanup"
+    has "$VOLTE_LOG" "VOLTE native --restart" "native battery board runs native IMS mode cleanup"
+
+    setup_mcfg
+    export VOLTE_SETUP_BIN="$TMP/bin/volte-setup" VOLTE_LOG="$TMP/volte"
+    : > "$VOLTE_LOG"
+    printf 'ufivoice.main.volte=1\n' >> "$UCI_FILE"
+    printf 'uf896,v1.1\n' > "$BOARD_NAME_FILE"
+    printf '#!/bin/sh\necho "MODEM_ONLINE $*" >> "$CALLS"\nexit 0\n' > "$TMP/bin/uf896-modem-online"
+    chmod +x "$TMP/bin/uf896-modem-online"
+    ( load_script; provision_native_ims_mode ) >/dev/null 2>&1
+    has "$VOLTE_LOG" "VOLTE native --restart" "native batteryless board runs native IMS mode cleanup"
+    has "$CALLS" "MODEM_ONLINE start" "native batteryless modem restart re-asserts DMS online"
 
     setup_mcfg
     export VOLTE_SETUP_BIN="$TMP/bin/volte-setup" VOLTE_LOG="$TMP/volte"
@@ -1597,6 +1648,7 @@ run_suite() {
     t_mcfg_generic_row_voice_disabled_noop
     t_mcfg_generic_row_activates_existing_official
     t_mcfg_generic_row_battery_native_ims_no_volte_setup
+    t_mcfg_generic_row_uf896_upgrade_volte1_native
     t_native_ims_mode_gating
     t_mcfg_restore_only_when_owned
     t_mcfg_restore_command

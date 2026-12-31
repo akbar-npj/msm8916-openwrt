@@ -57,7 +57,10 @@ Follows the common baseline:
   through `qcom_bam_dmux` (patch 806, enabled 2026-12-27)
 
 Leaves out the HMUF02-V5 thermal maps, `qcom-time-daemon`, and the recovery
-partition.
+partition. It is **not** an `ap_ims` board: the modem's native IMS stack is
+used, so only the early `ims` WDS profile setup is enabled and the AP-side
+`imsdcm`/`ims-profile-watch` services stay off even if an old config has
+`ufivoice.main.volte=1`.
 
 ## Notes
 

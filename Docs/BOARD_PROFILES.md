@@ -69,9 +69,11 @@ Fields:
   `battery`, `lcd`, `voice`, `ap_ims`, `qmi_raw`, `qmi_utils`, `qcom_time`,
   `sim_hotplug`, `sim_select`, `modem_autoconnect`,
   `modem_factory_mode_fix`, `modem_keepalive`, `pwrkey_hold_actions`.
-  `ap_ims` marks boards without a modem-native IMS stack (the batteryless
-  dongles) that may use the AP-side IMS data service; it must not be combined
-  with `battery` (battery boards use their modem's native IMS stack).
+  `ap_ims` is an explicit exception for boards whose modem has no native IMS
+  stack and may use the AP-side IMS data service (currently only `hmuf02v5`).
+  Do not infer it from `battery`: most batteryless boards (UF896, UFI001B,
+  UFI003, UF02, UZ801, JZ0145) have native IMS too. It must not be combined
+  with `battery`.
 - `gpt` — eMMC sector count and whether the 17-partition recovery layout is
   used.
 - `boot` — lk2nd boot key/failover. `failover` is `"recovery"` when
@@ -131,13 +133,14 @@ whose service/config behaviour is board-specific must gate at runtime through
 - Battery services and the LuCI page check `board-profile has battery`.
 - The AP-side IMS data service (`imsdcm`, `ims-profile-watch` and
   `volte-setup apply`) checks `board-profile has ap_ims` and
-  `ufivoice.main.volte=1` (seeded default `0` on `ap_ims` boards, `1` on
-  battery/native-IMS boards). Battery boards never run the AP data service.
+  `ufivoice.main.volte=1` (seeded default `0` on `ap_ims` boards, `1`
+  elsewhere). Native-IMS boards (battery or batteryless) never run the AP
+  data service, even if an old config still has `volte=1`.
 - Early `ims` WDS profile creation (`ims-profile-setup`, the `ims-profile`
-  init and the `20-ims-profile` hotplug) is still needed by the modem's own
-  IMS stack on battery boards (the carrier MCFG declares that PDN
-  `Override_Type:API`), so it is enabled on `battery` boards and on `ap_ims`
-  boards only when `ufivoice.main.volte=1`.
+  init and the `20-ims-profile` hotplug) is needed by the modem's own IMS
+  stack on every native-IMS board (the carrier MCFG declares that PDN
+  `Override_Type:API`), so it is enabled on every non-`ap_ims` board and on
+  `ap_ims` boards only when `ufivoice.main.volte=1`.
 - Call-audio services (`ufi-voiced`, `hfp-ag`, Asterisk) check
   `board-profile has voice`.
 

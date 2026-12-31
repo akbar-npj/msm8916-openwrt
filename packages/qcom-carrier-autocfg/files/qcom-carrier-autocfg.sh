@@ -52,10 +52,12 @@ CUSTOM_APN_DB="/etc/qcom-carrier-autocfg/custom-apns.tsv"
 SYSTEM_APN_DB="/usr/share/qcom-carrier-autocfg/apns.tsv"
 BOARD_NAME_FILE="${BOARD_NAME_FILE:-/tmp/sysinfo/board_name}"
 VOLTE_SETUP_BIN="${VOLTE_SETUP_BIN:-/usr/sbin/volte-setup}"
+MODEM_ONLINE_BIN="${MODEM_ONLINE_BIN:-/etc/init.d/uf896-modem-online}"
 GENERIC_ROW_MBN="generic/common/row/gen_3gpp/mcfg_sw.mbn"
 
-# Boards without a modem-native IMS stack (batteryless dongles) may use the
-# AP-side IMS data service; battery boards use their modem's native IMS stack.
+# Boards without a modem-native IMS stack (explicit ap_ims feature, currently
+# hmuf02v5) may use the AP-side IMS data service.  All other boards, battery or
+# batteryless (e.g. UF896, UFI001B), use their modem's native IMS stack.
 board_has_ap_ims() {
 	board-profile has ap_ims 2>/dev/null
 }
@@ -617,12 +619,25 @@ restore_mcfg_autoselect() {
 }
 
 # The activation resets the modem; the caller touches the bearer right after.
+# Boards with a factory-mode-fix modem (UF896) boot DMS into factory-test.
+# Any MCFG/EFS restart above returns the modem to that mode, and the boot-time
+# uf896-modem-online has already run, so re-assert online after each restart.
+ensure_modem_online() {
+	command -v board-profile >/dev/null 2>&1 || return 0
+	board-profile has modem_factory_mode_fix 2>/dev/null || return 0
+	[ -x "$MODEM_ONLINE_BIN" ] || return 0
+	"$MODEM_ONLINE_BIN" start >/dev/null 2>&1 || true
+}
+
 wait_modem_back() {
 	local qmi="$1" i=0
 
 	while [ "$i" -lt 40 ]; do
 		sleep 2
-		qmicli -p -d "$qmi" --pdc-list-configs=software >/dev/null 2>&1 && return 0
+		if qmicli -p -d "$qmi" --pdc-list-configs=software >/dev/null 2>&1; then
+			ensure_modem_online
+			return 0
+		fi
 		i=$((i + 1))
 	done
 	return 1
@@ -650,8 +665,9 @@ provision_generic_row_voice() {
 	return 0
 }
 
-# Battery boards run the modem's own IMS stack. Clear a hybrid-mode EFS bit left
-# by earlier AP-side releases so the modem does not wait for an AP-provided PDN.
+# Native-IMS boards (battery or batteryless) run the modem's own IMS stack.
+# Clear a hybrid-mode EFS bit left by earlier AP-side releases so the modem
+# does not wait for an AP-provided PDN.
 provision_native_ims_mode() {
 	local qmi out
 
@@ -703,7 +719,7 @@ provision_carrier_mbn() {
 				fi
 				is_generic_row=1
 			else
-				# Battery boards use the modem's native IMS stack. The factory
+				# Native-IMS boards use the modem's own IMS stack. The factory
 				# ROW fallback carries no IMS, so activate the official Gen_3GPP
 				# profile without writing AP-side hybrid-mode EFS.
 				log "Carrier MCFG $rel is the generic ROW profile; activating it for the modem's native IMS stack."

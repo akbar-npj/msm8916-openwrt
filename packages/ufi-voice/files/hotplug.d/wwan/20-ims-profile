@@ -16,8 +16,6 @@
 [ "$DEVNAME" = "wwan0qmi0" ] || exit 0
 if board-profile has ap_ims 2>/dev/null; then
 	[ "$(uci -q get ufivoice.main.volte)" = "1" ] || exit 0
-elif ! board-profile has battery 2>/dev/null; then
-	exit 0
 fi
 
 exec /usr/sbin/ims-profile-setup

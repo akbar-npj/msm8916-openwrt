@@ -34,8 +34,8 @@ if board-profile has ap_ims 2>/dev/null; then
 		/etc/init.d/ims-profile-watch stop >/dev/null 2>&1
 	fi
 else
-	# Battery/native-IMS board: the AP-side IMS stack is never used. Stop any
-	# stale instance left by an older config that still had volte=1.
+	# Native-IMS board (battery or batteryless): the AP-side IMS stack is
+	# never used. Stop any stale instance left by an older config with volte=1.
 	/etc/init.d/imsdcm stop >/dev/null 2>&1
 	/etc/init.d/ims-profile-watch stop >/dev/null 2>&1
 fi

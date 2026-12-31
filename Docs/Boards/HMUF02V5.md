@@ -59,6 +59,8 @@ This board enables everything the project ships:
 - Bluetooth, WPA3-SAE, multi-SSID
 - CPU CPR and the 800 MHz cap
 - the Himi-OK modem-OK gate
+- **`ap_ims`** — the only board without a modem-native IMS stack; it may opt
+  into the AP-side IMS data service (default `ufivoice.main.volte=0`)
 
 ## Notes
 

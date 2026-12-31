@@ -156,10 +156,12 @@ run_case iface-down "wwan0" "internet" "wwan0" false ignore
 # --- board-specific IMS service policy --------------------------------------
 # 90-ufi-voice-services decides, from the board profile, whether the AP-side
 # IMS data service may run:
-#   - battery/native-IMS boards: no AP-side IMS service is enabled; the early
-#     ims WDS profile setup stays enabled for the modem's own IMS stack.
-#   - batteryless ap_ims boards: the AP-side services are enabled in rc.d, but
-#     ufivoice.main.volte defaults to 0 so they stay off until the user opts in.
+#   - native-IMS boards (battery or batteryless, e.g. mifib-v12, UF896): no
+#     AP-side IMS service is enabled; the early ims WDS profile setup stays
+#     enabled for the modem's own IMS stack.
+#   - explicit ap_ims boards (currently only hmuf02v5): the AP-side services
+#     are enabled in rc.d, but ufivoice.main.volte defaults to 0 so they stay
+#     off until the user opts in.
 IMS_ROOT="$TMP/ims-policy"
 IMS_LOG="$IMS_ROOT/actions.log"
 mkdir -p "$IMS_ROOT/bin" "$IMS_ROOT/etc/init.d" "$IMS_ROOT/etc/rc.d" "$IMS_ROOT/state"
@@ -271,6 +273,32 @@ else
     ok "battery board cannot start AP-side IMS services even with volte=1"
 fi
 
+# Batteryless native-IMS board (UF896) upgrade path: an existing volte=1 from
+# r1/r3/r4 configs is preserved, but must not enable or start the AP-side
+# stack on a non-ap_ims board; only the early WDS profile setup stays on.
+ims_prepare "uf896,v1.1"
+printf '1\n' > "$IMS_ROOT/state/volte"
+ims_run_defaults
+[ "$(cat "$IMS_ROOT/state/volte" 2>/dev/null)" = "1" ] \
+    && ok "uf896 upgrade preserves existing volte=1" \
+    || bad "uf896 upgrade overwrites existing volte=1"
+if ims_enabled imsdcm || ims_enabled ims-profile-watch; then
+    bad "uf896 leaves an AP-side IMS service enabled"
+else
+    ok "uf896 keeps AP-side IMS services disabled"
+fi
+ims_action 'imsdcm disable' && ims_action 'ims-profile-watch disable' \
+    && ok "uf896 disables imsdcm and ims-profile-watch despite legacy volte=1" \
+    || bad "uf896 does not disable both AP-side IMS services"
+ims_enabled ims-profile && ims_action 'ims-profile enable' \
+    && ok "uf896 keeps the early ims WDS profile setup enabled" \
+    || bad "uf896 disables the early ims WDS profile setup"
+if ims_start_reaches_procd imsdcm.init || ims_start_reaches_procd ims-profile-watch.init; then
+    bad "uf896 can start AP-side IMS with legacy volte=1"
+else
+    ok "uf896 cannot start AP-side IMS even with legacy volte=1"
+fi
+
 # Batteryless ap_ims board (hmuf02v5): services enabled but off by default.
 ims_prepare "hmuf02v5,250605v0s"
 ims_run_defaults
@@ -348,6 +376,17 @@ ims_profile_hotplug_runs \
     && ok "battery board runs the wwan ims-profile hotplug with AP-side IMS off" \
     || bad "battery board does not run the wwan ims-profile hotplug with AP-side IMS off"
 
+# Native-IMS batteryless board (UF896): both early WDS setup paths run
+# without battery or ap_ims, even with a legacy volte=1 config.
+ims_prepare "uf896,v1.1"
+printf '1\n' > "$IMS_ROOT/state/volte"
+ims_profile_init_starts \
+    && ok "uf896 runs ims-profile init without battery or ap_ims" \
+    || bad "uf896 does not run ims-profile init without battery or ap_ims"
+ims_profile_hotplug_runs \
+    && ok "uf896 runs the wwan ims-profile hotplug without battery or ap_ims" \
+    || bad "uf896 does not run the wwan ims-profile hotplug without battery or ap_ims"
+
 # ap_ims board: the same setup stays off until the AP-side service is enabled.
 ims_prepare "hmuf02v5,250605v0s"
 printf '0\n' > "$IMS_ROOT/state/volte"
@@ -365,6 +404,27 @@ printf '1\n' > "$IMS_ROOT/state/volte"
 ims_profile_init_starts && ims_profile_hotplug_runs \
     && ok "ap_ims board runs ims-profile setup when enabled" \
     || bad "ap_ims board does not run ims-profile setup when enabled"
+
+# volte-setup: native batteryless boards (UF896) may run the native cleanup
+# and must refuse the AP-side hybrid apply, even with legacy volte=1.
+ims_prepare "uf896,v1.1"
+printf '1\n' > "$IMS_ROOT/state/volte"
+vs_out=$(PATH="$IMS_ROOT/bin:$PATH" IMS_STATE="$IMS_ROOT/state" IMS_LOG="$IMS_LOG" \
+    sh "$ROOT/packages/ufi-voice/files/volte-setup" native 2>&1)
+vs_rc=$?
+if [ "$vs_rc" -eq 0 ] && printf '%s\n' "$vs_out" | grep -q 'nothing to change'; then
+    ok "uf896 allows volte-setup native cleanup"
+else
+    bad "uf896 allows volte-setup native cleanup" "$vs_out"
+fi
+vs_out=$(PATH="$IMS_ROOT/bin:$PATH" IMS_STATE="$IMS_ROOT/state" IMS_LOG="$IMS_LOG" \
+    sh "$ROOT/packages/ufi-voice/files/volte-setup" apply 2>&1)
+vs_rc=$?
+if [ "$vs_rc" -ne 0 ] && printf '%s\n' "$vs_out" | grep -q 'AP-side IMS is only'; then
+    ok "uf896 refuses volte-setup apply"
+else
+    bad "uf896 refuses volte-setup apply" "$vs_out"
+fi
 
 echo
 echo "Passed: $pass, Failed: $fail"
