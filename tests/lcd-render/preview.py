@@ -37,14 +37,14 @@ def view(iset, extra="", tiles=None, bottom=None, top_left="signal",
 
 
 def state(sim="present", clients="3", rx="1", tx="1", bat="85", chg="0",
-          sms="0", call="0", wifi_mode="AP", wifi_error="0", operator="TEST",
-          speed="0", cpu_temp="49", extra=""):
+          sms="0", call="0", missed="0", wifi_mode="AP", wifi_error="0",
+          operator="TEST", speed="0", cpu_temp="49", extra=""):
     return (
         f"operator={operator}\nsignal=4\n"
         f"sim={sim}\nwifi_mode={wifi_mode}\nwifi_error={wifi_error}\nclients={clients}\n"
         f"rx_active={rx}\ntx_active={tx}\nspeed={speed}\n"
         f"battery={bat}\ncharging={chg}\n"
-        f"sms_unread={sms}\ncall_active={call}\n"
+        f"sms_unread={sms}\ncall_active={call}\nmissed_calls={missed}\n"
         f"cpu_temp={cpu_temp}\n" + extra
     )
 
@@ -220,6 +220,46 @@ CASES = [
      state(extra="vpn=on\n")),
     ("67-classic-traffic-idle", view("classic"),
      state(rx="0", tx="0", speed="0")),
+    ("68-classic-low-charging", view("classic"),
+     state(bat="14", chg="1")),
+    ("69-classic-low-idle", view("classic"),
+     state(bat="14", chg="0")),
+    ("70-modern-low-charging", view("modern"),
+     state(bat="14", chg="1")),
+    ("71-modern-low-idle", view("modern"),
+     state(bat="14", chg="0")),
+    ("72-long-ssid",
+     view("modern", "layout=status\n",
+          bottom="bottom1=ssid\nbottom2=key\n"),
+     state(extra="ssid=mf601-router\nkey=shayesha\n")),
+    ("76-battery-5", view("modern"), state(bat="5", chg="0")),
+    ("77-battery-50", view("modern"), state(bat="50", chg="0")),
+    ("78-battery-95", view("modern"), state(bat="95", chg="0")),
+]
+
+
+READER_PAGE = (
+    "title=SMS 1/3\n"
+    "header=AD-AIRBNK-S 29/12 21:58\n"
+    "line1=Rs 35 paid at Banglaore- for **9965 on\n"
+    "line2=29/12/26 21:56:41. Txn ID:\n"
+    "line3=PH612292122904940\n"
+    "line4=In case of emergency, call NHAI\n"
+    "line5=helpline 1033\n"
+    "line6=Airtel Payments Bank\n"
+    "footer=1/2 TAP>NEXT HOLD>EXIT\n"
+)
+READER_CASES = [
+    ("73-reader-sms",
+     view("modern", "layout=status\n", bottom="bottom1=ssid\nbottom2=key\n"),
+     state(), READER_PAGE),
+    ("74-reader-sms-rot180",
+     view("modern", "layout=status\n",
+          bottom="bottom1=ssid\nbottom2=key\n", rotation="180"),
+     state(), READER_PAGE),
+    ("75-missed-count",
+     view("modern", "layout=status\n"),
+     state(missed="2", sim="absent", clients="0", rx="0", tx="0"), None),
 ]
 
 
@@ -291,7 +331,7 @@ def check_layout_and_states(rendered):
     status_off = rendered["51-status-off"]
     MID_BG = 0x101010
     TILE_ON = 0x3fb34f
-    TILE_OFF = 0xc62828
+    TILE_OFF = 0xff5252
     TILE_IDLE = 0x1e6fe0
 
     def has_colour(data, x0, x1, y0, y1, colour):
@@ -412,16 +452,59 @@ def check_layout_and_states(rendered):
 
     for chg_name, idle_name in (
             ("58-classic-charging", "59-classic-not-charging"),
-            ("60-modern-charging", "61-modern-not-charging")):
+            ("60-modern-charging", "61-modern-not-charging"),
+            ("68-classic-low-charging", "69-classic-low-idle"),
+            ("70-modern-low-charging", "71-modern-low-idle")):
         chg = rendered[chg_name]
         noc = rendered[idle_name]
-        diff = mask(chg, 96, 127, 33, 57, MID_BG) ^ \
-               mask(noc, 96, 127, 33, 57, MID_BG)
+        diff = {(x, y) for y in range(33, 58) for x in range(96, 128)
+                if pixel(chg, x, y) != pixel(noc, x, y)}
         if not diff:
             sys.exit(f"{chg_name}: charging bolt is not drawn inside the battery")
-        if not any(pixel(chg, x, y) == MID_BG and pixel(noc, x, y) == TILE_ON
-                   for x, y in diff):
-            sys.exit(f"{chg_name}: charging bolt has no solid cutout pixels")
+        if not any(pixel(chg, x, y) == 0xf9a825 for x, y in diff):
+            sys.exit(f"{chg_name}: charging bolt is not yellow in the battery")
+        if "low" in chg_name and not tile_has(chg, 3, TILE_OFF):
+            sys.exit(f"{chg_name}: low battery is no longer red")
+
+    # Larger battery: 24x20 cell, green charge fill proportional to percent
+    # over a white empty area (5% -> 1 green row, 95% -> 19 green rows).
+    for name, want_rows in (("76-battery-5", 1), ("77-battery-50", 10),
+                            ("78-battery-95", 19)):
+        frame = rendered[name]
+        green_rows = []
+        white_px = 0
+        for y in range(33, 60):
+            row_green = 0
+            for x in range(96, 128):
+                c = pixel(frame, x, y)
+                if c == TILE_ON:
+                    row_green += 1
+                elif c == 0xffffff:
+                    white_px += 1
+            if row_green:
+                green_rows.append(y)
+        if len(green_rows) != want_rows:
+            sys.exit(f"{name}: expected {want_rows} green battery rows, got {len(green_rows)}")
+        if white_px < 20:
+            sys.exit(f"{name}: battery empty area is not white")
+        if not any(pixel(frame, x, y) == TILE_ON
+                   for x in range(96, 120) for y in range(33, 60)):
+            sys.exit(f"{name}: battery charge fill is missing")
+        if max(green_rows) - min(green_rows) + 1 != len(green_rows):
+            sys.exit(f"{name}: battery charge fill is not contiguous from the bottom")
+
+    # A 17-character SSID is 129 px in the large font; it must be condensed
+    # into the 128 px band instead of dropping the whole line to the tiny
+    # fallback font.
+    long_ssid = rendered["72-long-ssid"]
+    bbox = non_bg_bbox(long_ssid, 0, 127, 68, 85, 0x1e6fe0)
+    if bbox is None:
+        sys.exit("long SSID line is missing")
+    minx, maxx, miny, maxy = bbox
+    if maxy - miny + 1 < 8:
+        sys.exit(f"long SSID fell back to the small font (height {maxy - miny + 1})")
+    if minx < 0 or maxx > 127:
+        sys.exit(f"long SSID spills outside the panel: {bbox}")
 
     sim_absent = rendered["02-sim-absent"]
     error = rendered["10-wifi-error"]
@@ -447,7 +530,11 @@ def check_layout_and_states(rendered):
     if not tile_has(sim_absent, 0, TILE_OFF):
         sys.exit("absent SIM icon/label is not red")
     if not tile_has(sim_absent, 3, TILE_OFF):
-        sys.exit("low battery icon/label is not red")
+        sys.exit("low battery percentage label is not red")
+    if not tile_has(sim_absent, 3, 0xffffff):
+        sys.exit("discharging battery has no white empty area")
+    if not tile_has(sim_absent, 3, TILE_ON):
+        sys.exit("discharging battery has no green charge fill")
     if not tile_has(sim_absent, 2, TILE_ON):
         sys.exit("idle traffic icon/label is not full-brightness green")
 
@@ -729,6 +816,29 @@ def check_layout_and_states(rendered):
     check_clean_top("53-no-sim")
     check_clean_top("54-ru-no-network")
 
+def check_reader(rendered):
+    page = rendered["73-reader-sms"]
+    if pixel(page, 0, 0) != 0x3fb34f:
+        sys.exit("reader header band is not top_bg")
+    if pixel(page, 0, 110) != 0x1e6fe0:
+        sys.exit("reader footer band is not bottom_bg")
+    # Title, header, body lines and footer must all carry visible ink.
+    def has_white(data, y0, y1):
+        return any(pixel(data, x, y) == 0xffffff
+                   for y in range(y0, y1 + 1) for x in range(128))
+    for label, y0, y1 in (("title", 0, 13), ("header", 17, 25),
+                          ("body", 30, 102), ("footer", 110, 125)):
+        if not has_white(page, y0, y1):
+            sys.exit(f"reader {label} text is missing")
+    if unrotate_frame(rendered["74-reader-sms-rot180"], 180) != page:
+        sys.exit("rotated reader page does not match the unrotated page")
+    missed = rendered["75-missed-count"]
+    # The CALL value in the status strip turns red with a missed-call count.
+    if not any(pixel(missed, x, y) == 0xff5252
+               for y in range(115, 126) for x in range(43, 85)):
+        sys.exit("missed-call status value is not red")
+
+
 def main():
     rendered = {}
     with tempfile.TemporaryDirectory(prefix="lcd-render-") as tmp:
@@ -744,6 +854,7 @@ def main():
             (run_dir / "view").write_text(v)
             (run_dir / "state").write_text(s)
             (run_dir / "notify").unlink(missing_ok=True)
+            (run_dir / "reader").unlink(missing_ok=True)
             fb.write_bytes(bytes(65536))
             proc = subprocess.run(bwrap_cmd(fb, run_dir, at),
                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -757,8 +868,30 @@ def main():
             rendered[name] = data
             print(f"ok {name}")
 
+        for name, v, s, reader in READER_CASES:
+            (run_dir / "view").write_text(v)
+            (run_dir / "state").write_text(s)
+            (run_dir / "notify").unlink(missing_ok=True)
+            if reader is None:
+                (run_dir / "reader").unlink(missing_ok=True)
+            else:
+                (run_dir / "reader").write_text(reader)
+            fb.write_bytes(bytes(65536))
+            proc = subprocess.run(bwrap_cmd(fb, run_dir),
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            if proc.returncode != 0:
+                err = proc.stderr.decode(errors="replace")[:500]
+                sys.exit(f"{name}: renderer exited {proc.returncode}\n{err}")
+            data = fb.read_bytes()
+            if len(data) != 65536 or not any(data):
+                sys.exit(f"{name}: bad or blank framebuffer ({len(data)} bytes)")
+            to_ppm(data, OUT / f"{name}.ppm")
+            rendered[name] = data
+            print(f"ok {name}")
+
     check_layout_and_states(rendered)
-    print(f"wrote {len(CASES)} PPM previews to {OUT}")
+    check_reader(rendered)
+    print(f"wrote {len(CASES) + len(READER_CASES)} PPM previews to {OUT}")
 
 
 if __name__ == "__main__":

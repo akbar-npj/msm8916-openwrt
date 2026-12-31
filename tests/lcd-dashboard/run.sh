@@ -189,6 +189,17 @@ int main(void)
 		rc = 1;
 	}
 
+	/* Test 7: space glyphs carry an advance, not the height field. */
+	if (lcd_font_small.ascii[' ' - 0x20].advance != 3 ||
+	    lcd_font_large.ascii[' ' - 0x20].advance != 6 ||
+	    lcd_font_tile.ascii[' ' - 0x20].advance != 4) {
+		printf("FAIL: space advance wrong (small=%u tile=%u large=%u)\n",
+		       lcd_font_small.ascii[' ' - 0x20].advance,
+		       lcd_font_tile.ascii[' ' - 0x20].advance,
+		       lcd_font_large.ascii[' ' - 0x20].advance);
+		rc = 1;
+	}
+
 	return rc;
 }
 EOF
@@ -251,6 +262,12 @@ main() {
 		ok "dashboardd migrates the MF601 RGB colour-order default"
 	else
 		bad "dashboardd has no MF601 RGB colour-order migration"
+	fi
+	if grep -Fq 'migrate_bright_red' "$DAEMON" && \
+	   grep -Fq 'color_tile_red_defaults' "$DAEMON"; then
+		ok "dashboardd migrates the old dark red tile colour"
+	else
+		bad "dashboardd has no bright-red migration"
 	fi
 
 	# Clean up

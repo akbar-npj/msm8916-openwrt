@@ -146,9 +146,9 @@ suite() {
 
 printf '%s\n' "lcd-preferences"
 
-suite "mf800b-lcd,generic" "rgb/modern/standard/1/86400" "bgr/classic/status/0/60" "mf800b-lcd"
-suite "jz08c-v50,generic" "rgb/classic/standard/8/60" "bgr/modern/status/0/90" "jz08c-v50"
-suite "mf800b,generic" "bgr/classic/standard/8/60" "rgb/modern/status/0/90" "mf800b"
+suite "mf800b-lcd,generic" "rgb/modern/status/1/86400" "bgr/classic/status/0/60" "mf800b-lcd"
+suite "jz08c-v50,generic" "rgb/classic/status/8/60" "bgr/modern/status/0/90" "jz08c-v50"
+suite "mf800b,generic" "bgr/classic/status/8/60" "rgb/modern/status/0/90" "mf800b"
 suite "mf601stc-v02,generic" "rgb/classic/status/8/45" "bgr/modern/compact/0/90" "mf601stc-v02"
 
 if [ "$fail" -ne 0 ]; then
@@ -177,12 +177,12 @@ if [ "$SELF_CHECK" -eq 1 ]; then
 		case "$which" in
 			94)
 				( SRC94="$file"; pass=0; fail=0; suite "mf800b-lcd,generic" \
-					"rgb/modern/standard/1/86400" "bgr/classic/status/0/60" \
+					"rgb/modern/status/1/86400" "bgr/classic/status/0/60" \
 					"mf800b-lcd" >/dev/null 2>&1; [ "$fail" -eq 0 ] )
 				;;
 			95)
 				( SRC95="$file"; pass=0; fail=0; suite "mf800b-lcd,generic" \
-					"rgb/modern/standard/1/86400" "bgr/classic/status/0/60" \
+					"rgb/modern/status/1/86400" "bgr/classic/status/0/60" \
 					"mf800b-lcd" >/dev/null 2>&1; [ "$fail" -eq 0 ] )
 				;;
 			mf601)

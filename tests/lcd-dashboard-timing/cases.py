@@ -528,7 +528,7 @@ def test_reverse_and_reset(tmp):
     assert fx.events("daemon_collect")[:3] == [100, 106, 111], fx.events("daemon_collect")
     assert fx.uci_get("lcd-dashboard.main.colour_order") == "rgb"
     assert fx.uci_get("lcd-dashboard.main.icon_set") == "modern"
-    assert fx.uci_get("lcd-dashboard.main.layout") == "standard"
+    assert fx.uci_get("lcd-dashboard.main.layout") == "status"
     assert fx.uci_get("lcd-dashboard.main.refresh") == "5"
 
     fx = Fixture(tmp / "rotation-toggle", clock=100)

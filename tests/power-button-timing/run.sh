@@ -146,5 +146,56 @@ assert_eq "press 1.5 s later toggles" "$(echo "$out" | grep -c 'lcd-control togg
 assert_eq "press 1.5 s later does not reboot" "$(echo "$out" | grep -c '^reboot$')" "0"
 rm -rf "$T3"
 
+# --- LCD board: double press is disabled by default, opt-in re-enables it ---
+for optin in 0 1; do
+	T4=$(mktemp -d /tmp/powerbtn-lcd.XXXXXX)
+	mkdir -p "$T4/var/run" "$T4/proc" "$T4/tmp/sysinfo" "$T4/bin"
+	awk 'BEGIN{printf "%.3f 0.00\n", 10200/1000}' > "$T4/proc/uptime"
+	echo "mf601stc-v02" > "$T4/tmp/sysinfo/board_name"
+	echo 10000 > "$T4/var/run/powerbtn.dbl"
+	[ "$optin" = 1 ] && echo 1 > "$T4/optin"
+	cat > "$T4/bin/board-profile" <<'EOF'
+#!/bin/sh
+[ "$1" = has ] && [ "$2" = lcd ] && exit 0
+exit 1
+EOF
+	cat > "$T4/bin/uci" <<EOF
+#!/bin/sh
+case "\$*" in
+	"-q get lcd-control.general.double_press_reboot")
+		[ -f "$T4/optin" ] && echo 1 && exit 0
+		exit 1 ;;
+esac
+exit 1
+EOF
+	cat > "$T4/bin/lcd-control" <<'EOF'
+#!/bin/sh
+echo "lcd-control $*"
+EOF
+	cat > "$T4/bin/lcd-dashboard" <<'EOF'
+#!/bin/sh
+exit 0
+EOF
+	chmod +x "$T4/bin/"*
+	for c in reboot poweroff sync logger; do
+		printf '#!/bin/sh\necho "%s"\n' "$c" > "$T4/bin/$c"
+		chmod +x "$T4/bin/$c"
+	done
+	sed -e "s|/var/run/powerbtn|${T4}/var/run/powerbtn|g" \
+	    -e "s|/proc/uptime|${T4}/proc/uptime|g" \
+	    -e "s|/tmp/sysinfo/board_name|${T4}/tmp/sysinfo/board_name|g" \
+	    -e "s|/usr/sbin/lcd-control|${T4}/bin/lcd-control|g" \
+	    -e "s|/usr/sbin/lcd-dashboard|${T4}/bin/lcd-dashboard|g" \
+	    "$SRC" > "$T4/power"
+	out=$(ACTION=released SEEN=0 BUTTON=power PRESS_ID=10 PATH="$T4/bin:$PATH" sh "$T4/power" 2>/dev/null)
+	if [ "$optin" = 0 ]; then
+		assert_eq "LCD double press does not reboot by default" "$(echo "$out" | grep -c '^reboot$')" "0"
+		assert_eq "LCD double press still toggles display" "$(echo "$out" | grep -c 'lcd-control toggle')" "1"
+	else
+		assert_eq "LCD double press opt-in reboots" "$(echo "$out" | grep -c '^reboot$')" "1"
+	fi
+	rm -rf "$T4"
+done
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]
