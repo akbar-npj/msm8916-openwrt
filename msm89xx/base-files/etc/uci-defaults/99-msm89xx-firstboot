@@ -146,12 +146,11 @@ if [ -z "$HOSTNAME" ] || [ "$HOSTNAME" = "OpenWrt" ]; then
 fi
 
 ###############################################################################
-# BOARDS: all - Wi-Fi defaults (20 dBm cap, WPA2 for a keyed AP)
+# BOARDS: all - Wi-Fi defaults (20 dBm cap, multicast_to_unicast)
 #
 # Shared with msm-firmware-dumper via /usr/sbin/wifi-defaults: uci-defaults
 # run before the WCNSS firmware is dumped, so /sbin/wifi config cannot see the
-# radio yet and the config regenerated later would lose these values.  See
-# Docs/WiFi/WPA3_PMF_AND_AGGREGATION.md for the WPA3 throughput cost.
+# radio yet and the config regenerated later would lose these values.
 ###############################################################################
 
 [ -x /usr/sbin/wifi-defaults ] && /usr/sbin/wifi-defaults
