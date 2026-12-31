@@ -16,6 +16,8 @@ Configuration: /etc/config/ufivoice (see the package's default file).
 import glob, json, math, os, select, socket, struct, subprocess, sys, threading, time
 
 DIAL_DIR = '/tmp/ufivoice/dial'
+MISSED_FILE = os.environ.get('UFIVOICE_MISSED_FILE', '/etc/ufivoice/missed-calls')
+MISSED_MAX = 20                 # bounded history shown by the LCD reader
 FRAME = 320                     # 20 ms of 8 kHz S16 mono
 
 
@@ -28,6 +30,31 @@ def uci(opt, default=''):
                        capture_output=True, text=True)
     v = r.stdout.strip()
     return v if r.returncode == 0 and v != '' else default
+
+
+def record_missed_call(number):
+    """Prepend one missed call to the bounded persistent history."""
+    num = ' '.join((number or 'Unknown').split()) or 'Unknown'
+    when = time.strftime('%d/%m %H:%M')
+    line = '%d\t%s\t%s\n' % (int(time.time()), when, num)
+    try:
+        directory = os.path.dirname(MISSED_FILE)
+        if directory:
+            os.makedirs(directory, exist_ok=True)
+        old = []
+        try:
+            with open(MISSED_FILE, encoding='utf-8', errors='replace') as fh:
+                old = [l.rstrip('\r\n') + '\n' for l in fh if l.strip()]
+        except OSError:
+            pass
+        lines = ([line] + old)[:MISSED_MAX]
+        tmp = MISSED_FILE + '.tmp.%d' % os.getpid()
+        with open(tmp, 'w', encoding='utf-8') as fh:
+            fh.writelines(lines)
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, MISSED_FILE)
+    except OSError as e:
+        log('missed call store failed:', e)
 
 
 def run(*cmd):
@@ -550,6 +577,7 @@ class Manager:
         self.bridge_restart = 0
         self.voice_on = False
         self.pending_in = {}        # uid -> call path (phones ringing)
+        self.missed_pending = {}    # path -> caller while unanswered incoming
         self.hold_wait = 0          # a hold/swap is in progress until then
         self.hs = Headset(self.hs_event, lambda: bool(self.known))
         threading.Thread(target=self.audiosocket_server, daemon=True).start()
@@ -644,6 +672,10 @@ class Manager:
         self.call = self.route = None
 
     def call_over(self, path):
+        missed = self.missed_pending.pop(path, None)
+        if missed is not None:
+            record_missed_call(missed)
+            log('missed call', missed or '-')
         self.stop_ringing_for(path)
         leg = self.legs.pop(path, None)
         if leg:
@@ -676,6 +708,10 @@ class Manager:
 
     def call_state(self, path, c, old):
         st = c['state']
+        if st in ('ringing-in', 'waiting') and c.get('direction') != 'outgoing':
+            self.missed_pending[path] = c.get('number') or ''
+        elif st == 'active':
+            self.missed_pending.pop(path, None)
         if st == 'ringing-in' and old is None and self.call is None:
             self.call = path
             mode = self.mode()

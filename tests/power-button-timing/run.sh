@@ -8,7 +8,7 @@
 #      one physical release.  The second run must be ignored via PRESS_ID
 #      dedupe, not mistaken for a double press -> reboot.
 #   2. Two genuine presses 1-2 s apart must both toggle the LCD, not
-#      reboot: DBL_WINDOW is 400 ms, well under a human second-press gap.
+#      reboot: DBL_WINDOW is 300 ms, well under a human second-press gap.
 #
 # The handler is driven with stubbed /proc/uptime, lcd-control, reboot,
 # poweroff, sync, logger and uci, extracted from the real file up to the
@@ -103,7 +103,7 @@ assert_eq "duplicate press id ignored (no toggle)" "$(echo "$second" | grep -c '
 assert_eq "duplicate press id no reboot" "$(echo "$second" | grep -c '^reboot$')" "0"
 rm -rf "$SHARED"
 
-# --- genuine double press within 400 ms: reboots ---
+# --- genuine double press within 300 ms: reboots ---
 # First press at 10000 ms (recorded via STATE file is lost between
 # run_handler calls, so simulate the second run against a seeded STATE).
 T2=$(mktemp -d /tmp/powerbtn-test.XXXXXX)
@@ -122,7 +122,7 @@ sed -e "s|/var/run/powerbtn|${T2}/var/run/powerbtn|g" \
     -e "s|/usr/sbin/lcd-dashboard|${T2}/bin/lcd-dashboard|g" \
     "$SRC" > "$T2/power"
 out=$(ACTION=released SEEN=0 BUTTON=power PRESS_ID=8 PATH="$T2/bin:$PATH" sh "$T2/power" 2>/dev/null)
-assert_eq "double press within 400 ms reboots" "$(echo "$out" | grep -c '^reboot$')" "1"
+assert_eq "double press within 300 ms reboots" "$(echo "$out" | grep -c '^reboot$')" "1"
 rm -rf "$T2"
 
 # --- second press 1.5 s later: toggles, no reboot ---
@@ -145,6 +145,57 @@ out=$(ACTION=released SEEN=0 BUTTON=power PRESS_ID=9 PATH="$T3/bin:$PATH" sh "$T
 assert_eq "press 1.5 s later toggles" "$(echo "$out" | grep -c 'lcd-control toggle')" "1"
 assert_eq "press 1.5 s later does not reboot" "$(echo "$out" | grep -c '^reboot$')" "0"
 rm -rf "$T3"
+
+# --- LCD board: double press is disabled by default, opt-in re-enables it ---
+for optin in 0 1; do
+	T4=$(mktemp -d /tmp/powerbtn-lcd.XXXXXX)
+	mkdir -p "$T4/var/run" "$T4/proc" "$T4/tmp/sysinfo" "$T4/bin"
+	awk 'BEGIN{printf "%.3f 0.00\n", 10200/1000}' > "$T4/proc/uptime"
+	echo "mf601stc-v02" > "$T4/tmp/sysinfo/board_name"
+	echo 10000 > "$T4/var/run/powerbtn.dbl"
+	[ "$optin" = 1 ] && echo 1 > "$T4/optin"
+	cat > "$T4/bin/board-profile" <<'EOF'
+#!/bin/sh
+[ "$1" = has ] && [ "$2" = lcd ] && exit 0
+exit 1
+EOF
+	cat > "$T4/bin/uci" <<EOF
+#!/bin/sh
+case "\$*" in
+	"-q get lcd-control.general.double_press_reboot")
+		[ -f "$T4/optin" ] && echo 1 && exit 0
+		exit 1 ;;
+esac
+exit 1
+EOF
+	cat > "$T4/bin/lcd-control" <<'EOF'
+#!/bin/sh
+echo "lcd-control $*"
+EOF
+	cat > "$T4/bin/lcd-dashboard" <<'EOF'
+#!/bin/sh
+exit 0
+EOF
+	chmod +x "$T4/bin/"*
+	for c in reboot poweroff sync logger; do
+		printf '#!/bin/sh\necho "%s"\n' "$c" > "$T4/bin/$c"
+		chmod +x "$T4/bin/$c"
+	done
+	sed -e "s|/var/run/powerbtn|${T4}/var/run/powerbtn|g" \
+	    -e "s|/proc/uptime|${T4}/proc/uptime|g" \
+	    -e "s|/tmp/sysinfo/board_name|${T4}/tmp/sysinfo/board_name|g" \
+	    -e "s|/usr/sbin/lcd-control|${T4}/bin/lcd-control|g" \
+	    -e "s|/usr/sbin/lcd-dashboard|${T4}/bin/lcd-dashboard|g" \
+	    "$SRC" > "$T4/power"
+	out=$(ACTION=released SEEN=0 BUTTON=power PRESS_ID=10 PATH="$T4/bin:$PATH" sh "$T4/power" 2>/dev/null)
+	if [ "$optin" = 0 ]; then
+		assert_eq "LCD double press does not reboot by default" "$(echo "$out" | grep -c '^reboot$')" "0"
+		assert_eq "LCD double press still toggles display" "$(echo "$out" | grep -c 'lcd-control toggle')" "1"
+	else
+		assert_eq "LCD double press opt-in reboots" "$(echo "$out" | grep -c '^reboot$')" "1"
+	fi
+	rm -rf "$T4"
+done
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [ "$fail" -eq 0 ]

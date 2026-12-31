@@ -371,18 +371,17 @@ if [ -f "$lcd_ctl_src" ]; then
             "$lcd_ctl_src" > "$tmp/lcd-dashboard-ctl"
         out=$(PATH="$tmp/bin:$PATH" sh "$tmp/lcd-dashboard-ctl" --reset)
         rc=$?
-        want_layout=standard
-        want_tile1=sim; want_tile2=wifi; want_tile3=traffic; want_tile4=battery
+        want_layout=status
+        want_tile1=traffic; want_tile2=wifi; want_tile3=battery; want_tile4=cpu_temp
         case "$board" in
-            mf800b-lcd) want_order=rgb; want_icons=modern; label="rgb and modern icons" ;;
-            jz08c-v50)  want_order=rgb; want_icons=classic; label="rgb and classic icons" ;;
+            mf800b-lcd) want_order=rgb; want_icons=modern; label="rgb, modern icons and finalized status layout/tiles" ;;
+            jz08c-v50)  want_order=rgb; want_icons=classic; label="rgb, classic icons and finalized status layout/tiles" ;;
             mf601stc-v02)
-                want_order=rgb; want_icons=classic; want_layout=status
-                want_tile1=traffic; want_tile2=wifi; want_tile3=battery; want_tile4=cpu_temp
+                want_order=rgb; want_icons=classic
                 label="rgb, classic, four-row status layout and DATA/WIFI/BATTERY/TEMP tiles"
                 ;;
-            missing)    want_order=bgr; want_icons=classic; label="bgr and classic icons (missing board name)" ;;
-            *)          want_order=bgr; want_icons=classic; label="bgr and classic icons" ;;
+            missing)    want_order=bgr; want_icons=classic; label="bgr, classic and finalized layout (missing board name)" ;;
+            *)          want_order=bgr; want_icons=classic; label="bgr, classic and finalized layout/tiles" ;;
         esac
         order_line="set lcd-dashboard.main.colour_order=$want_order"
         icons_line="set lcd-dashboard.main.icon_set=$want_icons"
@@ -395,6 +394,7 @@ if [ -f "$lcd_ctl_src" ]; then
            printf '%s\n' "$out" | grep -qxF "set lcd-dashboard.main.tile3=$want_tile3" &&
            printf '%s\n' "$out" | grep -qxF "set lcd-dashboard.main.tile4=$want_tile4" &&
            printf '%s\n' "$out" | grep -qxF "set lcd-dashboard.main.color_tile_warn=#f9a825" &&
+           printf '%s\n' "$out" | grep -qxF "set lcd-dashboard.main.color_tile_off=#ff5252" &&
            [ "$(printf '%s\n' "$out" | grep -c '^set lcd-dashboard.main.colour_order=')" -eq 1 ] &&
            [ "$(printf '%s\n' "$out" | grep -c '^set lcd-dashboard.main.icon_set=')" -eq 1 ]; then
             ok "$board: reset restores $label"

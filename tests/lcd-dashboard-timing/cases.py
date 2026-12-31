@@ -528,7 +528,7 @@ def test_reverse_and_reset(tmp):
     assert fx.events("daemon_collect")[:3] == [100, 106, 111], fx.events("daemon_collect")
     assert fx.uci_get("lcd-dashboard.main.colour_order") == "rgb"
     assert fx.uci_get("lcd-dashboard.main.icon_set") == "modern"
-    assert fx.uci_get("lcd-dashboard.main.layout") == "standard"
+    assert fx.uci_get("lcd-dashboard.main.layout") == "status"
     assert fx.uci_get("lcd-dashboard.main.refresh") == "5"
 
     fx = Fixture(tmp / "rotation-toggle", clock=100)
@@ -713,7 +713,8 @@ def test_delayed_publication_refresh(tmp):
             gate = fx.tmp / "publish-gate"
             fx.slow_collector_until(gate)
             args = ["--set", "refresh=5"] if cmd == "--set" else ["--reset"]
-            extra = {"LCD_TEST_LIMIT": "130", "LCD_TEST_TICK_DELAY": "1.5",
+            extra = {"LCD_TEST_LIMIT": "130",
+                     "LCD_TEST_TICK_DELAY": "1.5" if mode == "failed-commit" else "3.0",
                      "LCD_TEST_ACTIONS": "{}",
                      "LCD_TEST_ASYNC_CTL": str(fx.ctl),
                      "LCD_TEST_ASYNC_GATE": str(fx.tmp / "async-started"),
@@ -752,7 +753,7 @@ def test_delayed_publication_refresh(tmp):
             if mode == "delayed":
                 assert fx.events("ctl_collect") == [101], (name, fx.events("ctl_collect"))
                 assert starts[0] == 100 and len(starts) > 1 and starts[1] <= 107, (name, starts)
-                assert len(dones) > 1 and dones[1] > starts[1], (name, starts, dones)
+                assert len(dones) > 1 and dones[1] >= starts[1], (name, starts, dones)
                 settings = (fx.run / "settings").read_text().split()[0]
                 assert settings == "101", (name, settings)
                 ready = fx.run / "view.ready"

@@ -1,5 +1,5 @@
 #!/bin/sh
-# BOARDS: mf601stc-v02 - dashboard unit: blank the LCD after 45 s idle.
+# BOARDS: mf601stc-v02 - dashboard unit: blank the LCD after 60 s idle.
 # uci-defaults only run on a fresh flash; package upgrades replay them, so
 # keep the owner's timeout and layout instead of resetting them.
 [ "${PKG_UPGRADE:-}" = 1 ] && exit 0

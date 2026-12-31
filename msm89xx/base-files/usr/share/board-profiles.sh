@@ -161,7 +161,7 @@ board_profile_load() {
             BP_KEEP_STOCK_SBL1_RPM='1'
             BP_RUNTIME_LCD_COLOUR_ORDER='rgb'
             BP_RUNTIME_LCD_ICON_SET=''
-            BP_RUNTIME_LCD_TIMEOUT='45'
+            BP_RUNTIME_LCD_TIMEOUT='60'
             BP_RUNTIME_LCD_LEVEL=''
             BP_RUNTIME_LCD_LAYOUT='status'
             BP_RUNTIME_LCD_TILE1='traffic'

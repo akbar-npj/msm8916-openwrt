@@ -65,7 +65,7 @@
   },
   "runtime": {
     "lcd_colour_order": "rgb",
-    "lcd_timeout": "45",
+    "lcd_timeout": "60",
     "lcd_layout": "status",
     "lcd_tile1": "traffic",
     "lcd_tile2": "wifi",
