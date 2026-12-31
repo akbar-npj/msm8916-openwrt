@@ -51,7 +51,8 @@ Two different downloads exist, and they are not interchangeable:
 
 `recovery-mf800b-lcd.img` is the frozen image (`2898268a…`) that passed a
 one-shot RAM boot via `fastboot boot`; installed p17 boot and recovery
-sysupgrade are untested. It is attached to the release. The flasher refuses a missing
+sysupgrade are untested. The maintainer has not uploaded it to the upstream
+`recovery-freeze-pr295` release source yet. The flasher refuses a missing
 `recovery-mf800b-lcd.img` by default; passing `--allow-missing-recovery` to
 `--mode migrate` or `--mode repartition` permits the missing image, leaves the
 recovery partition without a working rescue system, and the verified image can

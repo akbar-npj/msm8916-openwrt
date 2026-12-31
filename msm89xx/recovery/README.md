@@ -317,23 +317,27 @@ frozen and re-attached unchanged to every release by the release workflow
 
 | Board | File | Size | sha256 | kernel from | Hardware-verified |
 | :---- | :--- | ---: | :----- | :---------- | :---------------- |
-| `mifib-v12` | `mifib-v12.img` | 11 884 544 | `9fbde1fe6106497fb28b87795c165ed3b73d0c41b0f86f9c6619cad011d2cdd6` | its own `boot.img` (2026-11-01 build) | 2026-11-01 — p17 boot + `fastboot boot`; SSH, web UI, **WiFi AP `OpenWrt-Recovery` on wlan0**; 2026-12-30 Reset-to-defaults web UI added (kernel/DTB/initramfs otherwise unchanged); 2026-12-31 — rebuilt at PR #295 head `d339586` with the recovery CGI and page fixes (kernel, modules and blobs unchanged), board smoke test pending |
-| `hmuf02v5` | `hmuf02v5.img` | 12 007 424 | `e6095fcb6eb7f0c70780ed6b21c89929fcbc711596170da334533745ca71451c` | the device's own p13 (25.12.6-r2 kernel) | 2026-11-01 — `fastboot boot` + p17 boot; SSH, web UI, `reboot-edl`, **WiFi AP `OpenWrt-Recovery` on wlan0 (hostapd, ch 6)**; 2026-12-30 Reset-to-defaults web UI added (otherwise unchanged); 2026-12-31 — rebuilt at PR #295 head `d339586` with the recovery CGI and page fixes (kernel, modules and blobs unchanged), board smoke test pending |
-| `jz0145` | `jz0145.img` | 11 925 504 | `4460af391f907d85f67fa1ee87fe0486fbc4066533328f7c11444d16547c57c9` | its own production `boot.img` (2026-11-09 build) | 2026-11-09 — attached by the board contributor in #79; **not re-verified by the maintainer** (see below); 2026-12-30 Reset-to-defaults web UI added (otherwise unchanged); 2026-12-31 — rebuilt at PR #295 head `d339586` with the recovery CGI and page fixes (kernel, modules and blobs unchanged), board smoke test pending |
-| `mifid` | `mifid.img` | 12 697 600 | `3adb73179dee7e6d5c430fb267750d62fd4f6c5254960c6385d61d2430b587f0` | its own production `boot.img` (2026-11-28 build) | built on the bench unit; frozen on `v25.12.6-r4` (added 2026-12-12); 2026-12-30 Reset-to-defaults web UI added (otherwise unchanged); 2026-12-31 — rebuilt at PR #295 head `d339586` with the recovery CGI and page fixes (kernel, modules and blobs unchanged), board smoke test pending |
+| `mifib-v12` | `mifib-v12.img` | 11 864 064 | `cfb6c8b9ff9e74d200e6e7882a81251a164089975cc5e084729501c21fdacc4b` | its own `boot.img` (2026-11-01 build) | 2026-11-01 — p17 boot + `fastboot boot`; SSH, web UI, **WiFi AP `OpenWrt-Recovery` on wlan0**; 2026-12-30 Reset-to-defaults web UI added (kernel/DTB/initramfs otherwise unchanged) |
+| `hmuf02v5` | `hmuf02v5.img` | 11 986 944 | `bd98365559144920e875bb8d86187137b40907e82c47be7b220e7d979b294d6f` | the device's own p13 (25.12.6-r2 kernel) | 2026-11-01 — `fastboot boot` + p17 boot; SSH, web UI, `reboot-edl`, **WiFi AP `OpenWrt-Recovery` on wlan0 (hostapd, ch 6)**; 2026-12-30 Reset-to-defaults web UI added (otherwise unchanged) |
+| `jz0145` | `jz0145.img` | 11 905 024 | `2f3292e28924d197f4525b32fb7cd3adabc730442ff0af38787515b3146368f6` | its own production `boot.img` (2026-11-09 build) | 2026-11-09 — attached by the board contributor in #79; **not re-verified by the maintainer** (see below); 2026-12-30 Reset-to-defaults web UI added (otherwise unchanged) |
+| `mifid` | `mifid.img` | 12 675 072 | `be080ada41c53dfedc8a458904cf17756eb2d1d8013ede93c8cee7320844bd0b` | its own production `boot.img` (2026-11-28 build) | built on the bench unit; frozen on `v25.12.6-r4` (added 2026-12-12); 2026-12-30 Reset-to-defaults web UI added (otherwise unchanged) |
 | `mf800b-lcd` | `mf800b-lcd.img` | 12 183 552 | `2898268ad2aabe9300ced8e2153de12f17341da64831cd43e650469ce6e102b9` | its own production `boot.img` (2026-12-15 build) | 2026-12-31 — one-shot RAM boot via `fastboot boot`; SSH over USB reported `mf800b-lcd,generic`; web UI served and hid the raw partition card; returned to normal OpenWrt with boot/rootfs/recovery hashes unchanged. Installed p17 boot and real recovery sysupgrade for this image are not tested |
-| `mf601stc-v02` | `mf601stc-v02.img` | 12 775 424 | `5f3b4765f8550aeb94ef93c8d9473d192971ca54128da989d0e64589a5bfc181` | its own production `boot.img` (25.12.7-r1 build, 2026-12-26) | 2026-12-27 — p17 boot/cold reset; **2026-12-30 — Reset-to-defaults web UI added and hardware-tested on MF601STC_V02 via USB: p17 boot, web UI served, POST `/cgi-bin/reset` erased `rootfs_data` and rebooted to clean r2 firmware with firmware unchanged and the test marker/settings gone**; frozen on `v25.12.6-r4` (updated 2026-12-30); 2026-12-31 — rebuilt at PR #295 head `d339586` with the recovery CGI and page fixes (kernel, modules and blobs unchanged), board smoke test pending |
+| `mf601stc-v02` | `mf601stc-v02.img` | 12 752 896 | `e68e1a919ff20b101c896b619b4fa265e1b0fc95f2e468e72f9ece2ded07cb56` | its own production `boot.img` (25.12.7-r1 build, 2026-12-26) | 2026-12-27 — p17 boot/cold reset; **2026-12-30 — Reset-to-defaults web UI added and hardware-tested on MF601STC_V02 via USB: p17 boot, web UI served, POST `/cgi-bin/reset` erased `rootfs_data` and rebooted to clean r2 firmware with firmware unchanged and the test marker/settings gone**; frozen on `v25.12.6-r4` (updated 2026-12-30) |
 
 All six frozen images now carry the **Reset to defaults** web UI (added by
 replacing `/www/index.html` and adding `/www/cgi-bin/reset`; the board-specific
 kernel, DTB, modules and WiFi blobs are unchanged). The reset path was
 hardware-verified on MF601STC_V02 over USB; the other images need only their
-normal board smoke test when next on the bench. All six now carry the PR #295
-recovery CGI and page changes (board metadata matching, full-upload CRC,
-corrected post-upload RAM accounting, and the LCD raw-partition refusal and
-hidden raw card). The five rebuilt at `d339586` keep the kernel, DTB, modules
-and WiFi blobs from `v25.12.6-r4` and need their board smoke test before any
-hardware sign-off.
+normal board smoke test when next on the bench. This PR changes only
+`recovery-mf800b-lcd.img` with the PR #295 recovery CGI and page fixes (board
+metadata matching, full-upload CRC, corrected post-upload RAM accounting, and
+the LCD raw-partition refusal and hidden raw card). The other five images stay
+byte-identical to `v25.12.6-r4`. The LCD image passed a one-shot RAM boot;
+installed p17 boot and a real recovery sysupgrade remain untested.
+
+The maintainer has yet to upload the six assets for `recovery-freeze-pr295` to
+`akbar-npj/msm8916-openwrt`. Until that release exists with all six assets,
+the release workflow stops at the first `gh release download`.
 
 `mf800b`, `jz02` and `jz08c-v50` set `GPT_RECOVERY=1` but have **no frozen
 image yet**. `flash.sh --mode migrate` and `--mode repartition` refuse them by
@@ -391,8 +395,9 @@ mixed pair**.  Two ways to satisfy it:
   shadow the installed one.
 
 `*.img` is git-ignored (24 MB of build output), so the hashes above are the
-record. The images themselves live as assets of the `recovery-freeze-pr295`
-release and the workflow copies them onto every new release
+record. The maintainer has yet to upload the six assets to the
+`recovery-freeze-pr295` release on `akbar-npj/msm8916-openwrt`; once it exists,
+the workflow copies those images onto every new release
 (`RECOVERY_SOURCE_TAG`), so a normal release needs no manual upload. Replacing
 one means uploading it to that tag with `--clobber` and updating this table.
 The workflow verifies the size and sha256 of every frozen image before any

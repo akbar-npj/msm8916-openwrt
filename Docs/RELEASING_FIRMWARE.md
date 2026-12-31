@@ -355,10 +355,17 @@ firmware and the calibrated wlan NV, which are git-ignored
 are **frozen** instead — a recovery only has to bring the stick back, and one
 that has booted on hardware is better than a fresh build.
 
-They are published as assets of one release, `recovery-freeze-pr295`, and the
-workflow's *Attach the frozen recovery images* step copies them onto **every**
-new release (`RECOVERY_SOURCE_TAG` at the top of that step).  They are listed in
+The maintainer has not uploaded `recovery-freeze-pr295` yet. That dedicated
+release is the intended source of these six assets. The workflow's *Attach the
+frozen recovery images* step copies them onto **every** new release
+(`RECOVERY_SOURCE_TAG` at the top of that step). They are listed in
 `sha256sums` too, so a release is complete with no manual upload at all.
+
+This refresh changes only `recovery-mf800b-lcd.img` with the PR #295 recovery
+CGI and page fixes. The other five assets are byte-identical to `v25.12.6-r4`.
+The LCD image passed a one-shot RAM boot; installed p17 boot and a real
+recovery sysupgrade remain untested. Do not run a release workflow until all
+six assets exist on `recovery-freeze-pr295` in `akbar-npj/msm8916-openwrt`.
 
 The workflow verifies the size and sha256 of all six frozen images against the
 frozen table in `msm89xx/recovery/README.md` before checksums are computed, and
