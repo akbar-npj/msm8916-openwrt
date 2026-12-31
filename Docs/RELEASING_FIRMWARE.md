@@ -355,14 +355,14 @@ firmware and the calibrated wlan NV, which are git-ignored
 are **frozen** instead — a recovery only has to bring the stick back, and one
 that has booted on hardware is better than a fresh build.
 
-They are published as assets of one release, `v25.12.6-r4`, and the workflow's
-*Attach the frozen recovery images* step copies them onto **every** new
-release (`RECOVERY_SOURCE_TAG` at the top of that step).  They are listed in
+They are published as assets of one release, `recovery-freeze-pr295`, and the
+workflow's *Attach the frozen recovery images* step copies them onto **every**
+new release (`RECOVERY_SOURCE_TAG` at the top of that step).  They are listed in
 `sha256sums` too, so a release is complete with no manual upload at all.
 
-The workflow verifies `recovery-mf800b-lcd.img` against the frozen sha256 in
-`msm89xx/recovery/README.md` before checksums are computed, and stops the
-release if the asset is missing, empty or mismatched.
+The workflow verifies the size and sha256 of all six frozen images against the
+frozen table in `msm89xx/recovery/README.md` before checksums are computed, and
+stops the release if an asset is missing, empty or mismatched.
 
 The hashes and the verified-on dates live in `msm89xx/recovery/README.md`
 § "Shipped (frozen) images" — that table, not the asset, is the record.
@@ -380,7 +380,7 @@ cp msm89xx/recovery/mifid.img /tmp/rel/recovery-mifid.img
 cp msm89xx/recovery/mf601stc-v02.img /tmp/rel/recovery-mf601stc-v02.img
 cp msm89xx/recovery/mf800b-lcd.img /tmp/rel/recovery-mf800b-lcd.img
 sha256sum /tmp/rel/*.img            # must match the frozen table
-gh release upload v25.12.6-r4 /tmp/rel/recovery-*.img --clobber
+gh release upload recovery-freeze-pr295 /tmp/rel/recovery-*.img --clobber
 ```
 
 Update the table in `msm89xx/recovery/README.md` (size, sha256, verified date)

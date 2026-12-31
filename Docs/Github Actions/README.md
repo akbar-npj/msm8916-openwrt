@@ -140,7 +140,7 @@ The only job that writes anything public.
 | Step | What it does |
 |---|---|
 | Download artifacts | reassembles every board + the package feed |
-| Frozen recovery images | re-attached unchanged from `v25.12.6-r4` (they embed git-ignored firmware) |
+| Frozen recovery images | re-attached unchanged from `RECOVERY_SOURCE_TAG` and checked against the frozen table in `msm89xx/recovery/README.md` (they embed git-ignored firmware) |
 | Kmod bundle + checksums | `kmods-msm8916-<version>.tar.gz` and `sha256sums` |
 | Merge checksums | splices into the published file — see below |
 | `firmware.json` | merges into the published manifest |
