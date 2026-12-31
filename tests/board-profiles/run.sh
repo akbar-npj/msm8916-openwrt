@@ -83,7 +83,8 @@ PY
     local cpatch="$ROOT/msm89xx/patches/899-arm64-dts-qcom-msm8916-thwc-ufi001c-board-extras.patch"
     if grep -q 'msm8916-thwc-ufi001c.dts' "$cpatch" &&
        grep -q 'ramoops@8db00000' "$cpatch" &&
-       grep -q 'compatible = "thwc,ufi001c"' "$cpatch" &&
+       grep -q 'model = "UFI001C 4G Modem Stick"' "$cpatch" &&
+       grep -q '"thwc,ufi001c"' "$ROOT/msm89xx/boards/ufi001c.json" &&
        grep -q 'qcom,a2-pin;' "$cpatch"; then
         ok "UFI001C uses the upstream DTS plus project board extras"
     else
