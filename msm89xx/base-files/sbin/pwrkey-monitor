@@ -21,6 +21,8 @@
 
 log() { logger -t pwrkey-monitor "$1"; }
 
+# BOARDS: all - best-effort key-down notification to the LCD reader daemon;
+# boards without its FIFO skip the write and behave as before.
 READER_FIFO=/var/run/lcd-reader.fifo
 # Tell the resident LCD reader about key-down so its double-tap window is
 # measured release-to-next-press (standard), not release-to-release.
