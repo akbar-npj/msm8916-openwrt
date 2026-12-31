@@ -494,6 +494,8 @@ carrier_v4_maintain() {
     LAST_CLAT_PROBE=0
 }
 
+# BOARDS: all - probe timeouts are board-independent and prevent a dead
+# carrier path from blocking the recovery ladder for minutes.
 verify_rx_connectivity() {
     local dns_server rx_pre rx_post attempt
     dns_server=$(modem_dns 4)
@@ -501,7 +503,7 @@ verify_rx_connectivity() {
 
     for attempt in 1 2 3; do
         rx_pre=$(if_rx)
-        nslookup "${KEEPALIVE_TARGET:-openwrt.org}" "$dns_server" >/dev/null 2>&1 || true
+        timeout 4 nslookup "${KEEPALIVE_TARGET:-openwrt.org}" "$dns_server" >/dev/null 2>&1 || true
         rx_post=$(if_rx)
         if [ "$rx_post" -gt "$rx_pre" ]; then
             [ "$attempt" -gt 1 ] && logger -t modem-stall-watchdog \
@@ -1137,7 +1139,7 @@ while true; do
                 DNS_SERVER=$(ubus call network.interface.modem status 2>/dev/null | jsonfilter -e '@["dns-server"][0]' 2>/dev/null)
                 [ -z "$DNS_SERVER" ] && DNS_SERVER="8.8.8.8"
                 RX_PRE=$(if_rx)
-                nslookup "${KEEPALIVE_TARGET:-openwrt.org}" "$DNS_SERVER" >/dev/null 2>&1 || true
+                timeout 4 nslookup "${KEEPALIVE_TARGET:-openwrt.org}" "$DNS_SERVER" >/dev/null 2>&1 || true
                 RX_POST=$(if_rx)
                 if [ $((NOW - LAST_KEEPALIVE_LOG)) -ge 60 ]; then
                     LAST_KEEPALIVE_LOG="$NOW"
@@ -1234,17 +1236,22 @@ while true; do
                 logger -t modem-stall-watchdog "Result of wds-go-dormant: rc=$GO_DORMANT_RC, output='${GO_DORMANT_RES}'"
                 sleep 1
 
-                # Wait for RX recovery after wds-go-dormant cycle
+                # Wait for RX recovery after wds-go-dormant cycle.  If the QMI
+                # command itself failed (e.g. OutOfCall means there is no WDS
+                # call to wake), do not spend six probe rounds: escalate now so
+                # Stage 2 can create a fresh bearer.
                 WAKE_RECOVERED=0
-                i=0
-                while [ "$i" -lt 6 ]; do
-                    sleep 1
-                    if verify_rx_connectivity; then
-                        WAKE_RECOVERED=1
-                        break
-                    fi
-                    i=$((i + 1))
-                done
+                if [ "$GO_DORMANT_RC" -eq 0 ]; then
+                    i=0
+                    while [ "$i" -lt 6 ]; do
+                        sleep 1
+                        if verify_rx_connectivity; then
+                            WAKE_RECOVERED=1
+                            break
+                        fi
+                        i=$((i + 1))
+                    done
+                fi
 
                 if [ "$WAKE_RECOVERED" -eq 1 ]; then
                     logger -t modem-stall-watchdog "Stage 1 SUCCESS: RX traffic successfully recovered via wds-go-dormant. No network teardown required."
