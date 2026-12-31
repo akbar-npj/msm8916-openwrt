@@ -1,6 +1,6 @@
 #!/bin/sh
 #
-# BOARDS: all - enable multicast-to-unicast on the AP interfaces.
+# BOARDS: all - enable multicast-to-unicast on the AP interfaces; never rewrite encryption.
 #
 # One-shot migration for units that keep /etc/config/wireless across a
 # sysupgrade.  wifi-defaults only runs on first boot and when the firmware
@@ -9,8 +9,7 @@
 # client (a phone, or the ESP32 printer bridge) would miss them.
 #
 # Only fills in the option.  An explicit value is left alone, and nothing else
-# is touched -- calling wifi-defaults here would re-apply encryption=psk2 and
-# undo a deliberate WPA3 opt-in.
+# is touched (in particular, encryption/PMF choices are never rewritten).
 #
 
 command -v uci >/dev/null 2>&1 || exit 0

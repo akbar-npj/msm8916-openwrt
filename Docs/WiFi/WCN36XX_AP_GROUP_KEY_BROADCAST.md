@@ -296,32 +296,30 @@ Notes from the run:
   mon0 type monitor` wedges the driver: beacons keep going out but no
   authentication is ever answered, and only a reboot recovers it.
 
-### 11.2 What WPA3 costs — PMF vs aggregation
+### 11.2 WPA3 vs aggregation — resolved 2026-12-31 (patch 482)
 
-Making WPA3 *work* is not the same as making it *fast*. PMF and A-MPDU
-aggregation are mutually exclusive in this firmware, and WPA3 cannot run
-without PMF, so enabling WPA3 always pays the cost:
+The earlier measurement (kept for history) was taken before the driver
+configured 802.11w RMF/DPU fields:
 
-| AP config | downlink | uplink | A-MPDU | AP TX rate |
-|---|---|---|---|---|
-| `sae-mixed`, `ieee80211w=1` (PMF) | 8–13 Mbit/s | 14.9 | none | MCS 0–1 |
-| `psk2`, `ieee80211w=0` | 39.7 Mbit/s | 34.3 | `TX=1 RX=1` | MCS 6–7 |
+| AP config | downlink before 482 | A-MPDU | AP TX rate |
+|---|---|---|---|
+| `sae-mixed`, `ieee80211w=1` (PMF) | 8-13 Mbit/s | none | MCS 0-1 |
+| `psk2`, `ieee80211w=0` | 39.7 Mbit/s | `TX=1 RX=1` | MCS 6-7 |
 
-Chain: PMF forces `IEEE80211_KEY_FLAG_SW_MGMT_TX`, because the firmware has no
-management-frame encryption path; mac80211 then builds the ADDBA Request
-already encrypted, and the firmware never puts an AP Action frame to a keyed
-peer on air. No Block Ack ⇒ no A-MPDU *and* no rate ramp (the firmware's own
-RA has no per-frame feedback), hence the ~4× loss rather than a few percent.
+That was **not** a firmware refusal: `wcn36xx` hardcoded `rmf = 0` in the BSS
+and STA config, used the self DPU instead of the peer PTK DPU and omitted the
+TX BD `rmf` bit for robust management frames, and dropped the decrypted flag
+on protected management RX frames. Patch
+`482-wcn36xx-rmf-mgmt-offload.patch` fixes the host path, lets firmware
+encrypt/decrypt protected Action/Deauth/Disassoc frames with the peer PTK, and
+stops forcing `IEEE80211_KEY_FLAG_SW_MGMT_TX`. On MF601, WPA3-SAE + PMF now
+completes ADDBA and runs at MCS 7 (72.2 Mbit/s AP TX, 65 Mbit/s client RX),
+matching the WPA2 control; `wifi-defaults` no longer forces `psk2`, and the
+LuCI warning was removed.
 
-This is a firmware limitation, not a driver bug: eight descriptor/channel
-variants, including a full peer-DPU path behind a module parameter, all
-produce zero Action frames. The firmware is PIL-signed, so it cannot be
-patched like the modem. The shipped mitigation is `ra_start_rate=135` (MCS 7
-start), worth ~40 % under PMF and neutral under WPA2, plus defaulting to
-`psk2` with a LuCI warning when WPA3 is selected.
-
-Full analysis, dead ends and the exact A/B numbers:
-[`WPA3_PMF_AND_AGGREGATION.md`](WPA3_PMF_AND_AGGREGATION.md).
+Details and measurements: [`WPA3_PMF_AND_AGGREGATION.md`](WPA3_PMF_AND_AGGREGATION.md) §13.
+WCNSS firmware is patchable via its SHA-256 table, but no firmware change was
+needed for this fix (see [WPA3 PMF and aggregation](WPA3_PMF_AND_AGGREGATION.md) §13).
 
 ## 12. References
 

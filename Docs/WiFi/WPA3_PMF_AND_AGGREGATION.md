@@ -1,9 +1,23 @@
 # WPA3 (PMF) versus aggregation on the WCN3620 — what is broken and what to try next
 
-Status: **driver work exhausted 2026-11-27**. Root cause localised to the
-firmware's *transmit* path for management frames to a keyed peer: not one of
-eight descriptor/channel variants gets an ADDBA Request onto the air. Two
-shippable mitigations remain (section 8).
+Status: **resolved 2026-12-31 in the Linux driver (patch 482)** — see
+[§13](#13-resolution-2026-12-31-driver-patch-482). Sections 1–12 are the
+historical investigation that led there; their "firmware cannot be patched" /
+"WPA3 costs throughput" conclusions are superseded.
+
+> **Update 2026-12-31 — WPA3/PMF now aggregates at full speed.**
+> The firmware was not refusing AP Action frames. `wcn36xx` hardcoded the
+> RMF/802.11w fields to zero in `CONFIG_BSS` and `CONFIG_STA`, never set the
+> TX BD `rmf` bit or the peer DPU index/signature for robust management
+> frames, and suppressed `RX_FLAG_DECRYPTED` on management frames even when
+> the firmware had decrypted them. Patch `482-wcn36xx-rmf-mgmt-offload.patch`
+> fixes those fields and lets the DPU encrypt/decrypt protected management
+> frames using the peer PTK. On MF601, WPA3-SAE now completes ADDBA and runs
+> at MCS 7 (72.2 Mbit/s AP TX, 65 Mbit/s client RX), with measured HTTP
+> download ~2.85 MB/s versus ~0.48 MB/s before; WPA2 control stays at MCS 7.
+> The old "firmware cannot be patched" note was also wrong: WCNSS segment
+> hashes can be updated in `wcnss.b01`/`wcnss.mdt` (verified by booting a
+> modified `wcnss.b06` banner), but no firmware patch is needed for WPA3.
 
 > **Update 2026-12-08 — WPA3 now works, the cost does not go away.**
 > Patch 451 was replaced with upstream MFP v2 (patchwork 15043936), and
@@ -170,12 +184,14 @@ So the client and the driver are fine; only the PMF case is broken.
 
 ## 7. Dead ends — do not redo these
 
-- **Patching the WCNSS firmware.** `wcnss.b01` is a hash table plus an RSA
-  signature over the segments and WCNSS is brought up through
-  `qcom_scm_pas_auth_and_reset()`; modifying a segment fails PIL authentication
-  (`MPSS/WCNSS authentication failed: -19`), exactly like the modem. There is no
-  known unhashed code cave. Locating the drop check inside a symbol-less 2.86 MB
-  ARM32 blob would be a large RE project with no guarantee.
+- **"Patching the WCNSS firmware is impossible" — corrected 2026-12-31.**
+  `wcnss.b01` carries a per-segment SHA-256 table (and an RSA signature, which
+  the MF601 PIL path does not recompute here) and `wcnss.mdt = wcnss.b00 +
+  wcnss.b01`. Updating the segment's SHA-256 in both `b01` and `mdt` lets a
+  modified `wcnss.b06` boot — verified on MF601 by changing the firmware
+  version banner. So firmware is patchable, but the WPA3/PMF drop was a host
+  driver bug; no firmware patch was needed. See §13. The old note came from the
+  modem `-19` failure before its hash re-signing was understood.
 - **Disabling PMF under SAE.** hostapd rejects `ieee80211w=0` with an SAE AKM
   ("SAE: PMF is required"), and every WPA3 client sets MFPC=1, so the ADDBA is
   always protected. `sae-mixed` does not help: the AP still advertises MFPC=1.
@@ -185,7 +201,7 @@ So the client and the driver are fine; only the PMF case is broken.
 - **`recal` / RA poke alone.** Refreshing the existing table value does not move
   the rate. Writing a *different* value does — see section 8.
 
-## 8. What can actually be shipped
+## 8. Historical mitigations (superseded 2026-12-31)
 
 Two mitigations, one performance-only and one a product decision:
 
@@ -308,7 +324,7 @@ farther client), which should be tested if the fleet has distant clients.
 Restoring client power to `auto` briefly dropped the WiFi link and the SSH
 session; it recovered on its own within seconds — no intervention needed.
 
-## 11. WPA2 fallback / WPA3 opt-in (shipped)
+## 11. Historical WPA2 fallback / WPA3 opt-in (removed 2026-12-31)
 
 **Fallback** — from a WPA3/PMF config, restore full downlink with:
 
@@ -345,7 +361,7 @@ config, so switching back to WPA3 shows it again. The banner has no one-click
 "fix" because restarting Wi-Fi from the page the client is connected through
 would drop the session.
 
-## 12. Hardware validation of the shipped fallback (2026-11-28)
+## 12. Historical hardware validation of the fallback (2026-11-28)
 
 Image `25.12.6-r10`, sha256 `af9abfd6164f7bc80448e8492117cac3f73d842f9cb48f507ea0e880f93d30c6`,
 flashed on the mifib-v12 with `sysupgrade -n`:
@@ -374,3 +390,60 @@ touched.
 Not measured this pass: WPA2 downlink throughput. The host was attached over
 the USB gadget and the WiFi client was associated with another network; the
 32.7 Mbit/s figure from section 10 still stands for this image family.
+
+
+## 13. Resolution (2026-12-31, driver patch 482)
+
+### What actually failed
+
+The firmware supports 802.11w management-frame encryption/decryption. The
+missing pieces were in `wcn36xx`:
+
+1. `wcn36xx_smd_set_bss_params()` and `wcn36xx_smd_set_sta_params()` set
+   `bss->rmf = 0` and `sta_params->rmf = 0` unconditionally. The firmware's
+   TPE/DPU therefore never treated the peer as RMF-enabled.
+2. `wcn36xx_set_tx_mgmt()` always sent robust management frames (Action,
+   Deauth, Disassoc) with the self STA index, self DPU index and `rmf = 0`.
+   For an MFP peer they need the peer STA index, peer PTK DPU index/signature
+   and `rmf = 1`; with the Protected bit set, `dpu_ne = 0` lets the DPU encrypt
+   with that PTK. Patch 451 forced `IEEE80211_KEY_FLAG_SW_MGMT_TX` on CCMP keys
+   because this path was missing; patch 482 removes that workaround so the
+   firmware does the encryption.
+3. On RX, firmware-decrypted protected management frames arrive with
+   `bd->dpu_ne == 0` and the Protected bit still set. Patch 472 only set
+   `RX_FLAG_DECRYPTED` for non-management frames, so mac80211 tried to decrypt
+   the already-decrypted ADDBA Response and dropped it. Patch 482 removes the
+   `!ieee80211_is_mgmt()` exclusion (the `!bd->dpu_ne` test remains).
+
+Patch 482 also remembers PMF from BIP key setup and sets the AP BSS/self STA
+RMF fields for AP mode; individual peer stations use mac80211's `sta->mfp`.
+`ra_start_rate=135` is kept as a harmless general default, but is no longer a
+WPA3 workaround.
+
+### Verification on MF601STC-V02 (2026-12-31)
+
+- Firmware: stock WCNSS `b06` (no firmware patch), kernel 6.12.122,
+  backports 6.18.67, client: RTL8188FTV on stock `rtl8xxxu`.
+- AP `sae-mixed`, `ieee80211w=1`, AP `MFP: yes`; client `MFP: yes`.
+- `iw dev phy0-ap0 station dump`: AP TX 72.2 Mbit/s MCS 7 short GI, no TX
+  failures; client RX 65.0 Mbit/s MCS 7. The ADDBA handshake completes and the
+  1 s retry loop stops.
+- 40 MiB HTTP download over WPA3 from the AP: 14.7 s, 2.85 MB/s (~23 Mbit/s,
+  HTTP/CPU limited; expected throughput 63.4 Mbit/s). Before the fix the same
+  path sat at MCS 0–1 with no Block Ack.
+- WPA2 control (`psk2`, `ieee80211w=0`): `MFP: no`, AP TX 72.2 Mbit/s MCS 7,
+  same HTTP/SSH throughput class — no regression.
+- Defaults/UI updated: `wifi-defaults` no longer rewrites keyed APs to
+  `psk2`/`ieee80211w=0`, and the WPA3 dashboard warning was removed.
+
+### Firmware patching check
+
+WCNSS firmware is patchable offline: SHA-256 slot for segment N is at
+`wcnss.b01[0x28 + N*32]` and `wcnss.mdt = wcnss.b00 + wcnss.b01` (so also at
+`mdt[sizeof(b00) + 0x28 + N*32]`). Changing the `WCN v%s RadioPhy` banner in
+`wcnss.b06` and updating segment 6's slot in `b01`/`mdt` booted on MF601
+(remoteproc up; dmesg printed the changed banner), then the stock image was
+restored. The hash-table update leaves the RSA signature blob untouched; the
+MF601 boot chain accepted it, but do not assume every secure-boot fuse state
+or other SoC will. Keep segment sizes/load addresses unchanged unless the ELF
+program headers are rebuilt as well.
