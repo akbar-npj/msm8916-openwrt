@@ -1,0 +1,34 @@
+#!/bin/sh
+#
+# BOARDS: all - keep 2.4 GHz radios on HT20; never leave them on HT40.
+#
+# OpenWrt's current mac80211 config generator already defaults 2.4 GHz radios
+# to HT20, but configs carried across upgrades from older releases can still
+# have htmode=HT40 with channel=auto.  On WCN3620 hostapd ACS then selects a
+# channel and runs the OBSS scan; when overlapped BSSes make 20/40 MHz
+# operation impossible it logs "Fallback to 20 MHz" and brings the AP up at
+# 20 MHz while the radio/peers can still negotiate 40 MHz rates.  Measured on
+# mifib-v12 with an RTL8188FTV client: the AP stayed at MCS0 40 MHz on the
+# STA while the client reported 20 MHz, collapsing TCP downlink from
+# ~2.5-3.5 MB/s (HT20) to ~0.35 MB/s (the reported "mifib-v12 wifi" stall).
+#
+# One-shot migration for units that keep /etc/config/wireless across a
+# sysupgrade.  An explicit HT20 or non-HT mode is left untouched.
+#
+
+command -v uci >/dev/null 2>&1 || exit 0
+
+_changed=0
+for _radio in $(uci show wireless 2>/dev/null | sed -n 's/^\(wireless\.[^.]*\)=wifi-device$/\1/p'); do
+	[ "$(uci -q get "$_radio.band")" = "2g" ] || continue
+	case "$(uci -q get "$_radio.htmode")" in
+		HT40|HT40+|HT40-|VHT40|HE40|EHT40)
+			uci set "$_radio.htmode=HT20"
+			_changed=1
+			;;
+	esac
+done
+
+[ "$_changed" = 1 ] && uci commit wireless
+
+exit 0
