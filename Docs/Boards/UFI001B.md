@@ -2,9 +2,10 @@
 
 This page records the OpenWrt profile and hardware validation for the
 **UFI001B** MSM8916 modem stick. It is the *reference* board the other profiles
-are baselined against. Its modem is a V2.0 revision; the board now carries the
-same driver-managed **`qcom,a2-pin` A2 power-rail hold** as the other boards
-(patch 806).
+are baselined against. The UFI001C_MB_V01 variant has its own profile and DTS;
+see [UFI001C.md](UFI001C.md). Its modem is a V2.0 revision and the board
+carries the same driver-managed **`qcom,a2-pin` A2 power-rail hold** as the
+other boards (patch 806).
 
 ## Build identity and storage
 
@@ -34,13 +35,20 @@ same driver-managed **`qcom,a2-pin` A2 power-rail hold** as the other boards
 
 ## SIM
 
-The board patch defines SIM routing hogs:
+The board patch defines the SIM routing lines as an `&mpss` pinctrl state
+(same electrical setup as mainline `msm8916-thwc-ufi001c`):
 
 | GPIO | Line | State |
 | ---: | :--- | :--- |
-| 1 | `sim_en` | low |
-| 2 | `sim_sel` | high (physical SIM selected) |
-| 68 | (aux LTE GPIO) | low |
+| 0 | `ESIM_SEL` | low |
+| 1 | `SIM_EN` | low |
+| 2 | `SIM_SEL` | **high** (physical SIM selected) |
+| 3 | `ESIM2_SEL` | low |
+| 68 | (aux LTE GPIO) | low (hog) |
+
+`SIM_SEL` (GPIO 2) **must be high** on UFI001B. Driving it low selects no card
+and leaves the modem at `sim-missing` with ModemManager reporting
+`GW primary session index unknown` (issue #126).
 
 Physical SIM hot-swap (`sim_hotplug`) is **untested** — no `sim-presence`
 node is exposed. See [SIM Hot-Swap](../SIM_HOT_SWAP.md).

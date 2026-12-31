@@ -51,6 +51,7 @@ DTS_MF800B_LCD="$(node_dts mf800b-lcd)"
 DTS_MF800B="$(node_dts mf800b)"
 DTS_MIFIB="$(node_dts mifib-v12)"
 DTS_UFI001B="$(node_dts ufi001b)"
+DTS_UFI001C="$(node_dts ufi001c)"
 DTS_HMUF02="$(node_dts hmuf02v5)"
 DTS_UFI003="$(node_dts ufi003)"
 DTS_JZ0145="$(node_dts jz0145)"
@@ -114,6 +115,8 @@ fi
 
 if printf '%s' "$DTS_UFI001B" | grep -q 'lk2nd,boot-key = "edl";' &&
    printf '%s' "$DTS_UFI001B" | grep -q 'lk2nd,boot-key-gpios = <&tlmm 37 (GPIO_ACTIVE_HIGH | GPIO_PULL_DOWN)>;' &&
+   printf '%s' "$DTS_UFI001C" | grep -q 'lk2nd,boot-key = "edl";' &&
+   printf '%s' "$DTS_UFI001C" | grep -q 'lk2nd,boot-key-gpios = <&tlmm 37 (GPIO_ACTIVE_HIGH | GPIO_PULL_DOWN)>;' &&
    printf '%s' "$DTS_HMUF02" | grep -q 'lk2nd,boot-key-gpios = <&tlmm 37 (GPIO_ACTIVE_HIGH | GPIO_PULL_DOWN)>;' &&
    printf '%s' "$DTS_UFI003" | grep -q 'lk2nd,boot-key-gpios = <&tlmm 37 (GPIO_ACTIVE_HIGH | GPIO_PULL_DOWN)>;' &&
    printf '%s' "$DTS_JZ0145" | grep -q 'lk2nd,boot-key-gpios = <&tlmm 37 (GPIO_ACTIVE_HIGH | GPIO_PULL_DOWN)>;'; then
@@ -142,7 +145,7 @@ failover_bad=0
 for b in hmuf02v5 jz0145 jz02 jz08c-v50 mf601stc-v02 mf800b mf800b-lcd mifib-v12 mifid; do
     printf '%s\n' "$(node_dts "$b")" | grep -q 'lk2nd,failover = "recovery";' || failover_bad=1
 done
-for b in uf02 uf896 ufi001b ufi003 uz801; do
+for b in uf02 uf896 ufi001b ufi001c ufi003 uz801; do
     printf '%s\n' "$(node_dts "$b")" | grep -q 'lk2nd,failover = "fastboot";' || failover_bad=1
 done
 if [ "$failover_bad" -eq 0 ]; then
