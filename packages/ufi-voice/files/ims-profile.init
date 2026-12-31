@@ -14,8 +14,6 @@ STOP=10
 start() {
 	if board-profile has ap_ims 2>/dev/null; then
 		[ "$(uci -q get ufivoice.main.volte)" = "1" ] || return 0
-	elif ! board-profile has battery 2>/dev/null; then
-		return 0
 	fi
 	( /usr/sbin/ims-profile-setup ) </dev/null >/dev/null 2>&1 &
 }

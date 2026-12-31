@@ -32,8 +32,7 @@
     "ufi-voice-asterisk"
   ],
   "features": [
-    "voice",
-    "ap_ims"
+    "voice"
   ],
   "gpt": {
     "sectors": 7634944,

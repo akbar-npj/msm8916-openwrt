@@ -157,10 +157,12 @@ Rules:
   and set the manifest `lcd` feature/runtime fields.
 - For a voice board, include the voice DTS/audio wiring and add `voice` to the
   manifest features/packages.
-- Add `ap_ims` to every batteryless board (it lacks a modem-native IMS stack
-  and may opt into the AP-side IMS data service, which defaults off). Never
-  combine `ap_ims` with `battery`: battery boards use the modem's native IMS
-  stack and must not run the AP-side IMS service.
+- Do **not** add `ap_ims` just because a board is batteryless: most
+  batteryless boards (UF896, UFI001B, UFI003, UF02, UZ801, JZ0145) have a
+  modem-native IMS stack. Add `ap_ims` only when hardware is confirmed to
+  lack native IMS (currently only `hmuf02v5`); it may then opt into the
+  AP-side IMS data service, which defaults off. Never combine `ap_ims` with
+  `battery`.
 
 Then register the DTB in the qcom Makefile patch:
 
@@ -238,8 +240,10 @@ Key fields (full schema in [BOARD_PROFILES.md](BOARD_PROFILES.md)):
 - `features` — runtime capability flags consumed by `board-profile`:
   `battery`, `lcd`, `voice`, `ap_ims`, `qmi_raw`, `qmi_utils`, `qcom_time`,
   `sim_hotplug`, `sim_select`, `modem_autoconnect`, `modem_factory_mode_fix`,
-  `modem_keepalive`, `pwrkey_hold_actions`. `ap_ims` is for batteryless
-  boards without a native IMS stack and is mutually exclusive with `battery`.
+  `modem_keepalive`, `pwrkey_hold_actions`. `ap_ims` is an explicit
+  exception for boards without a native IMS stack (currently only
+  `hmuf02v5`) and is mutually exclusive with `battery`; batteryless boards
+  normally use their modem's native IMS stack too.
 - `gpt.sectors` — eMMC size in 512-byte sectors; `gpt.recovery: true` adds
   `misc` + `recovery` (17-partition layout).
 - `boot` — lk2nd/unified boot selection: `key_kind` (`edl`, `recovery`,

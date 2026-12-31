@@ -30,8 +30,7 @@
   ],
   "features": [
     "modem_factory_mode_fix",
-    "qmi_utils",
-    "ap_ims"
+    "qmi_utils"
   ],
   "notes": [
     "Batteryless UFI-family stick (same 4 GB eMMC as ufi003); the build",

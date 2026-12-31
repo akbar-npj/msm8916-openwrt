@@ -125,8 +125,8 @@ return view.extend({
 		if (ap_ims) {
 			o = s.option(form.Flag, 'volte', _('Run the IMS data service'),
 				_('Runs the AP-side IMS data service for boards without a native IMS ' +
-				  'stack (batteryless dongles). Off by default; enable it only if ' +
-				  'this board needs the AP to provide the IMS PDN.'));
+				  'stack (ap_ims boards). Off by default; enable it only if this ' +
+				  'board needs the AP to provide the IMS PDN.'));
 			o.default = '0';
 			o.rmempty = false;
 		}
