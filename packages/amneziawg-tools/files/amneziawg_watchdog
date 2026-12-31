@@ -54,9 +54,13 @@ check_peer_activity() {
   # re-resolve endpoint hostname if not responding for too long
   last_handshake=$(awg show "${iface}" latest-handshakes | grep "${public_key}" | awk '{print $2}')
   [ -z "${last_handshake}" ] && return 0;
-  idle_seconds=$(($(date +%s)-${last_handshake}))
-  [ ${idle_seconds} -lt 150 ] && return 0;
-  logger -t "amneziawg_monitor" "${iface} endpoint ${endpoint_host}:${endpoint_port} is not responding for ${idle_seconds} seconds, trying to re-resolve hostname"
+  if [ "${last_handshake}" -eq 0 ]; then
+    logger -t "amneziawg_monitor" "${iface} endpoint ${endpoint_host}:${endpoint_port} has no handshake yet, trying to re-resolve hostname"
+  else
+    idle_seconds=$(($(date +%s)-${last_handshake}))
+    [ ${idle_seconds} -lt 150 ] && return 0;
+    logger -t "amneziawg_monitor" "${iface} endpoint ${endpoint_host}:${endpoint_port} is not responding for ${idle_seconds} seconds, trying to re-resolve hostname"
+  fi
   awg set "${iface}" peer "${public_key}" endpoint "${endpoint_host}:${endpoint_port}"
 }
 
