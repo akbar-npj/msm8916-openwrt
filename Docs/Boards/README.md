@@ -17,7 +17,7 @@ history and owner notes that do not fit in the manifest.
 | `mifid` | HM-MIFIB-V18 | [MIFID.md](MIFID.md) |
 | `uf02` | UF02 / UF2 | [UF02.md](UF02.md) |
 | `uf896` | UF896 v1.1 | [UF896.md](UF896.md) |
-| `ufi001b` | Generic UFI001B | [UFI001B.md](UFI001B.md) |
+| `ufi001b` | Generic UFI001B / UFI001C | [UFI001B.md](UFI001B.md) |
 | `ufi003` | UFI003 MB V02 | [UFI003_MB_V02/README.md](UFI003_MB_V02/README.md) |
 | `uz801` | YiMing UZ801 v3 | [UZ801.md](UZ801.md) |
 

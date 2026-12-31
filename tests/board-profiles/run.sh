@@ -38,6 +38,61 @@ t_validate() {
     fi
 }
 
+t_ufi001b_sim_select() {
+    local patch="$ROOT/msm89xx/patches/806-arm64-dts-qcom-add-msm8916-generic-ufi001b.patch"
+    if python3 - "$patch" <<'PY'
+import re, sys
+
+lines = []
+with open(sys.argv[1], encoding="utf-8") as fh:
+    for line in fh:
+        if line.startswith("+") and not line.startswith("+++"):
+            lines.append(line[1:])
+dts = "".join(lines)
+
+assert 'compatible = "ufi001b,250605v0s", "thwc,ufi001c"' in dts, \
+    "UFI001C compatible alias is missing"
+
+m = re.search(r"&mpss\s*\{(.*?)\};", dts, re.S)
+assert m and "sim_ctrl_default" in m.group(1), \
+    "&mpss does not use the SIM control pinctrl state"
+
+def pin_group(name):
+    m = re.search(r"(?m)^\s*" + re.escape(name) + r"\s*\{(.*?)\};", dts, re.S)
+    assert m, "missing %s pinctrl group" % name
+    return m.group(1)
+
+esim = pin_group("esim-sel-pins")
+assert 'pins = "gpio0", "gpio3"' in esim and "output-low" in esim, \
+    "ESIM_SEL/ESIM2_SEL must be driven low"
+en = pin_group("sim-en-pins")
+assert 'pins = "gpio1"' in en and "output-low" in en, \
+    "SIM_EN must be driven low"
+sel = pin_group("sim-sel-pins")
+assert 'pins = "gpio2"' in sel and "output-high" in sel and "output-low" not in sel, \
+    "SIM_SEL (GPIO2) must be driven high to select the physical SIM slot"
+assert not re.search(r"sim_sel\s*\{[^}]*output-low", dts, re.S), \
+    "legacy SIM_SEL hog still drives GPIO2 low"
+PY
+    then
+        ok "UFI001B/UFI001C SIM pinctrl selects the physical SIM (GPIO2 high)"
+    else
+        bad "UFI001B/UFI001C SIM pinctrl selects the physical SIM (GPIO2 high)"
+    fi
+
+    if python3 - "$ROOT/msm89xx/boards/ufi001b.json" <<'PY'
+import json, sys
+doc = json.load(open(sys.argv[1], encoding="utf-8"))
+assert doc["compatibles"] == ["ufi001b,250605v0s", "thwc,ufi001c"], \
+    doc["compatibles"]
+PY
+    then
+        ok "UFI001C compatible aliases the UFI001B board profile"
+    else
+        bad "UFI001C compatible aliases the UFI001B board profile"
+    fi
+}
+
 t_cli_identity_and_features() {
     setup
     local boards="$TMP/boards.txt" line alias device model dts compats features
@@ -352,6 +407,7 @@ run_suite() {
     setup
     echo "== board-profiles =="
     t_validate
+    t_ufi001b_sim_select
     t_cli_identity_and_features
     t_compat_fallback
     t_diffconfig_all

@@ -32,7 +32,7 @@ This project maintains changes in **five** categories. The first three are sourc
 | [`803-arm64-dts-qcom-uz801-leds-and-button.patch`](../../msm89xx/patches/803-arm64-dts-qcom-uz801-leds-and-button.patch) | `msm8916-yiming-uz801v3.dts` | Gives the UZ801V3 LEDs standard `LED_FUNCTION_WLAN` / `LED_FUNCTION_WAN` roles; preserves the reset button's active-low/pull-up mapping (GPIO23 idles high). |
 | [`804-arm64-dts-qcom-add-msm8916-generic-uf02.patch`](../../msm89xx/patches/804-arm64-dts-qcom-add-msm8916-generic-uf02.patch) | `msm8916-generic-uf02.dts` | Full board DTS for the UF02 stick (buttons, LEDs). |
 | [`805-arm64-dts-qcom-add-msm8916-generic-hmuf02v5.patch`](../../msm89xx/patches/805-arm64-dts-qcom-add-msm8916-generic-hmuf02v5.patch) | `msm8916-generic-hmuf02v5.dts` | Full board DTS for the HMUF02-V5 stick (SIM/eSIM GPIO hogs, ramoops, LEDs, reset button). |
-| [`806-arm64-dts-qcom-add-msm8916-generic-ufi001b.patch`](../../msm89xx/patches/806-arm64-dts-qcom-add-msm8916-generic-ufi001b.patch) | `msm8916-generic-ufi001b.dts` | Full board DTS for the UFI001B stick (SIM GPIO hogs, ramoops, LEDs, reset button). |
+| [`806-arm64-dts-qcom-add-msm8916-generic-ufi001b.patch`](../../msm89xx/patches/806-arm64-dts-qcom-add-msm8916-generic-ufi001b.patch) | `msm8916-generic-ufi001b.dts` | Full board DTS for the UFI001B/UFI001C stick (SIM pinctrl selecting the physical slot, ramoops, LEDs, reset button). |
 | [`807-arm64-dts-qcom-add-msm8916-generic-mf800b.patch`](../../msm89xx/patches/807-arm64-dts-qcom-add-msm8916-generic-mf800b.patch) | `msm8916-generic-mf800b.dts` | Full board DTS for the MF800B stick (battery fuel-gauge, bi-colour LEDs, ramoops). |
 | [`852-arm64-dts-qcom-add-msm8916-generic-ufi003.patch`](../../msm89xx/patches/852-arm64-dts-qcom-add-msm8916-generic-ufi003.patch) | `msm8916-generic-ufi003_mb_v02.dts` | Full board DTS for the UFI003_MB_V02 stick (SIM/eSIM GPIO hogs, tri-colour LEDs, reset button, ramoops). |
 | [`853-arm64-dts-qcom-add-msm8916-generic-mifib-v12.patch`](../../msm89xx/patches/853-arm64-dts-qcom-add-msm8916-generic-mifib-v12.patch) | `msm8916-generic-mifib-v12.dts` | Full board DTS for the HM-MIFIB-V12 dongle: 4.2 V battery + PM8916 LBC charger + VM-BMS with pack thermistor, 4-bar battery LEDs, dual-colour WLAN/WAN LEDs, thermal mitigation and the A2 pin. |
@@ -319,11 +319,16 @@ copies into `target/linux/msm89xx` (and merges `base-files/` into the rootfs). I
 
 #### 806: Generic UFI001B Board Device Tree
 - **Target**: `msm8916-generic-ufi001b.dts`
+- **Compatible**: `"ufi001b,250605v0s", "thwc,ufi001c", "qcom,msm8916"`
 - **Purpose**:
   1. **Ramoops**: 1 MB at `0x8db00000`.
   2. **Reset key**: GPIO 37 (`key_freset`, active-high, pull-down).
   3. **LEDs**: red GPIO 22 (POWER), green GPIO 21 (WAN), blue GPIO 20 (WLAN).
-  4. **GPIO hogs**: `sim_en` (GPIO 1), `sim_sel` (GPIO 2), `4G_L3` (GPIO 68).
+  4. **SIM pinctrl** on `&mpss`, matching mainline `msm8916-thwc-ufi001c`:
+     `esim-sel` (GPIO 0 and 3, low), `sim-en` (GPIO 1, low), and `sim-sel`
+     (GPIO 2, **high**) so the physical SIM slot is selected.
+  5. **GPIO hog**: `lte_aux` (`4G_L3`, GPIO 68, low).
+  6. **A2 hold**: `qcom,a2-pin` on `&bam_dmux`.
 
 #### 807: Generic MF800B Board Device Tree
 - **Target**: `msm8916-generic-mf800b.dts`

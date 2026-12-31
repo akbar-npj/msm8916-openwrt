@@ -103,7 +103,7 @@ endef
 # BEGIN generated device blocks (scripts/board-profiles.py)
 STICK_BOOT_DTS := msm8916-generic-hmuf02v5 msm8916-generic-jz0145 msm8916-generic-jz02 msm8916-generic-jz08c-v50 msm8916-generic-mf601stc-v02 msm8916-generic-mf800b msm8916-generic-mf800b-lcd msm8916-generic-mifib-v12 msm8916-generic-mifid msm8916-generic-uf02 msm8916-generic-uf896 msm8916-generic-ufi001b msm8916-generic-ufi003_mb_v02 msm8916-yiming-uz801v3
 
-STICK_SUPPORTED_DEVICES := hmuf02v5,250605v0s hmu05,250605v0s jz0145,v33 jz02,generic jz08c-v50,generic mf601stc-v02,generic mf800b,generic mf800b-lcd,generic mifib-v12,generic mifid,generic uf02,250605v0s uf896,v1.1 ufi001b,250605v0s ufi003,mb-v02 yiming,uz801-v3
+STICK_SUPPORTED_DEVICES := hmuf02v5,250605v0s hmu05,250605v0s jz0145,v33 jz02,generic jz08c-v50,generic mf601stc-v02,generic mf800b,generic mf800b-lcd,generic mifib-v12,generic mifid,generic uf02,250605v0s uf896,v1.1 ufi001b,250605v0s thwc,ufi001c ufi003,mb-v02 yiming,uz801-v3
 
 $(foreach dts,$(STICK_BOOT_DTS),$(eval $(call Device/Build/dtb,$(dts),$(DTS_DIR)/qcom,$(dts))))
 
@@ -330,7 +330,7 @@ define Device/generic-ufi001b
 	DEVICE_VENDOR := Generic
 	DEVICE_MODEL := UFI001B
 	DEVICE_DTS := msm8916-generic-ufi001b
-	SUPPORTED_DEVICES := ufi001b,250605v0s
+	SUPPORTED_DEVICES := ufi001b,250605v0s thwc,ufi001c
 	FILESYSTEMS := squashfs
 	GPT_TOT_SECTORS := 7569408
 	DEVICE_PACKAGES := msm89xx-scripts wpad-basic-wolfssl rmtfs uci-usb-gadget \

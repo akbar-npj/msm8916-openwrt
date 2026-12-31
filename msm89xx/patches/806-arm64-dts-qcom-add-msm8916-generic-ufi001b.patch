@@ -1,6 +1,6 @@
 --- /dev/null
 +++ b/arch/arm64/boot/dts/qcom/msm8916-generic-ufi001b.dts
-@@ -0,0 +1,143 @@
+@@ -0,0 +1,149 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +
 +/dts-v1/;
@@ -12,7 +12,7 @@
 +
 +/ {
 +	model = "UFI001B 4G Modem Stick";
-+	compatible = "ufi001b,250605v0s", "qcom,msm8916";
++	compatible = "ufi001b,250605v0s", "thwc,ufi001c", "qcom,msm8916";
 +};
 +
 +/*
@@ -79,42 +79,48 @@
 +};
 +
 +/*
-+ * Board-specific GPIO initialization
++ * SIM / eSIM select lines.
 + *
-+ * These GPIO states were recovered from the
-+ * original Android firmware.
++ * Match the mainline msm8916-thwc-ufi001c state, which selects the external
++ * (physical) SIM slot on UFI001B/UFI001C hardware:
++ *
++ *   GPIO0 = ESIM_SEL   output LOW
++ *   GPIO1 = SIM_EN     output LOW
++ *   GPIO2 = SIM_SEL    output HIGH (physical SIM)
++ *   GPIO3 = ESIM2_SEL  output LOW
++ *
++ * Applied as an mpss pinctrl state so the modem sees the physical SIM with
++ * no internal pulls on the select lines.  GPIO2 must be HIGH: driving it LOW
++ * selects no card and leaves ModemManager failing with "sim-missing" /
++ * "GW primary session index unknown".
 + */
++&mpss {
++	pinctrl-0 = <&sim_ctrl_default>;
++	pinctrl-names = "default";
++};
 +
 +&tlmm {
++	sim_ctrl_default: sim-ctrl-default-state {
++		esim-sel-pins {
++			pins = "gpio0", "gpio3";
++			function = "gpio";
++			bias-disable;
++			output-low;
++		};
 +
-+	/*
-+	 * Physical SIM enable.
-+	 *
-+	 * Android:
-+	 *   GPIO1 = SIM_EN = output LOW
-+	 */
-+	sim_en {
-+		gpio-hog;
-+		gpios = <1 GPIO_ACTIVE_HIGH>;
-+		output-low;
-+		line-name = "sim_en";
-+	};
++		sim-en-pins {
++			pins = "gpio1";
++			function = "gpio";
++			bias-disable;
++			output-low;
++		};
 +
-+	/*
-+	 * SIM selector.
-+	 *
-+	 * Android:
-+	 *   GPIO2 = SIM_SEL = output LOW
-+	 *
-+	 * This board has both a physical SIM and an
-+	 * embedded SIM. We currently force the
-+	 * physical SIM by holding SIM_SEL low.
-+	 */
-+	sim_sel {
-+		gpio-hog;
-+		gpios = <2 GPIO_ACTIVE_HIGH>;
-+		output-low;
-+		line-name = "sim_sel";
++		sim-sel-pins {
++			pins = "gpio2";
++			function = "gpio";
++			bias-disable;
++			output-high;
++		};
 +	};
 +
 +	/*

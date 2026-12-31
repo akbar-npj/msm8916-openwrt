@@ -6,7 +6,8 @@
   "model": "UFI001B",
   "dts": "msm8916-generic-ufi001b",
   "compatibles": [
-    "ufi001b,250605v0s"
+    "ufi001b,250605v0s",
+    "thwc,ufi001c"
   ],
   "packages": [
     "msm89xx-scripts",

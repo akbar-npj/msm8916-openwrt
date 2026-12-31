@@ -338,13 +338,13 @@ board_profile_load() {
             BP_RUNTIME_LCD_TILE4=''
             return 0
             ;;
-        'ufi001b,250605v0s')
+        'ufi001b,250605v0s'|'thwc,ufi001c')
             BP_NAME='ufi001b'
             BP_DEVICE='generic-ufi001b'
             BP_VENDOR='Generic'
             BP_MODEL='UFI001B'
             BP_DTS='msm8916-generic-ufi001b'
-            BP_COMPATIBLES='ufi001b,250605v0s'
+            BP_COMPATIBLES='ufi001b,250605v0s thwc,ufi001c'
             BP_PACKAGES='msm89xx-scripts wpad-basic-wolfssl rmtfs uci-usb-gadget block-mount f2fs-tools tar msm-firmware-dumper reboot-edl qcom-carrier-autocfg 464xlat kmod-nat46 diag-efs diag-logtool msm89xx-firmware-upgrade luci-app-update-notify luci-app-led-setup'
             BP_FEATURES=''
             BP_GPT_SECTORS='7569408'
