@@ -301,6 +301,71 @@ ims_run_defaults
     && ok "batteryless board preserves volte=1 and can start imsdcm" \
     || bad "batteryless board overwrites or fails to honour user volte=1"
 
+# The early ims WDS profile setup is the other requirement: native-IMS boards
+# must run it even though the AP-side data service is disabled, while ap_ims
+# boards only run it when their AP-side IMS service is enabled.
+IMS_PROFILE_RAN="$IMS_ROOT/ims-profile-ran"
+cat > "$IMS_ROOT/ims-profile-stub" <<EOF
+#!/bin/sh
+: > "$IMS_PROFILE_RAN"
+EOF
+chmod +x "$IMS_ROOT/ims-profile-stub"
+sed "s#/usr/sbin/ims-profile-setup#$IMS_ROOT/ims-profile-stub#g" \
+    "$ROOT/packages/ufi-voice/files/ims-profile.init" \
+    > "$IMS_ROOT/ims-profile.init"
+sed "s#/usr/sbin/ims-profile-setup#$IMS_ROOT/ims-profile-stub#g" \
+    "$ROOT/packages/ufi-voice/files/hotplug.d/wwan/20-ims-profile" \
+    > "$IMS_ROOT/20-ims-profile"
+
+ims_profile_init_starts() {
+    rm -f "$IMS_PROFILE_RAN"
+    PATH="$IMS_ROOT/bin:$PATH" IMS_STATE="$IMS_ROOT/state" IMS_LOG="$IMS_LOG" \
+        sh -c '. "$1"; start' sh "$IMS_ROOT/ims-profile.init"
+    local i=0
+    while [ "$i" -lt 20 ]; do
+        [ -e "$IMS_PROFILE_RAN" ] && return 0
+        sleep 0.05
+        i=$((i + 1))
+    done
+    return 1
+}
+
+ims_profile_hotplug_runs() {
+    rm -f "$IMS_PROFILE_RAN"
+    PATH="$IMS_ROOT/bin:$PATH" IMS_STATE="$IMS_ROOT/state" IMS_LOG="$IMS_LOG" \
+        ACTION=add DEVTYPE=wwan_port DEVNAME=wwan0qmi0 \
+        sh "$IMS_ROOT/20-ims-profile"
+    [ -e "$IMS_PROFILE_RAN" ]
+}
+
+# Native-IMS battery board: both paths run even when the AP-side flag is 0.
+ims_prepare "mifib-v12,generic"
+printf '0\n' > "$IMS_ROOT/state/volte"
+ims_profile_init_starts \
+    && ok "battery board runs ims-profile init with AP-side IMS off" \
+    || bad "battery board does not run ims-profile init with AP-side IMS off"
+ims_profile_hotplug_runs \
+    && ok "battery board runs the wwan ims-profile hotplug with AP-side IMS off" \
+    || bad "battery board does not run the wwan ims-profile hotplug with AP-side IMS off"
+
+# ap_ims board: the same setup stays off until the AP-side service is enabled.
+ims_prepare "hmuf02v5,250605v0s"
+printf '0\n' > "$IMS_ROOT/state/volte"
+if ims_profile_init_starts; then
+    bad "ap_ims board runs ims-profile init with AP-side IMS off"
+else
+    ok "ap_ims board skips ims-profile init with AP-side IMS off"
+fi
+if ims_profile_hotplug_runs; then
+    bad "ap_ims board runs the wwan ims-profile hotplug with AP-side IMS off"
+else
+    ok "ap_ims board skips the wwan ims-profile hotplug with AP-side IMS off"
+fi
+printf '1\n' > "$IMS_ROOT/state/volte"
+ims_profile_init_starts && ims_profile_hotplug_runs \
+    && ok "ap_ims board runs ims-profile setup when enabled" \
+    || bad "ap_ims board does not run ims-profile setup when enabled"
+
 echo
 echo "Passed: $pass, Failed: $fail"
 [ "$fail" -eq 0 ]
