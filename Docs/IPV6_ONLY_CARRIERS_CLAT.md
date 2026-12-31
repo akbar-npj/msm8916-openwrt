@@ -55,11 +55,15 @@ config interface 'clat'
 It is kept down (`auto 0`) and a hotplug handler
 (`/etc/hotplug.d/iface/40-clat`) starts it **only when the modem interface
 came up without an IPv4 address**. On a dual-stack carrier the CLAT never
-starts, so the native IPv4 path is untouched.
+starts, so the native IPv4 path is untouched. If native IPv4 appears while a
+CLAT setup is still pending, the handler cancels it, including a pending
+`autostart` retry.
 
 The 464xlat proto finds the NAT64 prefix itself by resolving `ipv4only.arpa`
 through the carrier's DNS64, so nothing is hardcoded and a network-specific
-prefix works too.
+prefix works too. If the CLAT cannot come up after one short retry (for example
+a carrier without NAT64/DNS64), the handler calls `ifdown clat` instead of
+leaving netifd retrying the failed interface indefinitely.
 
 The CLAT installs its default route at **metric 2048**. A native default route
 is metric 10, so even if the CLAT is running it can never shadow native IPv4.
