@@ -32,6 +32,7 @@
 #define VIEW_FILE RUN_DIR "/view"
 #define STATE_FILE RUN_DIR "/state"
 #define NOTIFY_FILE RUN_DIR "/notify"
+#define READER_FILE RUN_DIR "/reader"
 
 #define FB_PATH   "/dev/fb0"
 #define W         128
@@ -308,9 +309,18 @@ static const struct lcd_glyph *font_glyph(const struct lcd_font *f, uint32_t cp)
 	return &f->ascii[0];
 }
 
+static const struct lcd_font *font_for_scale(int scale)
+{
+	if (scale >= 3)
+		return &lcd_font_tile;
+	if (scale >= 2)
+		return &lcd_font_large;
+	return &lcd_font_small;
+}
+
 static int text_width(const char *s, int scale)
 {
-	const struct lcd_font *f = scale >= 2 ? &lcd_font_large : &lcd_font_small;
+	const struct lcd_font *f = font_for_scale(scale);
 	int w = 0;
 
 	while (*s) {
@@ -322,7 +332,7 @@ static int text_width(const char *s, int scale)
 
 static int draw_text(int x, int y, const char *s, int scale, uint32_t c)
 {
-	const struct lcd_font *f = scale >= 2 ? &lcd_font_large : &lcd_font_small;
+	const struct lcd_font *f = font_for_scale(scale);
 	int cx = x;
 
 	while (*s) {
@@ -349,8 +359,60 @@ static int draw_text(int x, int y, const char *s, int scale, uint32_t c)
 static void draw_text_centred(int x, int y, int w, const char *s, int scale, uint32_t c)
 {
 	int tw = text_width(s, scale);
-	if (tw > w)              /* fall back one scale to fit */
-		scale = 1, tw = text_width(s, scale);
+	int n = 0, over, slots;
+
+	if (tw > w && scale > 1) {
+		const char *p = s;
+		const struct lcd_font *f = font_for_scale(scale);
+
+		while (*p) {
+			next_utf8(&p);
+			n++;
+		}
+		over = tw - w;
+		slots = n - 1;
+		/* Condense by up to one pixel per inter-glyph gap before
+		 * dropping the whole line to the small fallback font.  A long
+		 * SSID such as SSID:mf601-router is only one pixel too wide;
+		 * shrinking it whole makes the panel look noticeably softer. */
+		if (slots > 0 && over <= slots) {
+			const char *q = s;
+			int cx = x, i = 0, reduced = 0;
+
+			while (*q) {
+				uint32_t cp = next_utf8(&q);
+				const struct lcd_glyph *g = font_glyph(f, cp);
+				const uint8_t *src = f->bitmap + g->offset;
+				int row, col;
+
+				for (row = 0; row < g->height; row++) {
+					const uint8_t *line = src + row * g->rowbytes;
+					for (col = 0; col < g->width; col++) {
+						uint8_t a = (col & 1) ?
+							(line[col / 2] & 0x0f) :
+							(line[col / 2] >> 4);
+						if (a)
+							pixel_alpha(cx + g->left + col,
+								    y + g->top + row,
+								    c, a);
+					}
+				}
+				cx += g->advance;
+				if (i < slots) {
+					int target = ((i + 1) * over) / slots;
+					cx -= target - reduced;
+					reduced = target;
+				}
+				i++;
+			}
+			return;
+		}
+		scale = 1;
+		tw = text_width(s, scale);
+	} else if (tw > w) {
+		scale = 1;
+		tw = text_width(s, scale);
+	}
 	draw_text(x + (w - tw) / 2, y, s, scale, c);
 }
 
@@ -358,7 +420,7 @@ static void draw_text_centred(int x, int y, int w, const char *s, int scale, uin
 static void draw_text_fitted(int x, int y, const char *s, int scale,
 			     uint32_t c, int max_width)
 {
-	const struct lcd_font *f = scale >= 2 ? &lcd_font_large : &lcd_font_small;
+	const struct lcd_font *f = font_for_scale(scale);
 	int cx = x;
 
 	while (*s) {
@@ -473,11 +535,6 @@ static void blit_icon(int x, int y, const struct lcd_icon *m, uint32_t c)
 static const struct lcd_icon *const signal_bars[4] = {
 	&ico_signal_5, &ico_signal_9, &ico_signal_13, &ico_signal_17,
 };
-static const struct lcd_icon *const battery_masks[11] = {
-	&ico_battery_0, &ico_battery_1, &ico_battery_2, &ico_battery_3,
-	&ico_battery_4, &ico_battery_5, &ico_battery_6, &ico_battery_7,
-	&ico_battery_8, &ico_battery_9, &ico_battery_10,
-};
 
 static void icon_signal(int x, int y, int level, uint32_t on, uint32_t off)
 {
@@ -508,7 +565,7 @@ static void icon_sim_card(int x, int y, uint32_t c, int present, uint32_t bg)
 
 static void icon_wifi(int x, int y, uint32_t c)
 {
-	blit_icon(x - 1, y + 2, &ico_wifi, c);
+	blit_icon(x - 2, y + 1, &ico_wifi, c);
 }
 
 static void icon_wifi_clients(int x, int y, uint32_t c, int connected, int error)
@@ -524,20 +581,45 @@ static void icon_wifi_clients(int x, int y, uint32_t c, int connected, int error
 	blit_icon(x, y, m, c);
 }
 
-static void icon_battery(int x, int y, int pct, uint32_t c)
-{
-	int fill = (pct * 10) / 100;
+#define BATT_W 24
+#define BATT_H 20
 
-	if (fill < 0)
-		fill = 0;
-	if (fill > 10)
-		fill = 10;
-	blit_icon(x, y, battery_masks[fill], c);
-}
-
-static void icon_bolt(int x, int y, uint32_t c)
+/* Large 24x20 battery body + 2x10 terminal.  The empty part is white and the
+ * charged part is green, filled from the bottom in proportion to pct (20 rows
+ * makes 5% exactly one row and 95% exactly nineteen rows).  While charging a
+ * yellow lightning bolt with a mid_bg halo sits over the cell. */
+static void icon_battery(int x, int y, int pct, int charging,
+			 uint32_t fill_c, uint32_t empty_c,
+			 uint32_t bolt_c, uint32_t bg)
 {
-	blit_icon(x, y, &ico_bolt, c);
+	int h, i;
+
+	if (pct < 0)
+		pct = 0;
+	if (pct > 100)
+		pct = 100;
+	rect(x, y, BATT_W, BATT_H, empty_c);
+	rect(x + BATT_W, y + 5, 2, 10, empty_c);
+	h = (pct * BATT_H + 50) / 100;
+	if (pct > 0 && h < 1)
+		h = 1;
+	if (h > BATT_H)
+		h = BATT_H;
+	if (h > 0)
+		rect(x, y + BATT_H - h, BATT_W, h, fill_c);
+	/* One-pixel rounded corners on the body. */
+	pixel(x, y, bg);
+	pixel(x + BATT_W - 1, y, bg);
+	pixel(x, y + BATT_H - 1, bg);
+	pixel(x + BATT_W - 1, y + BATT_H - 1, bg);
+	if (charging) {
+		static const int ox[8] = { -1, 0, 1, -1, 1, -1, 0, 1 };
+		static const int oy[8] = { -1, -1, -1, 0, 0, 1, 1, 1 };
+
+		for (i = 0; i < 8; i++)
+			blit_icon(x + 7 + ox[i], y + 4 + oy[i], &ico_bolt, bg);
+		blit_icon(x + 7, y + 4, &ico_bolt, bolt_c);
+	}
 }
 
 static void icon_thermometer(int x, int y, uint32_t c)
@@ -635,6 +717,41 @@ static void draw_alert_badge(int kind, const char *text, uint32_t band,
 		rect(x, 0, bw, bh, bg);
 	}
 	draw_text(x + 2, ty, text, 2, fg);
+}
+
+
+/* Full-screen SMS / missed-call reader page, prepared by lcd-reader.
+ * The reader file carries title, header, up to eight body lines and a
+ * footer hint; when it exists it takes precedence over the dashboard and
+ * the transient notification overlay. */
+static void draw_reader(struct kv *rd, int nrd, uint32_t top_bg, uint32_t top_fg,
+			uint32_t mid_bg, uint32_t bot_bg, uint32_t bot_fg)
+{
+	static const char *keys[8] = {
+		"line1", "line2", "line3", "line4",
+		"line5", "line6", "line7", "line8"
+	};
+	const char *title = kv_get(rd, nrd, "title", "INBOX");
+	const char *header = kv_get(rd, nrd, "header", "");
+	const char *footer = kv_get(rd, nrd, "footer", "");
+	int i;
+	char buf[KV_VAL_MAX];
+
+	rect(0, 0, W, H, mid_bg);
+	rect(0, 0, W, 28, top_bg);
+	draw_text_centred(0, 0, W, title, 2, top_fg);
+	if (*header)
+		draw_text_centred(0, 18, W, header, 1, top_fg);
+	for (i = 0; i < 8; i++) {
+		const char *line = kv_get(rd, nrd, keys[i], "");
+		if (!*line)
+			continue;
+		/* "=" inside a message body survives key=value parsing. */
+		snprintf(buf, sizeof(buf), "%s", line);
+		draw_text_centred(0, 30 + i * 9, W, buf, 1, top_fg);
+	}
+	rect(0, 106, W, 22, bot_bg);
+	draw_text_centred(0, 114, W, footer, 1, bot_fg);
 }
 
 /* One-shot boot splash.  The dashboard daemon repaints the same framebuffer
@@ -760,8 +877,8 @@ static int select_page(const char *list, int enable, int interval,
 
 int main(int argc, char **argv)
 {
-	struct kv view[64], state[128];
-	int nv, ns;
+	struct kv view[64], state[128], reader[32];
+	int nv, ns, nreader;
 	const char *v;
 	uint32_t top_bg, top_fg, mid_bg, bot_bg, bot_fg;
 	uint32_t tile_on, tile_off, tile_warn, pop_bg, pop_fg;
@@ -802,6 +919,7 @@ int main(int argc, char **argv)
 
 	nv = load_kv(VIEW_FILE, view, 64);
 	ns = load_kv(STATE_FILE, state, 128);
+	nreader = load_kv(READER_FILE, reader, 32);
 
 #define V(k, d) kv_get(view, nv, (k), (d))
 #define S(k, d) kv_get(state, ns, (k), (d))
@@ -837,7 +955,7 @@ int main(int argc, char **argv)
 	bot_y = compact ? 67 : 80;
 	bot_h = compact ? 37 : 48;
 	top_text_y = compact ? 7 : 12;
-	label_y = compact ? 59 : 64;
+	label_y = compact ? 58 : 63;
 	icon_shift = compact ? -5 : 0;
 	bot_line1 = compact ? 71 : 92;
 	bot_line2 = compact ? 87 : 112;
@@ -848,10 +966,18 @@ int main(int argc, char **argv)
 	bot_bg   = parse_colour(V("color_bottom_bg","#1e6fe0"), 0x1e6fe0);
 	bot_fg   = parse_colour(V("color_bottom_fg","#ffffff"), 0xffffff);
 	tile_on  = parse_colour(V("color_tile_on",  "#3fb34f"), 0x3fb34f);
-	tile_off = parse_colour(V("color_tile_off", "#c62828"), 0xc62828);
+	tile_off = parse_colour(V("color_tile_off", "#ff5252"), 0xff5252);
 	tile_warn = parse_colour(V("color_tile_warn", "#f9a825"), 0xf9a825);
 	pop_bg   = parse_colour(V("color_popup_bg", "#b71c1c"), 0xb71c1c);
 	pop_fg   = parse_colour(V("color_popup_fg", "#ffffff"), 0xffffff);
+
+	/* The SMS / missed-call reader owns the panel while active. */
+	if (nreader > 0 && *kv_get(reader, nreader, "title", "")) {
+		draw_reader(reader, nreader, top_bg, top_fg, mid_bg, bot_bg, bot_fg);
+		fb_flush_panel();
+		fb_close();
+		return 0;
+	}
 
 	slot[0] = V("top_left",  "signal");
 	slot[1] = V("top_right", "operator");
@@ -879,6 +1005,7 @@ int main(int argc, char **argv)
 	{
 		int sms_n = atoi_safe(S("sms_unread", "-1"), -1);
 		int ring = atoi_safe(S("call_active", "0"), 0);
+		int missed_n = atoi_safe(S("missed_calls", "0"), 0);
 		int sms_shown = 0, call_shown = 0, bi;
 
 		for (bi = 2; bi < 6; bi++) {
@@ -899,6 +1026,14 @@ int main(int argc, char **argv)
 			else
 				snprintf(alert_text, sizeof(alert_text), "%s %d",
 					 lang_ru ? "СМС" : "SMS", sms_n);
+		} else if (missed_n > 0 && !call_shown) {
+			alert_kind = 2;
+			if (missed_n > 99)
+				snprintf(alert_text, sizeof(alert_text), "%s 99+",
+					 lang_ru ? "ПРОП" : "MISS");
+			else
+				snprintf(alert_text, sizeof(alert_text), "%s %d",
+					 lang_ru ? "ПРОП" : "MISS", missed_n);
 		}
 		if (alert_kind && strcmp(slot[0], "none") &&
 		    strcmp(slot[0], "signal")) {
@@ -1036,9 +1171,8 @@ int main(int argc, char **argv)
 			int charging = atoi_safe(S("charging", "0"), 0);
 			pct = atoi_safe(S("battery", "0"), 0);
 			ic = (pct < 20) ? tile_off : tile_on;
-			icon_battery(tx + 9, icon_y, pct, ic);
-			if (charging)
-				icon_bolt(tx + 12, icon_y + 4, mid_bg);
+			icon_battery(tx + 3, icon_y, pct, charging,
+				     tile_on, top_fg, tile_warn, mid_bg);
 			snprintf(label, sizeof(label), "%d%%", pct);
 		} else if (!strcmp(src, "vpn")) {
 			const char *vpn_state = S("vpn", "off");
@@ -1081,23 +1215,41 @@ int main(int argc, char **argv)
 			snprintf(label, sizeof(label), n < 0 ? (lang_ru ? "СМС" : "SMS") : "S%d", n);
 		} else if (!strcmp(src, "missed")) {
 			int ring = atoi_safe(S("call_active", "0"), 0);
-			if (modern_icons) {
-				ic = ring ? tile_on : 0x1e6fe0u;
-				icon_phone_modern(tx + 8, icon_y + 4, ring, ic);
+			int missed = atoi_safe(S("missed_calls", "0"), 0);
+			if (ring) {
+				ic = tile_on;
+				if (modern_icons)
+					icon_phone_modern(tx + 8, icon_y + 4, 1, ic);
+				else
+					icon_phone(tx + 9, icon_y, ic);
+				snprintf(label, sizeof(label), "%s",
+					 lang_ru ? "ЗВОН" : "RING");
+			} else if (missed > 0) {
+				ic = tile_off;
+				if (modern_icons)
+					icon_phone_modern(tx + 8, icon_y + 4, 0, ic);
+				else
+					icon_phone(tx + 9, icon_y, ic);
+				if (missed > 99)
+					snprintf(label, sizeof(label), "M99+");
+				else
+					snprintf(label, sizeof(label), "M%d", missed);
 			} else {
-				ic = ring ? tile_on : tile_off;
-				icon_phone(tx + 9, icon_y, ic);
+				ic = modern_icons ? 0x1e6fe0u : tile_off;
+				if (modern_icons)
+					icon_phone_modern(tx + 8, icon_y + 4, 0, ic);
+				else
+					icon_phone(tx + 9, icon_y, ic);
+				snprintf(label, sizeof(label), "%s",
+					 lang_ru ? "ВЫЗОВ" : "CALL");
 			}
-			snprintf(label, sizeof(label), "%s",
-				 ring ? (lang_ru ? "ЗВОН" : "RING")
-				      : (lang_ru ? "ВЫЗОВ" : "CALL"));
 		} else {
 			ic = tile_on;
 			snprintf(label, sizeof(label), "%.12s", S(src, ""));
-			draw_text_centred(tx + 1, 40 + icon_shift, 30, label, 1, ic);
+			draw_text_centred(tx + 1, 40 + icon_shift, 30, label, 3, ic);
 			continue;
 		}
-		draw_text_centred(tx + 1, label_y, 30, label, 1, ic);
+		draw_text_centred(tx + 1, label_y, 30, label, 3, ic);
 	}
 
 	/* bottom band: two text lines */
@@ -1129,17 +1281,30 @@ int main(int argc, char **argv)
 		int vpn_on = !strcmp(vpn_state, "on");
 		int vpn_down = !strcmp(vpn_state, "down");
 		int ring = atoi_safe(S("call_active", "0"), 0);
+		int missed_n = atoi_safe(S("missed_calls", "0"), 0);
 		int sms_n = atoi_safe(S("sms_unread", "-1"), -1);
-		char sms_val[16];
+		char sms_val[16], call_buf[16];
 		const char *vpn_lbl = "VPN";
 		const char *call_lbl = lang_ru ? "ВЫЗОВ" : "CALL";
 		const char *sms_lbl = lang_ru ? "СМС" : "SMS";
 		const char *vpn_val = lang_ru ? (vpn_on ? "ВКЛ" : "ВЫКЛ")
 					      : (vpn_on ? "ON" : "OFF");
-		const char *call_val = lang_ru ? (ring ? "ЗВОН" : "НЕТ")
-					       : (ring ? "RING" : "IDLE");
+		const char *call_val;
 		uint32_t vpn_col = vpn_on ? tile_on : (vpn_down ? tile_off : 0x1e6fe0u);
-		uint32_t call_col = ring ? tile_on : top_fg;
+		uint32_t call_col;
+
+		if (ring) {
+			call_val = lang_ru ? "ЗВОН" : "RING";
+			call_col = tile_on;
+		} else if (missed_n > 0) {
+			snprintf(call_buf, sizeof(call_buf), "M%d",
+				 missed_n > 99 ? 99 : missed_n);
+			call_val = call_buf;
+			call_col = tile_off;
+		} else {
+			call_val = lang_ru ? "НЕТ" : "IDLE";
+			call_col = top_fg;
+		}
 		uint32_t sms_col = sms_n > 0 ? tile_on : top_fg;
 
 		if (sms_n < 0)

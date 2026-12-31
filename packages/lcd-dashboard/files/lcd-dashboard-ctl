@@ -95,7 +95,7 @@ case "$cmd" in
 	--status)
 		echo "fb: $([ -c /dev/fb0 ] && echo present || echo absent)"
 		echo "daemon: $(pgrep -f '/usr/sbin/lcd-dashboardd' >/dev/null && echo running || echo stopped)"
-		for f in state view notify; do
+		for f in state view notify reader; do
 			echo "$f: $([ -f /var/run/lcd-dashboard/$f ] && echo present || echo absent)"
 		done
 		[ -f /var/run/lcd-dashboard/state ] && cat /var/run/lcd-dashboard/state || true
@@ -125,25 +125,16 @@ case "$cmd" in
 		board=$(cut -d, -f1 /tmp/sysinfo/board_name 2>/dev/null || true)
 		reset_order=bgr
 		reset_icons=classic
-		reset_layout=standard
-		reset_tile1=sim
+		reset_layout=status
+		reset_tile1=traffic
 		reset_tile2=wifi
-		reset_tile3=traffic
-		reset_tile4=battery
+		reset_tile3=battery
+		reset_tile4=cpu_temp
 		case "$board" in
 			jz08c-v50|mf800b-lcd|mf601stc-v02) reset_order=rgb ;;
 		esac
 		case "$board" in
 			mf800b-lcd) reset_icons=modern ;;
-		esac
-		case "$board" in
-			mf601stc-v02)
-				reset_layout=status
-				reset_tile1=traffic
-				reset_tile2=wifi
-				reset_tile3=battery
-				reset_tile4=cpu_temp
-				;;
 		esac
 		uci set lcd-dashboard.main.colour_order=$reset_order
 		uci set lcd-dashboard.main.icon_set=$reset_icons
@@ -155,7 +146,7 @@ case "$cmd" in
 		uci set lcd-dashboard.main.color_bottom_bg=#1e6fe0
 		uci set lcd-dashboard.main.color_bottom_fg=#ffffff
 		uci set lcd-dashboard.main.color_tile_on=#3fb34f
-		uci set lcd-dashboard.main.color_tile_off=#c62828
+		uci set lcd-dashboard.main.color_tile_off=#ff5252
 		uci set lcd-dashboard.main.color_tile_warn=#f9a825
 		uci set lcd-dashboard.main.color_popup_bg=#b71c1c
 		uci set lcd-dashboard.main.color_popup_fg=#ffffff

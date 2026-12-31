@@ -56,6 +56,7 @@ EOF
 	# the old hook untestable anyway).
 	sed -e "s|/sys/class/backlight|${T}/sys/class/backlight|g" \
 	    -e "s|/var/run/lcdctl|${T}/var/run/lcdctl|g" \
+	    -e "s|/var/run/lcd-dashboard|${T}/var/run/lcd-dashboard|g" \
 	    -e "s|/proc/uptime|${T}/proc/uptime|g" \
 	    -e '/lcd-dashboard-ctl/d' \
 	    -e '/lcd-dashboard \/>/d' \
@@ -94,6 +95,15 @@ rm -rf "$T"
 setup_case 400 8 on 8 399000
 timeout 1 "$T/lcd-control" start
 assert_eq "start keeps panel on when active" "$(cat "$T/sys/class/backlight/backlight-lcd/brightness")" "8"
+rm -rf "$T"
+
+# --- start daemon one iteration: stale idle time while reader is open ---
+setup_case 400 8 on 8 100000
+mkdir -p "$T/var/run/lcd-dashboard"
+: > "$T/var/run/lcd-dashboard/reader"
+timeout 2 "$T/lcd-control" start
+assert_eq "start skips idle blank while reader is open" "$(cat "$T/sys/class/backlight/backlight-lcd/brightness")" "8"
+assert_eq "reader-active blank keeps state on" "$(cat "$T/var/run/lcdctl/state")" "on"
 rm -rf "$T"
 
 # --- repaint-before-light ordering (source-level): the on paths must

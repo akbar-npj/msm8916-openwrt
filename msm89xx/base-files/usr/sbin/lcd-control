@@ -1,5 +1,5 @@
 #!/bin/sh
-# BOARDS: mifid mf800b-lcd mf601stc-v02
+# BOARDS: mifid mf800b-lcd mf601stc-v02 - idle blanking is suppressed while the LCD reader is open.
 # lcd-control - LCD idle blanking and power-button toggle.
 #
 # Sole writer of /sys/class/backlight/backlight-lcd/brightness.  That sysfs
@@ -184,7 +184,10 @@ case "$1" in
 			state=$(cat "$STATE_FILE" 2>/dev/null)
 			[ -n "$state" ] || state=on
 
-			if [ "$state" = on ] && [ $((now - last)) -ge "$timeout_ms" ]; then
+			# Keep the panel lit while the SMS / missed-call reader is open;
+			# lcd-reader closes it explicitly on exit or the next power press.
+			if [ "$state" = on ] && [ $((now - last)) -ge "$timeout_ms" ] && \
+			   [ ! -e /var/run/lcd-dashboard/reader ]; then
 				logger -t lcd-control "idle ${timeout}s - blanking LCD"
 				do_blank
 			fi

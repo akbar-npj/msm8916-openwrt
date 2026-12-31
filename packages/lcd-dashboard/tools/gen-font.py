@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Generate lcd-dashboard-font.h from Noto Sans (SIL OFL 1.1).
 
-Small labels use Noto Sans SemiBold (crisper at 9 px), large text uses Noto
-Sans Regular at 15 px.
+Small labels use Noto Sans SemiBold (crisper at 9 px), tile labels use a
+bolder 11 px face, and large text uses Noto Sans Regular at 15 px.
 
 The dashboard is a freestanding C program with no font library, so the two
 font sizes it needs are pre-rendered here as 4-bit anti-aliased alpha masks.
@@ -10,7 +10,9 @@ Run this only when changing the font or sizes; the generated header is
 committed so the OpenWrt build does not need Python or Pillow.
 
   python3 packages/lcd-dashboard/tools/gen-font.py \
-      [/path/to/NotoSans-Regular.ttf]
+      [/path/to/NotoSans-Regular.ttf] \
+      [/path/to/NotoSans-SemiBold.ttf] \
+      [/path/to/NotoSans-Bold.ttf]
 """
 import pathlib
 import sys
@@ -20,6 +22,8 @@ FONT_PATH = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else
                          "/usr/share/fonts/google-noto/NotoSans-Regular.ttf")
 SMALL_FONT_PATH = pathlib.Path(sys.argv[2] if len(sys.argv) > 2 else
                                "/usr/share/fonts/google-noto/NotoSans-SemiBold.ttf")
+BOLD_FONT_PATH = pathlib.Path(sys.argv[3] if len(sys.argv) > 3 else
+                              "/usr/share/fonts/google-noto/NotoSans-Bold.ttf")
 OUT = pathlib.Path(__file__).resolve().parent.parent / "src" / "lcd-dashboard-font.h"
 
 ASCII_START = 0x20
@@ -29,7 +33,8 @@ CYR_COUNT = 64
 EXTRA = [0x401, 0x451]
 
 # size, C symbol prefix, font path
-SIZES = [(9, "small", SMALL_FONT_PATH), (15, "large", FONT_PATH)]
+SIZES = [(9, "small", SMALL_FONT_PATH), (15, "large", FONT_PATH),
+         (11, "tile", BOLD_FONT_PATH)]
 
 
 def codepoints():
@@ -77,7 +82,7 @@ def build(size, prefix, font_path):
         ch = chr(cp)
         rendered = render_glyph(font, ch)
         if rendered is None:
-            glyphs[cp] = (0, 0, 0, 0, 0, 0, advances[cp])
+            glyphs[cp] = (0, 0, 0, 0, advances[cp], 0, 0)
             continue
         (left, top, width, height), rows = rendered
         rowbytes = (width + 1) // 2

@@ -284,7 +284,7 @@ def test_collector_sources(harness):
         assert state.get("call_active") == call, state
         assert state.get("operator") == operator, state
         assert state.get("speed", "").isdigit(), state
-        assert "missed_calls" not in state, state
+        assert state.get("missed_calls") == "0", state
     print("ok collector-sources")
 
 
@@ -305,6 +305,35 @@ if [ "$1" = "-brief" ] && [ "$2" = "link" ]; then
 fi
 exit 1
 '''
+
+
+def test_collector_missed_calls(harness):
+    missed = harness.tmp / "missed-calls"
+    missed.write_text("1700000000\t31/12 01:00\t+910000000001\n"
+                      "1700000001\t31/12 01:01\t+910000000002\n")
+    env = dict(harness.env, UFIVOICE_MISSED_FILE=str(missed))
+    (harness.run / "notify").unlink(missing_ok=True)
+    result = subprocess.run([str(harness.collector)], env=env,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            timeout=30)
+    assert result.returncode == 0, result.stdout
+    state = {}
+    for line in (harness.run / "state").read_text().splitlines():
+        if "=" in line:
+            key, value = line.split("=", 1)
+            state[key] = value
+    assert state.get("missed_calls") == "2", state
+    notify = harness.run / "notify"
+    if notify.exists():
+        notify.unlink()
+    missed.write_text("1700000002\t31/12 01:02\t+910000000003\n" +
+                      missed.read_text())
+    result = subprocess.run([str(harness.collector)], env=env,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            timeout=30)
+    assert result.returncode == 0, result.stdout
+    assert notify.exists() and "Missed call" in notify.read_text(), notify
+    print("ok collector-missed-calls")
 
 
 def test_collector_vpn(harness):
@@ -842,6 +871,7 @@ def main():
         test_layout_setting(harness)
         test_rotation_booleans(harness)
         test_collector_sources(harness)
+        test_collector_missed_calls(harness)
         test_collector_vpn(harness)
         test_daemon_cadence(tmp)
         test_daemon_live_refresh(tmp)

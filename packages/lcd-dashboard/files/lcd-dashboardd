@@ -58,6 +58,22 @@ migrate_board_colour_order() {
 }
 
 migrate_board_colour_order
+
+# One-shot migration of the old dark red tile colour to the brighter default.
+# Kept here for the same reason as the colour-order fix: a config-preserving
+# sysupgrade does not re-run the uci-defaults script.
+migrate_bright_red() {
+	[ "$(uci -q get lcd-dashboard.main.color_tile_red_defaults 2>/dev/null)" = "bright" ] && return 0
+	local cur
+	cur=$(uci -q get lcd-dashboard.main.color_tile_off 2>/dev/null)
+	case "$cur" in
+		''|'#c62828'|'#C62828') uci set lcd-dashboard.main.color_tile_off='#ff5252' ;;
+	esac
+	uci set lcd-dashboard.main.color_tile_red_defaults='bright'
+	uci commit lcd-dashboard
+}
+
+migrate_bright_red
 load_refresh
 
 # console=tty0 keeps fbcon bound to fb0, and its text cursor blinks at the last
