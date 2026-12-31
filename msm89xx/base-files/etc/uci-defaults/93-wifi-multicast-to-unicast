@@ -9,8 +9,7 @@
 # client (a phone, or the ESP32 printer bridge) would miss them.
 #
 # Only fills in the option.  An explicit value is left alone, and nothing else
-# is touched -- calling wifi-defaults here would re-apply encryption=psk2 and
-# undo a deliberate WPA3 opt-in.
+# is touched (in particular, encryption/PMF choices are never rewritten).
 #
 
 command -v uci >/dev/null 2>&1 || exit 0

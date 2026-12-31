@@ -67,10 +67,3 @@ msgstr ""
 
 msgid "%d package updates are available."
 msgstr ""
-
-
-msgid "WPA3/PMF reduces Wi-Fi speed by about 5x"
-msgstr ""
-
-msgid "The WCN3620 firmware cannot send AP Action frames with PMF enabled, so Block Ack never forms and downlink drops from ~32 Mbit/s to ~6 Mbit/s. Use WPA2-PSK (encryption psk2, ieee80211w 0) for full speed; WPA3 remains available if you need it. See Docs/WiFi/WPA3_PMF_AND_AGGREGATION.md."
-msgstr ""
