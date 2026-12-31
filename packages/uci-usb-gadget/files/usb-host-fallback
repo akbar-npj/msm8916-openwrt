@@ -1,0 +1,183 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# usb-host-fallback - one-shot boot policy: keep the USB gadget until a host
+# attaches; if none appears within the timeout, switch the OTG controller to
+# host mode for the rest of this boot.
+#
+# Opt-in: /etc/init.d/usb-host-fallback only starts on boards with the
+# board-profile feature usb_host_fallback and when
+# usbgadget.usb.host_fallback=1 (timeout usbgadget.usb.host_fallback_timeout,
+# default 30 s).
+#
+# Detection uses the UDC state instead of Ethernet carrier: a serial-only host
+# still moves the UDC to configured, and a slow host shows attached/powered, so
+# any state other than "not attached" counts as a host and keeps gadget mode.
+# The NCM/RNDIS probe is stopped before unbinding the gadget and restarted if
+# the role switch fails.
+
+SYSFS="${USB_HOST_FALLBACK_SYSFS:-/sys}"
+CONFIGFS="${USB_HOST_FALLBACK_CONFIGFS:-/sys/kernel/config}"
+PROBE="${USB_HOST_FALLBACK_PROBE:-/etc/init.d/usb-gadget-probe}"
+MARKER="${USB_HOST_FALLBACK_MARKER:-/var/run/usb-host-fallback.done}"
+SWITCH_WAIT="${USB_HOST_FALLBACK_SWITCH_WAIT:-5}"
+DEFAULT_TIMEOUT=30
+
+log() { logger -t usb-host-fallback -- "$*" 2>/dev/null || true; }
+
+uci_get() { uci -q get "usbgadget.usb.$1" 2>/dev/null; }
+
+gadget_name() {
+    local name
+    name=$(uci_get gadget_name)
+    [ -n "$name" ] || name=g1
+    printf '%s\n' "$name"
+}
+
+# Prints the bound UDC, or fails when the gadget is absent/unbound.
+bound_udc() {
+    local path="$1" udc
+    [ -r "$path/UDC" ] || return 1
+    udc=$(sed -n '1p' "$path/UDC" 2>/dev/null)
+    [ -n "$udc" ] || return 1
+    printf '%s\n' "$udc"
+}
+
+udc_state() {
+    local file="$SYSFS/class/udc/$1/state" state
+    [ -r "$file" ] || return 1
+    state=$(sed -n '1p' "$file" 2>/dev/null)
+    [ -n "$state" ] || return 1
+    printf '%s\n' "$state"
+}
+
+# Any state other than "not attached" means VBUS/host activity (attached,
+# powered, configured, suspended, ...).  An unreadable state is treated as
+# present so we never switch roles when the state cannot be determined.
+host_present() {
+    local state
+    state=$(udc_state "$1" 2>/dev/null) || return 0
+    [ "$state" != "not attached" ]
+}
+
+role_path() {
+    printf '%s/class/usb_role/%s-role-switch/role\n' "$SYSFS" "$1"
+}
+
+role_of() {
+    local path="$1"
+    [ -r "$path" ] || return 1
+    sed -n '1p' "$path" 2>/dev/null
+}
+
+restart_probe() {
+    [ -x "$PROBE" ] || return 0
+    "$PROBE" start >/dev/null 2>&1 || true
+}
+
+decide() {
+    local name gadget udc role state timeout elapsed=0 now_udc now_role
+    local probe_stopped=0 current="" waited=0
+
+    name=$(gadget_name)
+    gadget="$CONFIGFS/usb_gadget/$name"
+    if ! udc=$(bound_udc "$gadget"); then
+        log "gadget $name is not bound to a UDC; USB role untouched"
+        return 0
+    fi
+    state=$(udc_state "$udc" 2>/dev/null) || state=""
+    if [ -z "$state" ]; then
+        log "cannot read UDC $udc state; USB role untouched"
+        return 0
+    fi
+    role=$(role_path "$udc")
+    current=$(role_of "$role" 2>/dev/null) || current=""
+    if [ -z "$current" ]; then
+        log "no USB role switch at $role; USB role untouched"
+        return 0
+    fi
+    if [ "$current" != device ]; then
+        log "USB role is already '$current'; USB role untouched"
+        return 0
+    fi
+
+    timeout=$(uci_get host_fallback_timeout)
+    case "$timeout" in ''|*[!0-9]*) timeout=$DEFAULT_TIMEOUT ;; esac
+    [ "$timeout" -ge 1 ] && [ "$timeout" -le 3600 ] || timeout=$DEFAULT_TIMEOUT
+
+    while :; do
+        if host_present "$udc"; then
+            log "USB host activity detected (UDC state $(udc_state "$udc" 2>/dev/null || echo unknown)); keeping gadget mode for this boot"
+            return 0
+        fi
+        [ "$elapsed" -lt "$timeout" ] || break
+        sleep 1
+        elapsed=$((elapsed + 1))
+    done
+
+    # A probe rebuild may have changed the gadget/UDC while we waited.
+    now_udc=$(bound_udc "$gadget" 2>/dev/null) || now_udc=""
+    now_role=$(role_of "$role" 2>/dev/null) || now_role=""
+    if [ "$now_udc" != "$udc" ] || [ "$now_role" != device ]; then
+        log "gadget or USB role changed while waiting; USB role untouched"
+        return 0
+    fi
+
+    if [ -x "$PROBE" ] && "$PROBE" running >/dev/null 2>&1; then
+        if ! "$PROBE" stop >/dev/null 2>&1; then
+            log "could not stop usb-gadget-probe; keeping gadget mode"
+            return 1
+        fi
+        probe_stopped=1
+    fi
+
+    if host_present "$udc" || [ "$(role_of "$role" 2>/dev/null || true)" != device ] ||
+       [ "$(bound_udc "$gadget" 2>/dev/null || true)" != "$udc" ]; then
+        log "USB state changed before role switch; keeping gadget mode"
+        [ "$probe_stopped" = 0 ] || restart_probe
+        return 0
+    fi
+
+    if ! printf '\n' > "$gadget/UDC" 2>/dev/null; then
+        log "could not unbind USB gadget; keeping gadget mode"
+        [ "$probe_stopped" = 0 ] || restart_probe
+        return 1
+    fi
+
+    if printf 'host\n' > "$role" 2>/dev/null; then
+        while [ "$waited" -le "$SWITCH_WAIT" ]; do
+            current=$(role_of "$role" 2>/dev/null) || current=""
+            [ "$current" = host ] && break
+            [ "$waited" -lt "$SWITCH_WAIT" ] || break
+            sleep 1
+            waited=$((waited + 1))
+        done
+    else
+        current=$(role_of "$role" 2>/dev/null) || current=""
+    fi
+
+    if [ "$current" = host ]; then
+        log "no USB host detected in ${timeout}s; switched to host mode for this boot"
+        return 0
+    fi
+
+    # Roll back: the controller is still a device (or did not become host).
+    if printf '%s\n' "$udc" > "$gadget/UDC" 2>/dev/null; then
+        log "USB host mode failed (role '${current:-unknown}'); rebound the gadget in device mode"
+        [ "$probe_stopped" = 0 ] || restart_probe
+    else
+        log "USB host mode failed (role '${current:-unknown}') and gadget recovery was unavailable"
+    fi
+    return 1
+}
+
+main() {
+    if ! mkdir "$MARKER" 2>/dev/null; then
+        [ -d "$MARKER" ] && return 0
+        log "could not record boot decision at $MARKER; USB role untouched"
+        return 1
+    fi
+    decide
+}
+
+main "$@"

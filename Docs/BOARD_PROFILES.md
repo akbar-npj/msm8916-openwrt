@@ -68,7 +68,8 @@ Fields:
 - `features` — runtime capabilities consumed by the profile helper:
   `battery`, `lcd`, `voice`, `ap_ims`, `qmi_raw`, `qmi_utils`, `qcom_time`,
   `sim_hotplug`, `sim_select`, `modem_autoconnect`,
-  `modem_factory_mode_fix`, `modem_keepalive`, `pwrkey_hold_actions`.
+  `modem_factory_mode_fix`, `modem_keepalive`, `pwrkey_hold_actions`,
+  `usb_host_fallback`.
   `ap_ims` is an explicit exception for boards whose modem has no native IMS
   stack and may use the AP-side IMS data service (currently only `hmuf02v5`).
   Do not infer it from `battery`: most batteryless boards (UF896, UFI001B,
@@ -143,6 +144,9 @@ whose service/config behaviour is board-specific must gate at runtime through
   `ap_ims` boards only when `ufivoice.main.volte=1`.
 - Call-audio services (`ufi-voiced`, `hfp-ag`, Asterisk) check
   `board-profile has voice`.
+- USB host fallback (`usb-host-fallback` init) checks
+  `board-profile has usb_host_fallback` and the opt-in
+  `usbgadget.usb.host_fallback=1` option (currently only UF896 v1.1).
 
 Wi-Fi uses the shared patch-464 default `ra_start_rate=135` on every board.
 The r1 MF601-only `wcn36xx-mf601` package (`ra_start_rate=-1`) was removed for

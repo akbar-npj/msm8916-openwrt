@@ -103,7 +103,7 @@ PY
         [ "$all_ok" -eq 1 ] && ok "$alias field queries match manifest"
 
         all_ok=1
-        for feat in battery lcd voice ap_ims qmi_raw qmi_utils qcom_time sim_hotplug sim_select modem_autoconnect modem_factory_mode_fix modem_keepalive pwrkey_hold_actions; do
+        for feat in battery lcd voice ap_ims qmi_raw qmi_utils qcom_time sim_hotplug sim_select modem_autoconnect modem_factory_mode_fix modem_keepalive pwrkey_hold_actions usb_host_fallback; do
             case " $features " in *" $feat "*) want_rc=0 ;; *) want_rc=1 ;; esac
             sh "$BP" has "$feat" >/dev/null 2>&1
             rc=$?
@@ -333,6 +333,31 @@ PY
     fi
 }
 
+t_usb_host_fallback_policy() {
+    setup
+    local out
+    out="$(python3 - "$ROOT" <<'PY'
+import glob, json, os, sys
+root = sys.argv[1]
+bad = []
+for path in sorted(glob.glob(os.path.join(root, 'msm89xx/boards/*.json'))):
+    d = json.load(open(path))
+    alias = d['alias']
+    f = set(d['features'])
+    if alias == 'uf896' and 'usb_host_fallback' not in f:
+        bad.append('uf896: missing usb_host_fallback')
+    if alias != 'uf896' and 'usb_host_fallback' in f:
+        bad.append('%s: usb_host_fallback is only verified on uf896' % alias)
+print('\n'.join(bad))
+PY
+)"
+    if [ -z "$out" ]; then
+        ok "usb_host_fallback is limited to the verified UF896 board"
+    else
+        bad "usb_host_fallback is limited to the verified UF896 board" "$out"
+    fi
+}
+
 t_show() {
     setup
     printf 'mf800b-lcd,generic\n' > "$BOARD_NAME_FILE"
@@ -361,6 +386,7 @@ run_suite() {
     t_runtime_defaults
     t_unknown_board_and_usage
     t_ap_ims_policy
+    t_usb_host_fallback_policy
     t_show
     echo
     printf '%d passed, %d failed\n' "$PASS" "$FAIL"

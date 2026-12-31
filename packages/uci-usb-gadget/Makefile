@@ -4,7 +4,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=uci-usb-gadget
 PKG_VERSION:=1.0.0
-PKG_RELEASE:=6
+PKG_RELEASE:=7
 
 PKG_LICENSE:=GPL-2.0-only
 PKG_MAINTAINER:=Miguel Fuertes <hkfuertes@gmail.com>
@@ -51,12 +51,15 @@ define Package/$(PKG_NAME)/install
 	$(INSTALL_DIR) $(1)/usr/sbin
 	$(INSTALL_BIN) ./files/usb-gadget.sh $(1)/usr/sbin/usb-gadget
 	$(INSTALL_BIN) ./files/usb-gadget-probe $(1)/usr/sbin/usb-gadget-probe
+	$(INSTALL_BIN) ./files/usb-host-fallback $(1)/usr/sbin/usb-host-fallback
 	$(INSTALL_DIR) $(1)/etc/init.d
 	$(INSTALL_BIN) ./files/usb-gadget.init $(1)/etc/init.d/usb-gadget
 	$(INSTALL_BIN) ./files/usb-gadget-probe.init $(1)/etc/init.d/usb-gadget-probe
+	$(INSTALL_BIN) ./files/usb-host-fallback.init $(1)/etc/init.d/usb-host-fallback
 	$(INSTALL_DIR) $(1)/etc/rc.d
 	$(LN) ../init.d/usb-gadget $(1)/etc/rc.d/S99usb-gadget
 	$(LN) ../init.d/usb-gadget-probe $(1)/etc/rc.d/S99usb-gadget-probe
+	$(LN) ../init.d/usb-host-fallback $(1)/etc/rc.d/S99usb-host-fallback
 	$(INSTALL_DIR) $(1)/etc/config
 	$(INSTALL_CONF) ./files/usbgadget.config $(1)/etc/config/usbgadget
 	$(INSTALL_DIR) $(1)/etc/hotplug.d/net
@@ -68,6 +71,7 @@ define Package/$(PKG_NAME)/postinst
 [ -n "$${IPKG_INSTROOT}" ] || {
 	/etc/init.d/usb-gadget enable
 	/etc/init.d/usb-gadget-probe enable
+	/etc/init.d/usb-host-fallback enable
 
 	# A unit that predates net_mode keeps the per-function booleans -- NCM
 	# only, which is exactly the behaviour the probe exists to fix.  Adopt
@@ -101,6 +105,8 @@ define Package/$(PKG_NAME)/prerm
 [ -n "$${IPKG_INSTROOT}" ] || {
 	/etc/init.d/usb-gadget-probe stop
 	/etc/init.d/usb-gadget-probe disable
+	/etc/init.d/usb-host-fallback stop 2>/dev/null || true
+	/etc/init.d/usb-host-fallback disable 2>/dev/null || true
 	/etc/init.d/usb-gadget disable
 
 	# The gadget itself is deliberately left running.  Stopping it here

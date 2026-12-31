@@ -12,6 +12,7 @@
             },
             "file": {
                 "/etc/config/usbgadget": ["read"],
+                "/usr/bin/board-profile": ["exec"],
                 "/sys/class/udc/*": ["list", "read"],
                 "/sys/kernel/config/usb_gadget/*": ["list", "read"]
             }
