@@ -735,6 +735,31 @@ t_probe_health() {
     DATA_IF="wwan0"
 }
 
+t_keepalive_target_and_timeout() {
+    # Regression test: verify_rx_connectivity must pass a hostname (not 1.1.1.1)
+    # to nslookup and guard it with `timeout 4` even when keepalive.target is unset.
+    uci_clear
+    : > "$CALLS"
+    load
+    KEEPALIVE_TARGET=$(uci -q get modem-watchdog.keepalive.target || echo "openwrt.org")
+    # Also check the script default line directly when keepalive.target is absent
+    if grep -q 'KEEPALIVE_TARGET=$(uci -q get modem-watchdog.keepalive.target || echo "openwrt.org")' "$WATCHDOG"; then
+        ok "keepalive.target fallback defaults to hostname openwrt.org"
+    else
+        bad "keepalive.target fallback defaults to hostname openwrt.org"
+    fi
+    if grep -q 'timeout 4 nslookup "\${KEEPALIVE_TARGET:-openwrt.org}" "\$dns_server"' "$WATCHDOG"; then
+        ok "verify_rx_connectivity guards nslookup with timeout 4"
+    else
+        bad "verify_rx_connectivity guards nslookup with timeout 4"
+    fi
+    if grep -q 'timeout 4 nslookup "\${KEEPALIVE_TARGET:-openwrt.org}" "\$DNS_SERVER"' "$WATCHDOG"; then
+        ok "keepalive loop guards nslookup with timeout 4"
+    else
+        bad "keepalive loop guards nslookup with timeout 4"
+    fi
+}
+
 run_suite() {
     setup
     load
@@ -753,6 +778,7 @@ run_suite() {
     t_probe_health
     t_clat_fallback
     t_carrier_v4_recovery
+    t_keepalive_target_and_timeout
     printf '\n%d passed, %d failed, %d skipped\n' "$PASS" "$FAIL" "$SKIP"
     [ "$FAIL" -eq 0 ]
 }
