@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/python3 -S
 """LCD SMS / missed-call reader driven by the power button (Option 1).
 
 Navigation (two-level menu):
@@ -14,16 +14,13 @@ The two footer lines always show what single and double tap do right now.
 SMS come from ModemManager (mmcli -K); missed calls come from the bounded
 history recorded by ufi-voiced in /etc/ufivoice/missed-calls.
 """
-import json
 import os
-import re
-import subprocess
 import sys
 
 RUN = os.environ.get('LCD_DASHBOARD_RUN', '/var/run/lcd-dashboard')
 READER = os.path.join(RUN, 'reader')
 STATE = os.path.join(RUN, 'reader.state')
-DATA = os.path.join(RUN, 'reader.data.json')
+DATA = os.path.join(RUN, 'reader.data')
 OLD_PAGES = os.path.join(RUN, 'reader.d')
 OLD_IDX = os.path.join(RUN, 'reader.idx')
 MISSED_FILE = os.environ.get('UFIVOICE_MISSED_FILE', '/etc/ufivoice/missed-calls')
@@ -106,6 +103,9 @@ def wrap_text(text, max_width=BODY_WIDTH):
 
 
 def run_cmd(args, timeout=3):
+    # Imported lazily: mmcli is only needed when the SMS list is opened.
+    # Regular button navigation must stay light so a tap repaints quickly.
+    import subprocess
     try:
         proc = subprocess.run(args, stdout=subprocess.PIPE,
                               stderr=subprocess.DEVNULL, timeout=timeout)
@@ -151,9 +151,14 @@ def header_fit(number, when):
 def get_sms():
     listing = run_cmd([MMCLI, '-m', 'any', '--messaging-list-sms'])
     ids = []
-    for match in re.finditer(r'/SMS/(\d+)', listing):
-        if match.group(1) not in ids:
-            ids.append(match.group(1))
+    for part in listing.split('/SMS/'):
+        end = 0
+        while end < len(part) and part[end].isdigit():
+            end += 1
+        if end:
+            sid = part[:end]
+            if sid not in ids:
+                ids.append(sid)
     entries = []
     for sid in ids:
         output = run_cmd([MMCLI, '-s', sid, '-K'])
@@ -224,63 +229,159 @@ def dashboard_sms_count():
     return 0
 
 
-def load_json(path, default):
+def esc(value):
+    return (str(value).replace('\\', '\\\\').replace('\t', '\\t')
+            .replace('\n', '\\n').replace('\r', '\\r'))
+
+
+def unesc(value):
+    if '\\' not in value:
+        return value
+    out = []
+    i = 0
+    table = {'t': '\t', 'n': '\n', 'r': '\r', '\\': '\\'}
+    while i < len(value):
+        ch = value[i]
+        if ch == '\\' and i + 1 < len(value):
+            out.append(table.get(value[i + 1], value[i + 1]))
+            i += 2
+        else:
+            out.append(ch)
+            i += 1
+    return ''.join(out)
+
+
+def read_lines(path):
     try:
-        with open(path, encoding='utf-8') as fh:
-            value = json.load(fh)
-        return value if isinstance(value, dict) else default
-    except (OSError, ValueError):
-        return default
+        with open(path, encoding='utf-8', errors='replace') as fh:
+            return fh.read().splitlines()
+    except OSError:
+        return []
 
 
-def save_json(path, value):
+def write_atomic(path, text):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = path + '.tmp.%d' % os.getpid()
     with open(tmp, 'w', encoding='utf-8') as fh:
-        json.dump(value, fh)
+        fh.write(text)
     os.chmod(tmp, 0o600)
     os.replace(tmp, path)
 
 
 def load_data():
-    data = load_json(DATA, {'sms': [], 'missed': []})
-    if not isinstance(data.get('sms'), list):
-        data['sms'] = []
-    if not isinstance(data.get('missed'), list):
-        data['missed'] = []
+    data = {'sms': [], 'missed': [], 'sms_loaded': False}
+    for line in read_lines(DATA):
+        if line.startswith('sms_loaded='):
+            data['sms_loaded'] = line.split('=', 1)[1].strip() in ('1', 'true', 'yes')
+        elif line.startswith('sms='):
+            parts = line[4:].split('\t')
+            if len(parts) >= 4:
+                data['sms'].append({
+                    'number': unesc(parts[0]),
+                    'ts': unesc(parts[1]),
+                    'state': unesc(parts[2]),
+                    'text': unesc('\t'.join(parts[3:])),
+                })
+        elif line.startswith('missed='):
+            parts = line[7:].split('\t')
+            if len(parts) >= 2:
+                data['missed'].append({'when': unesc(parts[0]),
+                                       'number': unesc(parts[1])})
     return data
+
+
+def save_data(data):
+    lines = ['sms_loaded=%d\n' % (1 if data.get('sms_loaded') else 0)]
+    for entry in data.get('sms', []):
+        lines.append('sms=%s\t%s\t%s\t%s\n' % (
+            esc(entry.get('number', '')), esc(entry.get('ts', '')),
+            esc(entry.get('state', '')), esc(entry.get('text', ''))))
+    for entry in data.get('missed', []):
+        lines.append('missed=%s\t%s\n' % (
+            esc(entry.get('when', '')), esc(entry.get('number', ''))))
+    write_atomic(DATA, ''.join(lines))
 
 
 def entries_for(data, kind):
     return data.get(kind if kind in ('sms', 'missed') else 'sms', [])
 
 
-def load_state():
-    st = load_json(STATE, None)
-    if st is None:
-        st = {'screen': 'menu', 'menu_index': 0, 'kind': 'sms',
-              'list_index': 0, 'read_page': 0, 'sms_count': 0}
-    st.setdefault('screen', 'menu')
-    st.setdefault('menu_index', 0)
-    st.setdefault('kind', 'sms')
-    st.setdefault('list_index', 0)
-    st.setdefault('read_page', 0)
-    st.setdefault('sms_count', 0)
-    if st['screen'] not in ('menu', 'list', 'read'):
-        st['screen'] = 'menu'
+# Daemon-only background SMS prefetch.  Opening the INBOX menu starts mmcli in
+# a worker thread so the common "open menu -> enter SMS list" sequence does
+# not wait for mmcli at confirmation time.
+_DAEMON_MODE = False
+_PREFETCH_THREAD = None
+_PREFETCH_SMS = None
+_PREFETCH_GEN = 0
+
+
+def start_sms_prefetch():
+    global _PREFETCH_THREAD, _PREFETCH_SMS, _PREFETCH_GEN
     try:
-        st['menu_index'] = int(st['menu_index']) % 3
-        st['list_index'] = max(0, int(st['list_index']))
-        st['read_page'] = max(0, int(st['read_page']))
-        st['sms_count'] = max(0, int(st['sms_count']))
-    except (TypeError, ValueError):
-        st['menu_index'] = 0
-        st['list_index'] = 0
-        st['read_page'] = 0
-        st['sms_count'] = 0
-    if st['kind'] not in ('sms', 'missed'):
-        st['kind'] = 'sms'
+        import threading
+    except ImportError:
+        return
+    _PREFETCH_GEN += 1
+    gen = _PREFETCH_GEN
+    _PREFETCH_SMS = None
+
+    def worker():
+        global _PREFETCH_SMS
+        try:
+            result = get_sms()
+        except Exception:
+            result = []
+        if gen == _PREFETCH_GEN:
+            _PREFETCH_SMS = result
+
+    _PREFETCH_THREAD = threading.Thread(target=worker, daemon=True)
+    _PREFETCH_THREAD.start()
+
+
+def take_prefetched_sms():
+    global _PREFETCH_THREAD, _PREFETCH_SMS
+    thread = _PREFETCH_THREAD
+    if thread is not None:
+        thread.join()
+        _PREFETCH_THREAD = None
+    result = _PREFETCH_SMS
+    _PREFETCH_SMS = None
+    return result
+
+
+def load_state():
+    st = {'screen': 'menu', 'menu_index': 0, 'kind': 'sms',
+          'list_index': 0, 'read_page': 0, 'sms_count': 0}
+    for line in read_lines(STATE):
+        if '=' not in line:
+            continue
+        key, value = line.split('=', 1)
+        key = key.strip()
+        value = value.strip()
+        if key == 'screen':
+            if value in ('menu', 'list', 'read'):
+                st['screen'] = value
+        elif key == 'kind':
+            if value in ('sms', 'missed'):
+                st['kind'] = value
+        elif key in ('menu_index', 'list_index', 'read_page', 'sms_count'):
+            try:
+                number = int(value)
+            except ValueError:
+                continue
+            if key == 'menu_index':
+                number %= 3
+            elif number < 0:
+                number = 0
+            st[key] = number
     return st
+
+
+def save_state(state):
+    keys = ('screen', 'menu_index', 'kind', 'list_index', 'read_page',
+            'sms_count')
+    write_atomic(STATE, ''.join(
+        '%s=%s\n' % (key, state.get(key, '')) for key in keys))
 
 
 def menu_page(state, data):
@@ -391,7 +492,7 @@ def render_current(data=None, state=None):
         page = read_page(state, data)
     else:
         page = menu_page(state, data)
-    save_json(STATE, state)
+    save_state(state)
     write_reader(page)
 
 
@@ -411,7 +512,8 @@ def write_reader(page):
 
 
 def remove_reader_files():
-    for path in (READER, STATE, DATA, OLD_IDX):
+    for path in (READER, STATE, DATA, OLD_IDX,
+                 os.path.join(RUN, 'reader.data.json')):
         try:
             os.remove(path)
         except OSError:
@@ -427,11 +529,33 @@ def remove_reader_files():
         pass
 
 
+def spawn_quiet(argv):
+    try:
+        pid = os.fork()
+    except OSError:
+        return
+    if pid == 0:
+        try:
+            devnull = os.open(os.devnull, os.O_WRONLY)
+            os.dup2(devnull, 1)
+            os.dup2(devnull, 2)
+            if devnull > 2:
+                os.close(devnull)
+            os.execv(argv[0], argv)
+        except OSError:
+            pass
+        os._exit(127)
+    try:
+        os.waitpid(pid, 0)
+    except OSError:
+        pass
+
+
 def repaint():
     if os.access(LCD_CONTROL, os.X_OK):
-        run_cmd([LCD_CONTROL, 'on'], timeout=10)
+        spawn_quiet([LCD_CONTROL, 'on'])
     elif os.access(LCD_DASHBOARD, os.X_OK):
-        run_cmd([LCD_DASHBOARD], timeout=10)
+        spawn_quiet([LCD_DASHBOARD])
 
 
 def active():
@@ -449,12 +573,14 @@ def open_reader():
     # SMS count from the dashboard collector state.  The expensive mmcli fetch
     # is deferred until the user actually opens the SMS list.
     data = {'sms': [], 'missed': load_missed(), 'sms_loaded': False}
-    save_json(DATA, data)
+    save_data(data)
     state = {'screen': 'menu', 'menu_index': 0, 'kind': 'sms',
              'list_index': 0, 'read_page': 0,
              'sms_count': dashboard_sms_count()}
     render_current(data, state)
     repaint()
+    if _DAEMON_MODE:
+        start_sms_prefetch()
 
 
 def single_step():
@@ -491,10 +617,13 @@ def double_step():
             return
         state['kind'] = 'missed' if state['menu_index'] == 1 else 'sms'
         if state['kind'] == 'sms' and not data.get('sms_loaded'):
-            data['sms'] = get_sms()
+            sms = take_prefetched_sms()
+            if sms is None:
+                sms = get_sms()
+            data['sms'] = sms
             data['sms_loaded'] = True
             state['sms_count'] = len(data['sms'])
-            save_json(DATA, data)
+            save_data(data)
         state['screen'] = 'list'
         state['list_index'] = 0
     elif screen == 'list':
@@ -515,8 +644,7 @@ def available():
         os.access(LCD_CONTROL, os.X_OK) or os.access(LCD_DASHBOARD, os.X_OK))
 
 
-def main(argv):
-    cmd = argv[1] if len(argv) > 1 else ''
+def dispatch(cmd):
     if cmd == 'available':
         return 0 if available() else 1
     if cmd == 'active':
@@ -547,6 +675,176 @@ def main(argv):
         close_reader(do_repaint=False)
         return 0
     return 2
+
+
+def daemon_main():
+    """Resident FIFO worker so power-button taps skip Python startup.
+
+    The power handler sends a raw "tap" and lets this loop run the 300 ms
+    double-tap arbiter with select(), so a long-lived interpreter handles both
+    single and double taps without spawning shells or Python per press.  Direct
+    CLI commands (lcd-control close-timeout, manual calls) still operate on the
+    same runner files and coexist with the daemon.
+    """
+    global _DAEMON_MODE
+    import select
+    import signal
+    import time
+    _DAEMON_MODE = True
+    fifo = os.environ.get('LCD_READER_FIFO', '/var/run/lcd-reader.fifo')
+    pidfile = os.environ.get('LCD_READER_PID', '/var/run/lcd-reader.pid')
+    tap_window = float(os.environ.get('LCD_READER_TAP_WINDOW', '0.3'))
+    try:
+        os.unlink(fifo)
+    except OSError:
+        pass
+    try:
+        os.mkfifo(fifo, 0o600)
+        fd = os.open(fifo, os.O_RDWR)
+    except OSError:
+        return 1
+
+    def cleanup():
+        for path in (fifo, pidfile):
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
+
+    def stop(*_args):
+        cleanup()
+        os._exit(0)
+
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+    try:
+        with open(pidfile, 'w', encoding='utf-8') as fh:
+            fh.write('%d\n' % os.getpid())
+    except OSError:
+        cleanup()
+        return 1
+
+    commands = ('open', 'single', 'double', 'next', 'toggle', 'close',
+                'close-timeout')
+    pending_tap = None
+    second_press = None
+    press_timeout = 2.5
+    buf = b''
+
+    def fire_single():
+        if active():
+            single_step()
+        elif os.access(LCD_CONTROL, os.X_OK):
+            spawn_quiet([LCD_CONTROL, 'toggle'])
+        elif os.access(LCD_DASHBOARD, os.X_OK):
+            spawn_quiet([LCD_DASHBOARD])
+
+    def handle_command(cmd, now):
+        nonlocal pending_tap, second_press
+        if cmd == 'press':
+            # pwrkey-monitor reports key-down; if a tap is waiting, the next
+            # key-down within the window confirms a double tap even when the
+            # second key is still held/released slightly after the window.
+            if pending_tap is not None:
+                if now - pending_tap <= tap_window:
+                    pending_tap = None
+                    second_press = now
+                else:
+                    pending_tap = None
+                    try:
+                        fire_single()
+                    except Exception:
+                        pass
+            return
+        if cmd == 'tap':
+            if second_press is not None:
+                if now - second_press <= press_timeout:
+                    second_press = None
+                    pending_tap = None
+                    double_step()
+                    return
+                second_press = None
+            if pending_tap is not None and now - pending_tap <= tap_window:
+                pending_tap = None
+                double_step()
+                return
+            if pending_tap is not None:
+                pending_tap = None
+                try:
+                    fire_single()
+                except Exception:
+                    pass
+            pending_tap = now
+            return
+        if cmd in commands:
+            dispatch(cmd)
+
+    try:
+        while True:
+            timeout = None
+            now = time.monotonic()
+            if second_press is not None:
+                remaining = second_press + press_timeout - now
+                if remaining <= 0:
+                    second_press = None
+                    continue
+                timeout = remaining
+            elif pending_tap is not None:
+                remaining = pending_tap + tap_window - now
+                if remaining <= 0:
+                    pending_tap = None
+                    try:
+                        fire_single()
+                    except Exception:
+                        pass
+                    continue
+                timeout = remaining
+            try:
+                ready, _, _ = select.select([fd], [], [], timeout)
+            except InterruptedError:
+                continue
+            if ready:
+                try:
+                    data = os.read(fd, 512)
+                except OSError:
+                    break
+                if not data:
+                    break
+                buf += data
+                now = time.monotonic()
+                while b'\n' in buf:
+                    line, buf = buf.split(b'\n', 1)
+                    cmd = line.decode('utf-8', 'replace').strip()
+                    if cmd == 'quit':
+                        cleanup()
+                        return 0
+                    try:
+                        handle_command(cmd, now)
+                    except Exception:
+                        pass
+            now = time.monotonic()
+            if second_press is not None and now - second_press >= press_timeout:
+                second_press = None
+            elif pending_tap is not None and now - pending_tap >= tap_window:
+                pending_tap = None
+                try:
+                    fire_single()
+                except Exception:
+                    pass
+    finally:
+        cleanup()
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+    return 0
+
+
+def main(argv):
+    cmd = argv[1] if len(argv) > 1 else ''
+    if cmd == 'daemon':
+        return daemon_main()
+    return dispatch(cmd)
 
 
 if __name__ == '__main__':

@@ -21,6 +21,16 @@
 
 log() { logger -t pwrkey-monitor "$1"; }
 
+READER_FIFO=/var/run/lcd-reader.fifo
+# Tell the resident LCD reader about key-down so its double-tap window is
+# measured release-to-next-press (standard), not release-to-release.
+notify_reader_press() {
+    [ -p "$READER_FIFO" ] || return 0
+    # O_RDWR open never blocks even if the daemon is down; a lost press
+    # notification only disables the release-to-press timing optimisation.
+    { printf 'press\n' >&9; } 9<>"$READER_FIFO" 2>/dev/null || true
+}
+
 # Single-instance guard: a second reader of /dev/input/event0 sees every
 # press/release too (evdev fans out to all open readers), so /etc/rc.button/
 # power would run twice per press -- the second run sees the first run's
@@ -111,6 +121,7 @@ while true; do
             *"01 00 74 00 01 00 00 00"*)
                 buf=$(echo "$buf" | sed 's/01 00 74 00 01 00 00 00//')
                 press_ms=$(awk '{ printf "%.0f", $1 * 1000 }' /proc/uptime)
+                notify_reader_press
                 # Unique per physical press; rc.button/power dedupes on
                 # it so a second evdev reader firing the same release
                 # cannot be mistaken for a double press.

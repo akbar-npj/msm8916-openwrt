@@ -252,7 +252,7 @@ sys.exit(1)
         reader("double")
         check(not (run / "reader").exists(), "double on Back closes reader")
         check(not (run / "reader.state").exists(), "reader state removed on close")
-        check(not (run / "reader.data.json").exists(), "reader cache removed on close")
+        check(not (run / "reader.data").exists(), "reader cache removed on close")
 
         # Empty inbox still shows useful menu/list.
         missed.unlink(missing_ok=True)
@@ -277,6 +277,75 @@ sys.exit(1)
         reader("close-timeout")
         check(not (run / "reader").exists(), "close-timeout removes reader")
         check(control_log.read_text() == "", "close-timeout does not repaint/wake")
+
+        # Resident daemon: tap arbiter in FIFO loop (single waits window,
+        # double fires immediately), matching the power handler semantics.
+        drun = tmp / "drun"
+        drun.mkdir()
+        fifo = tmp / "daemon.fifo"
+        pidfile = tmp / "daemon.pid"
+        dlog = tmp / "daemon-control.log"
+        dlog.write_text("")
+        dcontrol = tmp / "daemon-control"
+        dcontrol.write_text('#!/bin/sh\necho "$*" >> "%s"\nexit 0\n' % dlog)
+        dcontrol.chmod(0o755)
+        denv = dict(env, LCD_DASHBOARD_RUN=str(drun),
+                    LCD_CONTROL_BIN=str(dcontrol),
+                    LCD_DASHBOARD_BIN=str(dcontrol),
+                    LCD_READER_FIFO=str(fifo), LCD_READER_PID=str(pidfile),
+                    LCD_READER_TAP_WINDOW="0.15")
+        daemon = subprocess.Popen(
+            [sys.executable, "-S", "-B", str(READER_SRC), "daemon"],
+            env=denv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+        def send_cmd(cmd):
+            with open(fifo, "w") as fh:
+                fh.write(cmd + "\n")
+
+        deadline = time.time() + 3
+        while time.time() < deadline and not (fifo.exists() and pidfile.exists()):
+            time.sleep(0.01)
+        check(fifo.exists() and pidfile.exists(), "daemon creates fifo and pid")
+        # Single tap on dashboard toggles after the window.
+        send_cmd("tap")
+        time.sleep(0.05)
+        check("toggle" not in dlog.read_text(), "daemon single waits for double window")
+        time.sleep(0.2)
+        check("toggle" in dlog.read_text(), "daemon single toggles after window")
+        # Double tap opens the reader immediately.
+        dlog.write_text("")
+        send_cmd("tap")
+        time.sleep(0.04)
+        send_cmd("tap")
+        time.sleep(0.05)
+        check((drun / "reader").exists() and
+              "title=INBOX" in (drun / "reader").read_text(),
+              "daemon double tap opens INBOX immediately")
+        # Single inside reader advances selection after the window.
+        send_cmd("tap")
+        time.sleep(0.25)
+        check("select=2" in (drun / "reader").read_text(),
+              "daemon single tap advances reader selection")
+        # A second press-down inside the window confirms double tap even when
+        # its release lands after the window (release-to-press timing).
+        send_cmd("close")
+        time.sleep(0.05)
+        dlog.write_text("")
+        send_cmd("tap")
+        time.sleep(0.08)
+        send_cmd("press")
+        time.sleep(0.12)
+        send_cmd("tap")
+        time.sleep(0.08)
+        check((drun / "reader").exists() and
+              "title=INBOX" in (drun / "reader").read_text(),
+              "daemon accepts double tap when press lands in window")
+        check("toggle" not in dlog.read_text(),
+              "daemon press-confirmed double tap cancels single")
+        send_cmd("quit")
+        daemon.wait(timeout=3)
+        check(daemon.returncode == 0 and not fifo.exists() and not pidfile.exists(),
+              "daemon exits cleanly and removes fifo/pid")
 
         # Power handler integration: reader path defers single taps and detects
         # double taps (no 3 s reader long press).
@@ -316,6 +385,9 @@ sys.exit(1)
         src = src.replace("/usr/sbin/lcd-control", str(hbin / "lcd-control"))
         src = src.replace("/usr/sbin/lcd-dashboard", str(hbin / "lcd-dashboard"))
         src = src.replace("/var/run/powerbtn", str(h / "powerbtn"))
+        src = src.replace("/var/run/lcd-dashboard/reader", str(active_flag))
+        src = src.replace("/var/run/lcd-reader.fifo", str(h / "reader.fifo"))
+        src = src.replace("/var/run/lcd-reader.pid", str(h / "reader.pid"))
         src = src.replace("/proc/uptime", str(uptime))
         h.joinpath("power").write_text(src)
         h.joinpath("power").chmod(0o755)

@@ -20,8 +20,8 @@ never invoked; nothing else changes.
 
 | Press | Result |
 | :---- | :----- |
-| single short tap | toggles the LCD on boards with `backlight-lcd` (`mifid`, `mf800b-lcd`, `mf601stc-v02`); no-op elsewhere. On boards with `lcd-reader` installed the tap is delayed ~400 ms so double tap can be distinguished: on the dashboard it wakes/toggles the panel; inside the reader it moves to the next item/page |
-| **double** tap (two short releases within 400 ms) | on `lcd-reader` boards: opens the INBOX menu from the dashboard, or confirms/opens/returns inside the menu; double-press reboot is disabled. On non-LCD boards: clean `sync; reboot` |
+| single short tap | toggles the LCD on boards with `backlight-lcd` (`mifid`, `mf800b-lcd`, `mf601stc-v02`); no-op elsewhere. On boards with `lcd-reader` installed the tap is delayed ~300 ms so double tap can be distinguished: on the dashboard it wakes/toggles the panel; inside the reader it moves to the next item/page |
+| **double** tap (second press starts within 300 ms of the first release) | on `lcd-reader` boards: opens the INBOX menu from the dashboard, or confirms/opens/returns inside the menu; double-press reboot is disabled. On non-LCD boards: clean `sync; reboot` |
 | hold 2 to <4 s | nothing (the old 3 s reader toggle was removed) |
 | hold ≥ 4 s | `mf800b-lcd`: `poweroff` at the threshold, skipping the LED blink; other power-key boards: long action on release (`poweroff` on battery, clean reboot on VBUS) |
 | hold ≥ ~10–15 s | the PMIC hard-resets on its own; software cannot prevent it |
@@ -45,7 +45,7 @@ On LCD boards that also install `ufi-voice` (`mf601stc-v02`, `mifid`) the
 power button doubles as the inbox control.  Navigation is **Option 1**
 (two-level menu):
 
-* **Dashboard**: single tap wakes/toggles the panel (delayed ~400 ms to
+* **Dashboard**: single tap wakes/toggles the panel (delayed ~300 ms to
   distinguish it from a double tap); **double tap** opens the INBOX menu.
 * **INBOX menu**: rows `SMS (n)`, `Missed calls (n)`, `Back to dashboard`.
   Single tap moves the highlight; double tap opens the selected list or
@@ -74,6 +74,17 @@ power button doubles as the inbox control.  Navigation is **Option 1**
 * `lcd-dashboard` gives `/var/run/lcd-dashboard/reader` priority over the
   dashboard and notification overlay, so the normal 5 s collector loop cannot
   overwrite the page.
+* **Responsiveness**: on LCD boards `/etc/init.d/lcd-reader` runs
+  `lcd-reader daemon`, a resident FIFO worker (`/var/run/lcd-reader.fifo`)
+  that owns the 300 ms single/double tap arbiter and reuses its Python
+  interpreter across presses.  `pwrkey-monitor` sends `press` on key-down and
+  the power handler sends `tap` on release, so the window runs from the first
+  release to the second press-down (a normal double tap is accepted even when
+  the second release lands slightly after 300 ms).  If the daemon is
+  unavailable the handler falls back to the one-shot script and background
+  tap timer, so navigation still works identically.
+   Opening the INBOX menu also starts an SMS prefetch in a background thread,
+  so confirming the SMS row usually finds the list already loaded.
 
 Missed calls are captured from the moment this version of `ufi-voiced` is
 running; the modem firmware does not provide a call-history query.
@@ -94,7 +105,7 @@ pm8941_pwrkey  (evdev, /dev/input/eventN)
         ├─ mf800b-lcd: ACTION=long, or released with SEEN ≥ 4 → skip blink if no LED + poweroff
         ├─ mf800b-lcd: ACTION=dead → activity recorded, no action
         ├─ other boards: released with SEEN ≥ 4 → blink + poweroff, or clean reboot on VBUS
-        ├─ lcd-reader boards, released SEEN ≤ 2 → 400 ms tap arbiter:
+        ├─ lcd-reader boards, released SEEN ≤ 2 → 300 ms tap arbiter:
         │       single tap → reader single / LCD wake-toggle
         │       double tap → reader double (open/select/back)
         ├─ other boards, released SEEN ≤ 2 → double-press reboot (if enabled), else LCD toggle
@@ -138,7 +149,7 @@ reads `LONG_HOLD` from that file:
 | :------- | :------ | :------ |
 | `SHORT_MAX` | 2 | short-press threshold (seconds); `mf800b-lcd` treats releases strictly under this as short |
 | `LONG_HOLD` | 4 | hold that triggers poweroff (seconds); on `mf800b-lcd` the monitor fires it while held |
-| `DBL_WINDOW` | 400 | double-press window (milliseconds) |
+| `DBL_WINDOW` | 300 | double-press window (milliseconds) |
 
 Keep `LONG_HOLD` below ~10 s: past that the PMIC resets the board itself before
 the long action can run.
@@ -157,6 +168,8 @@ sequence.
 logread | grep -E "pwrkey-monitor|power-button"
 cat /sys/class/input/input*/name          # expect pm8941_pwrkey
 /etc/init.d/pwrkey-monitor running && echo ok
+/etc/init.d/lcd-reader running && echo reader-daemon-ok
+ls -l /var/run/lcd-reader.fifo /var/run/lcd-reader.pid
 ```
 
 | Symptom | Cause |
@@ -164,4 +177,4 @@ cat /sys/class/input/input*/name          # expect pm8941_pwrkey
 | nothing happens on any press | `pwrkey-monitor` not running, or no `pm8941_pwrkey` node (board has no power key) |
 | a 2 to 4 s hold does nothing | the release is above `SHORT_MAX` and below `LONG_HOLD` |
 | board reboots ~10 s into a long press | PMIC hard reset, not the script |
-| double press does not reboot | the two presses were more than 400 ms apart |
+| double press does not reboot | the two presses were more than 300 ms apart |

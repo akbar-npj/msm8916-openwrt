@@ -8,7 +8,7 @@
 #      one physical release.  The second run must be ignored via PRESS_ID
 #      dedupe, not mistaken for a double press -> reboot.
 #   2. Two genuine presses 1-2 s apart must both toggle the LCD, not
-#      reboot: DBL_WINDOW is 400 ms, well under a human second-press gap.
+#      reboot: DBL_WINDOW is 300 ms, well under a human second-press gap.
 #
 # The handler is driven with stubbed /proc/uptime, lcd-control, reboot,
 # poweroff, sync, logger and uci, extracted from the real file up to the
@@ -103,7 +103,7 @@ assert_eq "duplicate press id ignored (no toggle)" "$(echo "$second" | grep -c '
 assert_eq "duplicate press id no reboot" "$(echo "$second" | grep -c '^reboot$')" "0"
 rm -rf "$SHARED"
 
-# --- genuine double press within 400 ms: reboots ---
+# --- genuine double press within 300 ms: reboots ---
 # First press at 10000 ms (recorded via STATE file is lost between
 # run_handler calls, so simulate the second run against a seeded STATE).
 T2=$(mktemp -d /tmp/powerbtn-test.XXXXXX)
@@ -122,7 +122,7 @@ sed -e "s|/var/run/powerbtn|${T2}/var/run/powerbtn|g" \
     -e "s|/usr/sbin/lcd-dashboard|${T2}/bin/lcd-dashboard|g" \
     "$SRC" > "$T2/power"
 out=$(ACTION=released SEEN=0 BUTTON=power PRESS_ID=8 PATH="$T2/bin:$PATH" sh "$T2/power" 2>/dev/null)
-assert_eq "double press within 400 ms reboots" "$(echo "$out" | grep -c '^reboot$')" "1"
+assert_eq "double press within 300 ms reboots" "$(echo "$out" | grep -c '^reboot$')" "1"
 rm -rf "$T2"
 
 # --- second press 1.5 s later: toggles, no reboot ---
