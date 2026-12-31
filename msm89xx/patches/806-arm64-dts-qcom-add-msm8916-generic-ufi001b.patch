@@ -12,7 +12,7 @@
 +
 +/ {
 +	model = "UFI001B 4G Modem Stick";
-+	compatible = "ufi001b,250605v0s", "thwc,ufi001c", "qcom,msm8916";
++	compatible = "ufi001b,250605v0s", "qcom,msm8916";
 +};
 +
 +/*

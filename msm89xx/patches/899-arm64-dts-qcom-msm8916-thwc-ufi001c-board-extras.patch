@@ -1,0 +1,60 @@
+From: OpenWrt MSM8916 Maintainers
+Subject: [PATCH] arm64: dts: qcom: msm8916-thwc-ufi001c: add ramoops, A2 hold and LED roles
+
+Extend the upstream UFI001C DTS with the project's standard board setup:
+1 MiB ramoops at 0x8db00000, the driver-managed qcom,a2-pin BAM hold, the
+UFI001B/UFI001C LED colour-to-role mapping (red power, green WAN, blue WLAN),
+and the GPIO68 aux LTE indicator kept low.  The upstream SIM pinctrl already
+selects the physical slot (GPIO2 high) and is left unchanged.
+--- a/arch/arm64/boot/dts/qcom/msm8916-thwc-ufi001c.dts
++++ b/arch/arm64/boot/dts/qcom/msm8916-thwc-ufi001c.dts
+@@ -6,0 +7,14 @@
++/*
++ * Persistent kernel logging for debugging: 1 MiB of System RAM immediately
++ * below the modem carveout, verified on UFI001B/UFI001C hardware.
++ */
++&reserved_memory {
++	ramoops@8db00000 {
++		compatible = "ramoops";
++		reg = <0x0 0x8db00000 0x0 0x00100000>;
++		record-size = <0x00040000>;
++		console-size = <0x00040000>;
++		pmsg-size = <0x00040000>;
++	};
++};
++
+@@ -8 +22 @@
+-	model = "ufi-001c/ufi-001b 4G Modem Stick";
++	model = "UFI001C 4G Modem Stick";
+@@ -16,2 +30,4 @@
+-&led_b {
+-	gpios = <&tlmm 20 GPIO_ACTIVE_HIGH>;
++&led_r {
++	function = LED_FUNCTION_POWER;
++	gpios = <&tlmm 22 GPIO_ACTIVE_HIGH>;
++	default-state = "on";
+@@ -20,0 +37 @@
++	function = LED_FUNCTION_WAN;
+@@ -21,0 +39 @@
++	default-state = "off";
+@@ -24,2 +42,4 @@
+-&led_r {
+-	gpios = <&tlmm 22 GPIO_ACTIVE_HIGH>;
++&led_b {
++	function = LED_FUNCTION_WLAN;
++	gpios = <&tlmm 20 GPIO_ACTIVE_HIGH>;
++	default-state = "off";
+@@ -65,0 +86,13 @@
++
++	/* Auxiliary LTE indicator, held off as on the stock firmware. */
++	lte_aux {
++		gpio-hog;
++		gpios = <68 GPIO_ACTIVE_HIGH>;
++		output-low;
++		line-name = "4G_L3";
++	};
++};
++
++/* Keep the modem A2 (BAM) power domain alive while a bearer is active. */
++&bam_dmux {
++	qcom,a2-pin;

@@ -50,8 +50,8 @@ with open(sys.argv[1], encoding="utf-8") as fh:
             lines.append(line[1:])
 dts = "".join(lines)
 
-assert 'compatible = "ufi001b,250605v0s", "thwc,ufi001c"' in dts, \
-    "UFI001C compatible alias is missing"
+assert 'compatible = "ufi001b,250605v0s", "qcom,msm8916"' in dts, \
+    "UFI001B compatible identity is missing"
 
 m = re.search(r"&mpss\s*\{(.*?)\};", dts, re.S)
 assert m and "sim_ctrl_default" in m.group(1), \
@@ -75,21 +75,35 @@ assert not re.search(r"sim_sel\s*\{[^}]*output-low", dts, re.S), \
     "legacy SIM_SEL hog still drives GPIO2 low"
 PY
     then
-        ok "UFI001B/UFI001C SIM pinctrl selects the physical SIM (GPIO2 high)"
+        ok "UFI001B SIM pinctrl selects the physical SIM (GPIO2 high)"
     else
-        bad "UFI001B/UFI001C SIM pinctrl selects the physical SIM (GPIO2 high)"
+        bad "UFI001B SIM pinctrl selects the physical SIM (GPIO2 high)"
     fi
 
-    if python3 - "$ROOT/msm89xx/boards/ufi001b.json" <<'PY'
+    local cpatch="$ROOT/msm89xx/patches/899-arm64-dts-qcom-msm8916-thwc-ufi001c-board-extras.patch"
+    if grep -q 'msm8916-thwc-ufi001c.dts' "$cpatch" &&
+       grep -q 'ramoops@8db00000' "$cpatch" &&
+       grep -q 'compatible = "thwc,ufi001c"' "$cpatch" &&
+       grep -q 'qcom,a2-pin;' "$cpatch"; then
+        ok "UFI001C uses the upstream DTS plus project board extras"
+    else
+        bad "UFI001C uses the upstream DTS plus project board extras"
+    fi
+
+    if python3 - "$ROOT/msm89xx/boards/ufi001b.json" "$ROOT/msm89xx/boards/ufi001c.json" <<'PY'
 import json, sys
-doc = json.load(open(sys.argv[1], encoding="utf-8"))
-assert doc["compatibles"] == ["ufi001b,250605v0s", "thwc,ufi001c"], \
-    doc["compatibles"]
+b = json.load(open(sys.argv[1], encoding="utf-8"))
+c = json.load(open(sys.argv[2], encoding="utf-8"))
+assert b["compatibles"] == ["ufi001b,250605v0s"], b["compatibles"]
+assert c["compatibles"] == ["thwc,ufi001c"], c["compatibles"]
+assert c["alias"] == "ufi001c" and c["dts"] == "msm8916-thwc-ufi001c", c
+assert c["packages"] == b["packages"] and c["features"] == b["features"], c
+assert c["gpt"] == b["gpt"] and c["boot"] == b["boot"], c
 PY
     then
-        ok "UFI001C compatible aliases the UFI001B board profile"
+        ok "UFI001C has its own profile sharing the UFI001B package/feature baseline"
     else
-        bad "UFI001C compatible aliases the UFI001B board profile"
+        bad "UFI001C has its own profile sharing the UFI001B package/feature baseline"
     fi
 }
 
@@ -226,7 +240,7 @@ t_device_block_render() {
     out="$(python3 "$GEN" --root "$ROOT" device-mk 2>/dev/null)"
     local stick_count
     stick_count="$(printf '%s\n' "$out" | grep '^STICK_BOOT_DTS :=' | wc -w)"
-    [ "$stick_count" -eq 16 ] &&
+    [ "$stick_count" -eq 17 ] &&
     printf '%s\n' "$out" | grep -qF '$(foreach dts,$(STICK_BOOT_DTS),$(eval $(call Device/Build/dtb' \
         && ok "device-mk compiles every board DTB into each device" \
         || bad "device-mk compiles every board DTB into each device" "words=$stick_count"
@@ -242,9 +256,19 @@ t_lk2nd_dts() {
     local out count
     out="$(python3 "$GEN" --root "$ROOT" lk2nd-dts 2>/dev/null)"
     count="$(printf '%s\n' "$out" | awk '/^\t[a-z0-9][a-z0-9-]* \{$/ { n++ } END { print n+0 }')"
-    [ "$count" -eq 14 ] \
+    [ "$count" -eq 15 ] \
         && ok "lk2nd-dts emits one control node per board" \
         || bad "lk2nd-dts emits one control node per board" "nodes=$count"
+
+    local ufi001c_dts
+    ufi001c_dts="$(printf '%s\n' "$out" | \
+        sed -n '/^\tufi001c {$/,/^\t};/p')"
+    printf '%s\n' "$ufi001c_dts" | grep -q 'compatible = "thwc,ufi001c";' &&
+    printf '%s\n' "$ufi001c_dts" | grep -q 'lk2nd,dtb-files = "msm8916-thwc-ufi001c";' &&
+    printf '%s\n' "$ufi001c_dts" | grep -q 'lk2nd,boot-key-gpios = <&tlmm 37 (GPIO_ACTIVE_HIGH | GPIO_PULL_DOWN)>;' &&
+    printf '%s\n' "$ufi001c_dts" | grep -q 'lk2nd,failover = "fastboot";' \
+        && ok "lk2nd-dts maps UFI001C to the upstream DTB" \
+        || bad "lk2nd-dts maps UFI001C to the upstream DTB" "$ufi001c_dts"
 
     local mf601_dts
     mf601_dts="$(printf '%s\n' "$out" | \

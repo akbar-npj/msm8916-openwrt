@@ -2,17 +2,17 @@
 
 This page records the OpenWrt profile and hardware validation for the
 **UFI001B** MSM8916 modem stick. It is the *reference* board the other profiles
-are baselined against. The **UFI001C_MB_V01** board shares the same profile
-and DTS (`thwc,ufi001c` is a secondary compatible; see issue #126). Its modem
-is a V2.0 revision; the board now carries the same driver-managed
-**`qcom,a2-pin` A2 power-rail hold** as the other boards (patch 806).
+are baselined against. The UFI001C_MB_V01 variant has its own profile and DTS;
+see [UFI001C.md](UFI001C.md). Its modem is a V2.0 revision and the board
+carries the same driver-managed **`qcom,a2-pin` A2 power-rail hold** as the
+other boards (patch 806).
 
 ## Build identity and storage
 
 - Build alias: `ufi001b`
 - OpenWrt device profile: `generic-ufi001b`
 - DTS: `msm8916-generic-ufi001b`
-- `SUPPORTED_DEVICES`: `ufi001b,250605v0s`, `thwc,ufi001c`
+- `SUPPORTED_DEVICES`: `ufi001b,250605v0s`
 - eMMC: 7,569,408 sectors × 512 bytes (4 GB class)
 - GPT total sectors: 7,569,408
 - Recovery partition: **no** (15-partition layout)
@@ -36,7 +36,7 @@ is a V2.0 revision; the board now carries the same driver-managed
 ## SIM
 
 The board patch defines the SIM routing lines as an `&mpss` pinctrl state
-(matching mainline `msm8916-thwc-ufi001c`):
+(same electrical setup as mainline `msm8916-thwc-ufi001c`):
 
 | GPIO | Line | State |
 | ---: | :--- | :--- |
@@ -46,8 +46,8 @@ The board patch defines the SIM routing lines as an `&mpss` pinctrl state
 | 3 | `ESIM2_SEL` | low |
 | 68 | (aux LTE GPIO) | low (hog) |
 
-`SIM_SEL` (GPIO 2) **must be high** on UFI001B/UFI001C. Driving it low selects
-no card and leaves the modem at `sim-missing` with ModemManager reporting
+`SIM_SEL` (GPIO 2) **must be high** on UFI001B. Driving it low selects no card
+and leaves the modem at `sim-missing` with ModemManager reporting
 `GW primary session index unknown` (issue #126).
 
 Physical SIM hot-swap (`sim_hotplug`) is **untested** — no `sim-presence`
