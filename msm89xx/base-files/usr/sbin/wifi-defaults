@@ -15,10 +15,11 @@
 # WPA2/WPA3 mode it was configured with.  WPA3/PMF aggregation is supported;
 # see Docs/WiFi/WPA3_PMF_AND_AGGREGATION.md.
 #
-# BOARDS: all - multicast_to_unicast makes mac80211 send ARP/IP/IPv6 group
+# BOARDS: all - multicast_to_unicast lets mac80211 send ARP/IP/IPv6 group
 # frames to each associated station as unicast, which the firmware buffers for
 # a dozing one.  Without it a phone or the ESP32 printer bridge misses them and
-# drops off the LAN as soon as its neighbour entry expires.
+# drops off the LAN as soon as its neighbour entry expires.  Encryption and PMF
+# choices are never rewritten here.
 #
 
 for _radio in $(uci show wireless 2>/dev/null | sed -n 's/^\(wireless\.[^.]*\)=wifi-device$/\1/p'); do

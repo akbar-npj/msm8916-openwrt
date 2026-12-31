@@ -1,6 +1,6 @@
 #!/bin/sh
 #
-# BOARDS: all - enable multicast-to-unicast on the AP interfaces.
+# BOARDS: all - enable multicast-to-unicast on the AP interfaces; never rewrite encryption.
 #
 # One-shot migration for units that keep /etc/config/wireless across a
 # sysupgrade.  wifi-defaults only runs on first boot and when the firmware
