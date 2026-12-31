@@ -8,15 +8,18 @@
 #
 # Behaviour (kept clear of the PMIC own ~10-15 s hard-reset, which
 # power-cycles the board regardless of software):
-#   * short press (under SHORT_MAX s on mf800b-lcd) -> toggle the LCD on boards
-#                                                       with backlight-lcd (no-op elsewhere);
-#                                                       while the SMS/missed-call reader is open,
-#                                                       advance one page instead
+#   * short single tap         -> toggle the LCD on boards with backlight-lcd
+#                                 (no-op elsewhere); on boards with lcd-reader a
+#                                 single tap is delayed by DBL_WINDOW so a double
+#                                 tap can be recognized:
+#                                   dashboard: single = wake/toggle LCD,
+#                                              double = open INBOX menu
+#                                   reader:    single = next item/page,
+#                                              double = open/read/back
 #   * two short presses        -> reboot      (within DBL_WINDOW ms; disabled by
 #                                 default on LCD boards so it cannot eat reader presses;
-#                                 re-enable with lcd-control.general.double_press_reboot=1)
-#   * hold ~3 s                -> open/close the LCD SMS / missed-call reader
-#                                 (boards with lcd-reader installed; release SEEN=3)
+#                                 re-enable with lcd-control.general.double_press_reboot=1;
+#                                 the reboot path is only used on boards without lcd-reader)
 #   * hold >= LONG_HOLD s      -> power off (shutdown)
 #
 # mf800b-lcd only: pwrkey-monitor fires ACTION=long at LONG_HOLD while the key
@@ -32,6 +35,8 @@ LONG_HOLD=4
 # only arbitrates genuine second presses.
 DBL_WINDOW=400
 STATE=/var/run/powerbtn.dbl
+TAP_PENDING=/var/run/powerbtn.tap
+TAP_GEN=/var/run/powerbtn.gen
 SEEN_ID=/var/run/powerbtn.seen_id
 
 MF800B_LCD=0
@@ -44,9 +49,7 @@ fi
 # SMS / missed-call reader (installed by ufi-voice on LCD boards).
 reader_available() {
     [ -x /usr/sbin/lcd-reader ] || return 1
-    command -v board-profile >/dev/null 2>&1 || return 1
-    board-profile has lcd 2>/dev/null || return 1
-    /usr/sbin/lcd-reader available >/dev/null 2>&1
+    lcd_enabled
 }
 
 reader_active() {
@@ -54,9 +57,9 @@ reader_active() {
 }
 
 lcd_enabled() {
+    [ -e /sys/class/backlight/backlight-lcd ] && return 0
     command -v board-profile >/dev/null 2>&1 &&
-        board-profile has lcd 2>/dev/null && return 0
-    [ -e /sys/class/backlight/backlight-lcd ]
+        board-profile has lcd 2>/dev/null
 }
 
 # Double-press reboot is opt-in on LCD boards: the same short presses are the
@@ -155,9 +158,36 @@ fi
 [ -n "$PRESS_ID" ] && echo "$PRESS_ID" > "$SEEN_ID"
 
 if [ "$ACTION" = "released" ] && [ "$SEEN" -le "$SHORT_MAX" ] 2>/dev/null; then
-    if reader_active; then
+    if reader_available; then
         rm -f "$STATE"
-        /usr/sbin/lcd-reader next
+        if [ -f "$TAP_PENDING" ]; then
+            last=$(cat "$TAP_PENDING" 2>/dev/null)
+            if [ -n "$last" ] && [ $((now_ms - last)) -le "$DBL_WINDOW" ] 2>/dev/null; then
+                rm -f "$TAP_PENDING"
+                gen=$(($(cat "$TAP_GEN" 2>/dev/null || echo 0) + 1))
+                echo "$gen" > "$TAP_GEN"
+                /usr/sbin/lcd-reader double
+                exit 0
+            fi
+        fi
+        gen=$(($(cat "$TAP_GEN" 2>/dev/null || echo 0) + 1))
+        echo "$gen" > "$TAP_GEN"
+        echo "$now_ms" > "$TAP_PENDING"
+        (
+            if command -v usleep >/dev/null 2>&1; then
+                usleep 400000
+            else
+                sleep 0.4 2>/dev/null || sleep 1
+            fi
+            [ "$(cat "$TAP_PENDING" 2>/dev/null)" = "$now_ms" ] || exit 0
+            [ "$(cat "$TAP_GEN" 2>/dev/null)" = "$gen" ] || exit 0
+            rm -f "$TAP_PENDING"
+            if /usr/sbin/lcd-reader active >/dev/null 2>&1; then
+                /usr/sbin/lcd-reader single
+            else
+                [ -x /usr/sbin/lcd-control ] && /usr/sbin/lcd-control toggle
+            fi
+        ) >/dev/null 2>&1 &
         exit 0
     fi
     if double_press_reboot_enabled && [ -f "$STATE" ]; then
@@ -175,10 +205,6 @@ if [ "$ACTION" = "released" ] && [ "$SEEN" -le "$SHORT_MAX" ] 2>/dev/null; then
     # The double-press branch above already rebooted, so a double press
     # only toggles the LCD once before the device restarts.
     [ -x /usr/sbin/lcd-control ] && /usr/sbin/lcd-control toggle
-    exit 0
-elif [ "$SEEN" -ge 3 ] && [ "$SEEN" -lt "$LONG_HOLD" ] 2>/dev/null && reader_available; then
-    rm -f "$STATE"
-    /usr/sbin/lcd-reader toggle
     exit 0
 elif [ "$SEEN" -ge "$LONG_HOLD" ] 2>/dev/null; then
     rm -f "$STATE"

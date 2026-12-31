@@ -3,7 +3,7 @@
 #
 # Hardware-free test: mf601stc-v02 LCD idle timeout.
 #
-# The dashboard unit must blank its LCD after 45 s idle (the feat value),
+# The dashboard unit must blank its LCD after 60 s idle (the feat value),
 # not stay lit forever (86400).  The setting is a uci-defaults script that
 # only runs on a fresh flash, so it is tested by running a copy against a
 # stubbed `uci` and a fake board_name, then checking the value it writes.
@@ -67,12 +67,12 @@ EOF
 
 printf '%s\n' "mf601stc-v02 LCD timeout"
 
-# --- right board, lcd-control present: must set timeout='45' and commit ---
+# --- right board, lcd-control present: must set timeout='60' and commit ---
 OUT=$(mktemp /tmp/lcd-timeout-out.XXXXXX)
 run_case "mf601stc-v02,generic" 1 "$OUT"; RC=$?
 assert_status "right board exits 0" 0 "$RC"
 # The shell strips quotes before uci sees them, so the stub logs timeout=45.
-assert_eq "timeout is 45 s" "$(grep -c '^set lcd-control.general.timeout=45$' "$OUT" || true)" "1"
+assert_eq "timeout is 60 s" "$(grep -c '^set lcd-control.general.timeout=60$' "$OUT" || true)" "1"
 assert_eq "uci commit runs" "$(grep -c '^commit lcd-control$' "$OUT" || true)" "1"
 assert_eq "MF601 dashboard defaults to four-row status layout" "$(grep -c '^set lcd-dashboard.main.layout=status$' "$OUT" || true)" "1"
 assert_eq "MF601 row 2 starts with DATA" "$(grep -c '^set lcd-dashboard.main.tile1=traffic$' "$OUT" || true)" "1"

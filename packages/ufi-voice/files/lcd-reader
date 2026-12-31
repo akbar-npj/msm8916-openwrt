@@ -1,25 +1,31 @@
 #!/usr/bin/env python3
-"""LCD SMS / missed-call reader driven by the power button.
+"""LCD SMS / missed-call reader driven by the power button (Option 1).
 
-The MF601 only has the PMIC power button.  A ~3 s hold opens the reader and
-toggles it closed again; a short press advances one page; after the last page
-the next press returns to the dashboard.  Pages are written to
-/var/run/lcd-dashboard/reader and drawn by lcd-dashboard.
+Navigation (two-level menu):
+  Dashboard: single tap wakes/toggles the LCD; double tap opens INBOX.
+  INBOX menu: single tap moves the highlight; double tap opens the selected
+              SMS list, missed-call list, or Back to dashboard.
+  List: single tap moves through entries (Back is the last entry);
+        double tap reads the selected entry or goes back.
+  Read: single tap advances one page (wrapping); double tap returns to the
+        same list position.
+The two footer lines always show what single and double tap do right now.
 
-SMS come from ModemManager (mmcli *-K, key=value output); missed calls come
-from the bounded persistent history recorded by ufi-voiced in
-/etc/ufivoice/missed-calls.
+SMS come from ModemManager (mmcli -K); missed calls come from the bounded
+history recorded by ufi-voiced in /etc/ufivoice/missed-calls.
 """
+import json
 import os
+import re
 import subprocess
 import sys
-import time
-import re
 
 RUN = os.environ.get('LCD_DASHBOARD_RUN', '/var/run/lcd-dashboard')
 READER = os.path.join(RUN, 'reader')
-PAGES = os.path.join(RUN, 'reader.d')
-IDX = os.path.join(RUN, 'reader.idx')
+STATE = os.path.join(RUN, 'reader.state')
+DATA = os.path.join(RUN, 'reader.data.json')
+OLD_PAGES = os.path.join(RUN, 'reader.d')
+OLD_IDX = os.path.join(RUN, 'reader.idx')
 MISSED_FILE = os.environ.get('UFIVOICE_MISSED_FILE', '/etc/ufivoice/missed-calls')
 FB = os.environ.get('LCD_DASHBOARD_FB', '/dev/fb0')
 LCD_CONTROL = os.environ.get('LCD_CONTROL_BIN', '/usr/sbin/lcd-control')
@@ -29,17 +35,17 @@ MISSED_MAX = 20
 LINES_PER_PAGE = 8
 BODY_WIDTH = 124
 
-# Small font advances from packages/lcd-dashboard/src/lcd-dashboard-font.h.
+# Bold tile-font advances from packages/lcd-dashboard/src/lcd-dashboard-font.h.
 ASCII_ADV = [
-    3, 2, 4, 6, 5, 8, 7, 2, 3, 3, 5, 5, 3, 3, 2, 4, 5, 5, 5, 5, 5, 5, 5, 5,
-    5, 5, 2, 3, 5, 5, 5, 4, 8, 6, 6, 6, 7, 5, 5, 7, 7, 3, 3, 6, 5, 8, 7, 7,
-    6, 7, 6, 5, 5, 7, 6, 9, 6, 5, 5, 3, 4, 3, 5, 4, 3, 5, 6, 5, 6, 5, 3, 6,
-    6, 3, 3, 5, 3, 9, 6, 6, 6, 6, 4, 4, 4, 6, 5, 7, 5, 5, 4, 4, 5, 4, 5,
+    4, 3, 5, 7, 6, 10, 8, 3, 4, 4, 6, 6, 3, 4, 3, 5, 6, 6, 6, 6, 6, 6, 6, 6,
+    6, 6, 3, 3, 6, 6, 6, 5, 10, 8, 7, 7, 8, 6, 6, 8, 8, 4, 4, 7, 6, 10, 9, 9,
+    7, 9, 7, 6, 6, 8, 7, 11, 7, 7, 6, 4, 5, 4, 6, 5, 4, 7, 7, 6, 7, 7, 4, 7,
+    7, 3, 3, 7, 3, 11, 7, 7, 7, 7, 5, 6, 5, 7, 6, 9, 6, 6, 5, 4, 6, 4, 6,
 ]
 CYR_ADV = [
-    6, 6, 6, 5, 7, 5, 9, 5, 7, 7, 6, 6, 8, 7, 7, 7, 6, 6, 5, 6, 8, 6, 7, 6,
-    10, 10, 7, 8, 6, 6, 9, 6, 5, 6, 5, 4, 6, 5, 7, 5, 6, 6, 5, 5, 7, 6, 6, 6,
-    6, 5, 4, 5, 7, 5, 6, 6, 8, 8, 6, 7, 5, 5, 7, 5, 5, 5,
+    8, 7, 7, 6, 9, 6, 11, 7, 9, 9, 8, 8, 10, 8, 9, 8, 7, 7, 6, 7, 10, 7, 9, 8,
+    12, 12, 8, 10, 7, 7, 11, 7, 7, 7, 7, 5, 7, 6, 10, 6, 7, 7, 7, 7, 9, 7, 7, 7,
+    7, 6, 6, 6, 9, 6, 7, 7, 10, 10, 7, 9, 6, 6, 9, 7, 6, 6,
 ]
 
 
@@ -99,7 +105,7 @@ def wrap_text(text, max_width=BODY_WIDTH):
     return lines or ['(empty message)']
 
 
-def run_cmd(args, timeout=5):
+def run_cmd(args, timeout=3):
     try:
         proc = subprocess.run(args, stdout=subprocess.PIPE,
                               stderr=subprocess.DEVNULL, timeout=timeout)
@@ -115,6 +121,12 @@ def short_time(ts):
     return ts
 
 
+def short_date(when):
+    when = (when or '').strip()
+    parts = when.split()
+    return parts[0] if parts else ''
+
+
 def header_fit(number, when):
     number = ' '.join((number or 'Unknown').split()) or 'Unknown'
     when = ' '.join((when or '').split())
@@ -122,22 +134,18 @@ def header_fit(number, when):
         return fit_text(number, BODY_WIDTH)
     if text_width(number + ' ' + when) <= BODY_WIDTH:
         return number + ' ' + when
+    # Too wide for the bold 11 px header: keep the full sender/number and
+    # shorten the date/time to just DD/MM first, so the identity stays clear.
+    date = when.split()[0]
+    if date and date != when and text_width(number + ' ' + date) <= BODY_WIDTH:
+        return number + ' ' + date
+    when = date or when
+    if text_width(number + ' ' + when) <= BODY_WIDTH:
+        return number + ' ' + when
     if text_width(when) >= BODY_WIDTH - 2:
         return fit_text(when, BODY_WIDTH)
     room = BODY_WIDTH - text_width(when) - 1
     return fit_text(number, room) + ' ' + when
-
-
-def footer_text(page, total):
-    candidates = [
-        '%d/%d TAP>NEXT HOLD>EXIT' % (page, total),
-        '%d/%d TAP:NEXT HOLD:EXIT' % (page, total),
-        '%d/%d HOLD>EXIT' % (page, total),
-    ]
-    for text in candidates:
-        if text_width(text) <= BODY_WIDTH:
-            return text
-    return '%d/%d' % (page, total)
 
 
 def get_sms():
@@ -195,65 +203,228 @@ def load_missed():
             when, number = '', parts[1]
         else:
             continue
-        entries.append((number or 'Unknown', when))
+        entries.append({'number': number or 'Unknown', 'when': when})
     return entries
 
 
-def build_pages():
-    items = []
-    missed = load_missed()
-    for index, (number, when) in enumerate(missed, 1):
-        items.append({
-            'title': 'MISSED %d/%d' % (index, len(missed)),
-            'header': header_fit(number, when),
-            'lines': wrap_text('Missed call'),
-        })
-    sms = get_sms()
-    for index, entry in enumerate(sms, 1):
-        items.append({
-            'title': 'SMS %d/%d' % (index, len(sms)),
-            'header': header_fit(entry['number'], short_time(entry['ts'])),
-            'lines': wrap_text(entry['text']),
-        })
-    drafts = []
-    for item in items:
-        lines = item['lines']
-        for start in range(0, max(1, len(lines)), LINES_PER_PAGE):
-            drafts.append((item['title'], item['header'],
-                           lines[start:start + LINES_PER_PAGE]))
-    if not drafts:
-        drafts = [('INBOX', '', ['No SMS or missed calls'])]
-    total = len(drafts)
-    pages = []
-    for number, (title, header, lines) in enumerate(drafts, 1):
-        page = {'title': title, 'header': header,
-                'footer': footer_text(number, total)}
-        for i in range(LINES_PER_PAGE):
-            page['line%d' % (i + 1)] = lines[i] if i < len(lines) else ''
-        pages.append(page)
-    return pages
+def dashboard_sms_count():
+    """Fast menu count from the dashboard collector state (no mmcli call)."""
+    try:
+        with open(os.path.join(RUN, 'state'), encoding='utf-8') as fh:
+            for line in fh:
+                if line.startswith('sms_unread='):
+                    value = line.split('=', 1)[1].strip()
+                    try:
+                        n = int(value)
+                    except ValueError:
+                        return 0
+                    return n if n >= 0 else 0
+    except OSError:
+        pass
+    return 0
+
+
+def load_json(path, default):
+    try:
+        with open(path, encoding='utf-8') as fh:
+            value = json.load(fh)
+        return value if isinstance(value, dict) else default
+    except (OSError, ValueError):
+        return default
+
+
+def save_json(path, value):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + '.tmp.%d' % os.getpid()
+    with open(tmp, 'w', encoding='utf-8') as fh:
+        json.dump(value, fh)
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, path)
+
+
+def load_data():
+    data = load_json(DATA, {'sms': [], 'missed': []})
+    if not isinstance(data.get('sms'), list):
+        data['sms'] = []
+    if not isinstance(data.get('missed'), list):
+        data['missed'] = []
+    return data
+
+
+def entries_for(data, kind):
+    return data.get(kind if kind in ('sms', 'missed') else 'sms', [])
+
+
+def load_state():
+    st = load_json(STATE, None)
+    if st is None:
+        st = {'screen': 'menu', 'menu_index': 0, 'kind': 'sms',
+              'list_index': 0, 'read_page': 0, 'sms_count': 0}
+    st.setdefault('screen', 'menu')
+    st.setdefault('menu_index', 0)
+    st.setdefault('kind', 'sms')
+    st.setdefault('list_index', 0)
+    st.setdefault('read_page', 0)
+    st.setdefault('sms_count', 0)
+    if st['screen'] not in ('menu', 'list', 'read'):
+        st['screen'] = 'menu'
+    try:
+        st['menu_index'] = int(st['menu_index']) % 3
+        st['list_index'] = max(0, int(st['list_index']))
+        st['read_page'] = max(0, int(st['read_page']))
+        st['sms_count'] = max(0, int(st['sms_count']))
+    except (TypeError, ValueError):
+        st['menu_index'] = 0
+        st['list_index'] = 0
+        st['read_page'] = 0
+        st['sms_count'] = 0
+    if st['kind'] not in ('sms', 'missed'):
+        st['kind'] = 'sms'
+    return st
+
+
+def menu_page(state, data):
+    n_sms = state.get('sms_count', len(data['sms']))
+    n_miss = len(data['missed'])
+    idx = state['menu_index'] % 3
+    rows = ['SMS (%d)' % n_sms, 'Missed calls (%d)' % n_miss,
+            'Back to dashboard']
+    page = {
+        'title': 'INBOX',
+        'header': '%d SMS  %d MISSED' % (n_sms, n_miss),
+        'select': idx + 1,
+        'hint1': '1 TAP: NEXT ITEM',
+        'hint2': '2 TAP: EXIT' if idx == 2 else '2 TAP: OPEN',
+    }
+    for i, row in enumerate(rows):
+        page['line%d' % (i + 1)] = fit_text(row, BODY_WIDTH)
+    return page
+
+
+def list_page(state, data):
+    kind = state['kind']
+    entries = entries_for(data, kind)
+    n = len(entries)
+    total = n + 1  # last item is Back
+    idx = min(state['list_index'], n)
+    state['list_index'] = idx
+    rows = []
+    for i, entry in enumerate(entries):
+        if kind == 'sms':
+            rows.append(fit_text('%d. %s  %s' % (
+                i + 1, entry.get('number', 'Unknown'),
+                short_date(short_time(entry.get('ts', '')))), BODY_WIDTH))
+        else:
+            rows.append(fit_text('%d. %s  %s' % (
+                i + 1, entry.get('number', 'Unknown'),
+                short_date(entry.get('when', ''))), BODY_WIDTH))
+    rows.append('Back')
+    if total <= LINES_PER_PAGE:
+        start = 0
+    else:
+        start = min(max(idx - 3, 0), total - LINES_PER_PAGE)
+    visible = rows[start:start + LINES_PER_PAGE]
+    page = {
+        'title': 'SMS LIST' if kind == 'sms' else 'MISSED CALLS',
+        'header': ('%d messages' if kind == 'sms' else '%d missed calls') % n,
+        'select': idx - start + 1,
+        'hint1': '1 TAP: NEXT ITEM',
+        'hint2': '2 TAP: BACK' if idx == n else '2 TAP: READ',
+    }
+    for i, row in enumerate(visible):
+        page['line%d' % (i + 1)] = row
+    return page
+
+
+def read_pages_for(entry, kind):
+    if kind == 'sms':
+        lines = wrap_text(entry.get('text', ''))
+    else:
+        lines = ['Missed call']
+    pages = [lines[i:i + LINES_PER_PAGE]
+             for i in range(0, len(lines), LINES_PER_PAGE)]
+    return pages or [['']]
+
+
+def read_page(state, data):
+    kind = state['kind']
+    entries = entries_for(data, kind)
+    if not entries or state['list_index'] >= len(entries):
+        state['screen'] = 'list'
+        return list_page(state, data)
+    entry = entries[state['list_index']]
+    pages = read_pages_for(entry, kind)
+    p = state['read_page'] % len(pages)
+    state['read_page'] = p
+    if kind == 'sms':
+        header = header_fit(entry.get('number', 'Unknown'),
+                            short_time(entry.get('ts', '')))
+        label = 'SMS'
+    else:
+        header = header_fit(entry.get('number', 'Unknown'),
+                            entry.get('when', ''))
+        label = 'MISSED'
+    hint1 = '1 TAP: NEXT PAGE %d/%d' % (p + 1, len(pages))
+    if text_width(hint1) > BODY_WIDTH:
+        hint1 = '1 TAP: PAGE %d/%d' % (p + 1, len(pages))
+    page = {
+        'title': '%s %d/%d' % (label, state['list_index'] + 1, len(entries)),
+        'header': header,
+        'select': 0,
+        'hint1': hint1,
+        'hint2': '2 TAP: BACK',
+    }
+    for i in range(LINES_PER_PAGE):
+        page['line%d' % (i + 1)] = pages[p][i] if i < len(pages[p]) else ''
+    return page
+
+
+def render_current(data=None, state=None):
+    if data is None:
+        data = load_data()
+    if state is None:
+        state = load_state()
+    screen = state['screen']
+    if screen == 'list':
+        page = list_page(state, data)
+    elif screen == 'read':
+        page = read_page(state, data)
+    else:
+        page = menu_page(state, data)
+    save_json(STATE, state)
+    write_reader(page)
 
 
 def page_text(page):
-    keys = ['title', 'header'] + ['line%d' % i for i in range(1, 9)] + ['footer']
+    keys = (['title', 'header', 'select', 'hint1', 'hint2'] +
+            ['line%d' % i for i in range(1, 9)])
     return ''.join('%s=%s\n' % (key, page.get(key, '')) for key in keys)
 
 
-def remove_pages():
-    try:
-        for name in os.listdir(PAGES):
-            try:
-                os.remove(os.path.join(PAGES, name))
-            except OSError:
-                pass
-        os.rmdir(PAGES)
-    except OSError:
-        pass
-    for path in (IDX,):
+def write_reader(page):
+    os.makedirs(RUN, exist_ok=True)
+    tmp = READER + '.tmp.%d' % os.getpid()
+    with open(tmp, 'w', encoding='utf-8') as fh:
+        fh.write(page_text(page))
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, READER)
+
+
+def remove_reader_files():
+    for path in (READER, STATE, DATA, OLD_IDX):
         try:
             os.remove(path)
         except OSError:
             pass
+    try:
+        for name in os.listdir(OLD_PAGES):
+            try:
+                os.remove(os.path.join(OLD_PAGES, name))
+            except OSError:
+                pass
+        os.rmdir(OLD_PAGES)
+    except OSError:
+        pass
 
 
 def repaint():
@@ -263,64 +434,79 @@ def repaint():
         run_cmd([LCD_DASHBOARD], timeout=10)
 
 
-def write_reader(content):
-    os.makedirs(RUN, exist_ok=True)
-    tmp = READER + '.tmp.%d' % os.getpid()
-    with open(tmp, 'w', encoding='utf-8') as fh:
-        fh.write(content)
-    os.chmod(tmp, 0o644)
-    os.replace(tmp, READER)
-
-
 def active():
     return os.path.exists(READER)
 
 
-def close_reader():
-    try:
-        os.remove(READER)
-    except OSError:
-        pass
-    remove_pages()
-    repaint()
+def close_reader(do_repaint=True):
+    remove_reader_files()
+    if do_repaint:
+        repaint()
 
 
 def open_reader():
-    pages = build_pages()
-    remove_pages()
-    os.makedirs(RUN, exist_ok=True)
-    os.makedirs(PAGES, exist_ok=True)
-    for index, page in enumerate(pages):
-        with open(os.path.join(PAGES, '%03d' % index), 'w',
-                  encoding='utf-8') as fh:
-            fh.write(page_text(page))
-    with open(IDX, 'w', encoding='utf-8') as fh:
-        fh.write('0\n')
-    write_reader(page_text(pages[0]))
+    # Open the menu immediately: missed calls come from the local file and the
+    # SMS count from the dashboard collector state.  The expensive mmcli fetch
+    # is deferred until the user actually opens the SMS list.
+    data = {'sms': [], 'missed': load_missed(), 'sms_loaded': False}
+    save_json(DATA, data)
+    state = {'screen': 'menu', 'menu_index': 0, 'kind': 'sms',
+             'list_index': 0, 'read_page': 0,
+             'sms_count': dashboard_sms_count()}
+    render_current(data, state)
     repaint()
 
 
-def next_page():
+def single_step():
     if not active():
         return
-    try:
-        with open(IDX, encoding='utf-8') as fh:
-            index = int(fh.read().strip())
-    except (OSError, ValueError):
-        index = 0
-    try:
-        files = sorted(n for n in os.listdir(PAGES) if n.isdigit())
-    except OSError:
-        files = []
-    index += 1
-    if index >= len(files):
-        close_reader()
+    data = load_data()
+    state = load_state()
+    screen = state['screen']
+    if screen == 'menu':
+        state['menu_index'] = (state['menu_index'] + 1) % 3
+    elif screen == 'list':
+        entries = entries_for(data, state['kind'])
+        total = len(entries) + 1
+        state['list_index'] = (min(state['list_index'], total - 1) + 1) % total
+    elif screen == 'read':
+        entries = entries_for(data, state['kind'])
+        if entries and state['list_index'] < len(entries):
+            pages = read_pages_for(entries[state['list_index']], state['kind'])
+            state['read_page'] = (state['read_page'] + 1) % len(pages)
+    render_current(data, state)
+    repaint()
+
+
+def double_step():
+    if not active():
+        open_reader()
         return
-    with open(os.path.join(PAGES, files[index]), encoding='utf-8') as fh:
-        content = fh.read()
-    with open(IDX, 'w', encoding='utf-8') as fh:
-        fh.write('%d\n' % index)
-    write_reader(content)
+    data = load_data()
+    state = load_state()
+    screen = state['screen']
+    if screen == 'menu':
+        if state['menu_index'] == 2:
+            close_reader()
+            return
+        state['kind'] = 'missed' if state['menu_index'] == 1 else 'sms'
+        if state['kind'] == 'sms' and not data.get('sms_loaded'):
+            data['sms'] = get_sms()
+            data['sms_loaded'] = True
+            state['sms_count'] = len(data['sms'])
+            save_json(DATA, data)
+        state['screen'] = 'list'
+        state['list_index'] = 0
+    elif screen == 'list':
+        entries = entries_for(data, state['kind'])
+        if state['list_index'] >= len(entries):
+            state['screen'] = 'menu'
+        else:
+            state['screen'] = 'read'
+            state['read_page'] = 0
+    elif screen == 'read':
+        state['screen'] = 'list'
+    render_current(data, state)
     repaint()
 
 
@@ -335,21 +521,30 @@ def main(argv):
         return 0 if available() else 1
     if cmd == 'active':
         return 0 if active() else 1
+    if cmd == 'open':
+        open_reader()
+        return 0
+    if cmd == 'single':
+        single_step()
+        return 0
+    if cmd == 'double':
+        double_step()
+        return 0
+    if cmd == 'next':
+        single_step()
+        return 0
     if cmd == 'toggle':
         if active():
             close_reader()
         else:
             open_reader()
         return 0
-    if cmd == 'open':
-        open_reader()
-        return 0
-    if cmd == 'next':
-        next_page()
-        return 0
     if cmd == 'close':
         if active():
             close_reader()
+        return 0
+    if cmd == 'close-timeout':
+        close_reader(do_repaint=False)
         return 0
     return 2
 

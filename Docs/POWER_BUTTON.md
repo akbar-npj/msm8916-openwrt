@@ -20,9 +20,9 @@ never invoked; nothing else changes.
 
 | Press | Result |
 | :---- | :----- |
-| short press (released in under 2 s) | toggles the LCD on boards with `backlight-lcd` (`mifid`, `mf800b-lcd`, `mf601stc-v02`); while the SMS/missed-call reader is open it advances one page instead; no-op on the other power-key boards |
-| **two** short presses within 400 ms | clean `sync; reboot` on non-LCD boards and on LCD boards only when `lcd-control.general.double_press_reboot=1`; disabled by default on LCD boards so it cannot interfere with reader paging |
-| hold ~3 s (`SEEN=3`, about 2.5–3.4 s on MF601) | on LCD boards with `lcd-reader` installed (`mf601stc-v02`, `mifid`), opens the SMS / missed-call reader, or closes it when already open; a busy reader consumes short presses for paging |
+| single short tap | toggles the LCD on boards with `backlight-lcd` (`mifid`, `mf800b-lcd`, `mf601stc-v02`); no-op elsewhere. On boards with `lcd-reader` installed the tap is delayed ~400 ms so double tap can be distinguished: on the dashboard it wakes/toggles the panel; inside the reader it moves to the next item/page |
+| **double** tap (two short releases within 400 ms) | on `lcd-reader` boards: opens the INBOX menu from the dashboard, or confirms/opens/returns inside the menu; double-press reboot is disabled. On non-LCD boards: clean `sync; reboot` |
+| hold 2 to <4 s | nothing (the old 3 s reader toggle was removed) |
 | hold ≥ 4 s | `mf800b-lcd`: `poweroff` at the threshold, skipping the LED blink; other power-key boards: long action on release (`poweroff` on battery, clean reboot on VBUS) |
 | hold ≥ ~10–15 s | the PMIC hard-resets on its own; software cannot prevent it |
 
@@ -42,17 +42,22 @@ release, and a long press on VBUS requests a clean reboot instead of
 ## SMS and missed-call reader (LCD boards)
 
 On LCD boards that also install `ufi-voice` (`mf601stc-v02`, `mifid`) the
-power button doubles as the inbox control:
+power button doubles as the inbox control.  Navigation is **Option 1**
+(two-level menu):
 
-* **hold ~3 s** opens the reader (and wakes the panel); hold ~3 s again closes
-  it and paints the dashboard.
-* **short press while the reader is open** advances one page; after the last
-  page the next press returns to the dashboard.  Double-press reboot is
-  disabled by default while an LCD is present, so repeated short presses are
-  safe; set `uci set lcd-control.general.double_press_reboot=1` to restore it.
-* Text is wrapped to the 128 px panel and paginated eight small-font lines per
-  page.  The header shows the sender/number and date/time, and the footer
-  shows `page/total` plus `TAP>NEXT HOLD>EXIT`.
+* **Dashboard**: single tap wakes/toggles the panel (delayed ~400 ms to
+  distinguish it from a double tap); **double tap** opens the INBOX menu.
+* **INBOX menu**: rows `SMS (n)`, `Missed calls (n)`, `Back to dashboard`.
+  Single tap moves the highlight; double tap opens the selected list or
+  returns to the dashboard.  Footer shows `1 TAP: NEXT ITEM` and
+  `2 TAP: OPEN` / `2 TAP: EXIT`.
+* **SMS / missed-call list**: single tap moves through entries (the last row
+  is `Back`); double tap opens the selected message/call or goes back.
+  Footer shows `1 TAP: NEXT ITEM` and `2 TAP: READ` / `2 TAP: BACK`.
+* **Read view**: single tap advances/wraps pages; double tap returns to the
+  same list position.  Footer shows `1 TAP: NEXT PAGE p/n` and `2 TAP: BACK`.
+* Text is wrapped to the 128 px panel and paginated eight 11 px bold lines per
+  page; selected menu/list rows use the blue highlight bar.
 * SMS are read live from ModemManager (`mmcli --messaging-list-sms` and
   `mmcli -s <id> -K`).  A `receiving` message with no text yet is shown as a
   placeholder rather than hidden.
@@ -60,10 +65,15 @@ power button doubles as the inbox control:
   becoming `active`; `ufi-voiced` prepends them to
   `/etc/ufivoice/missed-calls` (newest first, capped at 20, mode 0600).  The
   dashboard's status strip shows `M<n>` in red when there is no live call.
-* While the reader is open `lcd-control` does not blank the panel on its idle
-  timeout.  `lcd-dashboard` gives `/var/run/lcd-dashboard/reader` priority over
-  the dashboard and notification overlay, so the normal 5 s collector loop
-  cannot overwrite the page.
+* **Idle timeout**: the default is **60 s** (per-board profiles can differ),
+  configurable via LuCI LCD Dashboard → **Screen timeout (seconds)** or
+  `uci set lcd-control.general.timeout=…` (5–86400 s).  The timeout also
+  applies while the reader is open: it closes the reader without repainting
+  and blanks the panel, so a forgotten menu does not stay lit.  The next
+  single tap wakes the dashboard.
+* `lcd-dashboard` gives `/var/run/lcd-dashboard/reader` priority over the
+  dashboard and notification overlay, so the normal 5 s collector loop cannot
+  overwrite the page.
 
 Missed calls are captured from the moment this version of `ufi-voiced` is
 running; the modem firmware does not provide a call-history query.
@@ -84,7 +94,10 @@ pm8941_pwrkey  (evdev, /dev/input/eventN)
         ├─ mf800b-lcd: ACTION=long, or released with SEEN ≥ 4 → skip blink if no LED + poweroff
         ├─ mf800b-lcd: ACTION=dead → activity recorded, no action
         ├─ other boards: released with SEEN ≥ 4 → blink + poweroff, or clean reboot on VBUS
-        ├─ released with SEEN ≤ 2  → double-press window (400 ms) → reboot, else LCD toggle
+        ├─ lcd-reader boards, released SEEN ≤ 2 → 400 ms tap arbiter:
+        │       single tap → reader single / LCD wake-toggle
+        │       double tap → reader double (open/select/back)
+        ├─ other boards, released SEEN ≤ 2 → double-press reboot (if enabled), else LCD toggle
         ├─ released with 2 < SEEN < 4 → nothing
         └─ otherwise → nothing
 ```

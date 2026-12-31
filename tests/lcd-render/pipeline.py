@@ -246,6 +246,59 @@ def test_layout_setting(harness):
     print("ok layout-setting")
 
 
+def test_screen_timeout_setting(harness):
+    harness.ctl_set("screen_timeout=90")
+    assert harness.uci_get("lcd-control.general.timeout") == "90"
+    result = subprocess.run(["sh", str(harness.ctl), "--show"],
+                            env=harness.env, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, timeout=30)
+    assert result.returncode == 0
+    assert b"screen_timeout\t90" in result.stdout, result.stdout
+    for bad in ("screen_timeout=0", "screen_timeout=4",
+                "screen_timeout=86401", "screen_timeout=abc"):
+        result = subprocess.run(["sh", str(harness.ctl), "--set", bad],
+                                env=harness.env, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, timeout=30)
+        assert result.returncode != 0, (bad, result.stdout)
+    assert harness.uci_get("lcd-control.general.timeout") == "90"
+    print("ok screen-timeout")
+
+
+def test_collector_lte_dbm(harness):
+    qmicli = harness.bin / "qmicli"
+    fake = (
+        "#!/bin/sh\n"
+        "cat <<'EOF'\n"
+        "[/dev/wwan0qmi0] Successfully got signal strength\n"
+        "Current:\n"
+        "\tNetwork 'lte': '-76 dBm'\n"
+        "RSSI:\n"
+        "\tNetwork 'lte': '-76 dBm'\n"
+        "RSRP:\n"
+        "\tNetwork 'lte': '-104 dBm'\n"
+        "EOF\n"
+    )
+    executable(qmicli, fake)
+    result = subprocess.run([str(harness.collector)], env=harness.env,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            timeout=30)
+    assert result.returncode == 0, result.stdout
+    state = dict(line.split("=", 1) for line in
+                 (harness.run / "state").read_text().splitlines() if "=" in line)
+    assert state.get("lte_dbm") == "-104", state
+    # -128 dBm is the QMI no-service sentinel and must be suppressed.
+    executable(qmicli, "#!/bin/sh\nprintf \"RSRP:\\n\\tNetwork 'lte': '-128 dBm'\\n\"\n")
+    result = subprocess.run([str(harness.collector)], env=harness.env,
+                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            timeout=30)
+    assert result.returncode == 0, result.stdout
+    state = dict(line.split("=", 1) for line in
+                 (harness.run / "state").read_text().splitlines() if "=" in line)
+    assert state.get("lte_dbm", "") == "", state
+    executable(qmicli, "#!/bin/sh\nexit 1\n")
+    print("ok collector-lte-dbm")
+
+
 def test_rotation_booleans(harness):
     for key, other in (("tile_rotate", "bottom_rotate"),
                        ("bottom_rotate", "tile_rotate")):
@@ -869,8 +922,10 @@ def main():
         harness = Harness(tmp / "ctl")
         test_long_page_list(harness)
         test_layout_setting(harness)
+        test_screen_timeout_setting(harness)
         test_rotation_booleans(harness)
         test_collector_sources(harness)
+        test_collector_lte_dbm(harness)
         test_collector_missed_calls(harness)
         test_collector_vpn(harness)
         test_daemon_cadence(tmp)

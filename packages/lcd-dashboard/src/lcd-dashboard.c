@@ -565,7 +565,7 @@ static void icon_sim_card(int x, int y, uint32_t c, int present, uint32_t bg)
 
 static void icon_wifi(int x, int y, uint32_t c)
 {
-	blit_icon(x - 2, y + 1, &ico_wifi, c);
+	blit_icon(x - 5, y, &ico_wifi, c);
 }
 
 static void icon_wifi_clients(int x, int y, uint32_t c, int connected, int error)
@@ -720,6 +720,8 @@ static void draw_alert_badge(int kind, const char *text, uint32_t band,
 }
 
 
+static int atoi_safe(const char *s, int def);
+
 /* Full-screen SMS / missed-call reader page, prepared by lcd-reader.
  * The reader file carries title, header, up to eight body lines and a
  * footer hint; when it exists it takes precedence over the dashboard and
@@ -734,6 +736,9 @@ static void draw_reader(struct kv *rd, int nrd, uint32_t top_bg, uint32_t top_fg
 	const char *title = kv_get(rd, nrd, "title", "INBOX");
 	const char *header = kv_get(rd, nrd, "header", "");
 	const char *footer = kv_get(rd, nrd, "footer", "");
+	const char *hint1 = kv_get(rd, nrd, "hint1", "");
+	const char *hint2 = kv_get(rd, nrd, "hint2", "");
+	int sel = atoi_safe(kv_get(rd, nrd, "select", "0"), 0);
 	int i;
 	char buf[KV_VAL_MAX];
 
@@ -741,17 +746,32 @@ static void draw_reader(struct kv *rd, int nrd, uint32_t top_bg, uint32_t top_fg
 	rect(0, 0, W, 28, top_bg);
 	draw_text_centred(0, 0, W, title, 2, top_fg);
 	if (*header)
-		draw_text_centred(0, 18, W, header, 1, top_fg);
+		draw_text_centred(0, 18, W, header, 3, top_fg);
 	for (i = 0; i < 8; i++) {
 		const char *line = kv_get(rd, nrd, keys[i], "");
+		int y = 30 + i * 9;
+
 		if (!*line)
 			continue;
 		/* "=" inside a message body survives key=value parsing. */
 		snprintf(buf, sizeof(buf), "%s", line);
-		draw_text_centred(0, 30 + i * 9, W, buf, 1, top_fg);
+		if (sel == i + 1) {
+			rect(2, y - 1, W - 4, 9, bot_bg);
+			draw_text_centred(0, y, W, buf, 3, bot_fg);
+		} else {
+			draw_text_centred(0, y, W, buf, 3, top_fg);
+		}
 	}
 	rect(0, 106, W, 22, bot_bg);
-	draw_text_centred(0, 114, W, footer, 1, bot_fg);
+	if (*hint1 || *hint2) {
+		/* Two-line context legend: what single and double tap do now. */
+		if (*hint1)
+			draw_text_centred(0, 107, W, hint1, 3, bot_fg);
+		if (*hint2)
+			draw_text_centred(0, 117, W, hint2, 3, bot_fg);
+	} else {
+		draw_text_centred(0, 114, W, footer, 3, bot_fg);
+	}
 }
 
 /* One-shot boot splash.  The dashboard daemon repaints the same framebuffer
@@ -1018,7 +1038,7 @@ int main(int argc, char **argv)
 			alert_kind = 2;
 			snprintf(alert_text, sizeof(alert_text), "%s",
 				 lang_ru ? "ВЫЗОВ" : "CALL");
-		} else if (sms_n > 0 && !sms_shown) {
+		} else if (sms_n > 0 && !sms_shown && !layout_status) {
 			alert_kind = 1;
 			if (sms_n > 99)
 				snprintf(alert_text, sizeof(alert_text), "%s 99+",
@@ -1097,8 +1117,8 @@ int main(int argc, char **argv)
 		 * rest of the top band; this lets "No Network" stay on the large
 		 * font instead of collapsing to the tiny fallback. */
 		if (!strcmp(slot[0], "signal")) {
-			op_x = 32;
-			op_w = 96;
+			op_x = 44;
+			op_w = 84;
 		}
 		draw_text_centred(op_x, alert_kind ? (compact ? 14 : 17) : top_text_y,
 				  op_w, t, 2, top_fg);
@@ -1108,6 +1128,25 @@ int main(int argc, char **argv)
 	 * active call takes the single plate. */
 	if (alert_kind)
 		draw_alert_badge(alert_kind, alert_text, top_bg, compact);
+
+	/* LTE signal strength in dBm, under the signal bars on a dark plate so
+	 * green/yellow/red stays legible on the green top band:
+	 * >= -90 dBm green, >= -105 yellow, weaker red. */
+	if (!strcmp(slot[0], "signal") || !strcmp(slot[0], "none")) {
+		const char *dbm_s = S("lte_dbm", "");
+		int dbm = atoi_safe(dbm_s, 999);
+
+		if (*dbm_s && dbm >= -140 && dbm <= -40) {
+			uint32_t dc = dbm >= -90 ? tile_on :
+				      (dbm >= -105 ? tile_warn : tile_off);
+			char dbm_txt[16];
+			int py = compact ? 20 : 22;
+
+			snprintf(dbm_txt, sizeof(dbm_txt), "%d dBm", dbm);
+			rect(0, py, 43, 8, mid_bg);
+			draw_text_centred(0, py + 1, 43, dbm_txt, 1, dc);
+		}
+	}
 
 	/* middle band: up to four tiles, 32 px wide */
 	modern_icons = !strcmp(V("icon_set", "classic"), "modern");

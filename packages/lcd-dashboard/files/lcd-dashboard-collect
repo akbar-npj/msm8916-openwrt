@@ -55,6 +55,7 @@ esac
 # Signal strength (0..4).  mmcli --signal-get is unsupported on this firmware,
 # so try QMI NAS first, then fall back to parsing mmcli -m.
 signal=-1
+lte_dbm=''
 qmi=$(safe qmicli -p -d /dev/wwan0qmi0 --nas-get-signal-strength)
 rssi=$(echo "$qmi" | sed -n 's/.*RSSI.*value.: *\(-\?[0-9]*\).*/\1/p' | head -1)
 if [ -z "$rssi" ]; then
@@ -69,6 +70,26 @@ if [ -n "$rssi" ]; then
 	elif [ "$rssi" -ge -100 ]; then signal=2
 	elif [ "$rssi" -ge -110 ]; then signal=1
 	else signal=1
+	fi
+fi
+
+# LTE RSRP for the top-bar dBm readout.  Parse the RSRP section of the same
+# QMI strength response (avoid a second QMI transaction every refresh).
+if [ -n "$qmi" ]; then
+	lte_dbm=$(printf '%s\n' "$qmi" | awk '
+		/^RSRP:/ { want = 1; next }
+		want && /Network .lte.:/ {
+			if (match($0, /-?[0-9]+ dBm/)) {
+				print substr($0, RSTART, RLENGTH - 4)
+				exit
+			}
+		}
+	')
+	case "$lte_dbm" in
+		''|*[!0-9-]*|-|--) lte_dbm= ;;
+	esac
+	if [ -n "$lte_dbm" ] && { [ "$lte_dbm" -le -128 ] || [ "$lte_dbm" -ge 0 ]; }; then
+		lte_dbm=
 	fi
 fi
 
@@ -282,6 +303,7 @@ custom1=$(cfg custom1); custom2=$(cfg custom2)
 # ---- write state ---------------------------------------------------------
 {
 	echo "signal=$signal"
+	echo "lte_dbm=$lte_dbm"
 	echo "operator=$operator"
 	echo "sim=$sim"
 	echo "sms_unread=$sms_unread"

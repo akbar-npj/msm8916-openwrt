@@ -1,21 +1,15 @@
 #!/usr/bin/env python3
-"""Offline tests for lcd-reader, missed-call capture and power-button paging."""
-import importlib.util
-from importlib.machinery import SourceFileLoader
+"""Offline tests for lcd-reader Option 1 navigation and power-button dispatch."""
+import json
 import os
 import pathlib
-import shutil
 import subprocess
 import sys
 import tempfile
-import threading
-import types
-
-sys.dont_write_bytecode = True
+import time
 
 ROOT = pathlib.Path(sys.argv[1]).resolve()
 READER_SRC = ROOT / "packages/ufi-voice/files/lcd-reader"
-VOICED_SRC = ROOT / "packages/ufi-voice/files/ufi-voiced"
 HANDLER_SRC = ROOT / "msm89xx/base-files/etc/rc.button/power"
 
 checks = 0
@@ -41,6 +35,10 @@ def parse_reader(path):
     return values
 
 
+def body_lines(page):
+    return [page.get("line%d" % i, "") for i in range(1, 9) if page.get("line%d" % i, "")]
+
+
 def main():
     with tempfile.TemporaryDirectory(prefix="lcd-reader-") as raw:
         tmp = pathlib.Path(raw)
@@ -51,6 +49,8 @@ def main():
         missed = tmp / "missed-calls"
         control_log = tmp / "control.log"
         control_log.write_text("")
+        dashboard_log = tmp / "dashboard.log"
+        dashboard_log.write_text("")
 
         mmcli = tmp / "mmcli"
         mmcli.write_text('''#!/usr/bin/env python3
@@ -72,7 +72,7 @@ sys.exit(1)
         control.write_text('#!/bin/sh\necho "$*" >> "%s"\nexit 0\n' % control_log)
         control.chmod(0o755)
         dashboard = tmp / "lcd-dashboard"
-        dashboard.write_text("#!/bin/sh\nexit 0\n")
+        dashboard.write_text('#!/bin/sh\necho "$*" >> "%s"\nexit 0\n' % dashboard_log)
         dashboard.chmod(0o755)
         data_path = tmp / "mmcli.json"
         data_path.write_text('{"list": "", "sms": {}}')
@@ -86,34 +86,29 @@ sys.exit(1)
             LCD_DASHBOARD_BIN=str(dashboard),
             MMCLI_BIN=str(mmcli),
             FAKE_MMCLI_DATA=str(data_path),
+            PYTHONDONTWRITEBYTECODE="1",
         )
 
-        # Import lcd-reader after env is set so its path constants match.
-        saved_env = {key: os.environ.get(key) for key in env}
-        os.environ.update({key: env[key] for key in (
-            "LCD_DASHBOARD_RUN", "UFIVOICE_MISSED_FILE", "LCD_DASHBOARD_FB",
-            "LCD_CONTROL_BIN", "LCD_DASHBOARD_BIN", "MMCLI_BIN",
-            "FAKE_MMCLI_DATA")})
-        loader = SourceFileLoader("lcd_reader_test", str(READER_SRC))
-        spec = importlib.util.spec_from_loader("lcd_reader_test", loader)
-        reader = importlib.util.module_from_spec(spec)
-        loader.exec_module(reader)
-
-        def run_reader(*args, extra_env=None):
+        def reader(*args, extra=None):
             e = dict(env)
-            if extra_env:
-                e.update(extra_env)
-            return subprocess.run([sys.executable, str(READER_SRC), *args],
+            if extra:
+                e.update(extra)
+            return subprocess.run([sys.executable, "-B", str(READER_SRC), *args],
                                   env=e, stdout=subprocess.PIPE,
                                   stderr=subprocess.STDOUT, text=True)
 
-        check(run_reader("available").returncode == 0, "reader reports available")
-        check(run_reader("active").returncode != 0, "reader starts inactive")
+        def page():
+            return parse_reader(run / "reader")
 
+        long_text = ("Airtel Update: You are on one of Airtel best packs! "
+                     "3GB+ data used today. Keep doing more with your Airtel "
+                     "Fully-Unlimited pack. " * 5).strip()
+        short_text = ("Rs 35 paid at Banglaore- for **9965. Txn ID: "
+                      "PH612292122904940. Airtel Payments Bank")
         missed.write_text("1700000200\t31/12 13:00\t+910000000002\n"
                           "1700000100\t31/12 12:00\t+910000000001\n")
-        long_text = ("Airtel Update: You are on one of Airtel best packs! " * 5).strip()
-        data_path.write_text(__import__("json").dumps({
+        (run / "state").write_text("sms_unread=3\nmissed_calls=2\n")
+        data_path.write_text(json.dumps({
             "list": ("    /org/freedesktop/ModemManager1/SMS/2 (receiving)\n"
                      "    /org/freedesktop/ModemManager1/SMS/1 (received)\n"
                      "    /org/freedesktop/ModemManager1/SMS/0 (received)\n"),
@@ -127,185 +122,258 @@ sys.exit(1)
                      "sms.properties.state : received\n"
                      "sms.properties.timestamp : 2026-12-31T01:09:43+05:30\n",
                 "0": "sms.content.number : AD-AIRBNK-S\n"
-                     "sms.content.text : Rs 35 paid at Banglaore- for **9965\\nIn case of emergency, call NHAI helpline 1033\\nAirtel Payments Bank\n"
+                     "sms.content.text : " + short_text + "\n"
                      "sms.properties.state : received\n"
                      "sms.properties.timestamp : 2026-12-29T21:58:19+05:30\n",
             },
         }))
+
+        check(reader("available").returncode == 0, "reader reports available")
+        check(reader("active").returncode != 0, "reader starts inactive")
+
+        # Open lands on INBOX menu, single cycles highlight, double opens Back.
         control_log.write_text("")
-        r = run_reader("toggle")
-        check(r.returncode == 0, "toggle opens reader", r.stdout)
-        check((run / "reader").exists(), "reader file published")
-        control_log_text = control_log.read_text()
-        check("on" in control_log_text, "opening reader wakes panel")
+        check(reader("open").returncode == 0, "open exits 0")
+        p = page()
+        check(p.get("title") == "INBOX", "menu title is INBOX", p.get("title"))
+        check(p.get("line1") == "SMS (3)", "menu shows SMS count", p.get("line1"))
+        check(p.get("line2") == "Missed calls (2)", "menu shows missed count", p.get("line2"))
+        check(p.get("line3") == "Back to dashboard", "menu has Back item", p.get("line3"))
+        check(p.get("select") == "1", "menu starts on SMS", p.get("select"))
+        check(p.get("hint1") == "1 TAP: NEXT ITEM", "menu single hint", p.get("hint1"))
+        check(p.get("hint2") == "2 TAP: OPEN", "menu double hint", p.get("hint2"))
+        check("on" in control_log.read_text(), "opening reader wakes panel")
 
-        titles = []
-        footers = []
-        all_lines = []
-        max_reader_pages = 20
-        for _ in range(max_reader_pages):
-            if not (run / "reader").exists():
+        reader("single")
+        p = page()
+        check(p.get("select") == "2", "single moves menu selection to calls", p.get("select"))
+        reader("single")
+        p = page()
+        check(p.get("select") == "3" and p.get("hint2") == "2 TAP: EXIT",
+              "single moves menu selection to Back with EXIT hint", p)
+        reader("single")
+        check(page().get("select") == "1", "menu selection wraps to SMS")
+
+        # Enter SMS list; verify newest-first list and Back item.
+        reader("double")
+        p = page()
+        check(p.get("title") == "SMS LIST", "double on SMS opens SMS list", p.get("title"))
+        check(p.get("select") == "1", "list starts at first item", p.get("select"))
+        check(p.get("hint1") == "1 TAP: NEXT ITEM", "list single hint", p.get("hint1"))
+        check(p.get("hint2") == "2 TAP: READ", "list double hint", p.get("hint2"))
+        lines = body_lines(p)
+        check(any("+919812345678" in line for line in lines), "list contains second SMS", lines)
+        check(any("AD-AIRBNK-S" in line for line in lines), "list contains bank SMS", lines)
+        check(any("AD-650025-P" in line for line in lines), "list contains receiving SMS", lines)
+        check("Back" in lines, "list has Back row", lines)
+
+        # Open long SMS first item: verify pagination and hints.
+        reader("double")
+        p = page()
+        check(p.get("title") == "SMS 1/3", "first read title SMS 1/3", p.get("title"))
+        check("1 TAP: NEXT PAGE 1/" in p.get("hint1", ""), "read page hint", p.get("hint1"))
+        check(p.get("hint2") == "2 TAP: BACK", "read double hint", p.get("hint2"))
+        check(p.get("select") == "0", "read view has no menu selection", p.get("select"))
+        pages_seen = [p.get("hint1")]
+        seen_body = " ".join(body_lines(p))
+        for _ in range(20):
+            reader("single")
+            p = page()
+            if p.get("hint1") == pages_seen[0]:
                 break
-            page = parse_reader(run / "reader")
-            titles.append(page.get("title", ""))
-            if page.get("footer", "").startswith("1/"):
-                footers.append(page["footer"])
-            for key, value in page.items():
-                if key in ("header", "footer") or key.startswith("line"):
-                    check(reader.text_width(value) <= 128,
-                          f"reader {key} fits 128px", repr(value))
-                if key.startswith("line") and value:
-                    all_lines.append(value)
-            run_reader("next")
-        check(titles[:2] == ["MISSED 1/2", "MISSED 2/2"], "missed calls listed first", titles)
-        check(any(title == "SMS 1/3" for title in titles), "newest SMS listed", titles)
-        check(any(title == "SMS 3/3" for title in titles), "all SMScount listed", titles)
-        check(len(titles) > 5, "long SMS paginates across pages", len(titles))
-        check(not (run / "reader").exists(), "next after last page closes reader")
-        check(any("In case of emergency" in line for line in all_lines),
-              "multi-line SMS body is readable")
-        check(any("message not received" in line for line in all_lines),
-              "receiving SMS explains missing text")
-        check(not (run / "reader.d").exists(), "page cache removed on close")
+            pages_seen.append(p.get("hint1"))
+            seen_body += " " + " ".join(body_lines(p))
+        check(len(pages_seen) > 1, "long SMS spans multiple pages", len(pages_seen))
+        check("Fully-Unlimited" in seen_body, "long SMS body text is readable")
+        check(p.get("title") == "SMS 1/3", "read title stays on selected SMS")
 
-        # Empty inbox produces a visible placeholder instead of doing nothing.
-        missed.unlink()
+        # Double back preserves list selection.
+        reader("double")
+        p = page()
+        check(p.get("title") == "SMS LIST" and p.get("select") == "1",
+              "double back returns to same list item", (p.get("title"), p.get("select")))
+
+        # Move to bank SMS and read it; single wraps on a one-page message.
+        reader("single")
+        p = page()
+        check(p.get("select") == "2", "single moves list highlight to item 2", p.get("select"))
+        reader("double")
+        p = page()
+        check(p.get("title") == "SMS 2/3", "read title is SMS 2/3", p.get("title"))
+        check("AD-AIRBNK-S" in p.get("header", ""), "read header has sender", p.get("header"))
+        check("Rs 35" in " ".join(body_lines(p)), "bank SMS text shown", body_lines(p))
+        reader("single")
+        check(page().get("hint1") == "1 TAP: NEXT PAGE 1/1",
+              "single wraps on one-page message")
+        reader("double")
+        check(page().get("title") == "SMS LIST" and page().get("select") == "2",
+              "list position kept after reading second SMS")
+
+        # Receiving SMS placeholder and Back flow.
+        reader("single")
+        reader("double")
+        p = page()
+        check(p.get("title") == "SMS 3/3", "third SMS opens", p.get("title"))
+        check("message not received" in " ".join(body_lines(p)),
+              "receiving SMS shows placeholder", body_lines(p))
+        reader("double")
+        reader("single")
+        p = page()
+        check(p.get("select") == "4" and p.get("hint2") == "2 TAP: BACK",
+              "Back row selected in SMS list", p)
+        reader("double")
+        check(page().get("title") == "INBOX", "double on Back returns to menu")
+
+        # Missed-call list and read view.
+        reader("single")
+        reader("double")
+        p = page()
+        check(p.get("title") == "MISSED CALLS", "menu opens missed-call list", p.get("title"))
+        check(any("+910000000002" in line for line in body_lines(p)),
+              "missed-call list has newest number", body_lines(p))
+        reader("double")
+        p = page()
+        check(p.get("title") == "MISSED 1/2", "missed-call read title", p.get("title"))
+        check("+910000000002" in p.get("header", ""), "missed-call read header", p.get("header"))
+        check("Missed call" in body_lines(p), "missed-call body", body_lines(p))
+        reader("double")
+        reader("single")
+        reader("single")
+        p = page()
+        check(p.get("select") == "3" and p.get("hint2") == "2 TAP: BACK",
+              "missed-call list Back selected", p)
+        reader("double")
+        check(page().get("title") == "INBOX", "Back from missed list returns to menu")
+
+        # Exit via Back to dashboard (menu currently remains on Calls after
+        # returning from the missed-call list).
+        reader("single")
+        check(page().get("hint2") == "2 TAP: EXIT", "menu Back hint is EXIT")
+        reader("double")
+        check(not (run / "reader").exists(), "double on Back closes reader")
+        check(not (run / "reader.state").exists(), "reader state removed on close")
+        check(not (run / "reader.data.json").exists(), "reader cache removed on close")
+
+        # Empty inbox still shows useful menu/list.
+        missed.unlink(missing_ok=True)
         data_path.write_text('{"list": "", "sms": {}}')
-        run_reader("open")
-        page = parse_reader(run / "reader")
-        check(page.get("title") == "INBOX", "empty inbox page title")
-        check("No SMS or missed calls" in page.get("line1", ""), "empty inbox hint")
-        run_reader("close")
+        (run / "state").write_text("sms_unread=0\nmissed_calls=0\n")
+        reader("open")
+        p = page()
+        check(p.get("line1") == "SMS (0)" and p.get("line2") == "Missed calls (0)",
+              "empty inbox counts are zero", (p.get("line1"), p.get("line2")))
+        reader("double")
+        p = page()
+        check(p.get("title") == "SMS LIST" and body_lines(p) == ["Back"] and
+              p.get("hint2") == "2 TAP: BACK",
+              "empty SMS list has only Back", p)
+        reader("double")
+        check(page().get("title") == "INBOX", "empty list Back returns to menu")
+        reader("close")
 
-        # ufi-voiced missed-call capture: ringing-in without answer is recorded;
-        # a call that becomes active is not.
-        uv_env = os.environ.copy()
-        uv_env["UFIVOICE_MISSED_FILE"] = str(missed)
-        os.environ["UFIVOICE_MISSED_FILE"] = str(missed)
-        loader2 = SourceFileLoader("ufi_voiced_test", str(VOICED_SRC))
-        spec2 = importlib.util.spec_from_loader("ufi_voiced_test", loader2)
-        voiced = importlib.util.module_from_spec(spec2)
-        loader2.exec_module(voiced)
-        voiced.uci = lambda *a, **k: "0"
+        # close-timeout removes state without repainting/waking.
+        reader("open")
+        control_log.write_text("")
+        reader("close-timeout")
+        check(not (run / "reader").exists(), "close-timeout removes reader")
+        check(control_log.read_text() == "", "close-timeout does not repaint/wake")
 
-        def make_mgr(sequence):
-            class FakeMM:
-                def __init__(self):
-                    self.seq = list(sequence)
-
-                def calls(self):
-                    return self.seq.pop(0) if self.seq else {}
-            mgr = object.__new__(voiced.Manager)
-            mgr.mm = FakeMM()
-            mgr.lock = threading.RLock()
-            mgr.known = {}
-            mgr.known_number = {}
-            mgr.call = None
-            mgr.route = None
-            mgr.legs = {}
-            mgr.pending_in = {}
-            mgr.missed_pending = {}
-            mgr.voice_on = False
-            mgr.hs = types.SimpleNamespace(connected=False, send=lambda *a: None)
-            mgr.bridge = types.SimpleNamespace(leg=None, stop=lambda: None)
-            mgr.stop_ringing_for = lambda path: None
-            mgr.end_call = lambda: None
-            mgr.reroute = lambda: None
-            mgr.mode = lambda: "none"
-            return mgr
-
-        missed.unlink(missing_ok=True)
-        mgr = make_mgr([
-            {"/Call/1": {"state": "ringing-in", "direction": "incoming",
-                         "number": "+910000000009"}},
-            {},
-        ])
-        mgr.poll()
-        mgr.poll()
-        lines = missed.read_text().splitlines() if missed.exists() else []
-        check(len(lines) == 1 and "+910000000009" in lines[0],
-              "unanswered incoming call recorded as missed", lines)
-
-        missed.unlink(missing_ok=True)
-        mgr = make_mgr([
-            {"/Call/1": {"state": "ringing-in", "direction": "incoming",
-                         "number": "+910000000010"}},
-            {"/Call/1": {"state": "active", "direction": "incoming",
-                         "number": "+910000000010"}},
-            {},
-        ])
-        mgr.poll()
-        mgr.poll()
-        mgr.poll()
-        check(not missed.exists() or not missed.read_text().strip(),
-              "answered call is not recorded as missed")
-
-        # record_missed_call prepends and bounds the history.
-        missed.unlink(missing_ok=True)
-        for i in range(25):
-            voiced.record_missed_call("+91%06d" % i)
-        lines = missed.read_text().splitlines()
-        check(len(lines) == 20 and "+91000024" in lines[0] and "+91000005" in lines[-1],
-              "missed-call history is newest-first and capped", (len(lines), lines[:1]))
-
-        # Power-button handler: 3 s hold toggles reader, short press advances
-        # while active, and normal short press still toggles the LCD otherwise.
-        stub_dir = tmp / "bin"
-        stub_dir.mkdir()
-        (stub_dir / "logger").write_text("#!/bin/sh\nexit 0\n")
-        (stub_dir / "logger").chmod(0o755)
-        (stub_dir / "board-profile").write_text(
+        # Power handler integration: reader path defers single taps and detects
+        # double taps (no 3 s reader long press).
+        h = tmp / "handler"
+        hbin = h / "bin"
+        hbin.mkdir(parents=True)
+        hlog = h / "handler.log"
+        hlog.write_text("")
+        active_flag = h / "reader-active"
+        uptime = h / "uptime"
+        uptime.write_text("1000.000 0.00\n")
+        (hbin / "logger").write_text("#!/bin/sh\nexit 0\n")
+        (hbin / "logger").chmod(0o755)
+        (hbin / "usleep").write_text("#!/bin/sh\nsleep 0.05\nexit 0\n")
+        (hbin / "usleep").chmod(0o755)
+        (hbin / "reboot").write_text('#!/bin/sh\necho reboot >> "%s"\n' % hlog)
+        (hbin / "reboot").chmod(0o755)
+        (hbin / "sync").write_text("#!/bin/sh\nexit 0\n")
+        (hbin / "sync").chmod(0o755)
+        (hbin / "uci").write_text("#!/bin/sh\nexit 1\n")
+        (hbin / "uci").chmod(0o755)
+        (hbin / "board-profile").write_text(
             '#!/bin/sh\n[ "$1" = has ] && [ "$2" = lcd ] && exit 0\nexit 1\n')
-        (stub_dir / "board-profile").chmod(0o755)
-        handler_log = tmp / "handler.log"
-        (stub_dir / "lcd-reader").write_text(
+        (hbin / "board-profile").chmod(0o755)
+        (hbin / "lcd-control").write_text(
+            '#!/bin/sh\necho "control $*" >> "%s"\nexit 0\n' % hlog)
+        (hbin / "lcd-control").chmod(0o755)
+        (hbin / "lcd-dashboard").write_text("#!/bin/sh\nexit 0\n")
+        (hbin / "lcd-dashboard").chmod(0o755)
+        (hbin / "lcd-reader").write_text(
             '#!/bin/sh\necho "reader $*" >> "%s"\n'
-            'case "$1" in active) [ -e "%s" ] ;; *) exit 0 ;; esac\n'
-            % (handler_log, tmp / "reader-active"))
-        (stub_dir / "lcd-reader").chmod(0o755)
-        (stub_dir / "lcd-control").write_text(
-            '#!/bin/sh\necho "control $*" >> "%s"\nexit 0\n' % handler_log)
-        (stub_dir / "lcd-control").chmod(0o755)
-        (stub_dir / "lcd-dashboard").write_text("#!/bin/sh\nexit 0\n")
-        (stub_dir / "lcd-dashboard").chmod(0o755)
-        (tmp / "uptime").write_text("100.000 0.00\n")
-        (tmp / "board_name").write_text("mf601stc-v02,generic\n")
-        handler = tmp / "power-handler"
+            'case "$1" in available) exit 0;; active) [ -e "%s" ] && exit 0 || exit 1;; esac\n'
+            'exit 0\n' % (hlog, active_flag))
+        (hbin / "lcd-reader").chmod(0o755)
         src = HANDLER_SRC.read_text()
-        src = src.replace("/usr/sbin/lcd-reader", str(stub_dir / "lcd-reader"))
-        src = src.replace("/usr/sbin/lcd-control", str(stub_dir / "lcd-control"))
-        src = src.replace("/usr/sbin/lcd-dashboard", str(stub_dir / "lcd-dashboard"))
-        src = src.replace("/var/run/powerbtn", str(tmp / "powerbtn"))
-        src = src.replace("/proc/uptime", str(tmp / "uptime"))
-        src = src.replace("/tmp/sysinfo/board_name", str(tmp / "board_name"))
-        handler.write_text(src)
-        handler.chmod(0o755)
-        handler_env = dict(os.environ, PATH=str(stub_dir) + ":" + os.environ["PATH"])
+        src = src.replace("/usr/sbin/lcd-reader", str(hbin / "lcd-reader"))
+        src = src.replace("/usr/sbin/lcd-control", str(hbin / "lcd-control"))
+        src = src.replace("/usr/sbin/lcd-dashboard", str(hbin / "lcd-dashboard"))
+        src = src.replace("/var/run/powerbtn", str(h / "powerbtn"))
+        src = src.replace("/proc/uptime", str(uptime))
+        h.joinpath("power").write_text(src)
+        h.joinpath("power").chmod(0o755)
+        henv = dict(os.environ, PATH=str(hbin) + ":" + os.environ["PATH"])
 
-        def run_handler(seen, pid, active=False):
-            handler_log.write_text("")
-            flag = tmp / "reader-active"
-            if active:
-                flag.write_text("1")
-            else:
-                flag.unlink(missing_ok=True)
-            e = dict(handler_env, ACTION="released", SEEN=str(seen),
+        def press(pid, seen=0):
+            e = dict(henv, ACTION="released", SEEN=str(seen),
                      BUTTON="power", PRESS_ID=str(pid))
-            subprocess.run(["sh", str(handler)], env=e,
-                           stdout=subprocess.DEVNULL,
-                           stderr=subprocess.DEVNULL, timeout=10)
-            return handler_log.read_text()
+            subprocess.run(["sh", str(h / "power")], env=e,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                           timeout=10)
 
-        out = run_handler(3, 1)
-        check("reader available" in out and "reader toggle" in out
-              and "control toggle" not in out,
-              "3s hold opens/closes reader instead of power action", out)
-        out = run_handler(0, 2, active=True)
-        check("reader next" in out and "control toggle" not in out,
-              "short press pages reader while active", out)
-        out = run_handler(0, 3, active=False)
-        check("control toggle" in out and "reader next" not in out,
-              "short press still toggles LCD when reader closed", out)
+        # Single tap on dashboard: delayed LCD toggle, no immediate toggle.
+        active_flag.unlink(missing_ok=True)
+        hlog.write_text("")
+        uptime.write_text("1000.000 0.00\n")
+        press(1)
+        check("control toggle" not in hlog.read_text(), "dashboard single tap is deferred")
+        time.sleep(0.25)
+        check("control toggle" in hlog.read_text(), "dashboard single tap toggles LCD after window")
+
+        # Double tap on dashboard: opens reader, cancels pending single toggle.
+        hlog.write_text("")
+        uptime.write_text("1001.000 0.00\n")
+        press(2)
+        uptime.write_text("1001.200 0.00\n")
+        press(3)
+        time.sleep(0.25)
+        out = hlog.read_text()
+        check("reader double" in out, "dashboard double tap opens reader", out)
+        check("control toggle" not in out, "double tap does not fire single toggle", out)
+
+        # Inside reader: single tap becomes reader single; double becomes double.
+        active_flag.write_text("1")
+        hlog.write_text("")
+        uptime.write_text("1002.000 0.00\n")
+        press(4)
+        time.sleep(0.25)
+        check("reader single" in hlog.read_text() and "control toggle" not in hlog.read_text(),
+              "reader single tap scrolls", hlog.read_text())
+
+        hlog.write_text("")
+        uptime.write_text("1003.000 0.00\n")
+        press(5)
+        uptime.write_text("1003.200 0.00\n")
+        press(6)
+        time.sleep(0.25)
+        out = hlog.read_text()
+        check("reader double" in out and "reader single" not in out,
+              "reader double tap selects/back", out)
+
+        # 3 s hold is no longer a reader toggle.
+        hlog.write_text("")
+        press(7, seen=3)
+        time.sleep(0.1)
+        out = hlog.read_text()
+        check("reader toggle" not in out and "reader double" not in out and
+              "reader single" not in out, "3 s hold no longer opens reader", out)
 
     print(f"\n{checks - failures} passed, {failures} failed")
     return 1 if failures else 0

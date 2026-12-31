@@ -106,14 +106,16 @@ return view.extend({
 			]);
 		}
 
-		function numberField(key, title, def) {
+		function numberField(key, title, def, min, max) {
 			var inp = E('input', {
 				'type': 'number',
-				'min': '1',
+				'min': String(min || 1),
 				'class': 'cbi-input-text',
 				'value': cur[key] || def
 			});
 
+			if (max)
+				inp.setAttribute('max', String(max));
 			textFields[key] = inp;
 
 			return E('div', { 'class': 'cbi-value' }, [
@@ -258,9 +260,10 @@ return view.extend({
 			E('h2', {}, _('LCD Dashboard')),
 			E('div', { 'class': 'cbi-section' }, [
 				E('p', { 'class': 'cbi-value-description' },
-					_('Choose what the 128x128 LCD shows and in which colours. Each tile can display any source; two custom lines are free text. The panel redraws automatically every few seconds.')),
+					_('Choose what the 128x128 LCD shows and in which colours. Each tile can display any source; two custom lines are free text. The panel redraws automatically every few seconds. Screen timeout blanks the LCD (and closes the SMS/call reader) after this many seconds; default 60 s.')),
 				boolCheck('enabled', _('Enable dashboard'), _('Turn the renderer on or off. Power-button LCD control still works either way.')),
 				numberField('refresh', _('Refresh interval (seconds)'), '5'),
+				numberField('screen_timeout', _('Screen timeout (seconds)'), '60', 5, 86400),
 				selectField('rotation', _('Screen rotation'), [
 					{ value: '0',   title: _('0 degrees (normal)') },
 					{ value: '90',  title: _('90 degrees clockwise') },

@@ -97,13 +97,19 @@ timeout 1 "$T/lcd-control" start
 assert_eq "start keeps panel on when active" "$(cat "$T/sys/class/backlight/backlight-lcd/brightness")" "8"
 rm -rf "$T"
 
-# --- start daemon one iteration: stale idle time while reader is open ---
+# --- start daemon one iteration: timeout also closes the reader and blanks ---
 setup_case 400 8 on 8 100000
 mkdir -p "$T/var/run/lcd-dashboard"
 : > "$T/var/run/lcd-dashboard/reader"
+: > "$T/var/run/lcd-dashboard/reader.state"
 timeout 2 "$T/lcd-control" start
-assert_eq "start skips idle blank while reader is open" "$(cat "$T/sys/class/backlight/backlight-lcd/brightness")" "8"
-assert_eq "reader-active blank keeps state on" "$(cat "$T/var/run/lcdctl/state")" "on"
+assert_eq "start blanks after timeout while reader is open" "$(cat "$T/sys/class/backlight/backlight-lcd/brightness")" "0"
+assert_eq "reader timeout turns state off" "$(cat "$T/var/run/lcdctl/state")" "off"
+if [ ! -e "$T/var/run/lcd-dashboard/reader" ] && [ ! -e "$T/var/run/lcd-dashboard/reader.state" ]; then
+	ok "reader state removed on idle timeout"
+else
+	bad "reader state was not removed on idle timeout"
+fi
 rm -rf "$T"
 
 # --- repaint-before-light ordering (source-level): the on paths must

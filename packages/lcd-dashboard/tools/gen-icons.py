@@ -168,13 +168,13 @@ def build_masks():
     finish("icon_slash", w, h, im)
 
     # ---- Wi-Fi arcs (classic) --------------------------------------------
-    # Thicker 2.4px arcs and a larger dot so the icon has the same visual
-    # weight as the SIM/battery/thermometer tiles on a dark background.
-    w, h = 18, 18
+    # 24x22 with three clearly separated arcs plus a dot, so all three bars
+    # read distinctly at 128x128 instead of merging into two.
+    w, h = 24, 22
     im = new(w, h)
-    for r in (3.6, 7.7, 11.8):
-        arc(im, 9, 15.0, r, r, 225, 315, width=2.4)
-    ellipse(im, 9, 15.0, 1.8, 1.8)
+    for r in (5.2, 9.4, 13.6):
+        arc(im, 12, 19.2, r, r, 225, 315, width=1.8)
+    ellipse(im, 12, 19.2, 1.5, 1.5)
     finish("icon_wifi", w, h, im)
 
     # ---- Wi-Fi router + phone (modern), three face states ----------------

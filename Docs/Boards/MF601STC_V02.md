@@ -1334,13 +1334,31 @@ kernel command line.
   cable/hold state at the 85 % charge limit is visible.
 - **Wi-Fi:** the AP icon is green whenever the AP is healthy, even with zero
   clients; the client-count label (`W0` classic, `0` modern) is red at zero
-  clients (and red on an AP error).  Classic Wi-Fi arcs are thicker (2.4 px,
-  18x18 box) with a larger dot, and the modern router/phone outlines are
-  heavier so the icon matches the visual weight of the other tiles.
+  clients (and red on an AP error).  Classic Wi-Fi is a 24x22 icon with three
+  clearly separated arcs plus a dot (the old layout merged into two arcs), and
+  the modern router/phone outlines are heavier so it matches the other tiles.
+- **Top-bar alerts:** in `layout=status` the bottom strip already shows the
+  SMS counter, so the top-right SMS alert plate is suppressed (the CALL fallback
+  and live-call plate still work when the call source is hidden).
 - **Typography/red:** tile labels (below DATA/WIFI/BATTERY/TEMP and the other
   middle-band tiles) use a new 11 px Noto Sans Bold face (scale 3) and sit 1 px
   higher; the red `tile_off` default moved from dark `#c62828` to brighter
   `#ff5252`, with a one-shot migration for existing configs.
+- **LTE signal dBm:** the top bar shows LTE RSRP in dBm under the signal bars
+  on a dark plate: green >= -90 dBm, yellow >= -105 dBm, red below; hidden
+  when no live RSRP is available.  Parsed from the same `qmicli` strength
+  response as the signal bars (no extra QMI transaction).
+- **Screen timeout:** default is 60 s on MF601 (was 45 s) and configurable
+  from LuCI LCD Dashboard (`screen_timeout`, 5–86400 s) or
+  `lcd-control.general.timeout`.  The timeout also closes an open SMS/call
+  reader without repainting and blanks the panel; an old 45 s default is
+  migrated once, custom values kept.
+- **Reader text:** INBOX menu, SMS/CALL lists, message pages, headers and both
+  footer hint lines use the larger 11 px Noto Sans Bold tile face; long
+  headers keep the full sender/number and shorten the date to DD/MM first.
+- **Reader navigation:** dashboard double tap opens the INBOX menu; single
+  tap moves/scrolls, double tap opens/selects/back; two-line footer always
+  explains single/double action in context; 3 s hold toggle removed.
 - **Shared finalized defaults:** the packaged config and `lcd-dashboard-ctl
   --reset` now default every LCD board to `layout=status` and the second row
   `traffic / wifi / battery / cpu_temp`; `95-lcd-dashboard` migrates only the
