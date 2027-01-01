@@ -54,6 +54,7 @@ BOARD_NAME_FILE="${BOARD_NAME_FILE:-/tmp/sysinfo/board_name}"
 VOLTE_SETUP_BIN="${VOLTE_SETUP_BIN:-/usr/sbin/volte-setup}"
 MODEM_ONLINE_BIN="${MODEM_ONLINE_BIN:-/etc/init.d/uf896-modem-online}"
 GENERIC_ROW_MBN="generic/common/row/gen_3gpp/mcfg_sw.mbn"
+RELIANCE_MBN="generic/apac/reliance/commerci/mcfg_sw.mbn"
 
 # Boards without a modem-native IMS stack (explicit ap_ims feature, currently
 # hmuf02v5) may use the AP-side IMS data service.  All other boards, battery or
@@ -688,7 +689,7 @@ provision_native_ims_mode() {
 # 0 = the wanted MBN is active, 1 = left alone or failed.
 provision_carrier_mbn() {
 	local rel="$1" qmi file want active id attempts profile active_desc
-	local is_generic_row=0
+	local is_generic_row=0 force_reliance=0
 
 	[ -n "$rel" ] || return 1
 
@@ -703,6 +704,14 @@ provision_carrier_mbn() {
 		log "Carrier MCFG $rel is not in the firmware; leaving the active profile alone."
 		return 1
 	}
+
+	# Carrier rows that select the tested Commercial-Reliance profile rely on
+	# its IMS/data behaviour.  Keep it mandatory even when the modem already
+	# exposes IMS through the stock Gen_3GPP profile, so an existing IMS
+	# service cannot leave the board on that generic profile.
+	case "$rel" in
+		"$RELIANCE_MBN") force_reliance=1 ;;
+	esac
 
 	# The factory ROW_Generic_3GPP fallback carries no IMS.  The official
 	# Gen_3GPP profile does, so when the voice stack is present/enabled we
@@ -748,10 +757,11 @@ provision_carrier_mbn() {
 		return 0
 	fi
 
-	# Some profile that carries IMS is already serving, which is all this
-	# function is for.  Do not restart the modem to swap one IMS profile for
-	# another.
-	if ims_stack_present; then
+	# Some profile that carries IMS is already serving.  Other carriers do not
+	# restart the modem to swap one IMS profile for another; the tested
+	# Commercial-Reliance profile is the exception and is applied above its
+	# size/description check instead.
+	if [ "$force_reliance" != 1 ] && ims_stack_present; then
 		log "The modem already runs its IMS stack; leaving the active MCFG profile alone."
 		rm -f "$MCFG_ATTEMPTS"
 		return 0
@@ -824,8 +834,10 @@ provision_carrier_mbn() {
 	fi
 
 	# The PDC size is not always the file size, so an unchanged size after the
-	# restart does not by itself mean the activation failed.
-	if ims_stack_present; then
+	# restart does not by itself mean the activation failed.  This fallback
+	# must not accept an older IMS-capable profile when the tested
+	# Commercial-Reliance profile was explicitly required.
+	if [ "$force_reliance" != 1 ] && ims_stack_present; then
 		rm -f "$MCFG_ATTEMPTS"
 		log "The IMS stack is running after activating $rel; treating the activation as done."
 		return 0

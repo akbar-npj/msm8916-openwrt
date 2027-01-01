@@ -94,6 +94,12 @@ profile creation so the modem's internal stack can open its PDN.
 network-specific profile data device-local and out of shared configuration or
 documentation.
 
+Carrier rows that select the tested
+`generic/apac/reliance/commerci/mcfg_sw.mbn` (`Commercial-Reliance`) profile
+treat it as mandatory: `qcom-carrier-autocfg` activates that profile even when
+the modem already publishes IMS service through `Gen_3GPP`. Other IMS-capable
+carrier profiles are still left alone to avoid an unnecessary modem restart.
+
 ### 2.2 EFS items
 
 | EFS item | Value | Source |

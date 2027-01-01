@@ -312,6 +312,34 @@ t_other_board_keeps_init_epsbearer() {
     lacks "$LOG" "Configuring" "a seeded non-HiMI board needs no reconfigure"
 }
 
+# Rows selecting the tested Commercial-Reliance profile must resolve to it.
+# The MCFG activation path below also treats it as mandatory for those rows.
+t_reliance_rows_map_to_reliance() {
+    setup
+    local pair op name got
+    for pair in \
+        "40445|Carrier A" \
+        "405861|Carrier B" \
+        "42902|Carrier C"; do
+        op=${pair%%|*}
+        name=${pair#*|}
+        got=$(
+            (
+                load_script
+                CUSTOM_APN_DB="$TMP/none"
+                SYSTEM_APN_DB="$ROOT/packages/qcom-carrier-autocfg/files/apns.tsv"
+                lookup_carrier_profile "$op" "$name" ""
+                printf '%s\n' "$CARRIER_MBN"
+            ) 2>/dev/null | tail -n1
+        )
+        if [ "$got" = "generic/apac/reliance/commerci/mcfg_sw.mbn" ]; then
+            ok "$op maps to Commercial-Reliance"
+        else
+            bad "$op maps to Commercial-Reliance" "$got"
+        fi
+    done
+}
+
 # lookup_carrier_profile() must not confuse a '3g|4g' mode with a field
 # separator.  It used to join the columns with '|' and cut them apart again,
 # which made the MBN path the fifth pipe-field -- "4g".
@@ -1320,7 +1348,7 @@ EOF
         && ok "mcfg_profile=off leaves auto-selection alone" || bad "mcfg_profile=off leaves auto-selection alone"
 }
 
-# With IMS already running there is nothing to do.
+# With IMS already running there is nothing to do for other profiles.
 t_mcfg_ims_present_skips() {
     setup_mcfg
     export IMS=1
@@ -1334,6 +1362,74 @@ EOF
     run_mcfg generic/china/cu/csfb/ss/commerci/mcfg_sw.mbn
     lacks "$LOG" "LOAD" "IMS present means no upload"
     has "$LOG" "already runs its IMS stack" "the skip is logged"
+    unset IMS
+}
+
+# Commercial-Reliance is mandatory for rows selecting it: a stock Gen_3GPP
+# profile that already exposes IMS must not make the script skip it.
+t_mcfg_reliance_overrides_gen3gpp_with_ims() {
+    setup_mcfg
+    mkdir -p "$MCFG_DIR/mcfg_sw/generic/apac/reliance/commerci"
+    dd if=/dev/zero of="$MCFG_DIR/mcfg_sw/generic/apac/reliance/commerci/mcfg_sw.mbn" \
+        bs=29816 count=1 2>/dev/null
+    export LOAD_DESC=Commercial-Reliance LOAD_SIZE=29816 LOAD_VERSION=0x2011B75
+    export IMS=1
+    cat > "$LISTFILE" <<'EOF'
+	Description: ROW_Generic_3GPP
+	Size:        8984
+	Status:      Inactive
+	Version:     0x2010801
+	ID:          11:11
+	Description: Gen_3GPP
+	Size:        24772
+	Status:      Active
+	Version:     0x2010809
+	ID:          44:44
+EOF
+    run_mcfg generic/apac/reliance/commerci/mcfg_sw.mbn
+    has "$LOG" "LOAD" "Reliance is uploaded despite a running IMS stack"
+    has "$LOG" "ACTIVATE software,33:33" "Reliance is activated despite a running IMS stack"
+    [ "$(cat "$NVDIR/val")" = 00 ] \
+        && ok "auto-selection is cleared for the forced Reliance activation" \
+        || bad "auto-selection is cleared for the forced Reliance activation" "$(cat "$NVDIR/val")"
+    [ -f "$MCFG_OWNED" ] \
+        && ok "the forced Reliance activation records the autoselect pin" \
+        || bad "the forced Reliance activation records the autoselect pin"
+    [ -f "$MCFG_UPLOADED" ] && grep -q '^33:33 ' "$MCFG_UPLOADED" \
+        && ok "the forced Reliance upload is recorded" \
+        || bad "the forced Reliance upload is recorded" "$(cat "$MCFG_UPLOADED" 2>/dev/null)"
+    unset IMS LOAD_DESC LOAD_SIZE LOAD_VERSION
+}
+
+# If the board already carries a factory Commercial-Reliance entry, activate
+# that entry instead of uploading another copy.
+t_mcfg_reliance_reuses_factory_with_ims() {
+    setup_mcfg
+    mkdir -p "$MCFG_DIR/mcfg_sw/generic/apac/reliance/commerci"
+    dd if=/dev/zero of="$MCFG_DIR/mcfg_sw/generic/apac/reliance/commerci/mcfg_sw.mbn" \
+        bs=29816 count=1 2>/dev/null
+    export IMS=1
+    cat > "$LISTFILE" <<'EOF'
+	Description: ROW_Generic_3GPP
+	Size:        8984
+	Status:      Inactive
+	Version:     0x2010801
+	ID:          11:11
+	Description: Gen_3GPP
+	Size:        24772
+	Status:      Active
+	Version:     0x2010809
+	ID:          44:44
+	Description: Commercial-Reliance
+	Size:        29816
+	Status:      Inactive
+	Version:     0x2011B77
+	ID:          22:22
+EOF
+    run_mcfg generic/apac/reliance/commerci/mcfg_sw.mbn
+    lacks "$LOG" "LOAD" "a factory Reliance entry is reused, not uploaded"
+    has "$LOG" "ACTIVATE software,22:22" "the factory Reliance entry is activated"
+    lacks "$LOG" "already runs its IMS stack" "IMS-present skip does not apply to Reliance"
     unset IMS
 }
 
@@ -1606,6 +1702,7 @@ run_suite() {
     t_himi_board_settled_without_init_epsbearer
     t_other_board_keeps_init_epsbearer
     t_lookup_mode_with_pipe
+    t_reliance_rows_map_to_reliance
     t_unknown_carrier_preserves_ip_type
     t_unknown_carrier_first_boot_defaults_ip_type
     t_custom_row_ip_authoritative
@@ -1643,6 +1740,8 @@ run_suite() {
     t_mcfg_uploads_when_absent
     t_mcfg_off_is_noop
     t_mcfg_ims_present_skips
+    t_mcfg_reliance_overrides_gen3gpp_with_ims
+    t_mcfg_reliance_reuses_factory_with_ims
     t_mcfg_generic_row_activates_official_and_voice
     t_mcfg_generic_row_official_active_runs_voice
     t_mcfg_generic_row_voice_disabled_noop
@@ -1763,6 +1862,14 @@ self_check() {
     cp "$SCRIPT" "$mutant"
     sed -i 's/if \[ "\$rel" = "\$GENERIC_ROW_MBN" \]; then/if false; then/g' "$mutant"
     verify_mutant 'the stripped ROW fallback counts as official Gen_3GPP'
+
+    cp "$SCRIPT" "$mutant"
+    sed -i 's/if \[ "\$force_reliance" != 1 \] && ims_stack_present; then/if ims_stack_present; then/g' "$mutant"
+    verify_mutant 'Reliance is skipped when another IMS profile is active'
+
+    cp "$SCRIPT" "$mutant"
+    sed -i 's/^\t\t"\$RELIANCE_MBN") force_reliance=1 ;;$/\t\t"$RELIANCE_MBN") force_reliance=0 ;;/' "$mutant"
+    verify_mutant 'the mandatory Reliance policy is disabled'
 
     cp "$SCRIPT" "$mutant"
     sed -i 's/provision_generic_row_voice "\$qmi"/:/g' "$mutant"
