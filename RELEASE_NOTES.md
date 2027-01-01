@@ -3,56 +3,57 @@
 > **Upgrading from 25.12.7-r3?** Normal `sysupgrade` updates the rootfs and
 > keeps your settings. No bootloader or partition-layout changes are needed.
 
-## v25.12.7-r4 (2026-12-30) — built from `main`
+## v25.12.7-r5 (2027-01-01) — TEST prerelease built from `main`
 
-> 🔧 **r4 is a maintenance release on the r3 shared-rootfs/extlinux base.**
-> It fixes native IMS handling on battery-equipped boards, gates the AP-side
-> IMS stack to batteryless boards, fixes the watchdog’s Airtel ICMP probe,
-> and makes the VoLTE default board-specific.
+> 🧪 **r5 is a TEST prerelease.** It builds on the r3 shared-rootfs/extlinux
+> base with the r4 native-IMS work plus follow-up modem, Wi-Fi, recovery and
+> CUPS/printer fixes. Hardware validation for this test build is pending; do not
+> treat it as a production release until it is promoted.
 
-- 📡 **Native IMS on battery boards; AP-side IMS only for batteryless boards**
-  — MIFIB-V12, MIFID, MF601STC_V02, MF800B/LCD, JZ02 and JZ08C-V50 use the
-  modem’s own IMS stack. The AP-side IMS data service (`imsdcm` and
-  `ims-profile-watch`) is now gated on the new `ap_ims` board-profile feature,
-  which is set only on the batteryless boards (`hmuf02v5`, `jz0145`, `uf02`,
-  `uf896`, `ufi001b`, `ufi003`, `uz801`). Battery boards never run the AP data
-  service even if an old config still has `ufivoice.main.volte=1`.
-  Early `ims` WDS profile creation (`ims-profile-setup` and its hotplug) stays
-  active on battery boards because the modem’s native IMS stack needs that
-  carrier profile before it registers. Leftover AP hybrid-mode EFS is cleared
-  once by `volte-setup native` through `qcom-carrier-autocfg`.
-- 🎚️ **Board-specific `volte` default** — the shipped default is now seeded
-  per board: `0` on `ap_ims` (AP-side IMS off; opt in if needed) and `1` on
-  battery/native-IMS boards. The LuCI toggle is hidden on native-IMS boards.
-  Package bumps: `ufi-voice` r34, `qcom-carrier-autocfg` r22,
-  `luci-app-ufi-voice` r6.
-- 🛰️ **Watchdog no longer flags an ICMP-filtered carrier DNS resolver** — the
-  `modem-bearer-watchdog` probes the bearer resolver plus public anycast
-  anchors, all bound to the modem data interface, and falls back to a
-  family-specific DNS query only when ICMP is unavailable. Airtel’s
-  ICMP-filtered resolver no longer causes false `CARRIER IPv4 DOWN` recovery,
-  while a real IPv4 black-hole is still detected and recovered. Base-files
-  release floor bumped to **1729**.
-- **Validation:** unit suites passed locally (board-profiles 74 + self-check,
-  board-profile 107 + self-check, shared-rootfs 42, qcom-carrier-autocfg 164 +
-  self-check, ufi-voice-ims 14, new-board 59 + self-check, modem-watchdog 48 +
-  self-check, docs-coverage 13). On HM-MIFIB-V12 hardware: native IMS
-  registered with Voice/SMS/Video services available, IPv4 and IPv6 data plus
-  HTTPS working, AP-side IMS services stopped, `ims_hybrid_enable=00`, and the
-  patched watchdog ran without false carrier-IPv4 recovery (a real Airtel IPv4
-  black-hole was detected and recovered).
+- 📡 **Carrier automation** — selected profiles now lock the tested
+  Commercial-Reliance PDC/MCFG for Airtel/Jio/Ncell, keep the generic 3GPP data
+  profile for unknown carriers, and gate native IMS opt-in with
+  `qcom-carrier-autocfg.main.generic_ims` (`0` writes `IMS_enable=00`, `1`
+  writes `IMS_enable=01`). Airtel/Jio/Ncell match the `mifib-v12` profile.
+- 📶 **Native IMS on battery boards; AP-side IMS only for batteryless boards** —
+  battery boards use the modem’s own IMS stack and do not run the AP-side
+  `imsdcm`/`ims-profile-watch` services. Batteryless boards keep AP-side IMS;
+  the shipped `volte` default is board-specific, and early `ims` WDS profile
+  setup stays active where native IMS needs it.
+- 🛰️ **Watchdog and modem stability** — the bearer watchdog no longer flags an
+  ICMP-filtered carrier DNS resolver (Airtel), while real IPv4 black holes are
+  still detected; keepalive target handling and AmneziaWG handshake handling
+  are also fixed.
+- 🌐 **CLAT** — cancels a pending 464xlat retry loop so hotplug churn does not
+  leave repeated retries running.
+- 📡 **UFI001C support and SIM selection** — adds Generic UFI001C support and
+  selects the physical SIM on UFI001B/UFI001C.
+- 📶 **2.4 GHz Wi-Fi** — migrates legacy HT40 configuration to HT20 to avoid
+  unstable 40 MHz operation.
+- 🛠️ **Recovery and flashing safety** — MF800B-LCD recovery/flashing now gates
+  host writes and interrupted radio restores, verifies inputs and rejects
+  unsafe flash/recovery paths; the recovery dashboard/UI fixes are included in
+  the frozen recovery assets.
+- 🖨️ **CUPS printer bundles** — adds `cups-print-server` and
+  `cups-printer-km1590mf` metapackages, a LuCI component selector that can
+  install all components or a selected subset, and optional Tailscale remote
+  printing packages.
+- 🖥️ **LCD dashboard and reader** — LCD dashboard updates, the resident
+  `lcd-reader` tap daemon with faster response/SMS prefetch/double-tap
+  handling, and MF601/MF800B-LCD display improvements.
+- 🧰 **Also** — WPA3/PMF aggregation fix with RMF management offload, JZ02
+  battery calibration, MF601 slow-boot recovery work, and faster CI builds via
+  ccache/cache reuse.
 
-**⚠️ Known limitations in r4**
+**⚠️ Known limitations in r5**
 
-- **AP-side IMS opt-in on batteryless boards** is covered by the gating unit
-  tests and shared-rootfs checks, but the fresh r4 opt-in flow was not
-  smoke-tested on a batteryless board in this cycle.
-- **Frozen recovery images** are unchanged from r3 and remain attached only for
-  `hmuf02v5`, `jz0145`, `mifib-v12`, `mifid`, `mf601stc-v02` and `mf800b-lcd`.
-  `mf800b`, `jz02` and `jz08c-v50` have a recovery partition but no frozen
-  recovery image yet; see the r3 notes for the `--allow-missing-recovery`
-  migration caveat.
+- **TEST prerelease only:** hardware validation and soak checks for this exact
+  build are pending. Promote only after bench/soak validation.
+- **Frozen recovery images** cover the boards with verified assets:
+  `hmuf02v5`, `jz0145`, `mifib-v12`, `mifid`, `mf601stc-v02` and
+  `mf800b-lcd`. `mf800b`, `jz02` and `jz08c-v50` have a recovery partition but
+  no frozen recovery image yet.
 - **JZ02 boot regression on the 25.12.7 kernel** (reported in PR #83) is not
-  addressed in r4; JZ02 owners should keep a known-booting image.
+  addressed in r5; JZ02 owners should keep a known-booting image.
 - **Deferred features:** PR #248 (draft mifid VoLTE/imsd) and the dual-boot
   partition layout remain outside this release.
