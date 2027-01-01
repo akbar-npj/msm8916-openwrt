@@ -1,0 +1,11 @@
+#!/bin/sh
+# HM-MIFIB-V18: space the frames on the low DXE TX channel (patch 479), or
+# the AP's TCP downlink collapses.  Written only on that board, after the
+# overlay is mounted and before /etc/init.d/boot runs kmodloader.
+wcn36xx_mifid_select() {
+	[ "$(board-profile get alias 2>/dev/null)" = "mifid" ] || return 0
+	mkdir -p /etc/modules.d
+	printf '%s\n' 'wcn36xx tx_gap_us=1500' > /etc/modules.d/zz-wcn36xx
+}
+
+boot_hook_add preinit_main wcn36xx_mifid_select

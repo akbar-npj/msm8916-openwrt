@@ -285,7 +285,7 @@ define Device/generic-mifid
 		msm89xx-firmware-upgrade luci-app-update-notify luci-app-led-setup \
 		luci-app-battery lcd-dashboard luci-app-lcd-dashboard \
 		kmod-sound-msm8916-voice alsa-utils ufi-voice ufi-voice-asterisk qmi-raw \
-		luci-app-ufi-voice
+		luci-app-ufi-voice wcn36xx-mifid
 endef
 TARGET_DEVICES += generic-mifid
 
