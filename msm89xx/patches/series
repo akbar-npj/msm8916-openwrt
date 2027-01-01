@@ -85,4 +85,5 @@
 894-opp-cpufreq-silence-eprobe-defer.patch
 897-power-supply-pm8916-bms-vm-stabilize-capacity.patch
 898-arm64-dts-qcom-mf601stc-v02-battery-resistance.patch
+899-arm64-dts-qcom-msm8916-thwc-ufi001c-board-extras.patch
 999-tsens-propagate-eprobe-defer.patch

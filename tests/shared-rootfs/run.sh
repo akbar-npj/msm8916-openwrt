@@ -93,7 +93,7 @@ check "battery boards do not get ap_ims" \
     not_contains '"ap_ims"' "$ROOT/msm89xx/boards/mifib-v12.json"
 check "hmuf02v5 (no native IMS) gets ap_ims" \
     contains '"ap_ims"' "$ROOT/msm89xx/boards/hmuf02v5.json"
-for b in jz0145 uf02 uf896 ufi001b ufi003 uz801; do
+for b in jz0145 uf02 uf896 ufi001b ufi001c ufi003 uz801; do
     check "$b native-IMS board does not get ap_ims" \
         not_contains '"ap_ims"' "$ROOT/msm89xx/boards/$b.json"
 done

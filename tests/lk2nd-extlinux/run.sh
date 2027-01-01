@@ -92,8 +92,8 @@ missing=0
 while IFS= read -r dts; do
     debugfs -R "stat /dtbs/qcom/$dts.dtb" "$TMP/boot.img" >/dev/null 2>&1 || missing=$((missing + 1))
 done < "$TMP/dts-list"
-[ "$missing" -eq 0 ] && ok "all 14 board DTBs are present under /dtbs/qcom" \
-    || bad "all 14 board DTBs are present under /dtbs/qcom (missing $missing)"
+[ "$missing" -eq 0 ] && ok "all 15 board DTBs are present under /dtbs/qcom" \
+    || bad "all 15 board DTBs are present under /dtbs/qcom (missing $missing)"
 
 debugfs -R "dump /dtbs/qcom/msm8916-generic-mf601stc-v02.dtb $TMP/own.dtb" "$TMP/boot.img" >/dev/null 2>&1
 debugfs -R "dump /dtbs/qcom/msm8916-yiming-uz801v3.dtb $TMP/legacy.dtb" "$TMP/boot.img" >/dev/null 2>&1
