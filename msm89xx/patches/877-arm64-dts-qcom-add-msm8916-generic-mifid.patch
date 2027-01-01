@@ -1,6 +1,6 @@
 --- /dev/null
 +++ b/arch/arm64/boot/dts/qcom/msm8916-generic-mifid.dts
-@@ -0,0 +1,303 @@
+@@ -0,0 +1,304 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * HM-MIFIB-V18 - Generic MSM8916 board.
@@ -13,6 +13,7 @@
 +/dts-v1/;
 +
 +#include "msm8916-ufi.dtsi"
++#include "msm8916-ufi-voice.dtsi"
 +
 +#include <dt-bindings/gpio/gpio.h>
 +#include <dt-bindings/leds/common.h>
