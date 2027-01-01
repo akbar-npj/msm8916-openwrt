@@ -56,6 +56,7 @@ MODEM_ONLINE_BIN="${MODEM_ONLINE_BIN:-/etc/init.d/uf896-modem-online}"
 GENERIC_ROW_MBN="generic/common/row/gen_3gpp/mcfg_sw.mbn"
 RELIANCE_MBN="generic/apac/reliance/commerci/mcfg_sw.mbn"
 AIRTEL_MBN="generic/apac/airtel/commerci/mcfg_sw.mbn"
+NTC_MBN="generic/apac/ntc/commerci/mcfg_sw.mbn"
 
 # Boards without a modem-native IMS stack (explicit ap_ims feature, currently
 # hmuf02v5) may use the AP-side IMS data service.  All other boards, battery or
@@ -223,7 +224,7 @@ lookup_carrier_profile() {
 		CARRIER_APN="ntnet"
 		CARRIER_IPTYPE="ipv4v6"
 		CARRIER_MODE="4g"
-		CARRIER_MBN="generic/common/row/gen_3gpp/mcfg_sw.mbn"
+		CARRIER_MBN="$NTC_MBN"
 	elif echo "$op_name" | grep -qi -E "ncell"; then
 		CARRIER_NAME="Ncell"
 		CARRIER_APN="web"
@@ -871,9 +872,11 @@ provision_carrier_mbn() {
 	# existing IMS service cannot leave the board on that generic profile.
 	# Airtel also requires an exact size match so the stock 11 KB data-only
 	# Commercial-Airtel factory entry is not mistaken for the 60 KB hybrid.
+	# NTC uses the same mandatory exact-size selection for its ROW hybrid.
 	case "$rel" in
 		"$RELIANCE_MBN") force_profile=1 ;;
 		"$AIRTEL_MBN") force_profile=1; exact_profile=1 ;;
+		"$NTC_MBN") force_profile=1; exact_profile=1 ;;
 	esac
 
 	# The factory ROW_Generic_3GPP fallback carries no IMS.  The official
