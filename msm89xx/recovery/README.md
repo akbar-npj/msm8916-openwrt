@@ -335,9 +335,10 @@ the LCD raw-partition refusal and hidden raw card). The other five images stay
 byte-identical to `v25.12.6-r4`. The LCD image passed a one-shot RAM boot;
 installed p17 boot and a real recovery sysupgrade remain untested.
 
-The maintainer has yet to upload the six assets for `recovery-freeze-pr295` to
-`akbar-npj/msm8916-openwrt`. Until that release exists with all six assets,
-the release workflow stops at the first `gh release download`.
+The maintainer published the six assets on the
+[`recovery-freeze-pr295` prerelease](https://github.com/akbar-npj/msm8916-openwrt/releases/tag/recovery-freeze-pr295).
+The release workflow stops if any asset is missing, empty or does not match its
+size and sha256 pin.
 
 `mf800b`, `jz02` and `jz08c-v50` set `GPT_RECOVERY=1` but have **no frozen
 image yet**. `flash.sh --mode migrate` and `--mode repartition` refuse them by
@@ -395,13 +396,12 @@ mixed pair**.  Two ways to satisfy it:
   shadow the installed one.
 
 `*.img` is git-ignored (24 MB of build output), so the hashes above are the
-record. The maintainer has yet to upload the six assets to the
-`recovery-freeze-pr295` release on `akbar-npj/msm8916-openwrt`; once it exists,
-the workflow copies those images onto every new release
-(`RECOVERY_SOURCE_TAG`), so a normal release needs no manual upload. Replacing
-one means uploading it to that tag with `--clobber` and updating this table.
-The workflow verifies the size and sha256 of every frozen image before any
-checksum or asset upload.
+record. The six assets live on the `recovery-freeze-pr295` prerelease at
+https://github.com/akbar-npj/msm8916-openwrt/releases/tag/recovery-freeze-pr295,
+and the workflow copies them onto every new release (`RECOVERY_SOURCE_TAG`), so
+a normal release needs no manual upload. Replacing one means uploading it to
+that tag with `--clobber` and updating this table. The workflow verifies the
+size and sha256 of every frozen image before any checksum or asset upload.
 
 Rebuild **only** on purpose, never "because there is a new release":
 
