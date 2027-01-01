@@ -34,7 +34,7 @@ if [ -n "$mm" ]; then
 	modem_signal=$(printf '%s\n' "$mm" | awk '
 		/^modem[.]generic[.]signal-quality[.]value / { sub(/^[^:]*:[[:space:]]*/, ""); print; exit }')
 	modem_tech=$(printf '%s\n' "$mm" | awk '
-		/^modem[.]generic[.]access-technologies / { sub(/^[^:]*:[[:space:]]*/, ""); print; exit }')
+		/^modem[.]generic[.]access-technologies([.]value\[1\])? / { sub(/^[^:]*:[[:space:]]*/, ""); print; exit }')
 fi
 [ -n "$modem_state" ] || modem_state=unknown
 [ -n "$modem_signal" ] || modem_signal=0

@@ -89,6 +89,45 @@ def sound_card():
 
 # --- ModemManager ---------------------------------------------------------
 
+class MMEvents:
+    """Wakes the poll loop when ModemManager signals a change on the given interfaces.
+
+    Every mmcli run is a new D-Bus client (Hello, AddMatch, GetManagedObjects, GetAll):
+    listing the calls twice a second kept dbus-daemon and ModemManager busy on an idle
+    device.  One dbus-monitor process lets the loop sleep between calls and still see a
+    new call at once.  Without it (not installed, or it died) wait() falls back to the
+    short interval, as before."""
+
+    def __init__(self, interfaces):
+        self.rules = ["type='signal',interface='%s'" % i for i in interfaces]
+        self.mark = tuple('interface=%s;' % i for i in interfaces)
+        self.event = threading.Event()
+        self.alive = False
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def _run(self):
+        while True:
+            try:
+                p = subprocess.Popen(['dbus-monitor', '--system', *self.rules], stdout=subprocess.PIPE,
+                                     stderr=subprocess.DEVNULL, text=True, bufsize=1)
+            except OSError:
+                log('no dbus-monitor: polling at the short interval')
+                return
+            self.alive = True
+            for line in p.stdout:
+                # dbus-monitor also prints its own NameAcquired/NameLost
+                if line.startswith('signal ') and any(m in line for m in self.mark):
+                    self.event.set()
+            self.alive = False
+            self.event.set()        # poll now, then retry the monitor
+            p.wait()
+            time.sleep(5)
+
+    def wait(self, short, idle):
+        self.event.wait(idle if self.alive else short)
+        self.event.clear()
+
+
 class Modem:
     def calls(self):
         rc, out = run('mmcli', '-m', 'any', '--voice-list-calls', '-J')
@@ -959,6 +998,12 @@ class Manager:
         os.chmod(os.path.dirname(DIAL_DIR), 0o755)
         os.chmod(DIAL_DIR, 0o1777)
         interval = float(uci('poll_interval', '0.5'))
+        # With no call the modem is only looked at when ModemManager reports a new call
+        # (CallAdded) or a state change, and every idle_poll_interval seconds as a fallback.
+        # Outgoing calls do not wait for it: they arrive on the AudioSocket listener.
+        idle = max(interval, float(uci('idle_poll_interval', '5')))
+        events = MMEvents(['org.freedesktop.ModemManager1.Modem.Voice',
+                           'org.freedesktop.ModemManager1.Call'])
         log('ufi-voiced started, mode', self.mode())
         run('voicectl', 'stop')
         while True:
@@ -966,7 +1011,8 @@ class Manager:
                 self.poll()
             except Exception as e:      # keep the daemon alive
                 log('poll error:', repr(e))
-            time.sleep(interval)
+            busy = self.known or self.legs or self.call is not None
+            events.wait(interval, interval if busy else idle)
 
 
 if __name__ == '__main__':
