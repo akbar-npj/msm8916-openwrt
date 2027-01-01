@@ -39,12 +39,15 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # Shared by the restore and the save step; the toolchain and the download
-  # cache are the two things that make a per-board job start warm.
-  CACHE_PATHS: |
-    openwrt/dl
-    openwrt/staging_dir/toolchain-aarch64_generic_gcc-14.3.0_musl
+  CCACHE_MAXSIZE: 2G
+  # Shared by the restore and save steps.  dl is a separate append-only cache
+  # from the host/toolchain build state so a new download does not force a
+  # multi-GB toolchain re-upload (and vice versa).
+  TOOLCHAIN_PATHS: |
     openwrt/staging_dir/host
+    openwrt/staging_dir/toolchain-aarch64_generic_gcc-14.3.0_musl
+    openwrt/build_dir/host
+    openwrt/build_dir/toolchain-aarch64_generic_gcc-14.3.0_musl
 
 jobs:
   ###############################################################################
@@ -213,35 +216,44 @@ jobs:
         run: |
           sudo rm -rf /usr/share/dotnet /etc/mysql /etc/php /usr/local/lib/android
           sudo apt-get clean
+          mkdir -p .ccache
 
       # Restore in the shared build job; save once after a cache miss.
       # Key on the OpenWrt base (e.g. 25.12.7), not the -rN revision: the
-      # toolchain/dl/host cache is identical across maintenance revisions and
+      # toolchain/dl cache is identical across maintenance revisions and
       # keying on the revision created a duplicate ~3.1 GiB cache per release.
-      - name: Restore OpenWrt Cache
-        id: cache
+      - name: Restore OpenWrt downloads
+        id: dl
         uses: actions/cache/restore@v5
         with:
-          path: ${{ env.CACHE_PATHS }}
-          key: openwrt-cache-${{ needs.setup.outputs.base }}-${{ hashFiles('openwrt/feeds.conf.default', 'diffconfigs/hmuf02v5') }}
+          path: openwrt/dl
+          key: openwrt-dl-${{ needs.setup.outputs.base }}-${{ hashFiles('diffconfigs/hmuf02v5', 'scripts/openwrt-prepare.sh', 'devenv/.env') }}
           restore-keys: |
-            openwrt-cache-${{ needs.setup.outputs.base }}-${{ hashFiles('openwrt/feeds.conf.default', 'diffconfigs/hmuf02v5') }}-
-            openwrt-cache-${{ needs.setup.outputs.base }}-
-            openwrt-cache-
+            openwrt-dl-${{ needs.setup.outputs.base }}-
+            openwrt-dl-
+
+      - name: Restore OpenWrt toolchain & host build state
+        id: toolchain
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ env.TOOLCHAIN_PATHS }}
+          key: openwrt-toolchain-${{ needs.setup.outputs.base }}-${{ hashFiles('devenv/dependencies.sh', 'diffconfigs/hmuf02v5') }}
+          restore-keys: |
+            openwrt-toolchain-${{ needs.setup.outputs.base }}-
 
       # Compiler cache.  build.sh enables CONFIG_CCACHE and points it at
       # /repo/.ccache (this checkout's .ccache directory), so unchanged C/C++
-      # objects survive a fresh build_dir.  Keyed on the OpenWrt base and the
-      # builder dependencies (compiler/toolchain), not the -rN release.
+      # objects survive a fresh build_dir.  Rolling key: each run saves a new
+      # archive and restore-keys picks the newest compatible one.
       - name: Restore ccache
         id: ccache
         uses: actions/cache/restore@v5
         with:
           path: .ccache
-          key: ccache-${{ needs.setup.outputs.base }}-${{ hashFiles('devenv/dependencies.sh') }}
+          key: ccache-${{ needs.setup.outputs.base }}-${{ hashFiles('devenv/dependencies.sh') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
+            ccache-${{ needs.setup.outputs.base }}-${{ hashFiles('devenv/dependencies.sh') }}-
             ccache-${{ needs.setup.outputs.base }}-
-            ccache-
 
       # build.sh builds the Docker image, prepares the tree and configures the
       # multi-profile build itself.  The key must be written AFTER prepare: a
@@ -318,19 +330,30 @@ jobs:
                  package/index V=s
           "
 
+      - name: Show ccache statistics
+        if: always()
+        run: docker compose -f devenv/docker-compose.yml exec -T builder ccache -s 2>&1 || true
+
       - name: Save ccache
-        if: steps.ccache.outputs.cache-hit != 'true'
+        if: always() && !cancelled() && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
         uses: actions/cache/save@v5
         with:
           path: .ccache
           key: ${{ steps.ccache.outputs.cache-primary-key }}
 
-      - name: Save OpenWrt Cache
-        if: steps.cache.outputs.cache-hit != 'true'
+      - name: Save OpenWrt toolchain & host build state
+        if: always() && steps.toolchain.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
         uses: actions/cache/save@v5
         with:
-          path: ${{ env.CACHE_PATHS }}
-          key: ${{ steps.cache.outputs.cache-primary-key }}
+          path: ${{ env.TOOLCHAIN_PATHS }}
+          key: ${{ steps.toolchain.outputs.cache-primary-key }}
+
+      - name: Save OpenWrt downloads
+        if: always() && steps.dl.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
+        uses: actions/cache/save@v5
+        with:
+          path: openwrt/dl
+          key: ${{ steps.dl.outputs.cache-primary-key }}
 
       - name: Stage Board Images
         env:
