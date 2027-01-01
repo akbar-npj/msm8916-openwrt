@@ -127,7 +127,7 @@ waits rather than being killed by a later dispatch.
 | Prepare + key | `./build.sh prepare`, then writes `APK_SIGNING_KEY` to `openwrt/private-key.pem` |
 | Build shared rootfs | `./build.sh build-all` — one multi-profile build with the shared package union |
 | CUPS | extra feed packages compiled once against the shared rootfs config |
-| Save cache | `actions/cache/save` on a cache miss |
+| Save cache | `actions/cache/save` for toolchain/dl on miss, rolling ccache — main/tags only; see section 8 |
 | Stage + upload | `board-images` artifact (one `*-shared-squashfs-system.img` + per-board boot/sysupgrade/GPT/firmware), plus `feeds` |
 
 The signing key is written **after** `prepare`: a fresh prepare clones the OpenWrt tree and would
@@ -497,40 +497,36 @@ gh workflow run publish-package.yml --ref main \
 
 ## 8. Caching
 
-Three directories are cached, roughly 4.5 GB together:
+Three separate caches are used, all keyed on the **base** version (`25.12.7`, not the `-rN`
+revision), so a maintenance bump does not create a duplicate multi-GB entry:
 
-1. `openwrt/dl` — upstream tarballs.
-2. `openwrt/staging_dir/toolchain-aarch64_generic_gcc-14.3.0_musl` — the cross-toolchain.
-3. `openwrt/staging_dir/host` — host build tools.
+1. **`openwrt-dl-<base>-<hash(diffconfigs/hmuf02v5, scripts/openwrt-prepare.sh, devenv/.env)>`**
+   — `openwrt/dl` upstream tarballs (~1.8 GiB).
+2. **`openwrt-toolchain-<base>-<hash(devenv/dependencies.sh, diffconfigs/hmuf02v5)>`** —
+   `openwrt/staging_dir/{host,toolchain-*}` **plus** `openwrt/build_dir/{host,toolchain-*}` (~1.1 GiB).
+   The `build_dir` trees carry OpenWrt's `.built`/`.installed` stamps, so a cache hit skips
+   rebuilding host tools and the cross-toolchain; `build.sh clone_openwrt()` moves `dl/`,
+   `staging_dir/` and `build_dir/` from the restored cache into the fresh clone.
+3. **`ccache-<base>-<hash(devenv/dependencies.sh)>-<run_id>-<attempt>`** — `.ccache` (~0.5 GiB
+   for `jz02` with `CCACHE_MAXSIZE=2G`). Rolling key: every main/tag run saves a new archive and
+   `restore-keys` picks the newest compatible one. `build.sh` already points OpenWrt's
+   `CONFIG_CCACHE_DIR` at `/repo/.ccache`.
 
-```yaml
-- name: Restore OpenWrt Cache
-  uses: actions/cache/restore@v4
-  with:
-    path: |
-      openwrt/dl
-      openwrt/staging_dir/toolchain-aarch64_generic_gcc-14.3.0_musl
-      openwrt/staging_dir/host
-    key: openwrt-cache-${{ needs.setup.outputs.version }}-${{ hashFiles('openwrt/feeds.conf.default', 'diffconfigs/hmuf02v5') }}
-    restore-keys: |
-      openwrt-cache-${{ needs.setup.outputs.version }}-${{ hashFiles('openwrt/feeds.conf.default', 'diffconfigs/hmuf02v5') }}-
-      openwrt-cache-${{ needs.setup.outputs.version }}-
-      openwrt-cache-
-```
+Restore steps run before `./build.sh prepare`; save steps run after the build. Saves are limited
+to `main` and tags so feature-branch/PR runs can restore the default-branch caches without
+creating branch-scoped copies. `build.sh` enables `CONFIG_CCACHE=y` and the workflows set
+`CCACHE_MAXSIZE=2G`; the `ccache -s` step logs hit/miss statistics after each build.
 
-Three rules keep this affordable:
+Measured on `jz02` (2027-01-01):
 
-1. **No `${{ github.run_id }}` in the key.** A run-scoped key can never be restored, so every run
-   saved a fresh ~2.3 GB copy. Four of those fill the 10 GB budget, entries get evicted, and later
-   runs silently fall back to a stale prefix.
-2. **Restore then save once.** The shared-rootfs release build runs in one job, so it uses
-   `actions/cache/restore` and calls `actions/cache/save` once on a cache miss.
-3. **The hash input must exist.** An earlier key hashed `diffconfigs/hmu05`, a board that no longer
-   exists — `hashFiles` silently returns an empty hash for a missing path, so the key was constant.
+| Run | Kind | Total | Compile step | Notes |
+|---|---:|---:|---:|---|
+| `53158984309` | cold seed | 116 min | 109m28s | saved toolchain 1.10 GiB, dl 1.82 GiB, ccache 483 MiB |
+| `53173144131` | warm | **49 min** | **41m30s** | restore 70 s; toolchain/dl saves skipped on hit; ccache updated to 512 MiB |
 
-Cold cache is about 75 minutes for a full release. Warm, the toolchain and `dl/` restore in a couple
-of minutes and the single shared-rootfs build emits every board's images, so wall-clock is roughly
-one full build.
+Earlier combined `openwrt-cache-25.12.7-rN-*` entries are superseded by these keys and can be
+deleted once a `main` run has populated the new caches. Feature branches restore `main`'s caches
+via `restore-keys`; caches saved on a branch are scoped to that branch and do not warm `main`.
 
 ---
 
