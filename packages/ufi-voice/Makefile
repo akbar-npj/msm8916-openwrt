@@ -86,13 +86,14 @@ define Package/ufi-voice/install
 		./files/volte-setup ./files/ufi-voice-dial ./files/ufi-voice-apply \
 		./files/ufi-voice-status ./files/ims-profile-setup \
 		./files/ims-profile-watch ./files/ufi-voice-notify \
-		./files/lcd-reader $(1)/usr/sbin/
+		./files/lcd-reader ./files/ufi-sms $(1)/usr/sbin/
 	$(INSTALL_BIN) ./files/imsdcm.init $(1)/etc/init.d/imsdcm
 	$(INSTALL_BIN) ./files/ims-profile.init $(1)/etc/init.d/ims-profile
 	$(INSTALL_BIN) ./files/ims-profile-watch.init $(1)/etc/init.d/ims-profile-watch
 	$(INSTALL_BIN) ./files/hfp-ag.init $(1)/etc/init.d/hfp-ag
 	$(INSTALL_BIN) ./files/ufi-voiced.init $(1)/etc/init.d/ufi-voiced
 	$(INSTALL_BIN) ./files/lcd-reader.init $(1)/etc/init.d/lcd-reader
+	$(INSTALL_BIN) ./files/ufi-sms.init $(1)/etc/init.d/ufi-sms
 	$(INSTALL_DIR) $(1)/etc/rc.d
 	$(LN) ../init.d/imsdcm $(1)/etc/rc.d/S61imsdcm
 	$(LN) ../init.d/ims-profile $(1)/etc/rc.d/S94ims-profile
@@ -101,6 +102,7 @@ define Package/ufi-voice/install
 	# ufivoice.main.mode, so enabling them here is safe on every board.
 	$(LN) ../init.d/hfp-ag $(1)/etc/rc.d/S97hfp-ag
 	$(LN) ../init.d/ufi-voiced $(1)/etc/rc.d/S99ufi-voiced
+	$(LN) ../init.d/ufi-sms $(1)/etc/rc.d/S99ufi-sms
 	$(LN) ../init.d/lcd-reader $(1)/etc/rc.d/S19lcd-reader
 	$(INSTALL_DIR) $(1)/etc/hotplug.d/wwan
 	$(INSTALL_BIN) ./files/hotplug.d/wwan/20-ims-profile \

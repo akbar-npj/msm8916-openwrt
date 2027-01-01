@@ -27,7 +27,7 @@ if [ -z "$(uci -q get ufivoice.main.volte)" ]; then
 fi
 
 if board-profile has voice 2>/dev/null; then
-	for svc in ufi-voiced hfp-ag asterisk; do
+	for svc in ufi-voiced ufi-sms hfp-ag asterisk; do
 		[ -x "/etc/init.d/$svc" ] && "/etc/init.d/$svc" enable
 	done
 fi

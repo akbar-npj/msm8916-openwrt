@@ -172,6 +172,7 @@ bind=0.0.0.0:5060
 [phone](!)
 type=endpoint
 context=ufi-phones
+message_context=ufi-sms-out
 disallow=all
 allow=ulaw,alaw
 direct_media=no
@@ -229,6 +230,29 @@ EOT
 	}
 	config_load ufivoice
 	config_foreach gen_endpoint phone
+
+	# SMS of the modem: ufi-sms (127.0.0.1:5072) hands each message to Asterisk as a SIP MESSAGE and takes
+	# the ones typed on a phone back.
+	cat <<'EOT'
+
+; --- SMS bridge to the modem (ufi-sms) ---
+[smsbridge]
+type=endpoint
+context=ufi-sms
+message_context=ufi-sms
+disallow=all
+allow=alaw
+aors=smsbridge
+
+[smsbridge]
+type=aor
+contact=sip:127.0.0.1:5072
+
+[smsbridge]
+type=identify
+endpoint=smsbridge
+match=127.0.0.1/32
+EOT
 } > /etc/asterisk/pjsip.conf
 
 # --- extensions.conf -----------------------------------------------------
@@ -296,6 +320,38 @@ EOT
  same => n,Wait(2)
  same => n,GotoIf($[$[${EPOCH} - ${UFI_T0}] < 45]?retry)
  same => n(done),Hangup()
+
+; SMS from the network (a SIP MESSAGE from ufi-sms): forward it to the phones. This Asterisk has no FILE(),
+; URIENCODE() or BASE64, and the text must never be put on a command line, so nothing else is done with it here.
+[ufi-sms]
+exten => _.,1,Set(UFI_F=${MESSAGE(from)})
+; the sender is what stands before the @ of the From URI; keeping every digit of the whole header glued the digits
+; of the domain (127.0.0.1) to the number
+ same => n,Set(UFI_F=${STRREPLACE(UFI_F,sip:,)})
+ same => n,Set(UFI_F=${STRREPLACE(UFI_F,@,\,)})
+ same => n,Set(ARRAY(UFI_U,UFI_D)=${UFI_F})
+ same => n,Set(UFI_FROM=${FILTER(0-9A-Za-z+,${UFI_U})})
+ same => n,Set(UFI_FROM=${IF($["${UFI_FROM}" = ""]?unknown:${UFI_FROM})})
+EOT
+	# The sender gets the domain the phones themselves write to (the router's LAN address). With any other domain
+	# a softphone files the replies in a second conversation, apart from the messages it sent to that number.
+	sms_domain=$(uci -q get network.lan.ipaddr | cut -d/ -f1)
+	sms_domain=${sms_domain:-192.168.1.1}
+	gen_sms_send() {
+		local num
+		config_get num "$1" number
+		[ -n "$num" ] && echo ' same => n,MessageSend(pjsip:'"$num"',sip:${UFI_FROM}@'"$sms_domain"')'
+	}
+	config_load ufivoice
+	config_foreach gen_sms_send phone
+	echo ' same => n,Hangup()'
+	cat <<'EOT'
+
+; SMS typed on a phone (Linphone): out through ufi-sms over the modem. Only digits and + are kept of the number.
+[ufi-sms-out]
+exten => _.,1,Set(UFI_TO=${FILTER(0-9+,${EXTEN})})
+ same => n,MessageSend(pjsip:smsbridge/sip:${UFI_TO}@127.0.0.1:5072)
+ same => n,Hangup()
 EOT
 } > /etc/asterisk/extensions.conf
 
