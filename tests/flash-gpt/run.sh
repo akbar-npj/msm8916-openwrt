@@ -4,7 +4,7 @@
 # flash.sh is a 1000-line flashing script with no way to run it without a
 # device, so the suite sources it with FLASH_LIB_ONLY=1 (everything defined,
 # main not called) and drives select_gpt / flash_gpt against a stub edl and
-# hand-built GPT images.  No device, no root, no EDL.
+# hand-built GPT images. No device, no root, no EDL.
 #
 #   bash tests/flash-gpt/run.sh [--self-check]
 #
@@ -43,6 +43,9 @@ setup() {
 echo "$*" >> "$EDL_CALLS"
 case "$1" in
     ws)       exit 0 ;;
+    getstorageinfo)
+              if [ -n "${EDL_BOARD:-}" ]; then echo "board: $EDL_BOARD"; fi
+              exit 0 ;;
     r)        if [ -n "${FAKE_DEVICE:-}" ]; then
                   cp "$FAKE_DEVICE/$2.bin" "$3" 2>/dev/null || exit 1
               fi
@@ -297,7 +300,7 @@ run_inspect_current() { # <fake-device-dir>
 t_bootloader_stock_gate() {
     local d="$TMP/fw-stock" w="$TMP/w-fw-stock" out rc token
     mkdir -p "$d" "$w/saved"
-    for p in aboot hyp tz; do : > "$d/$p.mbn"; done
+    for p in aboot hyp tz; do printf 'mbn-%s\n' "$p" > "$d/$p.mbn"; done
     printf 'stock-sbl1\n' > "$w/saved/sbl1.bin"
     printf 'stock-rpm\n'  > "$w/saved/rpm.bin"
 
@@ -548,18 +551,59 @@ t_radio_other_unit() {
 }
 
 t_radio_interrupted() {
-    local w="$TMP/w-int" out
+    local w="$TMP/w-int" out rc
     seed_saved "$w"
     : > "$w/saved/.restore-in-progress"
     # The device is half-restored, so its modemst1 no longer matches - the
-    # marker must win, or the only good copy is replaced by a corrupt state.
-    out=$(run_backup "$w" "$TMP/dev-b")
-    grep -q 'interrupted' <<<"$out" \
-        && ok "an interrupted restore keeps its backup" \
-        || bad "an interrupted restore keeps its backup" "$out"
+    # marker must stop the run before anything is re-read or overwritten.
+    out=$(run_backup "$w" "$TMP/dev-b"); rc=$?
+    [ "$rc" -ne 0 ] && ok "an interrupted restore refuses automatic resume" \
+        || bad "an interrupted restore refuses automatic resume" "rc=$rc $out"
+    case "$out" in
+    *"Automatic resume is refused"*) ok "the refusal explains the fail-closed stop" ;;
+    *) bad "the refusal explains the fail-closed stop" "$out" ;;
+    esac
+    case "$out" in
+    *"does not identify the device that owns the backup"*) ok "the refusal names the marker's limit" ;;
+    *) bad "the refusal names the marker's limit" "$out" ;;
+    esac
     grep -q 'dev-a-modemst1' "$w/saved/modemst1.bin" \
-        && ok "the interrupted backup is the one kept" \
-        || bad "the interrupted backup is the one kept" "$(cat "$w/saved/modemst1.bin")"
+        && ok "the interrupted backup is preserved" \
+        || bad "the interrupted backup is preserved" "$(cat "$w/saved/modemst1.bin")"
+    [ -e "$w/saved/.restore-in-progress" ] \
+        && ok "the interruption marker is preserved" \
+        || bad "the interruption marker is preserved" "marker missing"
+    if ls -d "$w"/saved.other-unit-* "$w"/saved.old.* "$w"/saved.partial.* >/dev/null 2>&1; then
+        bad "the interrupted backup is not moved aside" "$(ls -d "$w"/saved.* 2>/dev/null)"
+    else
+        ok "the interrupted backup is not moved aside"
+    fi
+}
+
+t_radio_interrupted_same() {
+    local w="$TMP/w-int-same" out rc
+    seed_saved "$w"
+    : > "$w/saved/.restore-in-progress"
+    # Even a matching modemst1 and sec do not prove the same physical unit:
+    # both regions are writable, so a marker alone still stops the run.
+    out=$(run_backup "$w" "$TMP/dev-a"); rc=$?
+    [ "$rc" -ne 0 ] && ok "a matching marker backup still refuses resume" \
+        || bad "a matching marker backup still refuses resume" "rc=$rc $out"
+    grep -q 'dev-a-modemst1' "$w/saved/modemst1.bin" \
+        && ok "the matching backup is preserved" \
+        || bad "the matching backup is preserved" "$(cat "$w/saved/modemst1.bin")"
+}
+
+t_radio_interrupted_refresh() {
+    local w="$TMP/w-int-refresh" out rc
+    seed_saved "$w"
+    : > "$w/saved/.restore-in-progress"
+    out=$(run_backup "$w" "$TMP/dev-a" true); rc=$?
+    [ "$rc" -ne 0 ] && ok "--refresh-backup does not override an interrupted restore" \
+        || bad "--refresh-backup does not override an interrupted restore" "rc=$rc $out"
+    grep -q 'dev-a-modemst1' "$w/saved/modemst1.bin" \
+        && ok "the backup is preserved under --refresh-backup" \
+        || bad "the backup is preserved under --refresh-backup" "$(cat "$w/saved/modemst1.bin")"
 }
 
 t_radio_refresh() {
@@ -623,24 +667,43 @@ blob = bytearray(70 * 512)
 struct.pack_into("<Q", blob, 544, sectors - 1)
 struct.pack_into("<Q", blob, 584, 2)
 struct.pack_into("<II", blob, 592, 128, 128)
+lengths = {
+    "aboot": 1 << 20, "hyp": 1 << 20, "tz": 1 << 20,
+    "sbl1": 1 << 20, "rpm": 1 << 20, "boot": 64 << 20,
+    "rootfs": 64 << 20, "rootfs_data": 1 << 20, "misc": 1 << 20,
+    "recovery": 16 << 20,
+}
+pos = 2048
 for i, name in enumerate(names):
-    off = 2 * 512 + i * 128 + 56
+    e = 2 * 512 + i * 128
+    length = lengths.get(name, 1 << 20) // 512
+    struct.pack_into("<QQ", blob, e + 32, pos, pos + length - 1)
     enc = (name + "\0").encode("utf-16le")
-    blob[off:off + len(enc)] = enc
+    blob[e + 56:e + 56 + len(enc)] = enc
+    pos += length
 open(path, "wb").write(blob)
 PY
 }
 
 install_flash_stubs() {
     encourage_backup() { :; }
-    extract_firmware() { :; }
+    extract_firmware() {
+        firmware_dir="$PWD/.stub-fw"
+        mkdir -p "$firmware_dir"
+        for p in aboot hyp tz; do printf 'mbn\n' > "$firmware_dir/$p.mbn"; done
+    }
     verify_mbn() { :; }
     confirm_migrate() { :; }
     confirm_repartition() { :; }
     confirm_update() { :; }
     prompt_config() { :; }
     backup_radio() { echo "milestone:backup_radio"; }
-    backup_stock_bootloader() { echo "milestone:backup_stock_bootloader"; }
+    backup_stock_bootloader() {
+        echo "milestone:backup_stock_bootloader"
+        mkdir -p saved
+        printf 'stock\n' > saved/sbl1.bin
+        printf 'stock\n' > saved/rpm.bin
+    }
     flash_gpt() { echo "milestone:flash_gpt"; }
     zero_misc() { echo "milestone:zero_misc"; }
     flash_bootloader() { echo "milestone:flash_bootloader"; }
@@ -654,9 +717,9 @@ install_flash_stubs() {
 
 new_recovery_dir() {
     local d="$1" board="$2"
-    local -a parts=(boot rootfs rootfs_data)
+    local -a parts=(aboot hyp tz sbl1 rpm boot rootfs rootfs_data)
     mkdir -p "$d"
-    if [ "$3" = gated ]; then parts+=(misc recovery); fi
+    if [ "${3:-}" = gated ]; then parts+=(misc recovery); fi
     make_gpt_parts "$d/msm8916-openwrt-msm89xx-msm8916-generic-$board-squashfs-gpt_both0.bin" \
         7634944 "${parts[@]}"
     printf 'placeholder\n' > "$d/msm8916-openwrt-msm89xx-msm8916-generic-$board-squashfs-boot.img"
@@ -665,8 +728,8 @@ new_recovery_dir() {
 
 make_small_gpt() {
     local d="$1" board="$2"
-    local -a parts=(boot rootfs rootfs_data)
-    if [ "$3" = gated ]; then parts+=(misc recovery); fi
+    local -a parts=(aboot hyp tz sbl1 rpm boot rootfs rootfs_data)
+    if [ "${3:-}" = gated ]; then parts+=(misc recovery); fi
     make_gpt_parts "$d/msm8916-openwrt-msm89xx-msm8916-generic-$board-squashfs-gpt-7405568.bin" \
         7405568 "${parts[@]}"
 }
@@ -674,6 +737,23 @@ make_small_gpt() {
 run_flash_mode() {
     (
         cd "$1" || exit 99
+        if [ -z "${PREFLIGHT_NO_SUMS:-}" ]; then
+            sha256sum ./* > sha256sums 2>/dev/null || true
+        fi
+        if [ -z "${EDL_BOARD_OFF:-}" ] && [ -z "${EDL_BOARD:-}" ]; then
+            prev=""
+            for a in "${@:4}"; do
+                if [ "$prev" = "--board" ]; then export EDL_BOARD="$a"; break; fi
+                prev="$a"
+            done
+        fi
+        if [ -z "${EDL_BOARD_OFF:-}" ] && [ -z "${EDL_BOARD:-}" ]; then
+            if ls "$1"/*mf800b-lcd* >/dev/null 2>&1; then export EDL_BOARD=mf800b-lcd; fi
+            if [ -z "${EDL_BOARD:-}" ] && ls "$1"/*mf800b* >/dev/null 2>&1; then export EDL_BOARD=mf800b; fi
+        fi
+        if [ -n "${PREFLIGHT_CORRUPT:-}" ]; then
+            printf 'corrupt\n' >> "$1"/${PREFLIGHT_CORRUPT} 2>/dev/null || true
+        fi
         FLASH_LIB_ONLY=1 . "$FLASH"
         install_flash_stubs
         EDL_DUMP="$3"
@@ -683,7 +763,7 @@ run_flash_mode() {
 }
 
 mutating_edl_calls() {
-    grep -vE '^(printgpt|r|rs)( |$)' "$EDL_CALLS" || true
+    grep -vE '^(printgpt|getstorageinfo|r|rs)( |$)' "$EDL_CALLS" || true
 }
 
 t_recovery_missing() {
@@ -735,11 +815,15 @@ t_recovery_missing_allowed() {
 
     : > "$d/recovery-mf800b-lcd.img"
     out=$(run_flash_mode "$d" migrate "$TMP/dump-gated" --allow-missing-recovery); rc=$?
-    [ "$rc" = 0 ] && ok "empty recovery counts as missing with --allow-missing-recovery" \
-        || bad "empty recovery counts as missing with --allow-missing-recovery" "rc=$rc $out"
-    ! grep -q '^w recovery ' "$EDL_CALLS" \
-        && ok "empty recovery is not flashed with --allow-missing-recovery" \
-        || bad "empty recovery is not flashed with --allow-missing-recovery" "$(cat "$EDL_CALLS")"
+    [ "$rc" -ne 0 ] && ok "empty recovery is refused even with --allow-missing-recovery" \
+        || bad "empty recovery is refused even with --allow-missing-recovery" "rc=$rc $out"
+    case "$out" in
+    *"present but empty"*) ok "the empty recovery refusal says the file is present but empty" ;;
+    *) bad "the empty recovery refusal says the file is present but empty" "$out" ;;
+    esac
+    [ -z "$(mutating_edl_calls)" ] && ! grep -qx 'reset' "$EDL_CALLS" \
+        && ok "empty recovery with --allow-missing-recovery yields zero writes and no reset" \
+        || bad "empty recovery with --allow-missing-recovery yields zero writes and no reset" "$(cat "$EDL_CALLS")"
 
     out=$(run_flash_mode "$d" update "$TMP/dump-gated" --allow-missing-recovery); rc=$?
     [ "$rc" -ne 0 ] && ok "--allow-missing-recovery is rejected outside migrate/repartition" \
@@ -905,7 +989,7 @@ t_shared_rootfs() {
     mkdir -p "$d"
     make_gpt_parts \
         "$d/msm8916-openwrt-msm89xx-msm8916-generic-mf800b-squashfs-gpt_both0.bin" \
-        7634944 boot rootfs rootfs_data misc recovery
+        7634944 aboot hyp tz sbl1 rpm boot rootfs rootfs_data misc recovery
     printf 'placeholder\n' > "$d/msm8916-openwrt-msm89xx-msm8916-generic-mf800b-squashfs-boot.img"
     printf 'shared-rootfs\n' > "$d/msm8916-openwrt-msm89xx-msm8916-shared-squashfs-system.img"
     printf 'recovery\n' > "$d/recovery-mf800b.img"
@@ -949,6 +1033,84 @@ t_recovery_shared_helper() {
         || bad "update never selects another board's recovery" "$(cat "$EDL_CALLS")"
 }
 
+# --- input preflight ---------------------------------------------------------
+
+t_preflight_no_record() {
+    local d="$TMP/pf-norecord" out rc
+    new_recovery_dir "$d" mf800b-lcd gated
+    out=$(PREFLIGHT_NO_SUMS=1 run_flash_mode "$d" update "$TMP/dump-gated"); rc=$?
+    [ "$rc" -ne 0 ] && ok "update without a checksum record is refused" \
+        || bad "update without a checksum record is refused" "rc=$rc $out"
+    case "$out" in
+    *"no trusted checksum record"*) ok "the refusal names the missing record" ;;
+    *) bad "the refusal names the missing record" "$out" ;;
+    esac
+    [ -z "$(mutating_edl_calls)" ] && ok "no mutating EDL call before the refusal" \
+        || bad "no mutating EDL call before the refusal" "$(mutating_edl_calls)"
+}
+
+t_preflight_bad_checksum() {
+    local d="$TMP/pf-badsum" out rc
+    new_recovery_dir "$d" mf800b-lcd gated
+    out=$(PREFLIGHT_CORRUPT='msm8916-openwrt-msm89xx-msm8916-generic-mf800b-lcd-squashfs-boot.img' run_flash_mode "$d" update "$TMP/dump-gated"); rc=$?
+    [ "$rc" -ne 0 ] && ok "a file changed after sha256sums was made is refused" \
+        || bad "a file changed after sha256sums was made is refused" "rc=$rc $out"
+    case "$out" in
+    *"does not match ./sha256sums"*) ok "the refusal names the checksum mismatch" ;;
+    *) bad "the refusal names the checksum mismatch" "$out" ;;
+    esac
+    [ -z "$(mutating_edl_calls)" ] && ok "no mutating EDL call before the refusal" \
+        || bad "no mutating EDL call before the refusal" "$(mutating_edl_calls)"
+}
+
+t_preflight_manifest() {
+    local d="$TMP/pf-manifest" man="$TMP/pf-manifest.txt" out rc
+    mkdir -p "$d"
+    printf 'placeholder\n' > "$d/msm8916-openwrt-msm89xx-msm8916-generic-mifib-v12-firmware.zip"
+    printf 'placeholder\n' > "$d/recovery-mifib-v12.img"
+    {
+        printf 'board=mifib-v12\n'
+        (cd "$d" && sha256sum ./* | while read -r h fn; do printf '%s %s %s\n' "$h" "$(wc -c < "${fn#./}" | tr -d ' ')" "${fn#./}"; done)
+    } > "$man"
+    out=$(PREFLIGHT_NO_SUMS=1 run_flash_mode "$d" bootloader "$TMP/dump-gated" --local-manifest "$man"); rc=$?
+    [ "$rc" = 0 ] && grep -q '^milestone:flash_bootloader_only' <<<"$out" \
+        && ok "bootloader mode proceeds on a matching local manifest" \
+        || bad "bootloader mode proceeds on a matching local manifest" "rc=$rc $out"
+}
+
+t_preflight_no_fallback() {
+    local d="$TMP/pf-nofallback" man="$TMP/pf-nofallback.txt" out rc
+    mkdir -p "$d"
+    printf 'placeholder\n' > "$d/msm8916-openwrt-msm89xx-msm8916-generic-mifib-v12-firmware.zip"
+    printf 'placeholder\n' > "$d/recovery-mifib-v12.img"
+    {
+        printf 'board=mifib-v12\n'
+        (cd "$d" && sha256sum ./* | while read -r h fn; do printf '%s %s %s\n' "$h" "$(wc -c < "${fn#./}" | tr -d ' ')" "${fn#./}"; done)
+    } > "$man"
+    out=$(PREFLIGHT_CORRUPT='recovery-mifib-v12.img' run_flash_mode "$d" bootloader "$TMP/dump-gated" --local-manifest "$man"); rc=$?
+    [ "$rc" -ne 0 ] && ok "a bad sha256sums entry is not rescued by a manifest" \
+        || bad "a bad sha256sums entry is not rescued by a manifest" "rc=$rc $out"
+    [ -z "$(mutating_edl_calls)" ] && ok "no mutating EDL call before the refusal" \
+        || bad "no mutating EDL call before the refusal" "$(mutating_edl_calls)"
+}
+
+t_preflight_board_evidence() {
+    local d="$TMP/pf-evidence" out rc
+    new_recovery_dir "$d" mf800b-lcd gated
+    out=$(EDL_BOARD_OFF=1 run_flash_mode "$d" update "$TMP/dump-gated"); rc=$?
+    [ "$rc" -ne 0 ] && ok "mf800b-lcd update without board evidence is refused" \
+        || bad "mf800b-lcd update without board evidence is refused" "rc=$rc $out"
+    case "$out" in
+    *"ambiguous stock target"*) ok "the refusal names the ambiguous target" ;;
+    *) bad "the refusal names the ambiguous target" "$out" ;;
+    esac
+    [ -z "$(mutating_edl_calls)" ] && ok "no mutating EDL call before the refusal" \
+        || bad "no mutating EDL call before the refusal" "$(mutating_edl_calls)"
+    out=$(EDL_BOARD=mf800b run_flash_mode "$d" update "$TMP/dump-gated"); rc=$?
+    [ "$rc" -ne 0 ] && ok "mf800b evidence does not authorise an mf800b-lcd image" \
+        || bad "mf800b evidence does not authorise an mf800b-lcd image" "rc=$rc $out"
+}
+
 # --- the tree ----------------------------------------------------------------
 
 t_tree() {
@@ -962,9 +1124,6 @@ t_tree() {
         && ok "both image-detection paths call select_gpt" \
         || bad "both image-detection paths call select_gpt" "$(grep -n 'select_gpt' "$FLASH" | tr '\n' '|')"
 
-    # The fallback only helps if a smaller table is shipped.  Drop this and a
-    # small-eMMC unit is refused instead of flashed, so the release must carry
-    # the second table for every board.
     grep -q 'ARTIFACT/squashfs-gpt-7405568.bin := generate-squashfs-gpt-size 7405568' "$MK" \
         && ok "the small-eMMC table is generated" \
         || bad "the small-eMMC table is generated" "$(grep -n 'squashfs-gpt' "$MK" | tr '\n' '|')"
@@ -972,9 +1131,6 @@ t_tree() {
         && ok "the small-eMMC table is in ARTIFACTS" \
         || bad "the small-eMMC table is in ARTIFACTS" "$(grep -n 'ARTIFACTS' "$MK" | tr '\n' '|')"
 
-    # An artifact that is built but never uploaded is invisible to the user:
-    # flash.sh would ask for a file that is not in the release.  Check every
-    # declared artifact against the release workflow rather than this one name.
     local missing="" name
     for name in $(sed -n 's/^[[:space:]]*ARTIFACT\/\([^ ]*\)[[:space:]]*:=.*/\1/p' "$MK"); do
         grep -q -- "$name" "$RELEASE" || missing="$missing $name"
@@ -994,6 +1150,393 @@ t_tree() {
     grep -q '^[[:space:]]*run: \./build\.sh build-all$' "$RELEASE" \
         && ok "release uses the single shared-rootfs build" \
         || bad "release uses the single shared-rootfs build"
+}
+
+
+make_fw_zip() {  # $1=dir; create a ZIP with three non-empty .mbn files
+    python3 - "$1" <<'PY'
+import os, sys, zipfile
+d = sys.argv[1]
+with zipfile.ZipFile(os.path.join(d, "firmware.zip"), "w") as z:
+    for part in ("aboot.mbn", "hyp.mbn", "tz.mbn"):
+        z.writestr(part, ("mbn:" + part + "\n").encode() * 16)
+PY
+}
+
+run_extract_firmware() {  # $1=dir
+    (
+        cd "$1" || exit 99
+        FLASH_LIB_ONLY=1 . "$FLASH"
+        BOARD_TOKEN="mf800b-lcd"
+        INPUT_DIGESTS=$(mktemp)
+        extract_firmware
+    ) 2>&1
+}
+
+run_boot_rootfs_fit() {  # $1=GPT_DUMP $2=boot-file $3=rootfs-file
+    (
+        FLASH_LIB_ONLY=1 . "$FLASH"
+        export GPT_DUMP="$1"
+        boot_path="$2"
+        rootfs_path="$3"
+        INPUT_DIGESTS=$(mktemp)
+        record_input_digest "$boot_path"
+        record_input_digest "$rootfs_path"
+        flash_boot_rootfs
+    ) 2>&1
+}
+
+# Build a GPT image with real partition lengths for the real-CLI preflight
+# tests. $3 is the recovery partition length in bytes.
+make_cli_gpt() {  # $1=path $2=sectors $3=recovery-bytes
+    python3 - "$1" "$2" "$3" <<'PY'
+import struct, sys
+path, sectors, rec = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+parts = [
+    ("aboot", 1 << 20), ("hyp", 1 << 20), ("tz", 1 << 20),
+    ("sbl1", 1 << 20), ("rpm", 1 << 20), ("boot", 64 << 20),
+    ("rootfs", 64 << 20), ("rootfs_data", 1 << 20), ("misc", 1 << 20),
+    ("recovery", rec),
+]
+blob = bytearray(70 * 512)
+struct.pack_into("<Q", blob, 544, sectors - 1)
+struct.pack_into("<Q", blob, 584, 2)
+struct.pack_into("<II", blob, 592, len(parts), 128)
+pos = 2048
+for i, (name, length) in enumerate(parts):
+    e = 2 * 512 + i * 128
+    struct.pack_into("<QQ", blob, e + 32, pos, pos + length // 512 - 1)
+    enc = (name + "\0").encode("utf-16le")
+    blob[e + 56:e + 56 + len(enc)] = enc
+    pos += length // 512
+open(path, "wb").write(blob)
+PY
+}
+
+make_cli_fixture() {  # $1=dir $2=recovery-gpt-bytes
+    local d="$1" rec_bytes="$2" gpt
+    mkdir -p "$d/stub"
+    gpt="msm8916-openwrt-msm89xx-msm8916-generic-mf800b-lcd-squashfs-gpt_both0.bin"
+    make_cli_gpt "$d/$gpt" 7634944 "$rec_bytes"
+    printf 'boot\n' > "$d/msm8916-openwrt-msm89xx-msm8916-generic-mf800b-lcd-squashfs-boot.img"
+    printf 'rootfs\n' > "$d/msm8916-openwrt-msm89xx-msm8916-shared-squashfs-system.img"
+    truncate -s 12163072 "$d/recovery-mf800b-lcd.img"
+    python3 - "$d/msm8916-openwrt-msm89xx-msm8916-generic-mf800b-lcd-firmware.zip" <<'PY'
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1], "w") as z:
+    for part in ("aboot.mbn", "hyp.mbn", "tz.mbn"):
+        z.writestr(part, ("mbn:" + part + "\n").encode() * 16)
+PY
+    cat > "$d/stub/lsusb" <<'EOF'
+#!/bin/sh
+echo 05c6:9008 fixture
+EOF
+    cat > "$d/stub/edl" <<'PY'
+#!/usr/bin/env python3
+import os, pathlib, struct, sys
+args = sys.argv[1:]
+mode = args[0]
+if mode == "printgpt":
+    p = pathlib.Path(".active-gpt")
+    if p.exists():
+        d = p.read_bytes()
+    elif os.environ.get("STUB_GPT"):
+        d = pathlib.Path(os.environ["STUB_GPT"]).read_bytes()
+    else:
+        d = next(pathlib.Path(".").glob("*-squashfs-gpt_both0.bin")).read_bytes()
+    print("sectors:0x748000")
+    lba, nent, esz = struct.unpack_from("<QII", d, 584)
+    for i in range(nent):
+        e = d[lba * 512 + i * esz:lba * 512 + (i + 1) * esz]
+        name = e[56:128].decode("utf-16le").rstrip("\0")
+        if name:
+            a, b = struct.unpack_from("<QQ", e, 32)
+            print(f"{name}: Offset {a * 512:#x}, Length {(b - a + 1) * 512:#x}, Flags 0")
+    sys.exit(0)
+if mode == "getstorageinfo":
+    print("prod_name: fixture")
+    print("board: mf800b-lcd")
+    sys.exit(0)
+if mode == "r":
+    pathlib.Path(args[2]).write_bytes(b"\x7fELF" + args[1].encode())
+    sys.exit(0)
+if mode == "rs":
+    pathlib.Path(args[3]).write_bytes(bytes(int(args[2]) * 512))
+    sys.exit(0)
+if mode in ("w", "ws", "reset"):
+    with open("writes", "a") as log:
+        if mode == "reset":
+            print("reset", file=log)
+            sys.exit(0)
+        p = pathlib.Path(args[2])
+        print(mode, args[1], p.name, p.stat().st_size, file=log)
+        if mode == "ws" and args[1] == "0":
+            pathlib.Path(".active-gpt").write_bytes(p.read_bytes())
+    sys.exit(0)
+print("unhandled", args, file=sys.stderr)
+sys.exit(99)
+PY
+    chmod +x "$d/stub/lsusb" "$d/stub/edl"
+}
+
+run_cli_case() {  # $1=dir $2=manifest $3=mode
+    local d="$1" manifest="$2" mode="$3"
+    (
+        cd "$d" || exit 99
+        PATH="$d/stub:$PATH" bash "$FLASH" --mode "$mode" --board mf800b-lcd --yes \
+            --local-manifest "$manifest"
+    ) 2>&1
+}
+
+run_cli_case_update() {  # $1=dir $2=manifest
+    local d="$1" manifest="$2"
+    (
+        cd "$d" || exit 99
+        PATH="$d/stub:$PATH" bash "$FLASH" --mode update --board mf800b-lcd --yes \
+            --keep-config --local-manifest "$manifest"
+    ) 2>&1
+}
+
+t_qa_selected_gpt_migrate() {
+    local d="$TMP/cli-migrate-small" fit="$TMP/cli-migrate-fit" man out rc
+    make_cli_fixture "$d" 10485760
+    man="$TMP/cli-migrate-small.manifest"
+    python3 "$ROOT/scripts/gen-local-manifest.py" --board mf800b-lcd --dir "$d" --out "$man" 2>/dev/null
+    out=$(run_cli_case "$d" "$man" migrate); rc=$?
+    [ "$rc" -ne 0 ] && grep -q '12163072 bytes' <<<"$out" \
+        && grep -q '10485760 bytes' <<<"$out" \
+        && [ ! -e "$d/writes" ] && ok "migrate refuses undersized selected-GPT recovery with zero writes" \
+        || bad "migrate refuses undersized selected-GPT recovery with zero writes" "rc=$rc writes=$(cat "$d/writes" 2>/dev/null) $out"
+    ! grep -q '^reset' "$d/writes" 2>/dev/null \
+        && ok "migrate undersized selected-GPT recovery does not reset" \
+        || bad "migrate undersized selected-GPT recovery does not reset" "$(cat "$d/writes" 2>/dev/null)"
+
+    make_cli_fixture "$fit" 16777216
+    man="$TMP/cli-migrate-fit.manifest"
+    python3 "$ROOT/scripts/gen-local-manifest.py" --board mf800b-lcd --dir "$fit" --out "$man" 2>/dev/null
+    out=$(run_cli_case "$fit" "$man" migrate); rc=$?
+    [ "$rc" -eq 0 ] && grep -qx 'reset' "$fit/writes" 2>/dev/null \
+        && ok "migrate fitting selected-GPT recovery completes" \
+        || bad "migrate fitting selected-GPT recovery completes" "rc=$rc writes=$(cat "$fit/writes" 2>/dev/null) $out"
+}
+
+t_qa_selected_gpt_repartition() {
+    local d="$TMP/cli-repart-small" fit="$TMP/cli-repart-fit" man out rc
+    make_cli_fixture "$d" 10485760
+    man="$TMP/cli-repart-small.manifest"
+    python3 "$ROOT/scripts/gen-local-manifest.py" --board mf800b-lcd --dir "$d" --out "$man" 2>/dev/null
+    out=$(run_cli_case "$d" "$man" repartition); rc=$?
+    [ "$rc" -ne 0 ] && grep -q '12163072 bytes' <<<"$out" \
+        && grep -q '10485760 bytes' <<<"$out" \
+        && [ ! -e "$d/writes" ] && ok "repartition refuses undersized selected-GPT recovery with zero writes" \
+        || bad "repartition refuses undersized selected-GPT recovery with zero writes" "rc=$rc writes=$(cat "$d/writes" 2>/dev/null) $out"
+    ! grep -q '^reset' "$d/writes" 2>/dev/null \
+        && ok "repartition undersized selected-GPT recovery does not reset" \
+        || bad "repartition undersized selected-GPT recovery does not reset" "$(cat "$d/writes" 2>/dev/null)"
+
+    make_cli_fixture "$fit" 16777216
+    man="$TMP/cli-repart-fit.manifest"
+    python3 "$ROOT/scripts/gen-local-manifest.py" --board mf800b-lcd --dir "$fit" --out "$man" 2>/dev/null
+    out=$(run_cli_case "$fit" "$man" repartition); rc=$?
+    [ "$rc" -eq 0 ] && grep -qx 'reset' "$fit/writes" 2>/dev/null \
+        && ok "repartition fitting selected-GPT recovery completes" \
+        || bad "repartition fitting selected-GPT recovery completes" "rc=$rc writes=$(cat "$fit/writes" 2>/dev/null) $out"
+}
+
+t_qa_current_gpt_update_refusal() {
+    local d="$TMP/cli-update-small" man out rc
+    make_cli_fixture "$d" 8192
+    man="$TMP/cli-update-small.manifest"
+    python3 "$ROOT/scripts/gen-local-manifest.py" --board mf800b-lcd --dir "$d" --out "$man" 2>/dev/null
+    out=$(run_cli_case_update "$d" "$man"); rc=$?
+    [ "$rc" -ne 0 ] && grep -q '12163072 bytes' <<<"$out" \
+        && grep -q '8192 bytes' <<<"$out" && [ ! -e "$d/writes" ] \
+        && ok "update refuses undersized live-GPT recovery with zero writes" \
+        || bad "update refuses undersized live-GPT recovery with zero writes" "rc=$rc writes=$(cat "$d/writes" 2>/dev/null) $out"
+}
+
+t_qa_bootloader_board_gate() {
+    local board with_rec d out rc
+    for board in mf800b-lcd mf800b; do
+        for with_rec in 0 1; do
+            d="$TMP/qa-bl-$board-$with_rec"
+            new_recovery_dir "$d" "$board"
+            make_fw_zip "$d"
+            if [ "$with_rec" = 1 ]; then
+                printf 'rescue\n' > "$d/recovery-$board.img"
+            fi
+            out=$(EDL_BOARD_OFF=1 run_flash_mode "$d" bootloader "$TMP/dump-gated" --board "$board"); rc=$?
+            [ "$rc" -ne 0 ] \
+                && ok "bootloader ($board, recovery=$with_rec) refuses without board evidence" \
+                || bad "bootloader ($board, recovery=$with_rec) refuses without board evidence" "rc=$rc $out"
+            [ -z "$(mutating_edl_calls)" ] && ! grep -qx 'reset' "$EDL_CALLS" \
+                && ok "bootloader ($board, recovery=$with_rec) has zero writes and no reset" \
+                || bad "bootloader ($board, recovery=$with_rec) has zero writes and no reset" "$(cat "$EDL_CALLS")"
+            ! grep -q '^milestone:' <<<"$out" \
+                && ok "bootloader ($board, recovery=$with_rec) runs no write stage" \
+                || bad "bootloader ($board, recovery=$with_rec) runs no write stage" "$out"
+
+            out=$(EDL_BOARD="$board" run_flash_mode "$d" bootloader "$TMP/dump-gated" --board "$board"); rc=$?
+            [ "$rc" = 0 ] && grep -qx 'milestone:flash_bootloader_only' <<<"$out" \
+                && ok "bootloader ($board, recovery=$with_rec) proceeds with verified identity" \
+                || bad "bootloader ($board, recovery=$with_rec) proceeds with verified identity" "rc=$rc $out"
+        done
+    done
+}
+
+t_qa_full_write_set() {
+    local d out rc
+    d="$TMP/qa-loose"; new_recovery_dir "$d" mf800b-lcd
+    for part in aboot hyp tz; do : > "$d/$part.mbn"; done
+    out=$(run_extract_firmware "$d"); rc=$?
+    [ "$rc" -ne 0 ] && grep -q 'no firmware ZIP' <<<"$out" \
+        && grep -q 'a --local-manifest can verify a locally built firmware ZIP, not an unpacked .mbn folder' <<<"$out" \
+        && ok "unverified loose .mbn files are refused before any mutation" \
+        || bad "unverified loose .mbn files are refused before any mutation" "rc=$rc $out"
+
+    d="$TMP/qa-empty-rec"; new_recovery_dir "$d" mf800b-lcd
+    : > "$d/recovery-mf800b-lcd.img"
+    out=$(EDL_BOARD=mf800b-lcd run_flash_mode "$d" update "$TMP/dump-gated" --board mf800b-lcd); rc=$?
+    [ "$rc" -ne 0 ] && [ -z "$(mutating_edl_calls)" ] && ! grep -qx 'reset' "$EDL_CALLS" \
+        && ok "a zero-byte optional recovery is refused before any mutation" \
+        || bad "a zero-byte optional recovery is refused before any mutation" "rc=$rc $out $(cat "$EDL_CALLS")"
+
+    d="$TMP/qa-empty-sums"; new_recovery_dir "$d" mf800b-lcd
+    printf 'rescue\n' > "$d/recovery-mf800b-lcd.img"
+    out=$(EDL_BOARD=mf800b-lcd run_flash_mode "$d" migrate "$TMP/dump-gated" --board mf800b-lcd); rc=$?
+    [ "$rc" = 0 ] || bad "fixture for empty published checksum record did not build" "rc=$rc $out"
+    python3 "$ROOT/scripts/gen-local-manifest.py" --board mf800b-lcd --dir "$d" --out "$TMP/qa-manifest" 2>/dev/null
+    : > "$d/sha256sums"
+    out=$(PREFLIGHT_NO_SUMS=1 EDL_BOARD=mf800b-lcd run_flash_mode "$d" migrate "$TMP/dump-gated" \
+        --board mf800b-lcd --local-manifest "$TMP/qa-manifest"); rc=$?
+    [ "$rc" -ne 0 ] && [ -z "$(mutating_edl_calls)" ] && ! grep -qx 'reset' "$EDL_CALLS" \
+        && ok "an empty published checksum record refuses without local fallback" \
+        || bad "an empty published checksum record refuses without local fallback" "rc=$rc $out $(cat "$EDL_CALLS")"
+
+    d="$TMP/qa-fit"; mkdir -p "$d"
+    dd if=/dev/zero of="$d/boot.img" bs=1024 count=200 2>/dev/null
+    dd if=/dev/zero of="$d/root.img" bs=1024 count=200 2>/dev/null
+    : > "$EDL_CALLS"
+    out=$(run_boot_rootfs_fit $'boot: Start 0x1000, Length 0x2000, flags 0x0\nrootfs: Start 0x3000, Length 0x1000000, flags 0x0' \
+        "$d/boot.img" "$d/root.img"); rc=$?
+    [ "$rc" -ne 0 ] && [ -z "$(mutating_edl_calls)" ] \
+        && ok "an image larger than its GPT partition is refused before any write" \
+        || bad "an image larger than its GPT partition is refused before any write" "rc=$rc $out $(cat "$EDL_CALLS")"
+    : > "$EDL_CALLS"
+    out=$(run_boot_rootfs_fit $'boot: Start 0x1000, Length 0x100000, flags 0x0\nrootfs: Start 0x3000, Length 0x1000000, flags 0x0' \
+        "$d/boot.img" "$d/root.img"); rc=$?
+    [ "$rc" = 0 ] && grep -qx 'w boot '"$d"'/boot.img' "$EDL_CALLS" \
+        && grep -qx 'w rootfs '"$d"'/root.img' "$EDL_CALLS" \
+        && ok "the official matching write set proceeds when it fits" \
+        || bad "the official matching write set proceeds when it fits" "rc=$rc $out $(cat "$EDL_CALLS")"
+}
+
+t_qa_update_preflight_and_wipe() {
+    local d out rc
+    d="$TMP/qa-small-recovery"; new_recovery_dir "$d" mf800b-lcd gated
+    dd if=/dev/zero of="$d/recovery-mf800b-lcd.img" bs=1024 count=9 2>/dev/null
+    printf 'sectors:0x748000\nboot: Offset 0x1000, Length 0x100000, Flags 0\nrootfs: Offset 0x2000, Length 0x100000, Flags 0\nrootfs_data: Offset 0x3000, Length 0x100000, Flags 0\nrecovery: Offset 0x4000, Length 0x2000, Flags 0\n' > "$TMP/dump-sizes"
+    out=$(EDL_BOARD=mf800b-lcd run_flash_mode "$d" update "$TMP/dump-sizes" --board mf800b-lcd); rc=$?
+    [ "$rc" -ne 0 ] && grep -q "'recovery' partition is 8192 bytes" <<<"$out" \
+        && [ -z "$(mutating_edl_calls)" ] && ! grep -q '^milestone:' <<<"$out" \
+        && ok "an undersized recovery partition refuses update before any write" \
+        || bad "an undersized recovery partition refuses update before any write" "rc=$rc $out $(cat "$EDL_CALLS")"
+
+    d="$TMP/qa-no-overlay"; new_recovery_dir "$d" mf800b-lcd gated
+    printf 'sectors:0x748000\nboot: Offset 0x1000, Length 0x100000, Flags 0\nrootfs: Offset 0x2000, Length 0x100000, Flags 0\nrecovery: Offset 0x4000, Length 0x100000, Flags 0\n' > "$TMP/dump-no-overlay"
+    out=$(EDL_BOARD=mf800b-lcd run_flash_mode "$d" update "$TMP/dump-no-overlay" --board mf800b-lcd --erase-config); rc=$?
+    [ "$rc" -ne 0 ] && grep -q 'no rootfs_data partition' <<<"$out" \
+        && [ -z "$(mutating_edl_calls)" ] && ! grep -q '^milestone:' <<<"$out" \
+        && ok "erase-config refuses a missing rootfs_data before any write" \
+        || bad "erase-config refuses a missing rootfs_data before any write" "rc=$rc $out $(cat "$EDL_CALLS")"
+
+    out=$( (
+        FLASH_LIB_ONLY=1 . "$FLASH"
+        ROOTFS_DATA_WIPE_SECTORS=4
+        edl() { echo "fixture: GPT reread failed" >&2; return 5; }
+        wipe_rootfs_data
+    ) 2>&1 ); rc=$?
+    [ "$rc" -ne 0 ] && grep -q 'edl printgpt failed while locating rootfs_data' <<<"$out" \
+        && ! grep -q 'skipping overlay wipe' <<<"$out" \
+        && ok "a failed GPT reread fails the wipe instead of skipping it" \
+        || bad "a failed GPT reread fails the wipe instead of skipping it" "rc=$rc $out"
+
+    d="$TMP/qa-lock"; mkdir -p "$d"
+    ( exec 9>"$d/.flash-backup.lock"; flock -n 9 || exit 9; sleep 3 ) &
+    local holder=$!
+    for i in $(seq 1 100); do
+        flock -n "$d/.flash-backup.lock" true 2>/dev/null || break
+        sleep 0.02
+    done
+    out=$( ( cd "$d" && FLASH_LIB_ONLY=1 . "$FLASH" && acquire_backup_lock ) 2>&1 ); rc=$?
+    wait "$holder" 2>/dev/null || true
+    [ "$rc" -ne 0 ] && grep -q 'another flash is already using ./saved/' <<<"$out" \
+        && ok "backup lock refuses a concurrent run" \
+        || bad "backup lock refuses a concurrent run" "rc=$rc $out"
+}
+
+t_qa_transaction_guard() {
+    local d out rc
+    d="$TMP/qa-marker"; new_recovery_dir "$d" mf800b-lcd; make_fw_zip "$d"
+    mkdir -p "$d/saved"
+    printf 'saved-radio\n' > "$d/saved/modemst1.bin"
+    printf 'saved-radio\n' > "$d/saved/sec.bin"
+    printf 'pending\n' > "$d/saved/.migrate-in-progress"
+    out=$(EDL_BOARD=mf800b-lcd run_flash_mode "$d" migrate "$TMP/dump-gated" --board mf800b-lcd); rc=$?
+    [ "$rc" -ne 0 ] && [ -z "$(mutating_edl_calls)" ] && ! grep -q '^milestone:' <<<"$out" \
+        && grep -q 'an earlier migration may be incomplete' <<<"$out" \
+        && ok "a pre-existing migrate marker refuses before any mutation" \
+        || bad "a pre-existing migrate marker refuses before any mutation" "rc=$rc $out"
+    cmp -s "$d/saved/modemst1.bin" <(printf 'saved-radio\n') \
+        && cmp -s "$d/saved/sec.bin" <(printf 'saved-radio\n') \
+        && [ "$(cat "$d/saved/.migrate-in-progress")" = "pending" ] \
+        && ok "the pre-existing backup and marker are preserved byte-for-byte" \
+        || bad "the pre-existing backup and marker are preserved byte-for-byte"
+
+    d="$TMP/qa-fail"; new_recovery_dir "$d" mf800b-lcd; make_fw_zip "$d"
+    mkdir -p "$d/saved"
+    printf 'saved-radio\n' > "$d/saved/modemst1.bin"
+    printf 'saved-radio\n' > "$d/saved/sec.bin"
+    out=$(
+        cd "$d" || exit 99
+        sha256sum ./* > sha256sums 2>/dev/null || true
+        FLASH_LIB_ONLY=1 . "$FLASH"
+        install_flash_stubs
+        flash_gpt() { echo "milestone:flash_gpt"; return 1; }
+        : > "$EDL_CALLS"
+        export EDL_DUMP="$TMP/dump-gated"
+        export EDL_BOARD=mf800b-lcd
+        check_edl
+        do_migrate
+    ) 2>&1
+    rc=$?
+    [ "$rc" -ne 0 ] && grep -qx 'milestone:backup_stock_bootloader' <<<"$out" \
+        && grep -qx 'milestone:flash_gpt' <<<"$out" \
+        && [ -f "$d/saved/.migrate-in-progress" ] \
+        && ok "pending state starts before the first mutation and survives injected failure" \
+        || bad "pending state starts before the first mutation and survives injected failure" "rc=$rc $out"
+    cmp -s "$d/saved/modemst1.bin" <(printf 'saved-radio\n') \
+        && cmp -s "$d/saved/sec.bin" <(printf 'saved-radio\n') \
+        && ok "the saved backup survives injected failure byte-for-byte" \
+        || bad "the saved backup survives injected failure byte-for-byte"
+    out=$(PREFLIGHT_NO_SUMS=1 EDL_BOARD=mf800b-lcd run_flash_mode "$d" migrate "$TMP/dump-gated" --board mf800b-lcd); rc=$?
+    [ "$rc" -ne 0 ] && [ -z "$(mutating_edl_calls)" ] && ! grep -q '^milestone:' <<<"$out" \
+        && ok "a second process in the same directory is refused" \
+        || bad "a second process in the same directory is refused" "rc=$rc $out $(cat "$EDL_CALLS")"
+
+    d="$TMP/qa-excl"; mkdir -p "$d"
+    out=$(
+        (
+            cd "$d" || exit 99
+            FLASH_LIB_ONLY=1 . "$FLASH"
+            begin_migrate_transaction
+            begin_migrate_transaction
+        ) 2>&1
+    )
+    rc=$?
+    [ "$rc" -ne 0 ] && grep -q 'cannot create saved/.migrate-in-progress' <<<"$out" \
+        && ok "exclusive marker creation blocks a concurrent start" \
+        || bad "exclusive marker creation blocks a concurrent start" "rc=$rc $out"
 }
 
 run_suite() {
@@ -1017,6 +1560,8 @@ run_suite() {
     t_radio_same_unit
     t_radio_other_unit
     t_radio_interrupted
+    t_radio_interrupted_same
+    t_radio_interrupted_refresh
     t_radio_refresh
     t_radio_unreadable
     t_radio_sec_mismatch
@@ -1033,6 +1578,18 @@ run_suite() {
     t_empty_recovery
     t_shared_rootfs
     t_recovery_shared_helper
+    t_preflight_no_record
+    t_preflight_bad_checksum
+    t_preflight_manifest
+    t_preflight_no_fallback
+    t_preflight_board_evidence
+    t_qa_selected_gpt_migrate
+    t_qa_selected_gpt_repartition
+    t_qa_current_gpt_update_refusal
+    t_qa_bootloader_board_gate
+    t_qa_full_write_set
+    t_qa_update_preflight_and_wipe
+    t_qa_transaction_guard
     t_tree
     echo
     printf '%d passed, %d failed\n' "$PASS" "$FAIL"
@@ -1082,7 +1639,7 @@ self_check() {
     fi
 
     cp "$FLASH" "$mutant"
-    sed -i 's/^        if \[\[ -e "\$RADIO_RESTORE_MARKER" \]\]; then$/        if false; then/' "$mutant"
+    sed -i 's/^    if \[\[ -e "\$RADIO_RESTORE_MARKER" \]\]; then$/    if false; then/' "$mutant"
     if FLASH="$mutant" bash "$0" >/dev/null 2>&1; then
         echo "  FAIL mutant 'an interrupted restore is overwritten' was not caught"
         failed=$((failed + 1))
@@ -1091,7 +1648,25 @@ self_check() {
     fi
 
     cp "$FLASH" "$mutant"
-    sed -i 's/^        elif backup_belongs_to_this_unit; then$/        elif true; then/' "$mutant"
+    sed -i 's/^    require_board_evidence$/    :/' "$mutant"
+    if FLASH="$mutant" bash "$0" >/dev/null 2>&1; then
+        echo "  FAIL mutant 'ambiguous stock targets are written' was not caught"
+        failed=$((failed + 1))
+    else
+        echo "  ok   mutant 'ambiguous stock targets are written' caught"
+    fi
+
+    cp "$FLASH" "$mutant"
+    sed -i 's/^        verify_against_trusted_record "\$f" \\$/        :/' "$mutant"
+    if FLASH="$mutant" bash "$0" >/dev/null 2>&1; then
+        echo "  FAIL mutant 'unverified inputs are written' was not caught"
+        failed=$((failed + 1))
+    else
+        echo "  ok   mutant 'unverified inputs are written' caught"
+    fi
+
+    cp "$FLASH" "$mutant"
+    sed -i 's/^        if backup_belongs_to_this_unit; then$/        if true; then/' "$mutant"
     if FLASH="$mutant" bash "$0" >/dev/null 2>&1; then
         echo "  FAIL mutant 'another unit backup is reused' was not caught"
         failed=$((failed + 1))
@@ -1151,15 +1726,6 @@ self_check() {
         failed=$((failed + 1))
     else
         echo "  ok   mutant 'another board recovery is selected' caught"
-    fi
-
-    cp "$FLASH" "$mutant"
-    sed -i 's#^    if gpt_has_partition "\$gpt_path" recovery && \[\[ ! -s "\${recovery_path:-}" \]\]; then$#    if gpt_has_partition "$gpt_path" recovery \&\& [[ -z "${recovery_path:-}" ]]; then#' "$mutant"
-    if FLASH="$mutant" bash "$0" >/dev/null 2>&1; then
-        echo "  FAIL mutant 'an empty required recovery is accepted' was not caught"
-        failed=$((failed + 1))
-    else
-        echo "  ok   mutant 'an empty required recovery is accepted' caught"
     fi
 
     cp "$FLASH" "$mutant"

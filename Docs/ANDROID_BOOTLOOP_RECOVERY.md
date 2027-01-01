@@ -192,6 +192,11 @@ The system image was a raw ext4 dump of exactly `0x32000000` bytes.
 
 ## 6. The bootloader is locked — how do we flash OpenWrt?
 
+> **Host EDL stop for `mf800b` and `mf800b-lcd`:** these boards stop before any
+> host write until `edl getstorageinfo` reports a matching `board:` line. The
+> current EDL loader does not supply one. Read-only `--mode backup` and normal
+> `sysupgrade` on an existing OpenWrt install remain available.
+
 **Use EDL. The lock does not apply.**
 
 The lock is enforced by **ABOOT** (the Android bootloader) when it receives a

@@ -22,7 +22,10 @@ implementation and is not active on UFI003 by default.
 ## Modem configuration (EFS)
 
 The generic ROW MCFG referenced by `volte-setup` must be active and contain
-IMS settings before applying these EFS values.
+IMS settings before applying these EFS values. On a native-IMS board, generic
+or unknown carriers keep the `Gen_3GPP` data profile active but leave IMS
+disabled by default; set `qcom-carrier-autocfg.main.generic_ims=1` to enable
+IMS on the generic profile.
 
 | EFS item | Value |
 | --- | --- |

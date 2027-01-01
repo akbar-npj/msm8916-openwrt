@@ -54,6 +54,7 @@ BOARD_NAME_FILE="${BOARD_NAME_FILE:-/tmp/sysinfo/board_name}"
 VOLTE_SETUP_BIN="${VOLTE_SETUP_BIN:-/usr/sbin/volte-setup}"
 MODEM_ONLINE_BIN="${MODEM_ONLINE_BIN:-/etc/init.d/uf896-modem-online}"
 GENERIC_ROW_MBN="generic/common/row/gen_3gpp/mcfg_sw.mbn"
+RELIANCE_MBN="generic/apac/reliance/commerci/mcfg_sw.mbn"
 
 # Boards without a modem-native IMS stack (explicit ap_ims feature, currently
 # hmuf02v5) may use the AP-side IMS data service.  All other boards, battery or
@@ -685,10 +686,71 @@ provision_native_ims_mode() {
 	return 0
 }
 
+# Native-IMS boards need the generic Gen_3GPP data profile for unknown
+# carriers, but Gen_3GPP with IMS enabled was unstable on MF601.  Keep the
+# data profile active and switch only the IMS EFS item off unless the user
+# explicitly opts in with qcom-carrier-autocfg.main.generic_ims=1.
+provision_native_generic_ims() {
+	local rel="$1" want cur qmi tmp r
+
+	[ "$rel" = "$GENERIC_ROW_MBN" ] || return 0
+	board_has_ap_ims && return 0
+
+	command -v diag_efs >/dev/null 2>&1 || {
+		log "WARNING: diag_efs is missing; cannot set the generic native IMS state."
+		return 0
+	}
+
+	if [ "$(uci -q get qcom-carrier-autocfg.main.generic_ims)" = "1" ]; then
+		want=01
+	else
+		want=00
+	fi
+
+	cur=$(diag_efs get /nv/item_files/ims/IMS_enable 2>/dev/null |
+		tail -n 1 | sed 's/.*== //' | tr -d ' \r')
+	[ "$cur" = "$want" ] && return 0
+
+	tmp=/tmp/qcom-carrier-ims.$$
+	if [ "$want" = "01" ]; then
+		printf '\001' > "$tmp"
+	else
+		printf '\000' > "$tmp"
+	fi
+	diag_efs put "$tmp" /nv/item_files/ims/IMS_enable --force >/dev/null 2>&1
+	rm -f "$tmp"
+	diag_logtool req 4b13300001002f00 0x4b >/dev/null 2>&1
+	sleep 3
+
+	cur=$(diag_efs get /nv/item_files/ims/IMS_enable 2>/dev/null |
+		tail -n 1 | sed 's/.*== //' | tr -d ' \r')
+	if [ "$cur" != "$want" ]; then
+		log "WARNING: could not set IMS_enable=$want for the generic carrier (read back '${cur:-unknown}')."
+		return 1
+	fi
+
+	if [ "$want" = "01" ]; then
+		log "Native generic IMS enabled (generic_ims=1); Gen_3GPP data profile stays active."
+	else
+		log "Native generic IMS disabled (generic_ims=0); Gen_3GPP data profile stays active."
+	fi
+
+	r=$(grep -l 4080000.remoteproc /sys/class/remoteproc/*/name 2>/dev/null | head -n 1)
+	if [ -n "$r" ]; then
+		r=${r%/name}
+		echo stop > "$r/state"
+		sleep 3
+		echo start > "$r/state"
+		qmi=$(ls /dev/wwan*qmi* 2>/dev/null | head -n 1)
+		[ -n "$qmi" ] && wait_modem_back "$qmi"
+	fi
+	return 0
+}
+
 # 0 = the wanted MBN is active, 1 = left alone or failed.
 provision_carrier_mbn() {
 	local rel="$1" qmi file want active id attempts profile active_desc
-	local is_generic_row=0
+	local is_generic_row=0 force_reliance=0
 
 	[ -n "$rel" ] || return 1
 
@@ -703,6 +765,14 @@ provision_carrier_mbn() {
 		log "Carrier MCFG $rel is not in the firmware; leaving the active profile alone."
 		return 1
 	}
+
+	# Carrier rows that select the tested Commercial-Reliance profile rely on
+	# its IMS/data behaviour.  Keep it mandatory even when the modem already
+	# exposes IMS through the stock Gen_3GPP profile, so an existing IMS
+	# service cannot leave the board on that generic profile.
+	case "$rel" in
+		"$RELIANCE_MBN") force_reliance=1 ;;
+	esac
 
 	# The factory ROW_Generic_3GPP fallback carries no IMS.  The official
 	# Gen_3GPP profile does, so when the voice stack is present/enabled we
@@ -719,9 +789,9 @@ provision_carrier_mbn() {
 				fi
 				is_generic_row=1
 			else
-				# Native-IMS boards use the modem's own IMS stack. The factory
-				# ROW fallback carries no IMS, so activate the official Gen_3GPP
-				# profile without writing AP-side hybrid-mode EFS.
+				# Native-IMS boards use the modem's own IMS stack.  The official
+				# Gen_3GPP profile still supplies the generic data path; IMS is
+				# controlled separately by provision_native_generic_ims().
 				log "Carrier MCFG $rel is the generic ROW profile; activating it for the modem's native IMS stack."
 			fi
 			;;
@@ -748,10 +818,11 @@ provision_carrier_mbn() {
 		return 0
 	fi
 
-	# Some profile that carries IMS is already serving, which is all this
-	# function is for.  Do not restart the modem to swap one IMS profile for
-	# another.
-	if ims_stack_present; then
+	# Some profile that carries IMS is already serving.  Other carriers do not
+	# restart the modem to swap one IMS profile for another; the tested
+	# Commercial-Reliance profile is the exception and is applied above its
+	# size/description check instead.
+	if [ "$force_reliance" != 1 ] && ims_stack_present; then
 		log "The modem already runs its IMS stack; leaving the active MCFG profile alone."
 		rm -f "$MCFG_ATTEMPTS"
 		return 0
@@ -824,8 +895,10 @@ provision_carrier_mbn() {
 	fi
 
 	# The PDC size is not always the file size, so an unchanged size after the
-	# restart does not by itself mean the activation failed.
-	if ims_stack_present; then
+	# restart does not by itself mean the activation failed.  This fallback
+	# must not accept an older IMS-capable profile when the tested
+	# Commercial-Reliance profile was explicitly required.
+	if [ "$force_reliance" != 1 ] && ims_stack_present; then
 		rm -f "$MCFG_ATTEMPTS"
 		log "The IMS stack is running after activating $rel; treating the activation as done."
 		return 0
@@ -1662,6 +1735,7 @@ while true; do
 					# is what lets the modem start its IMS stack.
 					provision_carrier_mbn "$CARRIER_MBN"
 					provision_native_ims_mode
+					provision_native_generic_ims "$CARRIER_MBN"
 
 					check_and_flush_radio_cache "$MODEM_PATH" "$CARRIER_APN" "$CARRIER_IPTYPE" "$IMSI" "$OP_CODE" "$CARRIER_NAME" "$is_jio" "$CARRIER_MODE"
 					provision_network "$CARRIER_APN" "$CARRIER_IPTYPE" "$CARRIER_MODE"
