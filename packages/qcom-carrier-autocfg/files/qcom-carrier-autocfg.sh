@@ -428,6 +428,98 @@ pdc_id_for_size() {
 		awk -v want="$2" '$1 == want { print $2; exit }'
 }
 
+# Known stock profiles that are not needed for Airtel/NTC and consume PDC
+# space: the three Chinese factory configs and the old data-only Airtel MBN.
+# The IDs are only a fallback for a full store whose list query fails.
+PDC_STOCK_OBSOLETE_IDS="
+96:90:72:27:41:3B:13:E8:EA:C5:2E:93:31:F2:4F:F3:2B:72:33:EF
+BA:D1:41:DA:65:46:19:33:22:B4:08:AB:CE:C9:1A:F2:8A:32:3C:89
+36:92:73:74:AC:CA:A3:44:0C:8C:15:BC:2C:65:DA:38:A9:52:FE:25
+21:40:2B:72:5A:39:BB:9F:4D:2E:C4:BB:1D:43:88:27:77:EB:B9:D7
+"
+
+pdc_is_uploaded_id() {
+	local id="$1"
+
+	[ -n "$id" ] && mcfg_uploaded_ids | grep -qxF -- "$id"
+}
+
+# Delete one PDC config and report whether the modem accepted it.
+pdc_delete_id() {
+	local qmi="$1" id="$2" desc="${3:-}" out
+
+	out=$(qmi_retry qmicli -p -d "$qmi" --pdc-delete-config="software,$id" 2>&1)
+	case "$out" in
+		*"Successfully deleted config"*)
+			log "Pruned obsolete PDC config${desc:+ '$desc'} ($id)."
+			return 0
+			;;
+	esac
+	return 1
+}
+
+# Free PDC storage on first service start by removing the stock Chinese
+# profiles and the old 11 KB data-only Commercial-Airtel entry.  Uploaded
+# entries recorded in MCFG_UPLOADED are never touched, and the newer 60 KB
+# Airtel hybrid is preserved.
+pdc_prune_obsolete() {
+	local qmi="${1:-$(ls /dev/wwan*qmi* 2>/dev/null | head -n 1)}"
+	local own raw rows id desc st
+
+	[ -n "$qmi" ] || return 1
+	own=$(mcfg_uploaded_ids | tr '\n' ' ')
+	raw=$(qmi_retry qmicli -p -d "$qmi" --pdc-list-configs=software 2>/dev/null)
+
+	if [ -z "$raw" ] || ! printf '%s\n' "$raw" | grep -q '^[[:space:]]*Description:'; then
+		# Store may be too full to list.  Try the known factory IDs directly.
+		for id in $PDC_STOCK_OBSOLETE_IDS; do
+			pdc_is_uploaded_id "$id" && continue
+			pdc_delete_id "$qmi" "$id" "" || true
+		done
+		return 0
+	fi
+
+	rows=$(printf '%s\n' "$raw" | awk -v own="$own" '
+		function is_ours(id,   n, a, i) {
+			if (own == "")
+				return 0
+			n = split(own, a, " ")
+			for (i = 1; i <= n; i++)
+				if (a[i] == id)
+					return 1
+			return 0
+		}
+		/^[[:space:]]*Description:/ {
+			d = $0
+			sub(/^[[:space:]]*Description:[[:space:]]*/, "", d)
+			sub(/[[:space:]]+$/, "", d)
+			dl = tolower(d)
+			s = ""
+			st = ""
+		}
+		/^[[:space:]]*Size:/    { s = $2 }
+		/^[[:space:]]*Status:/  { st = $2 }
+		/^[[:space:]]*ID:/ {
+			id = $2
+			if (is_ours(id))
+				next
+			if ((dl == "commercial-airtel" && s == 11092) ||
+			    dl ~ /-(cu|ct|cmcc)$/)
+				print id "|" d "|" st
+		}')
+
+	[ -n "$rows" ] || return 0
+	printf '%s\n' "$rows" | while IFS='|' read -r id desc st; do
+		if [ "$st" = "Active" ]; then
+			qmi_retry qmicli -p -d "$qmi" --pdc-deactivate-config="software,$id" >/dev/null 2>&1
+			wait_modem_back "$qmi" >/dev/null 2>&1 || true
+		fi
+		pdc_delete_id "$qmi" "$id" "$desc" ||
+			log "WARNING: could not delete obsolete PDC config '$desc' ($id)."
+	done
+	return 0
+}
+
 # "version size" of a config ID ("" if absent).
 pdc_info_for_id() {
 	qmi_retry qmicli -p -d "$1" --pdc-list-configs=software 2>/dev/null | awk -v want="$2" '
@@ -1712,6 +1804,7 @@ log "Started MSM8916 SIM Carrier Auto-Provisioning Engine"
 INITIAL_BOOT_PROVISION=1
 LAST_OPERATOR_CODE=""
 LAST_IMSI=""
+PDC_PRUNED=0
 
 # Main event loop: monitor SIM state
 while true; do
@@ -1719,6 +1812,9 @@ while true; do
 	MODEM_PATH=$(mmcli -L 2>/dev/null | grep -o '/org/freedesktop/ModemManager1/Modem/[0-9]*' | head -n 1)
 
 	if [ -n "$MODEM_PATH" ]; then
+		if [ "$PDC_PRUNED" = "0" ] && pdc_prune_obsolete; then
+			PDC_PRUNED=1
+		fi
 		MODEM_KV=$(mmcli -m "$MODEM_PATH" -K 2>/dev/null)
 		SIM_PATH=$(echo "$MODEM_KV" | awk -F': ' '/modem.generic.sim/ {print $2}')
 		SIM_IDX=$(echo "$SIM_PATH" | grep -o '[0-9]*$' | head -n 1)
