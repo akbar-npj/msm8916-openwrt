@@ -243,11 +243,13 @@ clone_openwrt() {
 
     if [ -d "$OPENWRT_DIR" ] && [ -n "$(ls -A "$OPENWRT_DIR" 2>/dev/null)" ]; then
         # The destination exists but is not a git checkout.  This is the CI
-        # case: actions/cache restores openwrt/dl + openwrt/staging_dir/*, which
-        # pre-creates $OPENWRT_DIR without a .git.  git clone refuses a
-        # non-empty destination, so clone into a temp dir, move the cached
-        # subtrees into it, and swap the result into place (same filesystem,
-        # so the moves are renames).
+        # case: actions/cache restores openwrt/dl, openwrt/staging_dir/* and
+        # openwrt/build_dir/{host,toolchain-*}, which pre-creates $OPENWRT_DIR
+        # without a .git.  git clone refuses a non-empty destination, so clone
+        # into a temp dir, move the cached subtrees into it, and swap the result
+        # into place (same filesystem, so the moves are renames).  Keeping
+        # build_dir lets OpenWrt find its .built/.installed stamps and skip
+        # rebuilding host tools and the cross-toolchain on every run.
         local tmp
         tmp="$(mktemp -d "${OPENWRT_DIR}.tmp.XXXXXX")"
         git clone \
@@ -258,6 +260,9 @@ clone_openwrt() {
         fi
         if [ -e "$OPENWRT_DIR/staging_dir" ]; then
             mv "$OPENWRT_DIR/staging_dir" "$tmp/openwrt/"
+        fi
+        if [ -e "$OPENWRT_DIR/build_dir" ]; then
+            mv "$OPENWRT_DIR/build_dir" "$tmp/openwrt/"
         fi
         rm -rf "$OPENWRT_DIR"
         mv "$tmp/openwrt" "$OPENWRT_DIR"
