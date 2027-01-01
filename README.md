@@ -54,11 +54,20 @@ need to scroll through the release page's asset list. Download the **fresh
 install** set for a first-time flash, or the **OpenWrt upgrade** image for
 `sysupgrade` / LuCI. The fresh install set is board specific: `mf800b`, `jz02`
 and `jz08c-v50` have a recovery partition but no frozen `recovery-<board>.img`
-yet; `mf800b-lcd`'s verified recovery image is attached. Stock migration still
-works for the boards without an image with `flash.sh --allow-missing-recovery`,
-which leaves the recovery partition without a rescue system until a verified
-image is flashed later; without that flag the flasher refuses rather than
-substituting another board's image. See the
+yet; `mf800b-lcd`'s verified recovery image is attached.
+
+> **EDL stop for `mf800b` and `mf800b-lcd`:** host writes require
+> `edl getstorageinfo` to report a matching `board:` line. The current EDL
+> loader does not supply that line, so `flash.sh --mode migrate`, `update`,
+> `bootloader` and `repartition` stop before any write. Read-only
+> `--mode backup` and normal `sysupgrade` on an existing OpenWrt install remain
+> available. The fresh-install links below for these two boards are not usable
+> until that check is available.
+
+For `jz02` and `jz08c-v50`, stock migration still works with
+`flash.sh --allow-missing-recovery`, which leaves the recovery partition
+without a rescue system until a verified image is flashed later; without that
+flag the flasher refuses rather than substituting another board's image. See the
 [MF800B-LCD owner guide](Docs/Boards/MF800B_LCD.md#identify-your-board-and-download-the-right-file)
 and the [r1 → r2 migration guide](Docs/MIGRATION_25.12.7-r1_TO_25.12.7-r2.md).
 On the current release, *System → Firmware Upgrade* or
@@ -83,9 +92,10 @@ On the current release, *System → Firmware Upgrade* or
 | `ufi003` | UFI003 MB V02 | [firmware.zip](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-ufi003-mb-v02-firmware.zip) · [flash.sh](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-ufi003-mb-v02-flash.sh) | [sysupgrade.bin](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-generic-ufi003-mb-v02-squashfs-sysupgrade.bin) |
 | `uz801` | YiMing UZ801 v3 | [firmware.zip](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-yiming-uz801v3-firmware.zip) · [flash.sh](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-yiming-uz801v3-flash.sh) | [sysupgrade.bin](https://github.com/akbar-npj/msm8916-openwrt/releases/latest/download/msm8916-openwrt-msm89xx-msm8916-yiming-uz801v3-squashfs-sysupgrade.bin) |
 
-> **All boards:** `flash.sh --mode migrate` preserves the unit's own stock
-> `sbl1`/`rpm` and restores the radio partitions; see the bootloader policy
-> below and [`Docs/MIGRATION_25.12.7-r1_TO_25.12.7-r2.md`](Docs/MIGRATION_25.12.7-r1_TO_25.12.7-r2.md).
+> **Where host EDL writes are available:** `flash.sh --mode migrate` preserves
+> the unit's own stock `sbl1`/`rpm` and restores the radio partitions; see the
+> bootloader policy below and
+> [`Docs/MIGRATION_25.12.7-r1_TO_25.12.7-r2.md`](Docs/MIGRATION_25.12.7-r1_TO_25.12.7-r2.md).
 
 ---
 

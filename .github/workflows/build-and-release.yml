@@ -460,7 +460,7 @@ jobs:
       - name: Attach the frozen recovery images
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RECOVERY_SOURCE_TAG: v25.12.6-r4
+          RECOVERY_SOURCE_TAG: recovery-freeze-pr295
         run: |
           set -euo pipefail
           BIN=openwrt/bin/targets/msm89xx/msm8916
@@ -472,22 +472,32 @@ jobs:
           # from the unstable production kernel).  flash.sh --mode migrate
           # aborts at the recovery step without a board image because
           # generic-mifid and generic-mf601stc-v02 set GPT_RECOVERY=1.
-          for b in mifib-v12 hmuf02v5 jz0145 mifid mf601stc-v02 mf800b-lcd; do
-            gh release download "$RECOVERY_SOURCE_TAG" -p "recovery-$b.img" \
-              -O "$BIN/recovery-$b.img" --clobber
-          done
-          # Expected hash: the frozen table in msm89xx/recovery/README.md.
+          # Expected sizes and hashes: the frozen table in msm89xx/recovery/README.md.
           # Update that table and this pin in the same commit on any rebuild.
-          if [ ! -s "$BIN/recovery-mf800b-lcd.img" ]; then
-            echo "::error::recovery-mf800b-lcd.img is missing or empty on $RECOVERY_SOURCE_TAG."
-            exit 1
-          fi
-          echo "68972c629ce14f5bd2a70735b5975a8921f3c1ba628ef0577f8f7be2bd796710  $BIN/recovery-mf800b-lcd.img" | sha256sum -c -
-          if [ ! -s "$BIN/recovery-mf601stc-v02.img" ]; then
-            echo "::error::recovery-mf601stc-v02.img is missing or empty on $RECOVERY_SOURCE_TAG."
-            exit 1
-          fi
-          echo "e68e1a919ff20b101c896b619b4fa265e1b0fc95f2e468e72f9ece2ded07cb56  $BIN/recovery-mf601stc-v02.img" | sha256sum -c -
+          declare -A expected=(
+            [mifib-v12]="11864064 cfb6c8b9ff9e74d200e6e7882a81251a164089975cc5e084729501c21fdacc4b"
+            [hmuf02v5]="11986944 bd98365559144920e875bb8d86187137b40907e82c47be7b220e7d979b294d6f"
+            [jz0145]="11905024 2f3292e28924d197f4525b32fb7cd3adabc730442ff0af38787515b3146368f6"
+            [mifid]="12675072 be080ada41c53dfedc8a458904cf17756eb2d1d8013ede93c8cee7320844bd0b"
+            [mf601stc-v02]="12752896 e68e1a919ff20b101c896b619b4fa265e1b0fc95f2e468e72f9ece2ded07cb56"
+            [mf800b-lcd]="12183552 2898268ad2aabe9300ced8e2153de12f17341da64831cd43e650469ce6e102b9"
+          )
+          for b in mifib-v12 hmuf02v5 jz0145 mifid mf601stc-v02 mf800b-lcd; do
+            asset="recovery-$b.img"
+            read -r size sha <<< "${expected[$b]}"
+            gh release download "$RECOVERY_SOURCE_TAG" -p "$asset" \
+              -O "$BIN/$asset" --clobber
+            if [ ! -s "$BIN/$asset" ]; then
+              echo "::error::$asset is missing or empty on $RECOVERY_SOURCE_TAG."
+              exit 1
+            fi
+            actual=$(wc -c < "$BIN/$asset" | tr -d ' ')
+            if [ "$actual" -ne "$size" ]; then
+              echo "::error::$asset is $actual bytes, expected $size on $RECOVERY_SOURCE_TAG."
+              exit 1
+            fi
+            echo "$sha  $BIN/$asset" | sha256sum -c -
+          done
           sha256sum "$BIN"/recovery-*.img
 
       - name: Package Offline Kmod Bundle & Compute Checksums

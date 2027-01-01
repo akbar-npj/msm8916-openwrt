@@ -321,14 +321,24 @@ frozen and re-attached unchanged to every release by the release workflow
 | `hmuf02v5` | `hmuf02v5.img` | 11 986 944 | `bd98365559144920e875bb8d86187137b40907e82c47be7b220e7d979b294d6f` | the device's own p13 (25.12.6-r2 kernel) | 2026-11-01 — `fastboot boot` + p17 boot; SSH, web UI, `reboot-edl`, **WiFi AP `OpenWrt-Recovery` on wlan0 (hostapd, ch 6)**; 2026-12-30 Reset-to-defaults web UI added (otherwise unchanged) |
 | `jz0145` | `jz0145.img` | 11 905 024 | `2f3292e28924d197f4525b32fb7cd3adabc730442ff0af38787515b3146368f6` | its own production `boot.img` (2026-11-09 build) | 2026-11-09 — attached by the board contributor in #79; **not re-verified by the maintainer** (see below); 2026-12-30 Reset-to-defaults web UI added (otherwise unchanged) |
 | `mifid` | `mifid.img` | 12 675 072 | `be080ada41c53dfedc8a458904cf17756eb2d1d8013ede93c8cee7320844bd0b` | its own production `boot.img` (2026-11-28 build) | built on the bench unit; frozen on `v25.12.6-r4` (added 2026-12-12); 2026-12-30 Reset-to-defaults web UI added (otherwise unchanged) |
-| `mf800b-lcd` | `mf800b-lcd.img` | 12 163 072 | `68972c629ce14f5bd2a70735b5975a8921f3c1ba628ef0577f8f7be2bd796710` | its own production `boot.img` (2026-12-15 build) | 2026-12-15 — p17 boot; SSH `root@192.168.10.1`, web UI served, reboot back to production; frozen on `v25.12.6-r4` (uploaded 2026-12-29); 2026-12-30 Reset-to-defaults web UI added (otherwise unchanged) |
+| `mf800b-lcd` | `mf800b-lcd.img` | 12 183 552 | `2898268ad2aabe9300ced8e2153de12f17341da64831cd43e650469ce6e102b9` | its own production `boot.img` (2026-12-15 build) | 2026-12-31 — one-shot RAM boot via `fastboot boot`; SSH over USB reported `mf800b-lcd,generic`; web UI served and hid the raw partition card; returned to normal OpenWrt with boot/rootfs/recovery hashes unchanged. Installed p17 boot and real recovery sysupgrade for this image are not tested |
 | `mf601stc-v02` | `mf601stc-v02.img` | 12 752 896 | `e68e1a919ff20b101c896b619b4fa265e1b0fc95f2e468e72f9ece2ded07cb56` | its own production `boot.img` (25.12.7-r1 build, 2026-12-26) | 2026-12-27 — p17 boot/cold reset; **2026-12-30 — Reset-to-defaults web UI added and hardware-tested on MF601STC_V02 via USB: p17 boot, web UI served, POST `/cgi-bin/reset` erased `rootfs_data` and rebooted to clean r2 firmware with firmware unchanged and the test marker/settings gone**; frozen on `v25.12.6-r4` (updated 2026-12-30) |
 
 All six frozen images now carry the **Reset to defaults** web UI (added by
 replacing `/www/index.html` and adding `/www/cgi-bin/reset`; the board-specific
 kernel, DTB, modules and WiFi blobs are unchanged). The reset path was
 hardware-verified on MF601STC_V02 over USB; the other images need only their
-normal board smoke test when next on the bench.
+normal board smoke test when next on the bench. This PR changes only
+`recovery-mf800b-lcd.img` with the PR #295 recovery CGI and page fixes (board
+metadata matching, full-upload CRC, corrected post-upload RAM accounting, and
+the LCD raw-partition refusal and hidden raw card). The other five images stay
+byte-identical to `v25.12.6-r4`. The LCD image passed a one-shot RAM boot;
+installed p17 boot and a real recovery sysupgrade remain untested.
+
+The maintainer published the six assets on the
+[`recovery-freeze-pr295` prerelease](https://github.com/akbar-npj/msm8916-openwrt/releases/tag/recovery-freeze-pr295).
+The release workflow stops if any asset is missing, empty or does not match its
+size and sha256 pin.
 
 `mf800b`, `jz02` and `jz08c-v50` set `GPT_RECOVERY=1` but have **no frozen
 image yet**. `flash.sh --mode migrate` and `--mode repartition` refuse them by
@@ -386,11 +396,12 @@ mixed pair**.  Two ways to satisfy it:
   shadow the installed one.
 
 `*.img` is git-ignored (24 MB of build output), so the hashes above are the
-record. The images themselves live as assets of the `v25.12.6-r4` release and
-the workflow copies them onto every new release (`RECOVERY_SOURCE_TAG`), so a
-normal release needs no manual upload.  Replacing one means uploading it to
-that tag with `--clobber` and updating this table.  The workflow verifies the
-pinned `mf800b-lcd` sha256 before any checksum or asset upload.
+record. The six assets live on the `recovery-freeze-pr295` prerelease at
+https://github.com/akbar-npj/msm8916-openwrt/releases/tag/recovery-freeze-pr295,
+and the workflow copies them onto every new release (`RECOVERY_SOURCE_TAG`), so
+a normal release needs no manual upload. Replacing one means uploading it to
+that tag with `--clobber` and updating this table. The workflow verifies the
+size and sha256 of every frozen image before any checksum or asset upload.
 
 Rebuild **only** on purpose, never "because there is a new release":
 
@@ -524,9 +535,15 @@ busybox httpd pipes the POST body to the CGI's stdin and sets
 
 Safety rules in `flash`:
 
-* the body is buffered in `/tmp` (tmpfs) and the size is checked against
-  `Content-Length` before anything is written - a short upload never touches
-  the flash;
+* the body is buffered in a per-request staging directory under `/tmp` and the
+  size is checked against `Content-Length` before anything is written - a
+  short upload never touches the flash;
+* `mode=sysupgrade` parses the fwtool trailer, requires `supported_devices` to
+  name the runtime board exactly, and checks the trailer CRC over the whole
+  upload before extraction; the CRC detects corruption across the upload and
+  publisher authentication is separate;
+* the archive's `CONTROL` board and `sysupgrade-<board>/` directory must agree
+  with the metadata and the runtime board identity;
 * the image must fit the target partition (size from
   `/sys/class/block/*/size`);
 * `mode=sysupgrade` requires `sysupgrade-<board>/{kernel,root}` in the tar and
@@ -537,6 +554,7 @@ Safety rules in `flash`:
   bare kernel: writing it replaces the old boot filesystem and restores DTB
   detection for the uploaded image. Writing an r1 `ANDROID!` boot image there
   would not create the ext2 layout lk2nd needs;
+* raw single-partition writes are disabled on `mf800b-lcd`;
 * partitions are resolved by `PARTNAME=` in `/sys/class/block/*/uevent`, so
   the code needs no udev and no hard-coded partition numbers.
 

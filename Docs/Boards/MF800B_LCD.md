@@ -29,6 +29,13 @@ cat /tmp/sysinfo/board_name
 It must read `mf800b-lcd,generic`. On stock firmware, use the board
 and panel identifiers in the hardware notes below instead.
 
+**Host EDL writes stop for `mf800b` and `mf800b-lcd`.** `flash.sh` requires
+`edl getstorageinfo` to report a matching `board:` line before any write. The
+current EDL loader does not supply that line, so `--mode migrate`, `update`,
+`bootloader` and `repartition` stop before any write. Read-only `--mode backup`
+and normal `sysupgrade` on an existing OpenWrt install remain available. Do not
+start a stock migration until this check can pass.
+
 Two different downloads exist, and they are not interchangeable:
 
 - OpenWrt upgrade: the `*-squashfs-sysupgrade.bin` file, for a
@@ -42,16 +49,35 @@ Two different downloads exist, and they are not interchangeable:
   `--allow-missing-recovery` is passed to `--mode migrate`/`--mode
   repartition`.
 
-`recovery-mf800b-lcd.img` is the boot-tested frozen image (`a5ca870c…`)
-attached to the release. If you run `flash.sh` from an incomplete local
-directory without it, the flasher refuses by default; passing
-`--allow-missing-recovery` lets migration complete while leaving the recovery
-partition without a working rescue system, and the verified image can be
-flashed later with `--mode bootloader`. Do not substitute a sibling file
+`recovery-mf800b-lcd.img` is the frozen image (`2898268a…`) that passed a
+one-shot RAM boot via `fastboot boot`; installed p17 boot and recovery
+sysupgrade are untested. The six recovery assets live on the upstream
+[`recovery-freeze-pr295` prerelease](https://github.com/akbar-npj/msm8916-openwrt/releases/tag/recovery-freeze-pr295).
+The flasher refuses a missing
+`recovery-mf800b-lcd.img` by default; passing `--allow-missing-recovery` to
+`--mode migrate` or `--mode repartition` permits the missing image, leaves the
+recovery partition without a working rescue system, and the verified image can
+be flashed later with `--mode bootloader`. Do not substitute a sibling file
 (`recovery-mf800b.img` is a different board). The OTA manifest lists
-`mf800b-lcd,generic`; that only confirms the sysupgrade target. Verify
-downloads against the published SHA-256 checksums, and keep backups of the
-original device's stock and radio data private.
+`mf800b-lcd,generic`; that only confirms the sysupgrade target.
+
+Verify release files against the release `sha256sums` file. `flash.sh` requires
+that record and refuses a missing or empty one. For a locally built
+image set, generate an explicit manifest with:
+
+```sh
+python3 scripts/gen-local-manifest.py --board mf800b-lcd \
+    --dir <build-dir> --out local-manifest.txt
+```
+
+then pass `--local-manifest local-manifest.txt`. A manifest verifies a locally
+built firmware ZIP and the selected images. A loose `.mbn` folder is still
+refused. Keep backups of the original device's stock and radio data private.
+
+If a migration or radio restore stops partway, stop and preserve `./saved/` and
+its `.migrate-in-progress` or `.restore-in-progress` marker. Do not delete the
+marker, do not run `--refresh-backup`, and inspect the device and backup before
+any manual recovery.
 
 ### Choose the right upgrade or reset
 
