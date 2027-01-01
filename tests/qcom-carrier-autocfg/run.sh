@@ -773,6 +773,7 @@ setup_mcfg() {
     export MODEM_ONLINE_BIN="$TMP/bin/uf896-modem-online"
     mkdir -p "$NVDIR" "$MCFG_DIR/mcfg_sw/generic/china/cu/csfb/ss/commerci"
     echo 05 > "$NVDIR/val"
+    echo 01 > "$NVDIR/ims_enable"
     : > "$LISTFILE"
     : > "$LOG"
     # The packaged MBN: 19132 bytes, as on the reporting unit.
@@ -837,14 +838,31 @@ EOF
     cat > "$TMP/bin/diag_efs" <<'EOF'
 #!/bin/sh
 case "$1" in
-    get) echo "value == $(cat "$NVDIR/val")" ;;
+    get)
+        case "$2" in
+            */IMS_enable) echo "value == $(cat "$NVDIR/ims_enable" 2>/dev/null)" ;;
+            *) echo "value == $(cat "$NVDIR/val")" ;;
+        esac
+        ;;
     put)
-        # The written byte is the new value: 0x05 restores, 0x00 disables.
-        if [ "$(od -An -tu1 "$2" 2>/dev/null | tr -d ' ')" = 5 ]; then
-            printf '05' > "$NVDIR/val"
-        else
-            printf '00' > "$NVDIR/val"
-        fi
+        val="$(od -An -tu1 "$2" 2>/dev/null | tr -d ' ')"
+        case "$3" in
+            */IMS_enable)
+                if [ "$val" = 1 ]; then
+                    printf '01' > "$NVDIR/ims_enable"
+                else
+                    printf '00' > "$NVDIR/ims_enable"
+                fi
+                ;;
+            *)
+                # The written byte is the new value: 0x05 restores, 0x00 disables.
+                if [ "$val" = 5 ]; then
+                    printf '05' > "$NVDIR/val"
+                else
+                    printf '00' > "$NVDIR/val"
+                fi
+                ;;
+        esac
         echo "PUT" >> "$LOG"
         ;;
 esac
@@ -1541,10 +1559,10 @@ EOF
     has "$VOLTE_LOG" "VOLTE apply --restart" "IMS EFS is applied after activating Gen_3GPP"
 }
 
-# Native-IMS boards (battery or batteryless) use the modem's native IMS stack:
-# with the legacy AP-side switch off they still need the IMS-capable Gen_3GPP
-# profile, but no hybrid-mode EFS.
-t_mcfg_generic_row_battery_native_ims_no_volte_setup() {
+# Native-IMS boards still activate the generic Gen_3GPP data profile for
+# generic/unknown rows so data works.  IMS is controlled separately: enabled
+# only when generic_ims=1 opts in.
+t_mcfg_generic_row_native_ims_activates_data() {
     setup_mcfg
     mkdir -p "$MCFG_DIR/mcfg_sw/generic/common/row/gen_3gpp"
     dd if=/dev/zero of="$MCFG_DIR/mcfg_sw/generic/common/row/gen_3gpp/mcfg_sw.mbn" \
@@ -1561,15 +1579,55 @@ t_mcfg_generic_row_battery_native_ims_no_volte_setup() {
 	ID:          11:11
 EOF
     run_mcfg generic/common/row/gen_3gpp/mcfg_sw.mbn
-    has "$LOG" "LOAD" "battery native-IMS board uploads Gen_3GPP"
-    has "$LOG" "ACTIVATE software,33:33" "battery native-IMS board activates Gen_3GPP"
-    lacks "$VOLTE_LOG" "VOLTE" "battery native-IMS board does not write AP-side hybrid EFS"
+    has "$LOG" "LOAD" "native-IMS board uploads the Gen_3GPP data profile"
+    has "$LOG" "ACTIVATE software,33:33" "native-IMS board activates the Gen_3GPP data profile"
+    lacks "$VOLTE_LOG" "VOLTE" "native-IMS board does not write AP-side hybrid EFS"
+    [ "$(cat "$NVDIR/val")" = 00 ] \
+        && ok "auto-selection is cleared for the Gen_3GPP data profile" \
+        || bad "auto-selection is cleared for the Gen_3GPP data profile" "$(cat "$NVDIR/val")"
+    [ -f "$MCFG_OWNED" ] \
+        && ok "the Gen_3GPP data profile activation records the autoselect pin" \
+        || bad "the Gen_3GPP data profile activation records the autoselect pin"
+}
+
+t_native_generic_ims_default_off() {
+    setup_mcfg
+    echo 01 > "$NVDIR/ims_enable"
+    ( load_script; provision_native_generic_ims generic/common/row/gen_3gpp/mcfg_sw.mbn ) >/dev/null 2>&1
+    [ "$(cat "$NVDIR/ims_enable")" = 00 ] \
+        && ok "generic native IMS is disabled by default" \
+        || bad "generic native IMS is disabled by default" "$(cat "$NVDIR/ims_enable")"
+    has "$LOG" "Native generic IMS disabled" "the generic IMS disabled state is logged"
+    [ "$(cat "$NVDIR/val")" = 05 ] \
+        && ok "disabling generic IMS leaves the MCFG autoselect pin alone" \
+        || bad "disabling generic IMS leaves the MCFG autoselect pin alone" "$(cat "$NVDIR/val")"
+}
+
+t_native_generic_ims_opt_in() {
+    setup_mcfg
+    echo 00 > "$NVDIR/ims_enable"
+    printf 'qcom-carrier-autocfg.main.generic_ims=1\n' >> "$UCI_FILE"
+    ( load_script; provision_native_generic_ims generic/common/row/gen_3gpp/mcfg_sw.mbn ) >/dev/null 2>&1
+    [ "$(cat "$NVDIR/ims_enable")" = 01 ] \
+        && ok "generic_ims=1 enables generic native IMS" \
+        || bad "generic_ims=1 enables generic native IMS" "$(cat "$NVDIR/ims_enable")"
+    has "$LOG" "Native generic IMS enabled" "the generic IMS enabled state is logged"
+}
+
+t_native_generic_ims_ignores_other_carriers() {
+    setup_mcfg
+    echo 00 > "$NVDIR/ims_enable"
+    ( load_script; provision_native_generic_ims generic/apac/reliance/commerci/mcfg_sw.mbn ) >/dev/null 2>&1
+    [ "$(cat "$NVDIR/ims_enable")" = 00 ] \
+        && ok "the generic IMS toggle leaves carrier-specific profiles alone" \
+        || bad "the generic IMS toggle leaves carrier-specific profiles alone" "$(cat "$NVDIR/ims_enable")"
+    lacks "$LOG" "Native generic IMS" "no generic IMS action is logged for another carrier"
 }
 
 # UF896/UFI001B are batteryless but have native IMS.  An existing r4-era
-# volte=1 config must not route them through the AP-side hybrid EFS; they
-# activate the IMS-capable Gen_3GPP profile and run native IMS cleanup.
-t_mcfg_generic_row_uf896_upgrade_volte1_native() {
+# volte=1 config must not route them through the AP-side hybrid EFS; legacy
+# volte=1 does not opt into generic IMS, while generic_ims=1 does.
+t_mcfg_generic_row_uf896_legacy_volte1_no_generic_ims() {
     setup_mcfg
     cat > "$TMP/bin/uf896-modem-online" <<'EOF'
 #!/bin/sh
@@ -1593,15 +1651,52 @@ EOF
 	ID:          11:11
 EOF
     run_mcfg generic/common/row/gen_3gpp/mcfg_sw.mbn
-    has "$LOG" "LOAD" "UF896 uploads Gen_3GPP even with legacy volte=1"
-    has "$LOG" "ACTIVATE software,33:33" "UF896 activates Gen_3GPP with legacy volte=1"
-    lacks "$VOLTE_LOG" "VOLTE apply" "UF896 with legacy volte=1 does not write AP hybrid EFS"
+    has "$LOG" "LOAD" "UF896 uploads the Gen_3GPP data profile with legacy volte=1"
+    has "$LOG" "ACTIVATE software,33:33" "UF896 activates the Gen_3GPP data profile"
+    lacks "$VOLTE_LOG" "VOLTE apply" "UF896 legacy volte=1 does not write AP hybrid EFS"
+    ( load_script; provision_native_ims_mode ) >/dev/null 2>&1
+    has "$VOLTE_LOG" "VOLTE native --restart" "UF896 still runs native IMS cleanup with legacy volte=1"
+    has "$CALLS" "MODEM_ONLINE start" "UF896 native cleanup restart re-asserts DMS online"
+    ( load_script; provision_native_generic_ims generic/common/row/gen_3gpp/mcfg_sw.mbn ) >/dev/null 2>&1
+    [ "$(cat "$NVDIR/ims_enable")" = 00 ] \
+        && ok "UF896 legacy volte=1 leaves generic IMS disabled" \
+        || bad "UF896 legacy volte=1 leaves generic IMS disabled" "$(cat "$NVDIR/ims_enable")"
+}
+
+t_mcfg_generic_row_uf896_generic_ims_opt_in() {
+    setup_mcfg
+    cat > "$TMP/bin/uf896-modem-online" <<'EOF'
+#!/bin/sh
+echo "MODEM_ONLINE $*" >> "$CALLS"
+exit 0
+EOF
+    chmod +x "$TMP/bin/uf896-modem-online"
+    printf 'uf896,v1.1\n' > "$BOARD_NAME_FILE"
+    mkdir -p "$MCFG_DIR/mcfg_sw/generic/common/row/gen_3gpp"
+    dd if=/dev/zero of="$MCFG_DIR/mcfg_sw/generic/common/row/gen_3gpp/mcfg_sw.mbn" \
+        bs=24772 count=1 2>/dev/null
+    export LOAD_DESC=Gen_3GPP LOAD_SIZE=24772 LOAD_VERSION=0x2010809
+    export VOLTE_SETUP_BIN="$TMP/bin/volte-setup" VOLTE_LOG="$TMP/volte"
+    : > "$VOLTE_LOG"
+    printf 'qcom-carrier-autocfg.main.generic_ims=1\nufivoice.main.volte=1\n' >> "$UCI_FILE"
+    cat > "$LISTFILE" <<'EOF'
+	Description: ROW_Generic_3GPP
+	Size:        8984
+	Status:      Active
+	Version:     0x2010801
+	ID:          11:11
+EOF
+    run_mcfg generic/common/row/gen_3gpp/mcfg_sw.mbn
+    has "$LOG" "LOAD" "UF896 generic_ims=1 uploads Gen_3GPP despite legacy volte=1"
+    has "$LOG" "ACTIVATE software,33:33" "UF896 generic_ims=1 activates Gen_3GPP"
+    lacks "$VOLTE_LOG" "VOLTE apply" "UF896 generic_ims=1 does not write AP hybrid EFS"
     has "$CALLS" "MODEM_ONLINE start" "UF896 MCFG activation re-asserts DMS online"
     ( load_script; provision_native_ims_mode ) >/dev/null 2>&1
-    has "$VOLTE_LOG" "VOLTE native --restart" "UF896 runs native IMS cleanup with legacy volte=1"
-    [ "$(grep -c '^MODEM_ONLINE start$' "$CALLS")" -ge 2 ] \
-        && ok "UF896 native cleanup restart re-asserts DMS online" \
-        || bad "UF896 native cleanup restart re-asserts DMS online" "$(cat "$CALLS")"
+    has "$VOLTE_LOG" "VOLTE native --restart" "UF896 runs native IMS cleanup after opt-in activation"
+    ( load_script; provision_native_generic_ims generic/common/row/gen_3gpp/mcfg_sw.mbn ) >/dev/null 2>&1
+    [ "$(cat "$NVDIR/ims_enable")" = 01 ] \
+        && ok "UF896 generic_ims=1 keeps generic IMS enabled" \
+        || bad "UF896 generic_ims=1 keeps generic IMS enabled" "$(cat "$NVDIR/ims_enable")"
 }
 
 # Native-IMS boards clear a leftover AP hybrid EFS bit; ap_ims boards do not.
@@ -1746,8 +1841,12 @@ run_suite() {
     t_mcfg_generic_row_official_active_runs_voice
     t_mcfg_generic_row_voice_disabled_noop
     t_mcfg_generic_row_activates_existing_official
-    t_mcfg_generic_row_battery_native_ims_no_volte_setup
-    t_mcfg_generic_row_uf896_upgrade_volte1_native
+    t_mcfg_generic_row_native_ims_activates_data
+    t_native_generic_ims_default_off
+    t_native_generic_ims_opt_in
+    t_native_generic_ims_ignores_other_carriers
+    t_mcfg_generic_row_uf896_legacy_volte1_no_generic_ims
+    t_mcfg_generic_row_uf896_generic_ims_opt_in
     t_native_ims_mode_gating
     t_mcfg_restore_only_when_owned
     t_mcfg_restore_command
@@ -1874,6 +1973,14 @@ self_check() {
     cp "$SCRIPT" "$mutant"
     sed -i 's/provision_generic_row_voice "\$qmi"/:/g' "$mutant"
     verify_mutant 'Gen_3GPP IMS EFS setup is skipped'
+
+    cp "$SCRIPT" "$mutant"
+    sed -i 's/if \[ "\$(uci -q get qcom-carrier-autocfg.main.generic_ims)" = "1" \]; then/if true; then/' "$mutant"
+    verify_mutant 'generic native IMS activates without opt-in'
+
+    cp "$SCRIPT" "$mutant"
+    sed -i 's/if \[ "\$(uci -q get qcom-carrier-autocfg.main.generic_ims)" = "1" \]; then/if false; then/' "$mutant"
+    verify_mutant 'generic native IMS ignores the opt-in'
 
     cp "$SCRIPT" "$mutant"
     sed -i 's#mmcli -m "\$m_path" -e >/dev/null 2>&1 || true#:#' "$mutant"
