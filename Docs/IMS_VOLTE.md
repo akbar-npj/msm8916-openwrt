@@ -101,10 +101,13 @@ refuses to run on a board without `ap_ims`. Keep network-specific profile data
 device-local and out of shared configuration or documentation.
 
 Carrier rows that select the tested
-`generic/apac/reliance/commerci/mcfg_sw.mbn` (`Commercial-Reliance`) profile
-treat it as mandatory: `qcom-carrier-autocfg` activates that profile even when
-the modem already publishes IMS service through `Gen_3GPP`. Other IMS-capable
-carrier profiles are still left alone to avoid an unnecessary modem restart.
+`generic/apac/reliance/commerci/mcfg_sw.mbn` (`Commercial-Reliance`) or the
+packaged Airtel hybrid `generic/apac/airtel/commerci/mcfg_sw.mbn` treat the
+profile as mandatory: `qcom-carrier-autocfg` activates it even when the modem
+already publishes IMS service through `Gen_3GPP`. For Airtel, the packaged
+hybrid must match its exact size, so the stock data-only `Commercial-Airtel`
+factory entry at a different size is not accepted. Other IMS-capable carrier
+profiles are still left alone to avoid an unnecessary modem restart.
 
 ### 2.2 EFS items
 

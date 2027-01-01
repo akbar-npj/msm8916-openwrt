@@ -318,9 +318,8 @@ t_reliance_rows_map_to_reliance() {
     setup
     local pair op name got
     for pair in \
-        "40445|Carrier A" \
-        "405861|Carrier B" \
-        "42902|Carrier C"; do
+        "405861|Carrier A" \
+        "42902|Carrier B"; do
         op=${pair%%|*}
         name=${pair#*|}
         got=$(
@@ -336,6 +335,34 @@ t_reliance_rows_map_to_reliance() {
             ok "$op maps to Commercial-Reliance"
         else
             bad "$op maps to Commercial-Reliance" "$got"
+        fi
+    done
+}
+
+# Airtel rows and the operator-name fallback must select the packaged hybrid.
+t_airtel_rows_map_to_airtel_hybrid() {
+    setup
+    local pair op name got
+    for pair in \
+        "40410|Carrier A" \
+        "40445|Carrier B" \
+        "405054|Carrier C" \
+        "99999|Airtel"; do
+        op=${pair%%|*}
+        name=${pair#*|}
+        got=$(
+            (
+                load_script
+                CUSTOM_APN_DB="$TMP/none"
+                SYSTEM_APN_DB="$ROOT/packages/qcom-carrier-autocfg/files/apns.tsv"
+                lookup_carrier_profile "$op" "$name" ""
+                printf '%s\n' "$CARRIER_MBN"
+            ) 2>/dev/null | tail -n1
+        )
+        if [ "$got" = "generic/apac/airtel/commerci/mcfg_sw.mbn" ]; then
+            ok "$op/$name maps to Airtel hybrid"
+        else
+            bad "$op/$name maps to Airtel hybrid" "$got"
         fi
     done
 }
@@ -768,7 +795,8 @@ EOF
 setup_mcfg() {
     setup
     export LISTFILE="$TMP/pdc" NVDIR="$TMP/nv"
-    export MCFG_DIR="$TMP/mcfg" MCFG_ATTEMPTS="$TMP/attempts" MCFG_OWNED="$TMP/owned"
+    export MCFG_DIR="$TMP/mcfg" PKG_MCFG_DIR="$TMP/pkgmcfg"
+    export MCFG_ATTEMPTS="$TMP/attempts" MCFG_OWNED="$TMP/owned"
     export MCFG_UPLOADED="$TMP/uploaded"
     export MODEM_ONLINE_BIN="$TMP/bin/uf896-modem-online"
     mkdir -p "$NVDIR" "$MCFG_DIR/mcfg_sw/generic/china/cu/csfb/ss/commerci"
@@ -1383,6 +1411,26 @@ EOF
     unset IMS
 }
 
+# The packaged Airtel hybrid must override the stock data-only Airtel MBN.
+t_mcfg_packaged_profile_preferred() {
+    setup_mcfg
+    mkdir -p "$PKG_MCFG_DIR/generic/apac/airtel/commerci" \
+        "$MCFG_DIR/mcfg_sw/generic/apac/airtel/commerci"
+    dd if=/dev/zero of="$PKG_MCFG_DIR/generic/apac/airtel/commerci/mcfg_sw.mbn" \
+        bs=60692 count=1 2>/dev/null
+    dd if=/dev/zero of="$MCFG_DIR/mcfg_sw/generic/apac/airtel/commerci/mcfg_sw.mbn" \
+        bs=11092 count=1 2>/dev/null
+    got=$(
+        (
+            load_script
+            mbn_file generic/apac/airtel/commerci/mcfg_sw.mbn
+        ) 2>/dev/null | tail -n1
+    )
+    [ "$got" = "$PKG_MCFG_DIR/generic/apac/airtel/commerci/mcfg_sw.mbn" ] \
+        && ok "the packaged Airtel hybrid wins over the stock data-only file" \
+        || bad "the packaged Airtel hybrid wins over the stock data-only file" "$got"
+}
+
 # Commercial-Reliance is mandatory for rows selecting it: a stock Gen_3GPP
 # profile that already exposes IMS must not make the script skip it.
 t_mcfg_reliance_overrides_gen3gpp_with_ims() {
@@ -1417,6 +1465,66 @@ EOF
         && ok "the forced Reliance upload is recorded" \
         || bad "the forced Reliance upload is recorded" "$(cat "$MCFG_UPLOADED" 2>/dev/null)"
     unset IMS LOAD_DESC LOAD_SIZE LOAD_VERSION
+}
+
+# Airtel is mandatory too: a stock old data-only Airtel entry of another size
+# must not satisfy the hybrid requirement, even with IMS already running.
+t_mcfg_airtel_overrides_with_ims_and_uploads() {
+    setup_mcfg
+    mkdir -p "$PKG_MCFG_DIR/generic/apac/airtel/commerci"
+    dd if=/dev/zero of="$PKG_MCFG_DIR/generic/apac/airtel/commerci/mcfg_sw.mbn" \
+        bs=60692 count=1 2>/dev/null
+    export LOAD_DESC=Commercial-Airtel LOAD_SIZE=60692 LOAD_VERSION=0x2011D22
+    export IMS=1
+    cat > "$LISTFILE" <<'EOF'
+	Description: ROW_Generic_3GPP
+	Size:        8984
+	Status:      Inactive
+	Version:     0x2010801
+	ID:          11:11
+	Description: Commercial-Airtel
+	Size:        11092
+	Status:      Active
+	Version:     0x2011A39
+	ID:          22:22
+EOF
+    run_mcfg generic/apac/airtel/commerci/mcfg_sw.mbn
+    has "$LOG" "LOAD" "the Airtel hybrid is uploaded over the old factory entry"
+    has "$LOG" "ACTIVATE software,33:33" "the uploaded Airtel hybrid is activated"
+    lacks "$LOG" "ACTIVATE software,22:22" "the old data-only Airtel entry is not activated"
+    lacks "$LOG" "already serves this carrier" "the old Airtel description is not accepted"
+    [ "$(cat "$NVDIR/val")" = 00 ] \
+        && ok "auto-selection is cleared for the Airtel hybrid activation" \
+        || bad "auto-selection is cleared for the Airtel hybrid activation" "$(cat "$NVDIR/val")"
+    [ -f "$MCFG_UPLOADED" ] && grep -q '^33:33 ' "$MCFG_UPLOADED" \
+        && ok "the uploaded Airtel hybrid is recorded" \
+        || bad "the uploaded Airtel hybrid is recorded" "$(cat "$MCFG_UPLOADED" 2>/dev/null)"
+    unset IMS LOAD_DESC LOAD_SIZE LOAD_VERSION
+}
+
+# An existing hybrid Airtel entry at the exact packaged size is reused instead
+# of uploading another copy, and the old factory entry remains ignored.
+t_mcfg_airtel_reuses_existing_hybrid() {
+    setup_mcfg
+    mkdir -p "$PKG_MCFG_DIR/generic/apac/airtel/commerci"
+    dd if=/dev/zero of="$PKG_MCFG_DIR/generic/apac/airtel/commerci/mcfg_sw.mbn" \
+        bs=60692 count=1 2>/dev/null
+    cat > "$LISTFILE" <<'EOF'
+	Description: Commercial-Airtel
+	Size:        11092
+	Status:      Active
+	Version:     0x2011A39
+	ID:          22:22
+	Description: Commercial-Airtel
+	Size:        60692
+	Status:      Inactive
+	Version:     0x2011D22
+	ID:          44:44
+EOF
+    run_mcfg generic/apac/airtel/commerci/mcfg_sw.mbn
+    lacks "$LOG" "LOAD" "an existing hybrid Airtel entry is reused, not uploaded"
+    has "$LOG" "ACTIVATE software,44:44" "the exact-size Airtel hybrid entry is activated"
+    lacks "$LOG" "ACTIVATE software,22:22" "the old factory Airtel entry is not activated"
 }
 
 # If the board already carries a factory Commercial-Reliance entry, activate
@@ -1798,6 +1906,7 @@ run_suite() {
     t_other_board_keeps_init_epsbearer
     t_lookup_mode_with_pipe
     t_reliance_rows_map_to_reliance
+    t_airtel_rows_map_to_airtel_hybrid
     t_unknown_carrier_preserves_ip_type
     t_unknown_carrier_first_boot_defaults_ip_type
     t_custom_row_ip_authoritative
@@ -1835,7 +1944,10 @@ run_suite() {
     t_mcfg_uploads_when_absent
     t_mcfg_off_is_noop
     t_mcfg_ims_present_skips
+    t_mcfg_packaged_profile_preferred
     t_mcfg_reliance_overrides_gen3gpp_with_ims
+    t_mcfg_airtel_overrides_with_ims_and_uploads
+    t_mcfg_airtel_reuses_existing_hybrid
     t_mcfg_reliance_reuses_factory_with_ims
     t_mcfg_generic_row_activates_official_and_voice
     t_mcfg_generic_row_official_active_runs_voice
@@ -1963,12 +2075,20 @@ self_check() {
     verify_mutant 'the stripped ROW fallback counts as official Gen_3GPP'
 
     cp "$SCRIPT" "$mutant"
-    sed -i 's/if \[ "\$force_reliance" != 1 \] && ims_stack_present; then/if ims_stack_present; then/g' "$mutant"
-    verify_mutant 'Reliance is skipped when another IMS profile is active'
+    sed -i 's/if \[ "\$force_profile" != 1 \] && ims_stack_present; then/if ims_stack_present; then/g' "$mutant"
+    verify_mutant 'mandatory profiles are skipped when another IMS profile is active'
 
     cp "$SCRIPT" "$mutant"
-    sed -i 's/^\t\t"\$RELIANCE_MBN") force_reliance=1 ;;$/\t\t"$RELIANCE_MBN") force_reliance=0 ;;/' "$mutant"
+    sed -i 's/^\t\t"\$RELIANCE_MBN") force_profile=1 ;;$/\t\t"$RELIANCE_MBN") force_profile=0 ;;/' "$mutant"
     verify_mutant 'the mandatory Reliance policy is disabled'
+
+    cp "$SCRIPT" "$mutant"
+    sed -i 's/^\t\t"\$AIRTEL_MBN") force_profile=1; exact_profile=1 ;;$/\t\t"$AIRTEL_MBN") force_profile=0; exact_profile=1 ;;/' "$mutant"
+    verify_mutant 'the mandatory Airtel policy is disabled'
+
+    cp "$SCRIPT" "$mutant"
+    sed -i 's/^\t\t"\$AIRTEL_MBN") force_profile=1; exact_profile=1 ;;$/\t\t"$AIRTEL_MBN") force_profile=1; exact_profile=0 ;;/' "$mutant"
+    verify_mutant 'Airtel accepts a factory profile of another size'
 
     cp "$SCRIPT" "$mutant"
     sed -i 's/provision_generic_row_voice "\$qmi"/:/g' "$mutant"

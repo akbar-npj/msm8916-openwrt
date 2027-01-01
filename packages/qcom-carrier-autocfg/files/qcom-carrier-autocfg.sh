@@ -55,6 +55,7 @@ VOLTE_SETUP_BIN="${VOLTE_SETUP_BIN:-/usr/sbin/volte-setup}"
 MODEM_ONLINE_BIN="${MODEM_ONLINE_BIN:-/etc/init.d/uf896-modem-online}"
 GENERIC_ROW_MBN="generic/common/row/gen_3gpp/mcfg_sw.mbn"
 RELIANCE_MBN="generic/apac/reliance/commerci/mcfg_sw.mbn"
+AIRTEL_MBN="generic/apac/airtel/commerci/mcfg_sw.mbn"
 
 # Boards without a modem-native IMS stack (explicit ap_ims feature, currently
 # hmuf02v5) may use the AP-side IMS data service.  All other boards, battery or
@@ -251,12 +252,11 @@ lookup_carrier_profile() {
 		CARRIER_APN="airtelgprs.com"
 		CARRIER_IPTYPE="ipv4v6"
 		CARRIER_MODE="4g"
-		# This carrier's APAC profile is data-only (no IMS NV items, no IMS
-		# APN), so the modem never starts its IMS stack and VoLTE cannot
-		# register.  The profile below carries the generic "ims" PDN APN that
-		# this carrier's VoLTE also uses; the data APN still comes from the
-		# table.
-		CARRIER_MBN="generic/apac/reliance/commerci/mcfg_sw.mbn"
+		# The stock Airtel APAC profile is data-only (no IMS NV items or
+		# IMS PDN APN); the packaged Airtel hybrid carries Airtel's IMS
+		# and Wi-Fi/ANDSF EFS files while keeping the proven MSM8916 v3
+		# data path.
+		CARRIER_MBN="$AIRTEL_MBN"
 	elif echo "$op_name" | grep -qi -E "vi|vodafone|idea"; then
 		CARRIER_NAME="Vodafone Idea"
 		CARRIER_APN="portalnmms"
@@ -351,6 +351,7 @@ lookup_carrier_profile() {
 # ---------------------------------------------------------------------------
 
 MCFG_DIR="${MCFG_DIR:-/lib/firmware/modem_pr/mcfg/configs}"
+PKG_MCFG_DIR="${PKG_MCFG_DIR:-/usr/share/qcom-carrier-autocfg/mcfg}"
 MCFG_ATTEMPTS="${MCFG_ATTEMPTS:-/etc/qcom-carrier-autocfg/mbn-attempts}"
 MCFG_OWNED="${MCFG_OWNED:-/etc/qcom-carrier-autocfg/mcfg-owned}"
 MCFG_UPLOADED="${MCFG_UPLOADED:-/etc/qcom-carrier-autocfg/mcfg-uploaded}"
@@ -396,7 +397,11 @@ mbn_file() {
 	local rel="$1"
 
 	[ -n "$rel" ] || return 1
-	if [ -f "$MCFG_DIR/mcfg_sw/$rel" ]; then
+	# Prefer the packaged profile: for Airtel it is the IMS-capable hybrid
+	# that replaces the stock data-only MBN extracted from the modem partition.
+	if [ -f "$PKG_MCFG_DIR/$rel" ]; then
+		printf '%s\n' "$PKG_MCFG_DIR/$rel"
+	elif [ -f "$MCFG_DIR/mcfg_sw/$rel" ]; then
 		printf '%s\n' "$MCFG_DIR/mcfg_sw/$rel"
 	elif [ -f "/lib/firmware/$rel" ]; then
 		printf '%s\n' "/lib/firmware/$rel"
@@ -480,7 +485,7 @@ pdc_desc_matches() {
 # (we uploaded because nothing existed), fall back to the lowest of ours --
 # re-uploading would only add another duplicate.
 pdc_id_for_carrier() {
-	local qmi="$1" rel="$2" token own
+	local qmi="$1" rel="$2" want_size="${3:-}" token own
 
 	token=$(pdc_carrier_token "$rel")
 	[ -n "$token" ] || return 1
@@ -490,7 +495,7 @@ pdc_id_for_carrier() {
 		# Ignore the stripped ROW_Generic_3GPP factory fallback: only the
 		# official Gen_3GPP profile carries the IMS configuration.
 		qmi_retry qmicli -p -d "$qmi" --pdc-list-configs=software 2>/dev/null |
-		awk -v own="$own" '
+		awk -v own="$own" -v want_size="$want_size" '
 			function is_ours(id,   n, a, i) {
 				if (own == "")
 					return 0
@@ -510,9 +515,10 @@ pdc_id_for_carrier() {
 				sub(/[[:space:]]+$/, "", d)
 				official = (tolower(d) ~ /gen_3gpp/)
 			}
+			/^[[:space:]]*Size:/ { s = $2 }
 			/^[[:space:]]*Version:/ { v = $2 }
 			/^[[:space:]]*ID:/ {
-				if (official) {
+				if (official && (want_size == "" || s == want_size)) {
 					if (is_ours($2)) {
 						if (lower(v, own_v)) { own_id = $2; own_v = v }
 					} else if (lower(v, best_v)) {
@@ -528,7 +534,7 @@ pdc_id_for_carrier() {
 	fi
 
 	qmi_retry qmicli -p -d "$qmi" --pdc-list-configs=software 2>/dev/null |
-	awk -v tok="$(printf '%s' "$token" | tr 'A-Z' 'a-z')" -v own="$own" '
+	awk -v tok="$(printf '%s' "$token" | tr 'A-Z' 'a-z')" -v own="$own" -v want_size="$want_size" '
 		function has_token(desc, t,   n, a, i) {
 			n = split(tolower(desc), a, /[^a-z0-9]+/)
 			for (i = 1; i <= n; i++)
@@ -554,9 +560,10 @@ pdc_id_for_carrier() {
 			sub(/^[[:space:]]*Description:[[:space:]]*/, "", d)
 			sub(/[[:space:]]+$/, "", d)
 		}
+		/^[[:space:]]*Size:/ { s = $2 }
 		/^[[:space:]]*Version:/ { v = $2 }
 		/^[[:space:]]*ID:/ {
-			if (has_token(d, tok)) {
+			if (has_token(d, tok) && (want_size == "" || s == want_size)) {
 				if (is_ours($2)) {
 					if (lower(v, own_v)) { own_id = $2; own_v = v }
 				} else if (lower(v, best_v)) {
@@ -750,7 +757,7 @@ provision_native_generic_ims() {
 # 0 = the wanted MBN is active, 1 = left alone or failed.
 provision_carrier_mbn() {
 	local rel="$1" qmi file want active id attempts profile active_desc
-	local is_generic_row=0 force_reliance=0
+	local is_generic_row=0 force_profile=0 exact_profile=0
 
 	[ -n "$rel" ] || return 1
 
@@ -766,12 +773,15 @@ provision_carrier_mbn() {
 		return 1
 	}
 
-	# Carrier rows that select the tested Commercial-Reliance profile rely on
-	# its IMS/data behaviour.  Keep it mandatory even when the modem already
-	# exposes IMS through the stock Gen_3GPP profile, so an existing IMS
-	# service cannot leave the board on that generic profile.
+	# Carrier rows that select the tested Commercial-Reliance or Airtel hybrid
+	# profiles rely on their IMS/data behaviour.  Keep them mandatory even when
+	# the modem already exposes IMS through the stock Gen_3GPP profile, so an
+	# existing IMS service cannot leave the board on that generic profile.
+	# Airtel also requires an exact size match so the stock 11 KB data-only
+	# Commercial-Airtel factory entry is not mistaken for the 60 KB hybrid.
 	case "$rel" in
-		"$RELIANCE_MBN") force_reliance=1 ;;
+		"$RELIANCE_MBN") force_profile=1 ;;
+		"$AIRTEL_MBN") force_profile=1; exact_profile=1 ;;
 	esac
 
 	# The factory ROW_Generic_3GPP fallback carries no IMS.  The official
@@ -820,9 +830,9 @@ provision_carrier_mbn() {
 
 	# Some profile that carries IMS is already serving.  Other carriers do not
 	# restart the modem to swap one IMS profile for another; the tested
-	# Commercial-Reliance profile is the exception and is applied above its
-	# size/description check instead.
-	if [ "$force_reliance" != 1 ] && ims_stack_present; then
+	# Commercial-Reliance and Airtel hybrid profiles are the exceptions and
+	# are applied above their size/description check instead.
+	if [ "$force_profile" != 1 ] && ims_stack_present; then
 		log "The modem already runs its IMS stack; leaving the active MCFG profile alone."
 		rm -f "$MCFG_ATTEMPTS"
 		return 0
@@ -832,8 +842,9 @@ provision_carrier_mbn() {
 	# carrier at a different size.  That one is calibrated for the board;
 	# uploading a second, higher-version entry makes the modem run a profile
 	# it may not be able to drive at all.  Leave the working one alone.
+	# Forced profiles are not left on a stale factory entry of another size.
 	active_desc=$(pdc_active_desc "$qmi")
-	if pdc_desc_matches "$active_desc" "$rel"; then
+	if [ "$force_profile" != 1 ] && pdc_desc_matches "$active_desc" "$rel"; then
 		log "PDC config '$active_desc' already serves this carrier; leaving it active."
 		rm -f "$MCFG_ATTEMPTS"
 		[ "$is_generic_row" = "1" ] && provision_generic_row_voice "$qmi"
@@ -857,7 +868,11 @@ provision_carrier_mbn() {
 	# another one.  pdc_id_for_carrier skips anything this package uploaded
 	# (see the provenance file), so a factory entry wins even when its
 	# version is the lower of the two -- issue #206 follow-up.
-	id=$(pdc_id_for_carrier "$qmi" "$rel")
+	if [ "$exact_profile" = "1" ]; then
+		id=$(pdc_id_for_carrier "$qmi" "$rel" "$want")
+	else
+		id=$(pdc_id_for_carrier "$qmi" "$rel")
+	fi
 	if [ -n "$id" ]; then
 		log "Using the existing PDC config $id for this carrier (no upload)."
 	else
@@ -881,7 +896,8 @@ provision_carrier_mbn() {
 
 	active=$(pdc_active_size "$qmi")
 	active_desc=$(pdc_active_desc "$qmi")
-	if [ "$active" = "$want" ] || pdc_desc_matches "$active_desc" "$rel"; then
+	if [ "$active" = "$want" ] ||
+	   { [ "$exact_profile" != "1" ] && pdc_desc_matches "$active_desc" "$rel"; }; then
 		rm -f "$MCFG_ATTEMPTS"
 		if [ "$is_generic_row" = "1" ]; then
 			log "Carrier MCFG $rel is active."
@@ -896,9 +912,9 @@ provision_carrier_mbn() {
 
 	# The PDC size is not always the file size, so an unchanged size after the
 	# restart does not by itself mean the activation failed.  This fallback
-	# must not accept an older IMS-capable profile when the tested
-	# Commercial-Reliance profile was explicitly required.
-	if [ "$force_reliance" != 1 ] && ims_stack_present; then
+	# must not accept an older IMS-capable profile when a mandatory profile
+	# was explicitly required.
+	if [ "$force_profile" != 1 ] && ims_stack_present; then
 		rm -f "$MCFG_ATTEMPTS"
 		log "The IMS stack is running after activating $rel; treating the activation as done."
 		return 0
