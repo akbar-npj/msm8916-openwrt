@@ -7,8 +7,9 @@
 
 > 🧪 **r5 is a TEST prerelease.** It builds on the r3 shared-rootfs/extlinux
 > base with the r4 native-IMS work plus follow-up modem, Wi-Fi, recovery and
-> CUPS/printer fixes. Hardware validation for this test build is pending; do not
-> treat it as a production release until it is promoted.
+> CUPS/printer fixes. The r5a candidate passed MF601STC_V02 hardware boot,
+> LTE IPv4/IPv6 data, and a 1-hour modem soak with zero bearer outages or SSR
+> restarts.
 
 - 📡 **Carrier automation** — selected profiles now lock the tested
   Commercial-Reliance PDC/MCFG for Airtel/Jio/Ncell, keep the generic 3GPP data
@@ -47,8 +48,9 @@
 
 **⚠️ Known limitations in r5**
 
-- **TEST prerelease only:** hardware validation and soak checks for this exact
-  build are pending. Promote only after bench/soak validation.
+- **Known pre-existing issue #122:** WCN3620 AP intermittent loss/multi-second
+  latency still reproduces on r5a. It is tracked separately and is not a
+  blocker for this release cycle.
 - **Frozen recovery images** cover the boards with verified assets:
   `hmuf02v5`, `jz0145`, `mifib-v12`, `mifid`, `mf601stc-v02` and
   `mf800b-lcd`. `mf800b`, `jz02` and `jz08c-v50` have a recovery partition but
