@@ -335,21 +335,21 @@ jobs:
         run: docker compose -f devenv/docker-compose.yml exec -T builder ccache -s 2>&1 || true
 
       - name: Save ccache
-        if: always() && !cancelled()
+        if: always() && !cancelled() && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
         uses: actions/cache/save@v5
         with:
           path: .ccache
           key: ${{ steps.ccache.outputs.cache-primary-key }}
 
       - name: Save OpenWrt toolchain & host build state
-        if: always() && steps.toolchain.outputs.cache-hit != 'true'
+        if: always() && steps.toolchain.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
         uses: actions/cache/save@v5
         with:
           path: ${{ env.TOOLCHAIN_PATHS }}
           key: ${{ steps.toolchain.outputs.cache-primary-key }}
 
       - name: Save OpenWrt downloads
-        if: always() && steps.dl.outputs.cache-hit != 'true'
+        if: always() && steps.dl.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
         uses: actions/cache/save@v5
         with:
           path: openwrt/dl
