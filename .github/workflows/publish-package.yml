@@ -123,6 +123,7 @@ jobs:
       NAME: ${{ inputs.subpackage || inputs.package }}
       BOARD: ${{ inputs.board }}
       GH_REPO: ${{ github.repository }}
+      CCACHE_MAXSIZE: 2G
 
     steps:
       - name: Checkout Repository
@@ -134,6 +135,7 @@ jobs:
         run: |
           sudo rm -rf /usr/share/dotnet /etc/mysql /etc/php /usr/local/lib/android
           sudo apt-get clean
+          mkdir -p .ccache
 
       - name: Resolve feed base and package
         id: vars
@@ -207,18 +209,38 @@ jobs:
           echo "PKG_RELEASE ${OLD} -> ${NEW}"
           echo "::warning::packages/${PKG}/Makefile was bumped to PKG_RELEASE:=${NEW} in this run only. Commit it, or the next build starts from ${OLD} again."
 
-      - name: Cache OpenWrt Downloads & Toolchain
-        uses: actions/cache@v5
+      - name: Restore OpenWrt downloads
+        id: dl
+        uses: actions/cache/restore@v5
+        with:
+          path: openwrt/dl
+          key: openwrt-dl-${{ steps.vars.outputs.base }}-${{ hashFiles('diffconfigs/hmuf02v5', 'scripts/openwrt-prepare.sh', 'devenv/.env') }}
+          restore-keys: |
+            openwrt-dl-${{ steps.vars.outputs.base }}-
+            openwrt-dl-
+
+      - name: Restore OpenWrt toolchain & host build state
+        id: toolchain
+        uses: actions/cache/restore@v5
         with:
           path: |
-            openwrt/dl
-            openwrt/staging_dir/toolchain-aarch64_generic_gcc-14.3.0_musl
             openwrt/staging_dir/host
-          key: openwrt-cache-${{ steps.vars.outputs.base }}-${{ hashFiles('openwrt/feeds.conf.default', 'diffconfigs/hmuf02v5') }}
+            openwrt/staging_dir/toolchain-aarch64_generic_gcc-14.3.0_musl
+            openwrt/build_dir/host
+            openwrt/build_dir/toolchain-aarch64_generic_gcc-14.3.0_musl
+          key: openwrt-toolchain-${{ steps.vars.outputs.base }}-${{ hashFiles('devenv/dependencies.sh', 'diffconfigs/hmuf02v5') }}
           restore-keys: |
-            openwrt-cache-${{ steps.vars.outputs.base }}-${{ hashFiles('openwrt/feeds.conf.default', 'diffconfigs/hmuf02v5') }}-
-            openwrt-cache-${{ steps.vars.outputs.base }}-
-            openwrt-cache-
+            openwrt-toolchain-${{ steps.vars.outputs.base }}-
+
+      - name: Restore ccache
+        id: ccache
+        uses: actions/cache/restore@v5
+        with:
+          path: .ccache
+          key: ccache-${{ steps.vars.outputs.base }}-${{ hashFiles('devenv/dependencies.sh') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ccache-${{ steps.vars.outputs.base }}-${{ hashFiles('devenv/dependencies.sh') }}-
+            ccache-${{ steps.vars.outputs.base }}-
 
       - name: Build Docker Builder Image & Prepare OpenWrt Tree
         env:
@@ -388,6 +410,35 @@ jobs:
       - name: Build the package
         if: inputs.package != ''
         run: ./build.sh package "$PKG" "$BOARD"
+
+      - name: Show ccache statistics
+        if: always() && inputs.package != ''
+        run: docker compose -f devenv/docker-compose.yml exec -T builder ccache -s 2>&1 || true
+
+      - name: Save OpenWrt toolchain & host build state
+        if: success() && inputs.package != '' && steps.toolchain.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: |
+            openwrt/staging_dir/host
+            openwrt/staging_dir/toolchain-aarch64_generic_gcc-14.3.0_musl
+            openwrt/build_dir/host
+            openwrt/build_dir/toolchain-aarch64_generic_gcc-14.3.0_musl
+          key: ${{ steps.toolchain.outputs.cache-primary-key }}
+
+      - name: Save OpenWrt downloads
+        if: success() && inputs.package != '' && steps.dl.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: openwrt/dl
+          key: ${{ steps.dl.outputs.cache-primary-key }}
+
+      - name: Save ccache
+        if: always() && !cancelled() && inputs.package != ''
+        uses: actions/cache/save@v5
+        with:
+          path: .ccache
+          key: ${{ steps.ccache.outputs.cache-primary-key }}
 
       - name: Re-index and re-sign the feed
         run: |

@@ -27,6 +27,9 @@ on:
 permissions:
   contents: read
 
+env:
+  CCACHE_MAXSIZE: 2G
+
 concurrency:
   group: board-build-${{ github.event.pull_request.number || github.ref_name }}
   cancel-in-progress: true
@@ -121,16 +124,45 @@ jobs:
           sudo rm -rf /usr/share/dotnet /etc/mysql /etc/php /usr/local/lib/android
           sudo apt-get clean
 
-      - name: Cache OpenWrt downloads & toolchain
-        uses: actions/cache@v5
+      - name: Determine version
+        id: vars
+        run: |
+          VERSION="$(cat version 2>/dev/null || echo 25.12.7)"
+          echo "base=${VERSION%-r*}" >> "$GITHUB_OUTPUT"
+          mkdir -p .ccache
+
+      - name: Restore OpenWrt downloads
+        id: dl
+        uses: actions/cache/restore@v5
+        with:
+          path: openwrt/dl
+          key: openwrt-dl-${{ steps.vars.outputs.base }}-${{ hashFiles('diffconfigs/hmuf02v5', 'scripts/openwrt-prepare.sh', 'devenv/.env') }}
+          restore-keys: |
+            openwrt-dl-${{ steps.vars.outputs.base }}-
+            openwrt-dl-
+
+      - name: Restore OpenWrt toolchain & host build state
+        id: toolchain
+        uses: actions/cache/restore@v5
         with:
           path: |
-            openwrt/dl
-            openwrt/staging_dir/toolchain-aarch64_generic_gcc-14.3.0_musl
             openwrt/staging_dir/host
-          key: openwrt-pr-cache-${{ hashFiles('version', 'diffconfigs/hmuf02v5') }}
+            openwrt/staging_dir/toolchain-aarch64_generic_gcc-14.3.0_musl
+            openwrt/build_dir/host
+            openwrt/build_dir/toolchain-aarch64_generic_gcc-14.3.0_musl
+          key: openwrt-toolchain-${{ steps.vars.outputs.base }}-${{ hashFiles('devenv/dependencies.sh', 'diffconfigs/hmuf02v5') }}
           restore-keys: |
-            openwrt-pr-cache-
+            openwrt-toolchain-${{ steps.vars.outputs.base }}-
+
+      - name: Restore ccache
+        id: ccache
+        uses: actions/cache/restore@v5
+        with:
+          path: .ccache
+          key: ccache-${{ steps.vars.outputs.base }}-${{ hashFiles('devenv/dependencies.sh') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ccache-${{ steps.vars.outputs.base }}-${{ hashFiles('devenv/dependencies.sh') }}-
+            ccache-${{ steps.vars.outputs.base }}-
 
       - name: Prepare OpenWrt tree
         run: ./build.sh prepare
@@ -163,6 +195,35 @@ jobs:
             openwrt/bin/targets/msm89xx/msm8916/*-msm89xx-*.manifest
             openwrt/bin/targets/msm89xx/msm8916/*-msm89xx-*-flash.sh
             openwrt/bin/targets/msm89xx/msm8916/*-msm89xx-*-firmware.zip
+
+      - name: Show ccache statistics
+        if: always()
+        run: docker compose -f devenv/docker-compose.yml exec -T builder ccache -s 2>&1 || true
+
+      - name: Save OpenWrt toolchain & host build state
+        if: always() && steps.toolchain.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: |
+            openwrt/staging_dir/host
+            openwrt/staging_dir/toolchain-aarch64_generic_gcc-14.3.0_musl
+            openwrt/build_dir/host
+            openwrt/build_dir/toolchain-aarch64_generic_gcc-14.3.0_musl
+          key: ${{ steps.toolchain.outputs.cache-primary-key }}
+
+      - name: Save OpenWrt downloads
+        if: always() && steps.dl.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: openwrt/dl
+          key: ${{ steps.dl.outputs.cache-primary-key }}
+
+      - name: Save ccache
+        if: always() && !cancelled()
+        uses: actions/cache/save@v5
+        with:
+          path: .ccache
+          key: ${{ steps.ccache.outputs.cache-primary-key }}
 
       - name: Report
         if: always()
