@@ -94,6 +94,7 @@ jobs:
       KMODS: ${{ inputs.kmods }}
       BOARD: ${{ inputs.board }}
       ARCH: aarch64_generic
+      CCACHE_MAXSIZE: 2G
 
     steps:
       - name: Checkout Repository
@@ -106,6 +107,7 @@ jobs:
         run: |
           sudo rm -rf /usr/share/dotnet /etc/mysql /etc/php /usr/local/lib/android
           sudo apt-get clean
+          mkdir -p .ccache
 
       - name: Resolve feed base
         id: vars
@@ -119,18 +121,38 @@ jobs:
           echo "Feed base: ${BASE}   version: ${VERSION}   board: ${BOARD}"
           [ -n "$KMODS" ] || { echo "::error::Pass at least one kmod."; exit 1; }
 
-      - name: Cache OpenWrt Downloads & Toolchain
-        uses: actions/cache@v5
+      - name: Restore OpenWrt downloads
+        id: dl
+        uses: actions/cache/restore@v5
+        with:
+          path: openwrt/dl
+          key: openwrt-dl-${{ steps.vars.outputs.base }}-${{ hashFiles('diffconfigs/hmuf02v5', 'scripts/openwrt-prepare.sh', 'devenv/.env') }}
+          restore-keys: |
+            openwrt-dl-${{ steps.vars.outputs.base }}-
+            openwrt-dl-
+
+      - name: Restore OpenWrt toolchain & host build state
+        id: toolchain
+        uses: actions/cache/restore@v5
         with:
           path: |
-            openwrt/dl
-            openwrt/staging_dir/toolchain-aarch64_generic_gcc-14.3.0_musl
             openwrt/staging_dir/host
-          key: openwrt-cache-${{ steps.vars.outputs.base }}-${{ hashFiles('openwrt/feeds.conf.default', 'diffconfigs/hmuf02v5') }}
+            openwrt/staging_dir/toolchain-aarch64_generic_gcc-14.3.0_musl
+            openwrt/build_dir/host
+            openwrt/build_dir/toolchain-aarch64_generic_gcc-14.3.0_musl
+          key: openwrt-toolchain-${{ steps.vars.outputs.base }}-${{ hashFiles('devenv/dependencies.sh', 'diffconfigs/hmuf02v5') }}
           restore-keys: |
-            openwrt-cache-${{ steps.vars.outputs.base }}-${{ hashFiles('openwrt/feeds.conf.default', 'diffconfigs/hmuf02v5') }}-
-            openwrt-cache-${{ steps.vars.outputs.base }}-
-            openwrt-cache-
+            openwrt-toolchain-${{ steps.vars.outputs.base }}-
+
+      - name: Restore ccache
+        id: ccache
+        uses: actions/cache/restore@v5
+        with:
+          path: .ccache
+          key: ccache-${{ steps.vars.outputs.base }}-${{ hashFiles('devenv/dependencies.sh') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ccache-${{ steps.vars.outputs.base }}-${{ hashFiles('devenv/dependencies.sh') }}-
+            ccache-${{ steps.vars.outputs.base }}-
 
       - name: Build Docker Builder Image & Prepare OpenWrt Tree
         env:
@@ -316,6 +338,35 @@ jobs:
           if [ "$in_tree" = 1 ]; then
             ./build.sh package kernel/linux "$BOARD"
           fi
+
+      - name: Show ccache statistics
+        if: always()
+        run: docker compose -f devenv/docker-compose.yml exec -T builder ccache -s 2>&1 || true
+
+      - name: Save OpenWrt toolchain & host build state
+        if: success() && steps.toolchain.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
+        uses: actions/cache/save@v5
+        with:
+          path: |
+            openwrt/staging_dir/host
+            openwrt/staging_dir/toolchain-aarch64_generic_gcc-14.3.0_musl
+            openwrt/build_dir/host
+            openwrt/build_dir/toolchain-aarch64_generic_gcc-14.3.0_musl
+          key: ${{ steps.toolchain.outputs.cache-primary-key }}
+
+      - name: Save OpenWrt downloads
+        if: success() && steps.dl.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
+        uses: actions/cache/save@v5
+        with:
+          path: openwrt/dl
+          key: ${{ steps.dl.outputs.cache-primary-key }}
+
+      - name: Save ccache
+        if: always() && !cancelled() && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
+        uses: actions/cache/save@v5
+        with:
+          path: .ccache
+          key: ${{ steps.ccache.outputs.cache-primary-key }}
 
       - name: Verify every requested kmod was produced
         run: |
