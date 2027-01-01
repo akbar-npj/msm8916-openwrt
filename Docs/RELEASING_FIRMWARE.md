@@ -79,14 +79,58 @@ string, base plus revision suffix:
    └──────── OpenWrt base version — only changes when the upstream tree changes
 ```
 
+The value is **always a final numbered version**, never a candidate suffix such
+as `r6a`.  Candidate builds of the same release keep this value unchanged; their
+candidate label and monotonic build sequence are carried separately.
+
 What reads it:
 
 | Consumer | What it takes |
 |---|---|
-| `build-and-release.yml` → `TAG` | `v$(cat version)` → the git tag and release name |
+| `build-and-release.yml` → `TAG` | `v$(cat version)` for a normal release; `v<version><candidate_label>` for a dispatched candidate |
 | `build-and-release.yml` → `BASE` | `${VERSION%-r*}` → the feed path `releases/<base>/` devices poll |
-| `gen-firmware-manifest.py` | `version` → `firmware.json`, what the LuCI upgrade page compares against |
-| `build.sh prepare_config` | stamps `CONFIG_VERSION_NUMBER` into `.config` → `/etc/openwrt_release` → `DISTRIB_RELEASE` |
+| `build-and-release.yml` → `STAGE_VERSION` | `releases/<stage_version>` staging feed: version for a normal release, version+label for a candidate |
+| `gen-firmware-manifest.py` | `version` + `--build-seq` + `--build-label` → `firmware.json`, what the LuCI upgrade page compares against |
+| `build.sh prepare_config` | stamps `CONFIG_VERSION_NUMBER` into `.config` → `/etc/openwrt_release` → `DISTRIB_RELEASE`; also writes `/etc/msm8916-build` with `BUILD_VERSION`, `BUILD_LABEL`, `BUILD_SEQ` |
+
+### 2.1 Candidate releases (`r6a`, `r6b`, … → `r6`)
+
+A candidate is a TEST build of the **same logical version**:
+
+- `DISTRIB_RELEASE` is `25.12.7-r6` on r6a, r6b, … and on promoted r6;
+- the candidate label lives only in the release tag (`v25.12.7-r6a`), the staging
+  feed path (`releases/25.12.7-r6a`), the manifest `build_label` (`r6a`) and the
+  separate image metadata `/etc/msm8916-build`;
+- a positive `build_seq` (`1`, `2`, `3`, `4` …) is stamped into both the image
+  metadata and `firmware.json`.
+
+`firmware-upgrade` compares `DISTRIB_RELEASE` first and, only when versions are
+equal, `build_seq`.  This gives the ordering
+
+```
+25.12.7-r5 < 25.12.7-r6a(seq1) < 25.12.7-r6b(seq2) < 25.12.7-r6d(seq4)
+25.12.7-r6(seq4 promoted from r6d) == r6d → up to date
+25.12.7-r7... > any r6 candidate/final
+```
+
+After r6d is promoted, `r6a/b/c` devices see the production manifest with the
+same version but `build_seq=4` and are offered the upgrade to production r6;
+r6d devices already have the promoted bits and are not offered an update loop.
+No image rebuild is needed for promotion.
+
+Candidate dispatches (from `main`, whose `version` is `25.12.7-r6`):
+
+```sh
+gh workflow run build-and-release.yml --ref main \
+  -f candidate_label=a -f build_seq=1
+# next candidate after a fix reaches main:
+gh workflow run build-and-release.yml --ref main \
+  -f candidate_label=b -f build_seq=2
+```
+
+Candidate feeds are isolated under `releases/25.12.7-r6a`, etc.; they never
+write `releases/25.12.7` or the root `firmware.json`.  Candidate fixes go into
+the next candidate image, not the hotfix channel.
 
 That last row is the one that bites. `CONFIG_VERSION_NUMBER` used to be a
 hand-maintained copy inside all `diffconfigs/` files, and r3 shipped with it
@@ -150,6 +194,22 @@ where a target package lands. `bump` is skipped for it.
 banner stay silent. The workflow refuses the run rather than publishing a fix
 no device is offered. The full maintainer checklist, including the failure each
 step prevents, is [`HOTFIX_CHECKLIST.md`](HOTFIX_CHECKLIST.md).
+
+The workflow also refuses to publish when `version` does not match the root
+production manifest's `release`: hotfixes only target the promoted production
+build.  Candidate fixes go into the next candidate image (`r6b`, `r6c`, …);
+do not publish them with `publish-package.yml`, because `scope=all` would write
+into the shared `releases/<base>` feed.
+
+`hotfix.json` records the promoted `build_seq`.  `firmware-upgrade hotfix
+check/apply` ignores hotfixes whose `build_seq` is newer than the running
+image, so an r6b/r6c candidate cannot install a package hotfix built for the
+promoted r6d(r6) rootfs; it is told to upgrade firmware first.  Promotion keeps
+the exact-version feed at `releases/<version>` (e.g. `releases/25.12.7-r6`),
+which is where both ordinary hotfixes and world-pinned `base-files` hotfixes
+are looked up.  The candidate/build metadata file `/etc/msm8916-build` is
+installed from the image's rootfs overlay (`openwrt/files/etc`), not owned by
+the `base-files` package, so a `base-files` hotfix cannot drop or rewrite it.
 
 **2. Check what was published** - do not trust the run summary:
 
@@ -301,7 +361,9 @@ Inputs (all optional):
 
 | Input | Default | Notes |
 |---|---|---|
-| `release_tag` | derived from `version` | `v25.12.6-r3` |
+| `release_tag` | derived from `version` | `v25.12.6-r3`; for a candidate must equal `v<version><candidate_label>` |
+| `candidate_label` | empty | one lowercase letter `a`–`z`; makes a TEST candidate for the `version` in `./version` (e.g. `a` → `v25.12.7-r6a`) |
+| `build_seq` | empty/0 | positive monotonic integer required with `candidate_label`; `1` for r6a, `2` for r6b, … |
 | `boards` | empty = all boards | a space-separated list for a targeted fix release |
 
 With `boards` set, only those boards' per-board artifacts are staged (the
@@ -320,14 +382,20 @@ dozens of per-board system images.
 ### A build publishes a TEST release
 
 The job does not publish straight to production.  It writes the GitHub release as
-a **prerelease**, deploys the feed only to `releases/<version>`, and leaves the
-shared `releases/<base>` feed and the root `firmware.json` alone.  Nothing a
-running device polls can see it — `firmware.json` still names the previous
-release, so no unit is offered an upgrade.
+a **prerelease**, deploys the feed only to its isolated staging path
+`releases/<stage_version>` (`releases/25.12.7-r6` for a normal release,
+`releases/25.12.7-r6a` for a candidate), and leaves the shared
+`releases/<base>` feed and the root `firmware.json` alone.  Nothing a running
+device polls can see it — `firmware.json` still names the previous release, so
+no unit is offered an upgrade.
 
 That isolation is deliberate.  `releases/<base>` is what every device reads, and
 the kernel/kmod prune keeps only the vermagic this build produced, so publishing
 a test build there would delete the kmods production devices still need.
+Candidates are further isolated from each other and from the production
+exact-version hotfix path: promoting an accepted candidate copies its feed to
+both `releases/<base>` and `releases/<version>` (the hotfix path a device
+reporting `DISTRIB_RELEASE=25.12.7-r6` polls).
 
 Flash it, then promote it with §7.2.
 
@@ -405,23 +473,41 @@ download them.
 > of a green CI run or a successful bench test alone.
 
 ```sh
+# normal numbered test release -> production
 gh workflow run promote-release.yml --ref main -f tag=v25.12.6-r4
+
+# accepted candidate -> production r6, without rebuilding
+gh workflow run promote-release.yml --ref main -f tag=v25.12.7-r6d
 ```
 
 It rebuilds nothing: everything it needs was published by the test build.
 
-1. Refuses unless the tag exists, is a **prerelease**, is not a draft, and carries
-   at least eight assets — a partial or already-promoted release cannot slip
-   through.
-2. Copies `releases/<version>` into `releases/<base>` — the target package feed,
-   the arch feed, the per-release `firmware.json` and the public key — and prunes
-   every `kernel-*.apk` / `kmod-*.apk` this build did not produce.
-3. Publishes that manifest as the root `firmware.json`, the file devices ask for
-   first.  This is the moment the release becomes visible to them.
-4. Flips the GitHub release to `--latest` and drops the "(test build)" title.
+For a normal tagged build (`v25.12.7-r5`) the tag equals `v$(cat version)`.
+For a candidate (`v25.12.7-r6d`), the logical version comes from `version`
+(`25.12.7-r6`); the candidate tag must be `v<version><one lowercase letter>`,
+the staging feed is `releases/<candidate tag without v>` and the manifest must
+carry a positive `build_seq` and matching `build_label` (`r6d`).  The target
+production tag `v25.12.7-r6` must not already exist.
 
-`-f dry_run=true` does everything except the push and the release edit, and
-prints the staged diff.
+1. Refuses unless the tag exists, is a **prerelease** (unless `feed_only=true`
+   on an already production tag), is not a draft, and carries at least eight
+   assets — a partial or already-promoted release cannot slip through.
+2. Rewrites the manifest's sysupgrade URLs from the candidate tag to the final
+   tag (`v25.12.7-r6d` → `v25.12.7-r6`), preserving `build_seq`/`build_label`.
+3. Copies the tested feed from `releases/<source_version>` into
+   `releases/<base>` — target package feed, arch feed, per-release manifest and
+   public key — and prunes every `kernel-*.apk` / `kmod-*.apk` this build did
+   not produce.  It also populates `releases/<version>` (e.g.
+   `releases/25.12.7-r6`) as the exact-version/hotfix feed.
+4. Publishes the rewritten manifest as the root `firmware.json`, the file
+   devices ask for first.  This is the moment the release becomes visible.
+5. Renames the candidate release tag to `v25.12.7-r6` (creating the tag at the
+   same source commit), flips it to `--latest` and sets the production title.
+   The tested image bytes are unchanged.
+
+`-f dry_run=true` does everything except the push, tag creation and release
+edit, and prints the staged diff.  `feed_only=true` remains for maintenance on
+an already-promoted numeric tag (it does not move the release or tag).
 
 **Promote only after the image has booted on hardware.** That is the whole point
 of the split: a bad build fails on a bench unit instead of on a user's stick.  r6
@@ -452,7 +538,10 @@ Check, in order:
    ```
 3. **The image reports the right version.** Download it, unpack the squashfs, and
    read `/etc/openwrt_release`. This is the check that would have caught the r3
-   version bug before it shipped.
+   version bug before it shipped. For a candidate also read
+   `/etc/msm8916-build`: `BUILD_LABEL` must match the candidate tag and
+   `BUILD_SEQ` must match the manifest `build_seq` (and must equal, not replace,
+   the numeric `DISTRIB_RELEASE`).
 4. **The feed serves it**: `https://akbar-npj.github.io/msm8916-openwrt/firmware.json`.
 5. **The recovery assets are attached** and match the frozen hashes in
    `msm89xx/recovery/README.md` (§7.1 uploads them by hand).
@@ -499,7 +588,8 @@ manifest lands.
 
 ## Checklist
 
-- [ ] `version` bumped (`-rN` incremented)
+- [ ] `version` bumped (`-rN` incremented; **not** an `r6a` candidate suffix)
+- [ ] candidate builds: `candidate_label` matches the tag, `build_seq` is strictly greater than the last candidate, `DISTRIB_RELEASE` still equals `version`, and `/etc/msm8916-build` matches the manifest
 - [ ] `RELEASE_NOTES.md` updated with **only this release's** notes (no older entries, no dangling cross-references)
 - [ ] `PKG_RELEASE` bumped for every package whose files changed
 - [ ] `./build.sh guard` in sync
@@ -512,3 +602,4 @@ manifest lands.
 - [ ] `recovery-*.img` present on the release and matching the frozen table (§7.1)
 - [ ] manifest `sha256` matches the uploaded asset
 - [ ] upgrade tested from the previous release on a real device
+- [ ] hotfix published only after production promotion, with `build_seq` matching the promoted manifest; candidate fixes were folded into the next candidate instead

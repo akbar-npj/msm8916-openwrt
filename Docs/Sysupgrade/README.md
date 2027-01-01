@@ -64,9 +64,13 @@ no `scp` and no manual download:
   ```
 
 The client reads `firmware.json`, the manifest the release pipeline publishes
-next to the images, and compares it with this device's `DISTRIB_RELEASE`. It
-honours a `min_version` floor, so a device that is too old to jump is told to
-flash once by hand instead of being handed an image it cannot apply.
+next to the images, and compares it with this device's `DISTRIB_RELEASE`. If the
+versions are equal it compares the monotonic candidate `build_seq` from
+`/etc/msm8916-build` against the manifest, so an r6a/r6b/r6c TEST candidate is
+offered the promoted r6 build sequence while an r6d image already on those exact
+bits is up to date. It honours a `min_version` floor, so a device that is too
+old to jump is told to flash once by hand instead of being handed an image it
+cannot apply.
 
 See [How Releases and Hotfixes Work](https://github.com/akbar-npj/msm8916-openwrt/wiki/How-Releases-and-Hotfixes-Work).
 

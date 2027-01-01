@@ -824,6 +824,24 @@ enable_ccache_config() {
     "
 }
 
+write_build_meta() {
+
+    local release seq label
+
+    release="$(tr -d '[:space:]' < "$REPO_DIR/version" 2>/dev/null || true)"
+    seq="${BUILD_SEQ:-0}"
+    label="${BUILD_LABEL:-}"
+
+    [ -n "$release" ] || return 0
+
+    if [ "${DRY_RUN:-0}" = "1" ]; then
+        warn "DRY_RUN=1 -- not writing build metadata (seq=$seq label=${label:-none})"
+        return 0
+    fi
+
+    "$SCRIPTS_DIR/write-build-meta.sh" "$OPENWRT_DIR" "$release" "$seq" "$label"
+}
+
 prepare_config() {
 
     local board="$1" release
@@ -837,6 +855,10 @@ prepare_config() {
     # release behind and re-offer the same update forever.  Stamp it from the
     # single source of truth here.
     release="$(tr -d '[:space:]' < "$REPO_DIR/version" 2>/dev/null || true)"
+
+    # Candidate identity is separate from DISTRIB_RELEASE so the same r6 build
+    # can advance through r6a/r6b/... and be promoted unchanged as r6.
+    write_build_meta
 
     # Guarded so DRY_RUN leaves the tree untouched: without it, a dry run would
     # still replace .config with the bare diffconfig and, because the following
@@ -870,6 +892,8 @@ prepare_all_config() {
     msg "Preparing multi-device shared-rootfs configuration for all boards..."
 
     release="$(tr -d '[:space:]' < "$REPO_DIR/version" 2>/dev/null || true)"
+
+    write_build_meta
 
     if [ "${DRY_RUN:-0}" = "1" ]; then
         warn "DRY_RUN=1 -- not writing openwrt/.config"
