@@ -13,6 +13,19 @@ RUN chmod +x /install_dependencies && \
     rm -f /install_dependencies
 
 # -----------------------------------------------------------------------------
+# Preinstalled Go bootstrap (matches OpenWrt's golang-bootstrap 1.24.13)
+# -----------------------------------------------------------------------------
+
+ARG GO_BOOTSTRAP_VERSION=1.24.13
+ARG GO_BOOTSTRAP_SHA256=1fc94b57134d51669c72173ad5d49fd62afb0f1db9bf3f798fd98ee423f8d730
+
+RUN wget -q -O /tmp/go.tar.gz \
+        "https://go.dev/dl/go${GO_BOOTSTRAP_VERSION}.linux-amd64.tar.gz" && \
+    echo "${GO_BOOTSTRAP_SHA256}  /tmp/go.tar.gz" | sha256sum -c - && \
+    tar -C /usr/local -xzf /tmp/go.tar.gz && \
+    rm -f /tmp/go.tar.gz
+
+# -----------------------------------------------------------------------------
 # Create a non-root user matching the host UID/GID
 # -----------------------------------------------------------------------------
 
