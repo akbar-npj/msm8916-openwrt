@@ -179,6 +179,9 @@ jobs:
       - name: km1590mf
         run: bash tests/km1590mf/run.sh --self-check
 
+      - name: cups-bundles
+        run: bash tests/cups-bundles/run.sh --self-check
+
       - name: cups-tailscale
         run: bash tests/cups-tailscale/run.sh --self-check
 

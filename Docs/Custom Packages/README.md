@@ -3,8 +3,8 @@
 Beyond the upstream OpenWrt tree, this project ships **39 package source
 directories** under [`packages/`](../../packages/) — the tools, daemons and
 LuCI apps that make an MSM8916 USB dongle usable as a headless router with a
-Qualcomm baseband. The tables below list **41 installable packages**, because
-`km1590mf` builds the driver, SANE backend and eSCL shim from one directory.
+Qualcomm baseband. The tables below list **43 installable packages**, because
+`cups` and `km1590mf` each build extra subpackages from one directory.
 
 They fall into two groups:
 
@@ -38,7 +38,7 @@ They fall into two groups:
 | [`lcd-dashboard`](../../packages/lcd-dashboard/) | Colour **ST7735R LCD status dashboard** (`/usr/sbin/lcd-dashboard`, collector, daemon and boot logo): signal/SIM, Wi-Fi mode and client count, battery, data traffic, VPN state, CPU temperature, SMS/call status, SSID/IP and custom text. Runtime-gated by the board `lcd` profile; coexists with `lcd-control` and supports classic, modern and status-strip layouts and RGB/BGR colour order. |
 | [`luci-app-lcd-dashboard`](../../packages/luci-app-lcd-dashboard/) | LuCI page for configuring the LCD dashboard: source selection per band, colours, icon set, custom text and notification popups. |
 | [`luci-app-clients`](../../packages/luci-app-clients/) | LuCI page listing associated Wi-Fi clients (read-only): signal, TX/RX rates, connected time and power-save state. |
-| [`luci-app-cups`](../../packages/luci-app-cups/) | LuCI page linking to the CUPS printer, job and administration pages. |
+| [`luci-app-cups`](../../packages/luci-app-cups/) | LuCI page linking to the CUPS printer, job and administration pages, plus an auto-discovered printer-bundle installer with per-component checkboxes (all selected by default). |
 | [`luci-app-led-setup`](../../packages/luci-app-led-setup/) | LuCI LED role and pattern setup: assign physical LEDs to Wi-Fi/LTE/fault/battery roles, identify a lamp, and tune per-scenario blink patterns. |
 | [`luci-app-ufi-voice`](../../packages/luci-app-ufi-voice/) | LuCI page for VoLTE calling: SIP accounts, call routing, audio tuning and live IMS/registration status. |
 | [`ufi-voice`](../../packages/ufi-voice/) | **VoLTE and call audio stack** for MSM8916 sticks: `imsdcm` IMS PDN service, `ufi-voiced` call handling, DSP voice routing, Bluetooth HFP/SCO, Asterisk SIP phones (`ufi-voice-asterisk`), EFS IMS profile setup and low-latency `voicebridge`. Included in voice-capable board manifests; services gate on `board-profile has voice`. |
@@ -54,11 +54,12 @@ They fall into two groups:
 
 | Package | What it does |
 | :--- | :--- |
-| [`cups`](../../packages/cups/) | **CUPS 2.4.20** print server (`cupsd`) with IPP, raw socket and web administration on port 631. Built with DNS-SD and TLS off, so it does not advertise Bonjour and has no IPPS; clients add queues by IPP URI. |
+| [`cups`](../../packages/cups/) | **CUPS 2.4.20** print server (`cupsd`) with IPP, raw socket and web administration on port 631. Built with DNS-SD and TLS off, so it does not advertise Bonjour and has no IPPS; clients add queues by IPP URI. Also builds the **`cups-print-server`** base bundle (`cups-daemon`, `cups-client`, `ghostscript`, `luci-app-cups`, `tailscale`, `luci-app-tailscale-community`). |
 | [`ghostscript`](../../packages/ghostscript/) | Ghostscript with the **`cups` raster device**, plus a small `pdftoraster` filter and the `.convs` rule that routes `application/pdf` to it. CUPS dropped its own `pdftoraster` back in 1.6 (2012) — it lives in `cups-filters`, which this feed does not carry — so this is the PDF interpreter the host-based GDI printers need. Bundled lcms2mt/jbig2dec/openjpeg avoid missing feed packages. |
 | [`km1590mf`](../../packages/km1590mf/) | Open-source **Konica Minolta pagepro 1590MF / 1580MF / bizhub 15 / 16** driver: the `rastertokm1590mf` CUPS filter (CUPS raster → Brother 1030 + PJL) and four PPDs. Network printers only — every board is a USB peripheral. See [`Docs/Printing.md`](../Printing.md). |
 | [`km1590mf-sane`](../../packages/km1590mf/) | SANE backend for the scanner half of the 1590MF series, over the network brscan protocol on TCP 54921. Post-install enables it in `dll.conf`. |
 | [`km1590mf-escl`](../../packages/km1590mf/) | **eSCL / AirScan** shim: exposes the networked scanner to iOS, macOS and other AirScan clients, with its own mDNS responder (no Avahi needed). Configured in `/etc/config/escl_shim`. |
+| [`cups-printer-km1590mf`](../../packages/km1590mf/) | **One-package print/scan bundle** for the 1590MF family: pulls `cups-print-server`, `km1590mf`, `km1590mf-sane`, `km1590mf-escl` and `sane-frontends`. |
 | [`qrtr`](../../packages/qrtr/) | Qualcomm **IPC Router** userspace — `libqrtr` plus `qrtr-utils` (tools and nameservice daemon). |
 | [`rmtfs`](../../packages/rmtfs/) | Qualcomm **Remote Filesystem service** daemon — serves the modem's remote-filesystem requests from the AP. |
 | [`luci-app-cpu-perf`](../../packages/luci-app-cpu-perf/) | LuCI page for CPU performance information and management. |

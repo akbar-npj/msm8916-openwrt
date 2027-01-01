@@ -293,8 +293,9 @@ jobs:
             set -euo pipefail
             umask 022
             cd /repo/openwrt
-            for p in cups-daemon cups-client ghostscript \
+            for p in cups-daemon cups-client cups-print-server ghostscript \
                      km1590mf km1590mf-sane km1590mf-escl \
+                     cups-printer-km1590mf sane-frontends \
                      lcd-dashboard luci-app-lcd-dashboard luci-app-battery \
                      kmod-amneziawg amneziawg-tools luci-proto-amneziawg \
                      kmod-nft-queue kmod-nft-socket kmod-nft-tproxy kmod-nft-fib \
@@ -306,6 +307,7 @@ jobs:
             make package/msm8916/cups/compile \
                  package/msm8916/ghostscript/compile \
                  package/msm8916/km1590mf/compile \
+                 package/feeds/packages/sane-backends/compile \
                  package/msm8916/lcd-dashboard/compile \
                  package/msm8916/luci-app-lcd-dashboard/compile \
                  package/msm8916/luci-app-battery/compile \

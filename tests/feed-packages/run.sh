@@ -58,7 +58,8 @@ static_suite() { # static_suite <workflow>
 	assert_eq "extra-package step found" "$(grep -c 'Compile Extra Packages' "$step")" "1"
 	assert_nogrep "shared build job has no per-board matrix gate" 'matrix\.board|needs\.setup\.outputs\.first' "$step"
 	assert_grep "selects as =m" 'CONFIG_PACKAGE_.*=m' "$step"
-	for name in cups-daemon cups-client ghostscript km1590mf km1590mf-sane km1590mf-escl \
+	for name in cups-daemon cups-client cups-print-server ghostscript \
+		km1590mf km1590mf-sane km1590mf-escl cups-printer-km1590mf sane-frontends \
 		lcd-dashboard luci-app-lcd-dashboard luci-app-battery \
 		kmod-amneziawg amneziawg-tools luci-proto-amneziawg \
 		kmod-nft-queue kmod-nft-socket kmod-nft-tproxy kmod-nft-fib \

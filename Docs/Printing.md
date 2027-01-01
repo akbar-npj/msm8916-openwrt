@@ -52,6 +52,8 @@ text/plain, image/jpeg, image/png
 
 | Package | Installs | Pulls in |
 | :--- | :--- | :--- |
+| `cups-print-server` | Base CUPS print-server bundle, including remote tailnet printing | `cups-daemon`, `cups-client`, `ghostscript`, `luci-app-cups`, `tailscale`, `luci-app-tailscale-community` |
+| `cups-printer-km1590mf` | Complete print/scan bundle for the 1590MF family | `cups-print-server`, `km1590mf`, `km1590mf-sane`, `km1590mf-escl`, `sane-frontends` |
 | `cups-daemon` | `cupsd`, the web UI, `cupsd.conf` listening on `:631` | `cups-libs` |
 | `cups-client` | `lp`, `lpadmin`, `lpstat`, `cancel` | `cups-libs` |
 | `ghostscript` | `gs` with the `cups` device, `pdftoraster` | `cups-libs`, freetype, fontconfig, tiff, jpeg, png, expat, zlib |
@@ -63,20 +65,51 @@ text/plain, image/jpeg, image/png
 
 ## Install
 
+For a normal print + scan setup, install the printer bundle:
+
 ```sh
 apk update
+apk add cups-printer-km1590mf
+```
+
+That one package pulls in the shared `cups-print-server` base
+(`cups-daemon`, `cups-client`, `ghostscript`, `luci-app-cups`, plus
+`tailscale` and `luci-app-tailscale-community` for remote printing over the
+tailnet) and all km1590mf packages (`km1590mf`, `km1590mf-sane`,
+`km1590mf-escl`, `sane-frontends`).
+
+The Tailscale CUPS support itself is part of `cups-daemon`: its `cupsd.conf`
+allows the tailnet range `100.64.0.0/10` (covered by `tests/cups-tailscale`).
+There is no separate `cups-tailscale` package; installing `tailscale` and the
+LuCI app is what enables remote tailnet printing.
+
+The same bundles are available in LuCI under **Services → Printing** even
+before CUPS is installed. The page discovers every `cups-printer-*` package in
+the feed automatically, lists its components with **all checkboxes selected by
+default**, and lets the user uncheck optional pieces (for example Tailscale or
+the scanning stack) before installing the rest with one click.
+
+For a minimal print-only install, the individual packages remain available:
+
+```sh
 apk add cups-daemon cups-client ghostscript km1590mf
 ```
 
-`km1590mf` depends on `ghostscript`, so the last two could be just `km1590mf`;
-listing both makes the chain explicit.
-
-For scanning add one or both of:
+Then add scanning separately if needed:
 
 ```sh
 apk add km1590mf-sane sane-frontends     # command line, scanimage
 apk add km1590mf-escl                    # AirScan for phones / macOS
 ```
+
+### Printer bundle naming
+
+Each printer family gets a `cups-printer-<family>` metapackage depending on
+`cups-print-server` plus its driver and scan packages. Adding a new driver
+bundle to the feed is therefore enough for a future LuCI setup page to list it
+automatically: the page can read the available packages from the package
+manager (`package-manager-call list-available`) and filter names starting with
+`cups-printer-`; no central maintained list is required.
 
 The packages are built by CI (`.github/workflows/build-and-release.yml`, the
 "Compile Extra Packages (CUPS print stack)" step) and published to the same
@@ -497,14 +530,16 @@ let `defconfig` pull the dependency closure:
 
 ```sh
 cd openwrt
-for p in cups-daemon cups-client ghostscript \
-         km1590mf km1590mf-sane km1590mf-escl; do
+for p in cups-daemon cups-client cups-print-server ghostscript \
+         km1590mf km1590mf-sane km1590mf-escl \
+         cups-printer-km1590mf sane-frontends; do
     grep -q "^CONFIG_PACKAGE_$p=" .config || echo "CONFIG_PACKAGE_$p=m" >> .config
 done
 make defconfig
 make package/msm8916/cups/compile \
      package/msm8916/ghostscript/compile \
      package/msm8916/km1590mf/compile \
+     package/feeds/packages/sane-backends/compile \
      package/index V=s
 ```
 
