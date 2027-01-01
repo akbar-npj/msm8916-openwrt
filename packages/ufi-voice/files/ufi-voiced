@@ -72,6 +72,16 @@ def voice_session():
     s = uci('session', 'auto')
     if s != 'auto':
         return s
+    # Registered on IMS is not enough: with SMS-only IMS, or when the network
+    # moves the call to 3G/2G (CSFB), the call is a CS one and the VoLTE
+    # session is silent. The radio the call runs on decides.
+    rc, out = run('mmcli', '-m', 'any', '-J')
+    try:
+        tech = json.loads(out)['modem']['generic']['access-technologies']
+    except (ValueError, KeyError, TypeError):
+        tech = []
+    if tech and not any('lte' in t for t in tech):
+        return 'cs'
     rc, out = run('qmicli', '-d', 'qrtr://0', '--imsa-get-ims-registration-status')
     return 'volte' if "Status: 'registered'" in out else 'cs'
 
@@ -130,21 +140,33 @@ class MMEvents:
 
 class Modem:
     def calls(self):
+        # One failed or timed-out mmcli is not the end of a call: keep the
+        # last known calls for up to three polls. A modem that is gone
+        # (restart) ends them at once, so the sound card is released.
+        last = getattr(self, 'last', {})
         rc, out = run('mmcli', '-m', 'any', '--voice-list-calls', '-J')
-        if rc:
-            return {}
         try:
+            if rc:
+                raise ValueError(out)
             paths = json.loads(out).get('modem.voice.call', [])
         except ValueError:
-            return {}
-        res = {}
+            self.fails = getattr(self, 'fails', 0) + 1
+            if "couldn't find" in out.lower() or self.fails >= 3:
+                self.last = {}
+            elif last:
+                log('mmcli failed, keeping the call:', out[:80])
+            return self.last if hasattr(self, 'last') else {}
+        self.fails = 0
+        res = self.last = {}
         for p in paths:
             rc, out = run('mmcli', '-o', p, '-J')
-            if rc:
-                continue
             try:
+                if rc:
+                    raise ValueError(out)
                 props = json.loads(out)['call']['properties']
             except (ValueError, KeyError):
+                if p in last and "couldn't find" not in out.lower():
+                    res[p] = last[p]
                 continue
             res[p] = {'state': props.get('state', ''),
                       'direction': props.get('direction', ''),
@@ -744,6 +766,32 @@ class Manager:
                     del self.known[path]
                     self.known_number.pop(path, None)
                     self.call_over(path)
+        self.publish(calls)
+
+    def publish(self, calls):
+        """The current call for the LCD (ufi-lcd): one JSON file, touched on every poll while there is a call."""
+        f = '/tmp/ufivoice/call.json'
+        rank = ['ringing-in', 'waiting', 'active', 'dialing', 'ringing-out', 'held']
+        cur = sorted((rank.index(c['state']), p) for p, c in calls.items() if c['state'] in rank)
+        try:
+            if not cur:
+                self.shown = None
+                if os.path.exists(f):
+                    os.unlink(f)
+                return
+            path = cur[0][1]
+            key = (path, calls[path]['state'])
+            if getattr(self, 'shown', None) == key:
+                os.utime(f)
+                return
+            with open(f + '.tmp', 'w') as o:
+                json.dump({'state': key[1], 'number': calls[path]['number'], 'since': int(time.time())}, o)
+            os.chmod(f + '.tmp', 0o600)
+            os.rename(f + '.tmp', f)
+            self.shown = key
+        except OSError as e:
+            self.shown = None
+            log('call.json:', e)
 
     def call_state(self, path, c, old):
         st = c['state']
