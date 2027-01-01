@@ -8,7 +8,7 @@
 		},
 		"depends": {
 			"acl": [ "luci-app-cups" ],
-			"fs": { "/usr/sbin/cupsd": "executable" }
+			"fs": { "/usr/libexec/package-manager-call": "executable" }
 		}
 	}
 }

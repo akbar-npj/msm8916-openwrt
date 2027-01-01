@@ -3,7 +3,16 @@
 		"description": "Grant access to the CUPS printing page",
 		"read": {
 			"file": {
-				"/etc/init.d/cupsd": [ "exec" ]
+				"/etc/init.d/cupsd": [ "exec" ],
+				"/usr/libexec/package-manager-call list-available": [ "exec" ],
+				"/usr/libexec/package-manager-call list-installed": [ "exec" ]
+			}
+		},
+		"write": {
+			"file": {
+				"/usr/libexec/package-manager-call install": [ "exec" ],
+				"/usr/libexec/package-manager-call install *": [ "exec" ],
+				"/usr/libexec/package-manager-call update": [ "exec" ]
 			}
 		}
 	}

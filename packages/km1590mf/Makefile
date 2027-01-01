@@ -17,7 +17,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=km1590mf
 PKG_VERSION:=1.0.0
-PKG_RELEASE:=8
+PKG_RELEASE:=9
 
 PKG_SOURCE_VERSION:=b8c37bc3985629f449cf48332edb74077ea194b7
 PKG_SOURCE:=$(PKG_SOURCE_VERSION).tar.gz
@@ -210,6 +210,25 @@ define Package/km1590mf-escl/install
 	$(INSTALL_CONF) ./files/escl_shim.config $(1)/etc/config/escl_shim
 endef
 
+define Package/cups-printer-km1590mf
+  SECTION:=utils
+  CATEGORY:=Utilities
+  SUBMENU:=Printing
+  TITLE:=Konica Minolta pagepro 1590MF full print/scan bundle
+  DEPENDS:=+cups-print-server +km1590mf +km1590mf-sane +km1590mf-escl +sane-frontends
+  URL:=https://github.com/akbar-npj/KonicMinolta1590MF
+endef
+
+define Package/cups-printer-km1590mf/description
+Install everything for the 1590MF family in one package: the CUPS base
+print server, km1590mf print driver and PPDs, SANE scanner backend with
+scanimage, and the eSCL/AirScan shim.
+endef
+
+define Package/cups-printer-km1590mf/install
+endef
+
 $(eval $(call BuildPackage,km1590mf))
 $(eval $(call BuildPackage,km1590mf-sane))
 $(eval $(call BuildPackage,km1590mf-escl))
+$(eval $(call BuildPackage,cups-printer-km1590mf))

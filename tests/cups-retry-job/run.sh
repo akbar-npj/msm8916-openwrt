@@ -88,9 +88,9 @@ luci_suite() {
 
 	if grep -q '"admin/services/cups"' "$menu" &&
 	   grep -q '"path": "cups/overview"' "$menu" &&
-	   grep -q '"/usr/sbin/cupsd": "executable"' "$menu" &&
+	   grep -q '"/usr/libexec/package-manager-call": "executable"' "$menu" &&
 	   grep -q '"luci-app-cups"' "$menu"; then
-		ok "the LuCI menu entry points at the printing view and hides without cupsd"
+		ok "the LuCI menu entry points at the printing view and is available before CUPS is installed"
 	else
 		bad "the LuCI menu entry points at the printing view and hides without cupsd"
 	fi
