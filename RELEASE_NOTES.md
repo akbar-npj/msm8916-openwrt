@@ -9,13 +9,18 @@
 > base with the r4 native-IMS work plus follow-up modem, Wi-Fi, recovery and
 > CUPS/printer fixes. The r5a candidate passed MF601STC_V02 hardware boot,
 > LTE IPv4/IPv6 data, and a 1-hour modem soak with zero bearer outages or SSR
-> restarts.
+> restarts; the updated carrier profile changes also passed automatic profile
+> upload/activation, IPv4/IPv6, and IMS registration on MF601STC_V02.
 
-- 📡 **Carrier automation** — selected profiles now lock the tested
-  Commercial-Reliance PDC/MCFG for Airtel/Jio/Ncell, keep the generic 3GPP data
-  profile for unknown carriers, and gate native IMS opt-in with
-  `qcom-carrier-autocfg.main.generic_ims` (`0` writes `IMS_enable=00`, `1`
-  writes `IMS_enable=01`). Airtel/Jio/Ncell match the `mifib-v12` profile.
+- 📡 **Carrier automation** — Airtel and NTC now use packaged MSM8916 v3
+  IMS-capable MCFG hybrids: Airtel’s hybrid includes its IMS and Wi-Fi/ANDSF
+  config, while NTC uses the ROW-dominant hybrid. Both are mandatory
+  exact-size profiles. Jio/Ncell keep the tested Commercial-Reliance profile,
+  unknown carriers keep the generic 3GPP data profile, and native IMS opt-in
+  stays gated by `qcom-carrier-autocfg.main.generic_ims` (`0` writes
+  `IMS_enable=00`, `1` writes `IMS_enable=01`). On first start,
+  `qcom-carrier-autocfg` prunes the stock Chinese profiles and old 11 KB Airtel
+  entry from the PDC store to make room for the larger hybrids.
 - 📶 **Native IMS on battery boards; AP-side IMS only for batteryless boards** —
   battery boards use the modem’s own IMS stack and do not run the AP-side
   `imsdcm`/`ims-profile-watch` services. Batteryless boards keep AP-side IMS;
@@ -51,6 +56,10 @@
 - **Known pre-existing issue #122:** WCN3620 AP intermittent loss/multi-second
   latency still reproduces on r5a. It is tracked separately and is not a
   blocker for this release cycle.
+- **NTC and Airtel Wi-Fi calling validation:** the packaged NTC profile passed
+  activation, IPv4/IPv6 data and IMS registration on MF601STC_V02 with an
+  Airtel test SIM; validation with an actual NTC SIM is still pending. Airtel
+  Wi-Fi calling/ePDG was not validated.
 - **Frozen recovery images** cover the boards with verified assets:
   `hmuf02v5`, `jz0145`, `mifib-v12`, `mifid`, `mf601stc-v02` and
   `mf800b-lcd`. `mf800b`, `jz02` and `jz08c-v50` have a recovery partition but
