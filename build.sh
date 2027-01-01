@@ -191,6 +191,15 @@ builder_image_exists() {
     docker image inspect devenv-builder >/dev/null 2>&1
 }
 
+builder_image_stamp() {
+
+    sha256sum \
+        "$REPO_DIR/devenv/Dockerfile" \
+        "$REPO_DIR/devenv/dependencies.sh" \
+        "$REPO_DIR/devenv/docker-compose.yml" 2>/dev/null |
+        sha256sum | cut -d' ' -f1
+}
+
 build_image() {
 
     msg "Building Docker image..."
@@ -198,12 +207,20 @@ build_image() {
     docker_compose build
 
     rm -f "$OPENWRT_DIR/.builder-state"
+    builder_image_stamp > "$REPO_DIR/.builder-image.sha256"
 
     ok "Docker image is ready."
 }
 
 ensure_builder() {
-    if ! builder_image_exists; then
+    # Rebuild only when the builder inputs changed.  Checking a local stamp
+    # avoids re-running `docker compose build` (and resending the context on
+    # every docker_exec call, of which a build makes several); .dockerignore
+    # keeps the context small.
+    local current recorded
+    current="$(builder_image_stamp)"
+    recorded="$(cat "$REPO_DIR/.builder-image.sha256" 2>/dev/null || true)"
+    if ! builder_image_exists || [ "$recorded" != "$current" ]; then
         build_image
     fi
 
@@ -243,13 +260,13 @@ clone_openwrt() {
 
     if [ -d "$OPENWRT_DIR" ] && [ -n "$(ls -A "$OPENWRT_DIR" 2>/dev/null)" ]; then
         # The destination exists but is not a git checkout.  This is the CI
-        # case: actions/cache restores openwrt/dl, openwrt/staging_dir/* and
-        # openwrt/build_dir/{host,toolchain-*}, which pre-creates $OPENWRT_DIR
-        # without a .git.  git clone refuses a non-empty destination, so clone
-        # into a temp dir, move the cached subtrees into it, and swap the result
-        # into place (same filesystem, so the moves are renames).  Keeping
-        # build_dir lets OpenWrt find its .built/.installed stamps and skip
-        # rebuilding host tools and the cross-toolchain on every run.
+        # case: actions/cache restores the OpenWrt build state, which
+        # pre-creates $OPENWRT_DIR without a .git.  git clone refuses a
+        # non-empty destination, so clone into a temp dir, move the cached
+        # subtrees into it, and swap the result into place (same filesystem,
+        # so the moves are renames).  Source mtimes are normalised in
+        # normalize_source_mtimes() after prepare so OpenWrt's mtime-based
+        # stamps match the cached build state.
         local tmp
         tmp="$(mktemp -d "${OPENWRT_DIR}.tmp.XXXXXX")"
         git clone \
@@ -554,6 +571,19 @@ sync_bsp() {
     ok "BSP sync verified: live tree matches tracked sources."
 }
 
+normalize_source_mtimes() {
+
+    # CI-only: give OpenWrt sources deterministic content-derived mtimes so
+    # unchanged files keep the same find_md5 stamp names across checkouts and
+    # restored host/toolchain/hostpkg state stays valid.  Changed compiler or
+    # hostpkg inputs miss their exact cache keys; target build dirs are not
+    # cached.  Local builds keep normal mtime change detection.
+    [ "${CI:-}" = "true" ] || return 0
+    [ -d "$OPENWRT_DIR" ] || return 0
+
+    python3 "$REPO_DIR/scripts/normalize-openwrt-mtimes.py" "$OPENWRT_DIR"
+}
+
 ensure_prepared() {
 
     local version
@@ -579,6 +609,7 @@ ensure_prepared() {
         ok "OpenWrt tree already prepared for $version."
 
         sync_bsp
+        normalize_source_mtimes
 
         return
     fi
@@ -594,6 +625,7 @@ ensure_prepared() {
     # openwrt-prepare.sh installs the BSP from the same tracked sources; verify
     # it, so both install paths are held to the same invariant.
     assert_bsp_synced
+    normalize_source_mtimes
 
     ok "BSP install verified: live tree matches tracked sources."
 }
@@ -1324,6 +1356,7 @@ force_prepare() {
     prepare_tree "$version"
 
     assert_bsp_synced
+    normalize_source_mtimes
 
     ok "BSP install verified: live tree matches tracked sources."
 }

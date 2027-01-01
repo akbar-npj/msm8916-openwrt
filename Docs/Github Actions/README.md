@@ -497,36 +497,87 @@ gh workflow run publish-package.yml --ref main \
 
 ## 8. Caching
 
-Three separate caches are used, all keyed on the **base** version (`25.12.7`, not the `-rN`
-revision), so a maintenance bump does not create a duplicate multi-GB entry:
+CI uses four separate **v2** caches. They are enabled only when `devenv/.env` pins
+a release tag (`OPENWRT_VERSION=v<number>`); an unpinned ref such as `main`
+disables cache restore/save because its upstream commit is not fixed and an old
+toolchain must not be reused. The OpenWrt tree base in cache keys comes from
+`devenv/.env` (`scripts/openwrt-version.sh --current`), not the project release
+`version` or a feed override.
 
-1. **`openwrt-dl-<base>-<hash(diffconfigs/hmuf02v5, scripts/openwrt-prepare.sh, devenv/.env)>`**
-   — `openwrt/dl` upstream tarballs (~1.8 GiB).
-2. **`openwrt-toolchain-<base>-<hash(devenv/dependencies.sh, diffconfigs/hmuf02v5)>`** —
-   `openwrt/staging_dir/{host,toolchain-*}` **plus** `openwrt/build_dir/{host,toolchain-*}` (~1.1 GiB).
-   The `build_dir` trees carry OpenWrt's `.built`/`.installed` stamps, so a cache hit skips
-   rebuilding host tools and the cross-toolchain; `build.sh clone_openwrt()` moves `dl/`,
-   `staging_dir/` and `build_dir/` from the restored cache into the fresh clone.
-3. **`ccache-<base>-<hash(devenv/dependencies.sh)>-<run_id>-<attempt>`** — `.ccache` (~0.5 GiB
-   for `jz02` with `CCACHE_MAXSIZE=2G`). Rolling key: every main/tag run saves a new archive and
-   `restore-keys` picks the newest compatible one. `build.sh` already points OpenWrt's
-   `CONFIG_CCACHE_DIR` at `/repo/.ccache`.
+`scripts/ci-cache-hash.sh` computes three hashes from tracked inputs:
 
-Restore steps run before `./build.sh prepare`; save steps run after the build. Saves are limited
-to `main` and tags so feature-branch/PR runs can restore the default-branch caches without
-creating branch-scoped copies. `build.sh` enables `CONFIG_CCACHE=y` and the workflows set
-`CCACHE_MAXSIZE=2G`; the `ccache -s` step logs hit/miss statistics after each build.
+- **`compiler`** — compiler/build-flag identity used for the ccache key: the
+  script itself, `scripts/normalize-openwrt-mtimes.py`,
+  `scripts/openwrt-{prepare,version}.sh`,
+  `devenv/{Dockerfile,dependencies.sh,docker-compose.yml,.env}`, `build.sh`,
+  `msm89xx/msm8916/target.mk`, `openwrt-overlay/tools/`, and the
+  toolchain-relevant lines of `msm89xx/Makefile` and `diffconfigs/` (GCC,
+  toolchain/CPU/optimization, USE/MUSL/LIBC, Go bootstrap). Board package and
+  device selections are excluded so they do not wipe ccache.
+- **`toolchain`** — `compiler` inputs plus `openwrt-patches/`, the full
+  `openwrt-overlay/` and all `diffconfigs/`. A patch or config that can affect
+  `tools/`, `toolchain/` or kernel headers therefore misses the exact
+  toolchain cache instead of reusing an old compiler.
+- **`buildstate`** — hostpkg (host packages built from feeds and repository
+  packages such as `ghostscript/host` and `golang/host`) inputs: `compiler`
+  inputs plus `openwrt-patches/`, `openwrt-overlay/` and `packages/`. Kernel
+  patches/config, board manifests and `scripts/board-profiles.py` do not
+  invalidate the expensive hostpkg/Go cache.
 
-Measured on `jz02` (2027-01-01):
+1. **`openwrt-toolchain-v2-<owrt>-<toolchain>`** — exact key, **no
+   restore-keys**, so a compiler or tree-patch change cannot silently restore
+   the old toolchain. Paths: `openwrt/staging_dir/{host,toolchain-*}`,
+   `openwrt/build_dir/{host,toolchain-*}`.
+2. **`openwrt-hostpkg-v2-<owrt>-<buildstate>`** — exact key, **no
+   restore-keys**. Paths: `openwrt/staging_dir/hostpkg`,
+   `openwrt/build_dir/hostpkg`.
+3. **`openwrt-dl-v2-<owrt>-<device|shared>-<run_id>-<attempt>`** — `openwrt/dl`
+   upstream tarballs (~1.8 GiB). Restore keys: the same board/shared entry, then
+   any entry for the same OpenWrt base, then any `openwrt-dl-v2-`. Workflows
+   fingerprint `openwrt/dl` by path + size + mtime before and after the build;
+   any matrix leg on `main` saves a new entry when it changed. A 15-board
+   `device=all` matrix run can therefore create one dl snapshot per board —
+   monitor the 10 GiB cache quota, or seed with single-board dispatches.
+4. **`ccache-v2-<owrt>-<compiler>-<device|shared>-<run_id>-<attempt>`** —
+   `.ccache` (`CCACHE_MAXSIZE=2G`; ~0.5 GiB for `jz02`). Restore keys: the same
+   board/shared entry first, then any board/shared entry for the same compiler.
+   Matrix workflows use `matrix.device`; release and publish workflows use
+   `shared`. `build.sh` sets `CONFIG_CCACHE_DIR=/repo/.ccache`.
 
-| Run | Kind | Total | Compile step | Notes |
-|---|---:|---:|---:|---|
-| `53158984309` | cold seed | 116 min | 109m28s | saved toolchain 1.10 GiB, dl 1.82 GiB, ccache 483 MiB |
-| `53173144131` | warm | **49 min** | **41m30s** | restore 70 s; toolchain/dl saves skipped on hit; ccache updated to 512 MiB |
+`build.sh clone_openwrt()` moves `dl/`, `staging_dir/` and `build_dir/` into
+the fresh clone. In CI only (`CI=true`), `normalize_source_mtimes()` then gives
+OpenWrt sources deterministic **content-derived** mtimes
+(`scripts/normalize-openwrt-mtimes.py`): unchanged files keep the same mtimes
+across checkouts, so OpenWrt's mtime-hashed stamp names (`find_md5`) match the
+restored toolchain/hostpkg state instead of rebuilding every host tool, while
+an edited file gets a new stamp name. Local builds are never renormalised, so
+normal mtime change detection is preserved. Correct cache reuse relies on the
+exact keys above: any change to a cached component's inputs changes its key
+and misses cleanly, while unchanged inputs keep stable mtimes across checkouts.
+Target `build_dir` is not cached, so target packages always rebuild from source
+(with ccache reusing unchanged objects).
 
-Earlier combined `openwrt-cache-25.12.7-rN-*` entries are superseded by these keys and can be
-deleted once a `main` run has populated the new caches. Feature branches restore `main`'s caches
-via `restore-keys`; caches saved on a branch are scoped to that branch and do not warm `main`.
+Toolchain and hostpkg caches are saved only on `refs/heads/main`, only after a
+successful build (and, for `publish-package.yml`/`publish-kmod.yml`, only after
+the rebuilt feed passes verification), and in matrix workflows only from the
+first board to avoid concurrent writers for the same exact key. `dl` and
+`ccache` use rolling keys and are saved only on `main` when their change checks
+pass; ccache requires at least one real cache object (metadata files such as
+`ccache.conf`, `*stats*` and `CACHEDIR.TAG` are ignored). Failed/cancelled
+builds never write partial caches, and tag builds do not save tag-scoped
+caches: a tag release restores `main`'s caches, but only a run on `main` (e.g.
+`gh workflow run build-and-release.yml --ref main`) refreshes them.
+
+The `ccache -s` stats step runs inside the container with `CCACHE_DIR=/repo/.ccache`
+and prefers `openwrt/staging_dir/host/bin/ccache` (the binary target packages
+use). Host tools may compile through the apt ccache instead, so the printed hit
+rate is an approximation for the whole build. Feature branches/PRs restore
+`main`'s caches without creating branch-scoped copies. `ccache -s` is reported
+on failures too (read-only).
+
+The earlier v1 scheme (base-keyed combined cache + fixed `openwrt-toolchain-*` fallback) measured
+116 min cold / 49 min warm on `jz02` (runs `53158984309`, `53173144131`), but it rebuilt host tools
+on mtime-hash changes and lacked hostpkg/build-setting invalidation; v2 supersedes those caches.
 
 ---
 

@@ -310,6 +310,16 @@ t_diffconfig_all() {
         && ok "diffconfig-all emits the multi-profile shared-rootfs config" \
         || bad "diffconfig-all emits the multi-profile shared-rootfs config"
 
+    local all_go_bootstrap=1 f
+    for f in "$ROOT"/diffconfigs/*; do
+        grep -qx '# CONFIG_GOLANG_BUILD_BOOTSTRAP is not set' "$f" &&
+        grep -qx 'CONFIG_GOLANG_EXTERNAL_BOOTSTRAP_ROOT="/usr/local/go"' "$f" ||
+            all_go_bootstrap=0
+    done
+    [ "$all_go_bootstrap" = 1 ] \
+        && ok "every diffconfig uses the preinstalled Go bootstrap" \
+        || bad "every diffconfig uses the preinstalled Go bootstrap"
+
     multi_count="$(printf '%s\n' "$out" | grep -c '^CONFIG_TARGET_DEVICE_msm89xx_msm8916_DEVICE_.*=y$')"
     single_count="$(printf '%s\n' "$out" | grep -c '^CONFIG_TARGET_msm89xx_msm8916_DEVICE_.*=y$')"
     expected="$(python3 "$GEN" --root "$ROOT" device-mk | grep -c '^TARGET_DEVICES +=')"

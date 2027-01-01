@@ -6,7 +6,7 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get update && apt-get install -y --no-install-recommends \
     mkbootimg \
     asciidoc help2man xsltproc \
-    bash bc binutils bzip2 ccache make patch time \
+    bash bc binutils bzip2 ca-certificates ccache make patch time \
     device-tree-compiler \
     e2fsprogs fdisk util-linux \
     flex gawk rsync swig \
@@ -18,6 +18,5 @@ apt-get update && apt-get install -y --no-install-recommends \
     nano sudo \
     perl perl-modules \
     python3-dev python3-setuptools python3-cryptography \
-    golang-go \
     wget \
     && rm -rf /var/lib/apt/lists/*

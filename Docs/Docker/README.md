@@ -44,23 +44,25 @@ msm8916-openwrt/
 ### 2.1. `devenv/Dockerfile`
 Builds an image (`devenv-builder`) based on `ubuntu:22.04`:
 1. Executes `devenv/dependencies.sh` to install all required toolchains and dependencies.
-2. Accepts build arguments `UID` and `GID`.
-3. Creates a non-root user `builder` matching the specified UID and GID, adds it to the `sudo` group with passwordless sudo rights.
-4. Sets default `WORKDIR /repo/openwrt` and non-root `USER builder`.
+2. Installs the pinned Go **1.24.13** bootstrap to `/usr/local/go` (amd64 or arm64, SHA256-verified; matches OpenWrt's own `golang-bootstrap` version).
+3. Accepts build arguments `UID` and `GID`.
+4. Creates a non-root user `builder` matching the specified UID and GID, adds it to the `sudo` group with passwordless sudo rights.
+5. Sets default `WORKDIR /repo/openwrt` and non-root `USER builder`.
 
 ### 2.2. `devenv/dependencies.sh`
 Installs all host prerequisites in a single cached layer:
-- **Build Essentials & Core Tools**: `gcc`, `g++`, `make`, `binutils`, `bzip2`, `patch`, `gawk`, `flex`, `bison`, `bc`, `time`.
+- **Build Essentials & Core Tools**: `gcc`, `g++`, `make`, `binutils`, `bzip2`, `ca-certificates`, `patch`, `gawk`, `flex`, `bison`, `bc`, `time`.
 - **Cross Compilers**: `gcc-aarch64-linux-gnu` (64-bit kernel/userspace), `gcc-arm-none-eabi` (bare-metal firmware / secondary loaders like lk2nd and qhypstub).
 - **Android / Qualcomm Tools**: `mkbootimg`, `device-tree-compiler` (dtc), `e2fsprogs`, `fdisk`, `util-linux`.
 - **Libraries & Headers**: `libelf-dev`, `libfdt-dev`, `libncurses5-dev`, `libssl-dev`, `zlib1g-dev`.
-- **Scripting & Interpreters**: `python3-dev`, `python3-setuptools`, `python3-cryptography`, `perl`, `golang-go`, `swig`.
+- **Scripting & Interpreters**: `python3-dev`, `python3-setuptools`, `python3-cryptography`, `perl`, `swig` (Go is installed separately by the Dockerfile above).
 
 ### 2.3. `devenv/docker-compose.yml`
 Defines the `builder` service configuration:
 - **Image**: `devenv-builder`
 - **Container Name**: `openwrt-builder`
 - **Build Context & Args**: Passes host UID/GID dynamically via `${HOST_UID:-1000}` and `${HOST_GID:-1000}`.
+- **Build Context Filtering & Rebuild Detection**: `.dockerignore` excludes `.git`, `openwrt/`, `.ccache/`, backups and other large dirs from the build context. `build.sh` hashes `devenv/{Dockerfile,dependencies.sh,docker-compose.yml}` into `.builder-image.sha256` (gitignored) and runs `docker compose build` only when the image is missing or that stamp changed.
 - **User Mapping**: `user: "${HOST_UID:-1000}:${HOST_GID:-1000}"` ensuring operations run with matched host permissions.
 - **Volume Mounts**: Maps root repository `..` to `/repo` inside container.
 - **Networking**: `network_mode: host` to enable unrestricted access for feed updates, source tarball downloads, and proxy environments.
@@ -69,7 +71,7 @@ Defines the `builder` service configuration:
 ### 2.4. `devenv/.env`
 Stores project-level configuration:
 ```env
-OPENWRT_VERSION=v25.12.6
+OPENWRT_VERSION=v25.12.7
 ```
 *(Dynamic user IDs are no longer stored here to avoid hardcoded environment pollution across different developer systems).*
 
