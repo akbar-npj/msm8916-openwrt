@@ -87,12 +87,24 @@ with the `ap_ims` feature, when `ufi-voice` is installed and
 `ufivoice.main.volte=1`, `qcom-carrier-autocfg` activates the packaged
 `generic/common/row/gen_3gpp/mcfg_sw.mbn` for unknown carriers and generic ROW
 rows and runs `volte-setup apply --restart`. Native-IMS boards (battery or
-batteryless) activate the IMS-capable profile without writing hybrid-mode EFS
-and never run the AP-side IMS data service; they still use early `ims` WDS
-profile creation so the modem's internal stack can open its PDN.
-`volte-setup apply` refuses to run on a board without `ap_ims`. Keep
-network-specific profile data device-local and out of shared configuration or
-documentation.
+batteryless) never run the AP-side IMS data service and still use early `ims`
+WDS profile creation so the modem's internal stack can open its PDN. For a
+generic or unknown carrier, the native path still activates `Gen_3GPP` so the
+data path works, but it keeps IMS disabled by default: `Gen_3GPP` with IMS
+enabled was observed to destabilise internet on MF601. With
+`qcom-carrier-autocfg.main.generic_ims=0` (the default), `qcom-carrier-autocfg`
+sets `/nv/item_files/ims/IMS_enable` to `00` after the profile is active;
+setting `generic_ims=1` restores it to `01` and enables generic IMS. Neither
+path writes AP-side hybrid-mode EFS. A carrier-specific row (for example the
+tested Commercial-Reliance rows below) is unaffected. `volte-setup apply`
+refuses to run on a board without `ap_ims`. Keep network-specific profile data
+device-local and out of shared configuration or documentation.
+
+Carrier rows that select the tested
+`generic/apac/reliance/commerci/mcfg_sw.mbn` (`Commercial-Reliance`) profile
+treat it as mandatory: `qcom-carrier-autocfg` activates that profile even when
+the modem already publishes IMS service through `Gen_3GPP`. Other IMS-capable
+carrier profiles are still left alone to avoid an unnecessary modem restart.
 
 ### 2.2 EFS items
 
