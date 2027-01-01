@@ -7,11 +7,14 @@ name: Promote Release to Production
 #
 # This is the second half.  Once the test build has passed on hardware AND the
 # user has explicitly instructed us to publish it as production, this workflow
-# copies its feed into releases/<base>, publishes the root manifest that devices
-# ask for first, prunes kernel/kmod generations, and flips the GitHub release
-# to "latest".  Never run it automatically or on green CI/hardware validation
-# alone.  It rebuilds nothing: everything it needs was already published by the
-# test build.
+# copies its feed into releases/<base> and the exact-version/hotfix feed
+# releases/<version>, publishes the root manifest that devices ask for first,
+# prunes kernel/kmod generations, and flips the GitHub release to "latest".
+# A candidate tag (v<version><letter>, e.g. v25.12.7-r6d) is promoted without a
+# rebuild: its manifest URLs are rewritten to the final tag (v25.12.7-r6) and
+# the release/tag is moved to the final version while build_seq is preserved.
+# Never run it automatically or on green CI/hardware validation alone.  It
+# rebuilds nothing: everything it needs was already published by the test build.
 
 on:
   workflow_dispatch:
@@ -63,13 +66,54 @@ jobs:
             *) echo "::error::tag must look like v25.12.6-r7, got '$TAG'"; exit 1 ;;
           esac
 
+          FEED_ONLY="${FEED_ONLY:-false}"
+          IS_CANDIDATE=false
+          EXPECTED_LABEL=""
+          if [ "$FEED_ONLY" = "true" ]; then
+            # Feed maintenance on an already-promoted numeric tag.  Do not
+            # require the tag to equal main's version: maintaining an older
+            # production feed must keep working after a later release lands.
+            VERSION="${TAG#v}"
+            if ! printf '%s\n' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+-r[0-9]+$'; then
+              echo "::error::feed_only tag must be a final numbered release, got '$TAG'"
+              exit 1
+            fi
+            FINAL_TAG="$TAG"
+            SOURCE_VERSION="$VERSION"
+          else
+            VERSION="$(tr -d '[:space:]' < version)"
+            if ! printf '%s\n' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+-r[0-9]+$'; then
+              echo "::error::version '$VERSION' must be a final numbered release like 25.12.7-r6"
+              exit 1
+            fi
+            FINAL_TAG="v${VERSION}"
+            SOURCE_VERSION="${TAG#v}"
+            if [ "$TAG" != "$FINAL_TAG" ]; then
+              # Candidate form: v<version><one lowercase letter>, e.g.
+              # v25.12.7-r6d for logical version 25.12.7-r6.  The candidate
+              # image already reports DISTRIB_RELEASE=25.12.7-r6; only its
+              # release/tag and staging feed carry the label.
+              case "$TAG" in
+                "v${VERSION}"[a-z]) ;;
+                *)
+                  echo "::error::tag '$TAG' is neither the final v${VERSION} nor a candidate v${VERSION}<a-z>"
+                  exit 1
+                  ;;
+              esac
+              suffix="${TAG#v${VERSION}}"
+              IS_CANDIDATE=true
+              EXPECTED_LABEL="${VERSION##*-}${suffix}"
+            fi
+          fi
+          BASE="${VERSION%-r*}"
+
           gh release view "$TAG" --json isPrerelease,isDraft,assets > /tmp/rel.json
           pre=$(jq -r .isPrerelease /tmp/rel.json)
           draft=$(jq -r .isDraft /tmp/rel.json)
           n=$(jq -r '.assets | length' /tmp/rel.json)
 
           [ "$draft" = "false" ] || { echo "::error::$TAG is a draft"; exit 1; }
-          if [ "$pre" != "true" ] && [ "${FEED_ONLY:-}" != "true" ]; then
+          if [ "$pre" != "true" ] && [ "$FEED_ONLY" != "true" ]; then
             echo "::error::$TAG is already a production release - nothing to promote."
             exit 1
           fi
@@ -81,17 +125,42 @@ jobs:
             exit 1
           fi
 
-          VERSION="${TAG#v}"
-          BASE="${VERSION%-r*}"
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "base=$BASE" >> "$GITHUB_OUTPUT"
-          echo "Promoting $TAG -> version $VERSION, feed base $BASE, $n assets."
+          if [ "$IS_CANDIDATE" = "true" ]; then
+            AUTH_URL="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+            if git ls-remote --tags "$AUTH_URL" "refs/tags/${FINAL_TAG}" | grep -q .; then
+              echo "::error::target production tag ${FINAL_TAG} already exists; free it or use a new final version"
+              exit 1
+            fi
+            if gh release view "$FINAL_TAG" >/dev/null 2>&1; then
+              echo "::error::target production release ${FINAL_TAG} already exists"
+              exit 1
+            fi
+          fi
+
+          {
+            echo "version=${VERSION}"
+            echo "base=${BASE}"
+            echo "source_version=${SOURCE_VERSION}"
+            echo "final_tag=${FINAL_TAG}"
+            echo "is_candidate=${IS_CANDIDATE}"
+            echo "expected_label=${EXPECTED_LABEL}"
+          } >> "$GITHUB_OUTPUT"
+          if [ "$IS_CANDIDATE" = "true" ]; then
+            echo "Promoting candidate $TAG -> production $FINAL_TAG (version $VERSION, build label $EXPECTED_LABEL), feed base $BASE, $n assets."
+          else
+            echo "Promoting $TAG -> version $VERSION, feed base $BASE, $n assets."
+          fi
 
       - name: Publish the feed and the root manifest on gh-pages
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ steps.vars.outputs.version }}
           BASE: ${{ steps.vars.outputs.base }}
+          SOURCE_VERSION: ${{ steps.vars.outputs.source_version }}
+          SOURCE_TAG: ${{ inputs.tag }}
+          FINAL_TAG: ${{ steps.vars.outputs.final_tag }}
+          IS_CANDIDATE: ${{ steps.vars.outputs.is_candidate }}
+          EXPECTED_LABEL: ${{ steps.vars.outputs.expected_label }}
           DRY_RUN: ${{ inputs.dry_run }}
           APK_SIGNING_KEY: ${{ secrets.APK_SIGNING_KEY }}
         run: |
@@ -101,22 +170,59 @@ jobs:
             "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" /tmp/promo
           cd /tmp/promo
 
-          SRC="releases/${VERSION}"
+          SRC="releases/${SOURCE_VERSION}"
           DST="releases/${BASE}"
+          EXACT="releases/${VERSION}"
           if [ ! -d "$SRC" ]; then
             echo "::error::no $SRC on gh-pages - the test build never published its feed."
             exit 1
           fi
+          SRC_MANIFEST="$SRC/targets/msm89xx/msm8916/firmware.json"
+          if [ ! -f "$SRC_MANIFEST" ]; then
+            echo "::error::no manifest at $SRC_MANIFEST"
+            exit 1
+          fi
+          REWRITE_ARGS=(
+            --in "$SRC_MANIFEST"
+            --out /tmp/promoted-firmware.json
+            --from-tag "$SOURCE_TAG"
+            --to-tag "$FINAL_TAG"
+            --version "$VERSION"
+          )
+          if [ "$IS_CANDIDATE" = "true" ]; then
+            REWRITE_ARGS+=(--require-build-seq --build-label "$EXPECTED_LABEL")
+          fi
+          python3 "$GITHUB_WORKSPACE/scripts/rewrite-firmware-manifest.py" "${REWRITE_ARGS[@]}"
 
           mkdir -p "$DST/targets/msm89xx/msm8916" "$DST/packages"
           cp -a "$SRC/targets/msm89xx/msm8916/packages/." "$DST/targets/msm89xx/msm8916/packages/"
           cp -a "$SRC/packages/aarch64_generic/." "$DST/packages/aarch64_generic/"
-          cp -f "$SRC/targets/msm89xx/msm8916/firmware.json" firmware.json
+          cp -f /tmp/promoted-firmware.json firmware.json
           # Keep the per-release manifest next to the board feed too: older
           # firmware-upgrade fallbacks and direct release-feed consumers fetch
           # releases/<base>/targets/msm89xx/msm8916/firmware.json.
-          cp -f "$SRC/targets/msm89xx/msm8916/firmware.json" \
+          cp -f /tmp/promoted-firmware.json \
                 "$DST/targets/msm89xx/msm8916/firmware.json"
+
+          # Exact-version feed consumed by hotfixes and apk-key refresh.  For a
+          # promoted candidate this moves the tested feed from its candidate
+          # staging path (releases/r6d) to the logical release path
+          # (releases/r6), which is the only path a device reporting
+          # DISTRIB_RELEASE=25.12.7-r6 polls for hotfix.json.  Keep a candidate
+          # staging directory out of production if it differs from EXACT.
+          if [ "$SRC" != "$EXACT" ]; then
+            echo "Publishing exact-version/hotfix feed releases/${VERSION} from ${SRC}"
+            rm -rf "$EXACT/targets/msm89xx/msm8916/packages" "$EXACT/packages/aarch64_generic"
+            rm -f "$EXACT/hotfix.json"
+            mkdir -p "$EXACT/targets/msm89xx/msm8916" "$EXACT/packages"
+            cp -a "$SRC/targets/msm89xx/msm8916/packages/." "$EXACT/targets/msm89xx/msm8916/packages/"
+            cp -a "$SRC/packages/aarch64_generic/." "$EXACT/packages/aarch64_generic/"
+            [ -f "$SRC/public-key.pem" ] && cp -f "$SRC/public-key.pem" "$EXACT/public-key.pem" || true
+          fi
+          cp -f /tmp/promoted-firmware.json "$EXACT/targets/msm89xx/msm8916/firmware.json"
+          # Keep the candidate directory's manifest usable too (its release tag
+          # is moved to FINAL_TAG by the next step).
+          cp -f /tmp/promoted-firmware.json "$SRC_MANIFEST"
           [ -f "$SRC/public-key.pem" ] && cp -f "$SRC/public-key.pem" "$DST/public-key.pem" || true
 
           # Kernel and kmods are per-vermagic: keep exactly the set this release
@@ -124,7 +230,7 @@ jobs:
           # `apk list -a` prints in index order rather than version order, so a
           # leftover generation is what makes a device believe its own kernel is
           # missing from the feed.
-          BUILT="$SRC/targets/msm89xx/msm8916/packages"
+          BUILT="$EXACT/targets/msm89xx/msm8916/packages"
           for f in "$DST"/targets/msm89xx/msm8916/packages/kernel-*.apk \
                    "$DST"/targets/msm89xx/msm8916/packages/kmod-*.apk; do
             [ -e "$f" ] || continue
@@ -215,6 +321,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ inputs.tag }}
+          FINAL_TAG: ${{ steps.vars.outputs.final_tag }}
+          VERSION: ${{ steps.vars.outputs.version }}
+          IS_CANDIDATE: ${{ steps.vars.outputs.is_candidate }}
           DRY_RUN: ${{ inputs.dry_run }}
           FEED_ONLY: ${{ inputs.feed_only }}
         run: |
@@ -224,11 +333,51 @@ jobs:
             exit 0
           fi
           if [ "${DRY_RUN:-}" = "true" ]; then
-            echo "::notice::DRY_RUN - would run: gh release edit $TAG --prerelease=false --latest"
+            if [ "$IS_CANDIDATE" = "true" ]; then
+              echo "::notice::DRY_RUN - would tag source commit as $FINAL_TAG and run: gh release edit $TAG --tag $FINAL_TAG --prerelease=false --latest --title \"OpenWrt $VERSION for Qualcomm MSM8916\""
+            else
+              echo "::notice::DRY_RUN - would run: gh release edit $TAG --prerelease=false --latest --title \"OpenWrt $VERSION for Qualcomm MSM8916\""
+            fi
             exit 0
           fi
-          gh release edit "$TAG" \
-            --prerelease=false \
-            --latest \
-            --title "OpenWrt ${TAG#v} for Qualcomm MSM8916"
-          echo "::notice::$TAG is now the latest production release."
+          if [ "$IS_CANDIDATE" = "true" ]; then
+            AUTH_URL="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+            if git ls-remote --tags "$AUTH_URL" "refs/tags/${FINAL_TAG}" | grep -q .; then
+              echo "::error::target production tag $FINAL_TAG already exists"
+              exit 1
+            fi
+            # Resolve through the API so annotated tags are peeled to a commit
+            # (a lightweight tag already points directly at the commit).
+            REF_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}")"
+            SHA="$(printf '%s' "$REF_JSON" | jq -r '.object.sha')"
+            OTYPE="$(printf '%s' "$REF_JSON" | jq -r '.object.type')"
+            while [ "$OTYPE" = "tag" ]; do
+              TAG_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/git/tags/${SHA}")"
+              SHA="$(printf '%s' "$TAG_JSON" | jq -r '.object.sha')"
+              OTYPE="$(printf '%s' "$TAG_JSON" | jq -r '.object.type')"
+            done
+            [ -n "$SHA" ] && [ "$OTYPE" = "commit" ] || {
+              echo "::error::cannot resolve source tag $TAG to a commit"
+              exit 1
+            }
+            gh api -X POST "repos/${GITHUB_REPOSITORY}/git/refs" \
+              -f ref="refs/tags/${FINAL_TAG}" -f sha="$SHA" >/dev/null
+            if ! gh release edit "$TAG" \
+              --tag "$FINAL_TAG" \
+              --prerelease=false \
+              --latest \
+              --title "OpenWrt ${VERSION} for Qualcomm MSM8916"; then
+              # Leave the tree retryable if the release tag could not be moved.
+              gh api -X DELETE "repos/${GITHUB_REPOSITORY}/git/refs/tags/${FINAL_TAG}" >/dev/null 2>&1 || true
+              echo "::error::failed to promote release $TAG to $FINAL_TAG"
+              exit 1
+            fi
+            # Release tag moved; drop the candidate tag ref if GitHub kept it.
+            gh api -X DELETE "repos/${GITHUB_REPOSITORY}/git/refs/tags/${TAG}" >/dev/null 2>&1 || true
+          else
+            gh release edit "$TAG" \
+              --prerelease=false \
+              --latest \
+              --title "OpenWrt ${VERSION} for Qualcomm MSM8916"
+          fi
+          echo "::notice::${FINAL_TAG} is now the latest production release (image version ${VERSION})."

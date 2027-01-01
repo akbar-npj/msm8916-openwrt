@@ -5,7 +5,17 @@
   "required": ["manifest_version", "release", "boards"],
   "properties": {
     "manifest_version": { "type": "integer", "const": 1 },
-    "release": { "type": "string", "description": "OpenWrt release, e.g. 25.12.6" },
+    "release": { "type": "string", "description": "OpenWrt release, e.g. 25.12.6-r6" },
+    "build_seq": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Monotonic candidate build sequence within this release version; 0 for a normal numbered build. Promoted candidates keep the sequence they were tested with."
+    },
+    "build_label": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+      "description": "Optional candidate provenance label, e.g. r6d; informative only, never used as DISTRIB_RELEASE."
+    },
     "generated": { "type": "string", "format": "date-time" },
     "boards": {
       "type": "object",
@@ -14,6 +24,8 @@
         "required": ["version", "sysupgrade", "sha256"],
         "properties": {
           "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+-r[0-9]+$" },
+          "build_seq": { "type": "integer", "minimum": 0 },
+          "build_label": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$" },
           "revision": { "type": "string" },
           "sysupgrade": { "type": "string", "format": "uri" },
           "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },

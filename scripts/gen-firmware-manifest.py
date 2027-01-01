@@ -82,6 +82,11 @@ def main():
     ap.add_argument("--mk", required=True, help="path to msm8916.mk")
     ap.add_argument("--bin-dir", required=True, help="OpenWrt target bin dir")
     ap.add_argument("--version", required=True, help="full version, e.g. 25.12.6-r2")
+    ap.add_argument("--build-seq", type=int, default=0,
+                    help="monotonic build sequence for this release version "
+                         "(0 for a normal numbered build, 1.. for candidate builds)")
+    ap.add_argument("--build-label", default="",
+                    help="candidate build label, e.g. r6d (empty for a normal release)")
     ap.add_argument("--pages-base", required=True,
                     help="GitHub Pages base URL, no trailing slash")
     ap.add_argument("--release-base", default=None,
@@ -102,6 +107,14 @@ def main():
                     help="per-device notes override (repeatable), e.g. "
                          "--device-notes 'generic-mf601stc-v02=experimental warning'")
     args = ap.parse_args()
+
+    if not re.match(r"^[0-9]+\.[0-9]+\.[0-9]+-r[0-9]+$", args.version):
+        sys.exit("error: --version must be a final release version like 25.12.7-r6, got %r"
+                 % args.version)
+    if args.build_seq < 0:
+        sys.exit("error: --build-seq must be zero or a positive integer")
+    if args.build_label and not re.match(r"^[A-Za-z0-9][A-Za-z0-9._-]*$", args.build_label):
+        sys.exit("error: invalid --build-label %r" % args.build_label)
 
     device_notes = {}
     for spec in args.device_notes:
@@ -145,12 +158,15 @@ def main():
         size = os.path.getsize(img)
         entry = {
             "version": args.version,
+            "build_seq": args.build_seq,
             "sysupgrade": url,
             "sha256": sha,
             "size": size,
             "min_version": args.min_version or "",
             "notes": device_notes.get(device, args.notes),
         }
+        if args.build_label:
+            entry["build_label"] = args.build_label
         if not supported:
             sys.stderr.write("warning: device %s has no SUPPORTED_DEVICES, skipping\n" % device)
             missing.append(device)
@@ -162,9 +178,12 @@ def main():
     manifest = {
         "manifest_version": 1,
         "release": args.version,
+        "build_seq": args.build_seq,
         "base_url": base_url,
         "boards": boards,
     }
+    if args.build_label:
+        manifest["build_label"] = args.build_label
 
     out_dir = os.path.dirname(os.path.abspath(args.out))
     if out_dir and not os.path.isdir(out_dir):
