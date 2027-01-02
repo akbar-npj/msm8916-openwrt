@@ -367,6 +367,34 @@ t_airtel_rows_map_to_airtel_hybrid() {
     done
 }
 
+# NTC rows and the operator-name fallback must select the packaged hybrid.
+t_ntc_rows_map_to_ntc_hybrid() {
+    setup
+    local pair op name got
+    for pair in \
+        "42901|Carrier A" \
+        "99998|NTC" \
+        "99997|Namaste" \
+        "99996|Nepal Telecom"; do
+        op=${pair%%|*}
+        name=${pair#*|}
+        got=$(
+            (
+                load_script
+                CUSTOM_APN_DB="$TMP/none"
+                SYSTEM_APN_DB="$ROOT/packages/qcom-carrier-autocfg/files/apns.tsv"
+                lookup_carrier_profile "$op" "$name" ""
+                printf '%s\n' "$CARRIER_MBN"
+            ) 2>/dev/null | tail -n1
+        )
+        if [ "$got" = "generic/apac/ntc/commerci/mcfg_sw.mbn" ]; then
+            ok "$op/$name maps to NTC hybrid"
+        else
+            bad "$op/$name maps to NTC hybrid" "$got"
+        fi
+    done
+}
+
 # lookup_carrier_profile() must not confuse a '3g|4g' mode with a field
 # separator.  It used to join the columns with '|' and cut them apart again,
 # which made the MBN path the fifth pipe-field -- "4g".
@@ -1535,6 +1563,65 @@ EOF
     lacks "$LOG" "ACTIVATE software,22:22" "the old factory Airtel entry is not activated"
 }
 
+# NTC is mandatory and exact-sized too: an existing IMS profile must not make
+# the script skip it, and a stale NTC entry of another size must not satisfy it.
+t_mcfg_ntc_overrides_with_ims_and_uploads() {
+    setup_mcfg
+    mkdir -p "$PKG_MCFG_DIR/generic/apac/ntc/commerci"
+    dd if=/dev/zero of="$PKG_MCFG_DIR/generic/apac/ntc/commerci/mcfg_sw.mbn" \
+        bs=63764 count=1 2>/dev/null
+    export LOAD_DESC=NTC LOAD_SIZE=63764 LOAD_VERSION=0x2010817
+    export IMS=1
+    cat > "$LISTFILE" <<'EOF'
+	Description: Gen_3GPP
+	Size:        24772
+	Status:      Active
+	Version:     0x2010809
+	ID:          44:44
+	Description: NTC
+	Size:        61000
+	Status:      Inactive
+	Version:     0x2010816
+	ID:          22:22
+EOF
+    run_mcfg generic/apac/ntc/commerci/mcfg_sw.mbn
+    has "$LOG" "LOAD" "the NTC hybrid is uploaded over an IMS-capable profile"
+    has "$LOG" "ACTIVATE software,33:33" "the uploaded NTC hybrid is activated"
+    lacks "$LOG" "ACTIVATE software,22:22" "the stale-size NTC entry is not activated"
+    [ "$(cat "$NVDIR/val")" = 00 ] \
+        && ok "auto-selection is cleared for the NTC activation" \
+        || bad "auto-selection is cleared for the NTC activation" "$(cat "$NVDIR/val")"
+    [ -f "$MCFG_UPLOADED" ] && grep -q '^33:33 ' "$MCFG_UPLOADED" \
+        && ok "the uploaded NTC hybrid is recorded" \
+        || bad "the uploaded NTC hybrid is recorded" "$(cat "$MCFG_UPLOADED" 2>/dev/null)"
+    unset IMS LOAD_DESC LOAD_SIZE LOAD_VERSION
+}
+
+# An existing NTC entry at the exact packaged size is reused instead of
+# uploading another copy, even when another NTC entry has a different size.
+t_mcfg_ntc_reuses_existing_exact_size() {
+    setup_mcfg
+    mkdir -p "$PKG_MCFG_DIR/generic/apac/ntc/commerci"
+    dd if=/dev/zero of="$PKG_MCFG_DIR/generic/apac/ntc/commerci/mcfg_sw.mbn" \
+        bs=63764 count=1 2>/dev/null
+    cat > "$LISTFILE" <<'EOF'
+	Description: NTC
+	Size:        61000
+	Status:      Active
+	Version:     0x2010816
+	ID:          22:22
+	Description: NTC
+	Size:        63764
+	Status:      Inactive
+	Version:     0x2010817
+	ID:          44:44
+EOF
+    run_mcfg generic/apac/ntc/commerci/mcfg_sw.mbn
+    lacks "$LOG" "LOAD" "an existing exact-size NTC hybrid is reused, not uploaded"
+    has "$LOG" "ACTIVATE software,44:44" "the exact-size NTC hybrid is activated"
+    lacks "$LOG" "ACTIVATE software,22:22" "the stale-size NTC entry is not activated"
+}
+
 # First-boot cleanup removes the stock Chinese profiles and the old data-only
 # Airtel entry, while keeping the new Airtel hybrid, NTC, and uploaded configs.
 t_mcfg_prune_obsolete_stock_entries() {
@@ -2021,6 +2108,7 @@ run_suite() {
     t_lookup_mode_with_pipe
     t_reliance_rows_map_to_reliance
     t_airtel_rows_map_to_airtel_hybrid
+    t_ntc_rows_map_to_ntc_hybrid
     t_unknown_carrier_preserves_ip_type
     t_unknown_carrier_first_boot_defaults_ip_type
     t_custom_row_ip_authoritative
@@ -2062,6 +2150,8 @@ run_suite() {
     t_mcfg_reliance_overrides_gen3gpp_with_ims
     t_mcfg_airtel_overrides_with_ims_and_uploads
     t_mcfg_airtel_reuses_existing_hybrid
+    t_mcfg_ntc_overrides_with_ims_and_uploads
+    t_mcfg_ntc_reuses_existing_exact_size
     t_mcfg_prune_obsolete_stock_entries
     t_mcfg_prune_known_ids_when_list_fails
     t_mcfg_reliance_reuses_factory_with_ims
@@ -2205,6 +2295,14 @@ self_check() {
     cp "$SCRIPT" "$mutant"
     sed -i 's/^\t\t"\$AIRTEL_MBN") force_profile=1; exact_profile=1 ;;$/\t\t"$AIRTEL_MBN") force_profile=1; exact_profile=0 ;;/' "$mutant"
     verify_mutant 'Airtel accepts a factory profile of another size'
+
+    cp "$SCRIPT" "$mutant"
+    sed -i 's/^\t\t"\$NTC_MBN") force_profile=1; exact_profile=1 ;;$/\t\t"$NTC_MBN") force_profile=0; exact_profile=1 ;;/' "$mutant"
+    verify_mutant 'the mandatory NTC policy is disabled'
+
+    cp "$SCRIPT" "$mutant"
+    sed -i 's/^\t\t"\$NTC_MBN") force_profile=1; exact_profile=1 ;;$/\t\t"$NTC_MBN") force_profile=1; exact_profile=0 ;;/' "$mutant"
+    verify_mutant 'NTC accepts an entry of another size'
 
     cp "$SCRIPT" "$mutant"
     sed -i 's/provision_generic_row_voice "\$qmi"/:/g' "$mutant"

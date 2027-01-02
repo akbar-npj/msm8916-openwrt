@@ -143,8 +143,8 @@ The only job that writes anything public.
 | Frozen recovery images | re-attached unchanged from `RECOVERY_SOURCE_TAG` and checked against the frozen table in `msm89xx/recovery/README.md` (they embed git-ignored firmware) |
 | Kmod bundle + checksums | `kmods-msm8916-<version>.tar.gz` and `sha256sums` |
 | Merge checksums | splices into the published file — see below |
-| `firmware.json` | merges into the published manifest |
-| Feed -> gh-pages | writes `releases/<version>` only — a test build never touches `releases/<base>` |
+| `firmware.json` | merges into the published manifest, with `build_seq`/`build_label` for candidates |
+| Feed -> gh-pages | writes only the isolated staging path `releases/<stage_version>` (`r6` for a normal release, `r6a` for a candidate) — never `releases/<base>` |
 | GitHub Release | attaches every image and the checksum file, as a **prerelease** |
 
 **Why the merges matter.** A targeted release (`boards=uf02 uz801`) stages only those boards'
@@ -166,15 +166,23 @@ Run it **only when explicitly instructed to publish the validated TEST release
 as production** — never automatically and never directly to production.
 
 1. Verifies the tag exists, is a **prerelease**, is not a draft, and carries at least eight assets.
-2. Copies `releases/<version>` into `releases/<base>` and prunes every `kernel-*.apk` /
-   `kmod-*.apk` the new build did not produce — `apk list -a` prints in index order, not version
-   order, so a leftover generation makes a device believe its own kernel is missing.
-3. Publishes that manifest as the root `firmware.json`, the file devices ask for first. This is
+2. For a candidate (`v<version><letter>`, e.g. `v25.12.7-r6d`), verifies the manifest's logical
+   `release` is `version` and its `build_seq` is positive, requires the target `v<version>` tag to
+   be free, rewrites sysupgrade URLs from the candidate tag to the final tag, and preserves
+   `build_seq`/`build_label`.
+3. Copies the tested staging feed into `releases/<base>` and the exact-version/hotfix feed
+   `releases/<version>`, and prunes every `kernel-*.apk` / `kmod-*.apk` the new build did not
+   produce — `apk list -a` prints in index order, not version order, so a leftover generation makes
+   a device believe its own kernel is missing.
+4. Publishes that manifest as the root `firmware.json`, the file devices ask for first. This is
    when the release becomes visible.
-4. Flips the GitHub release to `--latest` and drops the "(test build)" title.
+5. Moves the release tag to the final `v<version>` (candidate label disappears), flips it to
+   `--latest` and sets the production title.
 
-It rebuilds nothing; it only moves what the test build already published. Promote **only after the
-image has booted on hardware** — that is the point of the split.
+It rebuilds nothing; it only retags/rewrites what the test build already published. The image's
+`DISTRIB_RELEASE` stays the final version throughout candidate builds; `build_seq` orders equal
+versions (r6a < r6b < … < promoted r6, and r6d already has the promoted sequence so it is up to
+date). Promote **only after the image has booted on hardware** — that is the point of the split.
 
 ### Release artifacts
 
@@ -267,6 +275,7 @@ gh workflow run publish-package.yml --ref main \
 ```json
 {
   "build": "25.12.6-r4",
+  "build_seq": 0,
   "hotfixes": [
     { "id": "2026-11-02-msm89xx-firmware-upgrade",
       "package": "msm89xx-firmware-upgrade",
@@ -279,13 +288,17 @@ gh workflow run publish-package.yml --ref main \
 ```
 
 The URL is the applies-to tag, so a fix published here can never reach a different image. Publishing
-the same `id` again replaces the entry rather than duplicating it.
+the same `id` again replaces the entry rather than duplicating it. The workflow also refuses to
+publish unless `version` matches the root production manifest's `release`; candidate fixes go into
+the next candidate build, not the production hotfix channel.
 
 ### Device side
 
 `firmware-upgrade hotfix check` fetches `releases/<installed version>/hotfix.json`, compares each
 entry against what is installed, and reports the ones that are newer. `hotfix apply` installs them
-from the same revision directory.
+from the same revision directory. `build_seq` gates hotfixes to the promoted build sequence: an
+older candidate that reports the same `DISTRIB_RELEASE` (e.g. r6b next to promoted r6d/r6) is told
+to upgrade firmware first rather than applying packages built for the final image.
 
 Two traps worth knowing:
 

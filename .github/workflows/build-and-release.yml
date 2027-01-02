@@ -7,7 +7,15 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "Release tag (e.g. v25.12.6, leave empty to use current version)"
+        description: "Release tag (e.g. v25.12.6-r5; for candidates leave empty or use v<version><candidate_label>)"
+        required: false
+        default: ""
+      candidate_label:
+        description: "Candidate suffix letter (a-z) for a TEST candidate of the version in ./version, e.g. a -> v25.12.7-r6a. Leave empty for a normal numbered release."
+        required: false
+        default: ""
+      build_seq:
+        description: "Monotonic candidate build sequence (1, 2, 3...) required with candidate_label; ignored/0 for normal releases."
         required: false
         default: ""
       boards:
@@ -62,6 +70,10 @@ jobs:
     outputs:
       tag: ${{ steps.vars.outputs.tag }}
       version: ${{ steps.vars.outputs.version }}
+      stage_version: ${{ steps.vars.outputs.stage_version }}
+      build_seq: ${{ steps.vars.outputs.build_seq }}
+      build_label: ${{ steps.vars.outputs.build_label }}
+      is_candidate: ${{ steps.vars.outputs.is_candidate }}
       base: ${{ steps.vars.outputs.base }}
       boards: ${{ steps.vars.outputs.boards }}
       owrt: ${{ steps.cachevars.outputs.owrt }}
@@ -95,23 +107,75 @@ jobs:
         id: vars
         env:
           INPUT_TAG: ${{ github.event.inputs.release_tag }}
+          INPUT_LABEL: ${{ github.event.inputs.candidate_label }}
+          INPUT_SEQ: ${{ github.event.inputs.build_seq }}
           INPUT_BOARDS: ${{ github.event.inputs.boards }}
         run: |
           set -euo pipefail
+          VERSION=$(tr -d '[:space:]' < version 2>/dev/null || echo "25.12.7")
+          if ! printf '%s\n' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+-r[0-9]+$'; then
+            echo "::error::version '$VERSION' must be a final numbered release like 25.12.7-r6, never an r6a-style candidate"
+            exit 1
+          fi
+
+          # A candidate is a TEST release of the SAME logical version: the image
+          # reports DISTRIB_RELEASE=25.12.7-r6, while the tag/stage feed carry
+          # the candidate label (v25.12.7-r6a -> releases/25.12.7-r6a).  The
+          # build_seq orders candidates without changing DISTRIB_RELEASE.
+          CANDIDATE=0
+          STAGE_VERSION="$VERSION"
+          BUILD_LABEL=""
+          BUILD_SEQ="0"
+          if [ -n "$INPUT_LABEL" ]; then
+            if ! printf '%s\n' "$INPUT_LABEL" | grep -Eq '^[a-z]$'; then
+              echo "::error::candidate_label must be one lowercase letter a-z, got '$INPUT_LABEL'"
+              exit 1
+            fi
+            if ! printf '%s\n' "$INPUT_SEQ" | grep -Eq '^[1-9][0-9]*$'; then
+              echo "::error::build_seq must be a positive integer when candidate_label is set, got '$INPUT_SEQ'"
+              exit 1
+            fi
+            CANDIDATE=1
+            WANT_TAG="v${VERSION}${INPUT_LABEL}"
+            STAGE_VERSION="${VERSION}${INPUT_LABEL}"
+            BUILD_LABEL="${VERSION##*-}${INPUT_LABEL}"
+            BUILD_SEQ="$INPUT_SEQ"
+          else
+            WANT_TAG="v${VERSION}"
+            if [ -n "$INPUT_SEQ" ] && [ "$INPUT_SEQ" != "0" ]; then
+              echo "::error::build_seq is only valid together with candidate_label"
+              exit 1
+            fi
+          fi
+
           if [ -n "$INPUT_TAG" ]; then
+            if [ "$INPUT_TAG" != "$WANT_TAG" ]; then
+              echo "::error::release_tag '$INPUT_TAG' does not match the version/candidate identity '$WANT_TAG'"
+              exit 1
+            fi
             TAG="$INPUT_TAG"
           elif [ "${GITHUB_REF}" != "${GITHUB_REF#refs/tags/}" ]; then
             TAG="${GITHUB_REF#refs/tags/}"
+            if [ "$TAG" != "$WANT_TAG" ]; then
+              echo "::error::tag '$TAG' does not match '${WANT_TAG}'. Candidate builds must be dispatched with candidate_label and build_seq, or use the final tag v${VERSION}."
+              exit 1
+            fi
           else
-            # No tag given and not a tag push: derive it from the version file,
-            # so a manual dispatch cannot publish "v25.12.6" for an r1 build.
-            TAG="v$(cat version 2>/dev/null || echo 25.12.7)"
+            TAG="$WANT_TAG"
           fi
-          VERSION=$(cat version 2>/dev/null || echo "25.12.7")
           # Devices point CONFIG_VERSION_REPO at releases/<base>, where base is
           # the version WITHOUT the -rN suffix (see sync-version.sh).  Publish
           # the feed there as well, or every device gets a 404.
           BASE="${VERSION%-r*}"
+
+          # A candidate is promoted as a complete release manifest.  A targeted
+          # build would merge some entries from the currently published (older)
+          # manifest, which promotion intentionally refuses to rewrite across
+          # release tags; keep candidates full-board.
+          if [ "$CANDIDATE" = "1" ] && [ -n "${INPUT_BOARDS// /}" ]; then
+            echo "::error::candidate builds must build every board; do not combine candidate_label with boards"
+            exit 1
+          fi
 
           # Resolve the selected board list.  Validating here means a typo in
           # the boards input fails in ten seconds instead of after a build, and
@@ -140,11 +204,15 @@ jobs:
           {
             echo "tag=${TAG}"
             echo "version=${VERSION}"
+            echo "stage_version=${STAGE_VERSION}"
+            echo "build_seq=${BUILD_SEQ}"
+            echo "build_label=${BUILD_LABEL}"
+            echo "is_candidate=${CANDIDATE}"
             echo "base=${BASE}"
             echo "boards=[${list}]"
             echo "count=${count}"
           } >> "$GITHUB_OUTPUT"
-          echo "Tag: ${TAG} | Version: ${VERSION} | Feed base: ${BASE}"
+          echo "Tag: ${TAG} | Version: ${VERSION} | Stage: ${STAGE_VERSION} | Build: seq=${BUILD_SEQ} label=${BUILD_LABEL:-none} | Feed base: ${BASE}"
           echo "Boards (${count}): ${list}"
 
       # apk compares version numbers, not contents.  An image that ships a
@@ -319,6 +387,9 @@ jobs:
           echo "Injected persistent private signing key."
 
       - name: Build shared rootfs for all boards
+        env:
+          BUILD_SEQ: ${{ needs.setup.outputs.build_seq }}
+          BUILD_LABEL: ${{ needs.setup.outputs.build_label }}
         run: ./build.sh build-all
 
       # The package feed is target-wide, not board-specific, so it is built here
@@ -677,6 +748,8 @@ jobs:
           VERSION: ${{ needs.setup.outputs.version }}
           BASE: ${{ needs.setup.outputs.base }}
           TAG: ${{ needs.setup.outputs.tag }}
+          BUILD_SEQ: ${{ needs.setup.outputs.build_seq }}
+          BUILD_LABEL: ${{ needs.setup.outputs.build_label }}
           PAGES_BASE: https://akbar-npj.github.io/msm8916-openwrt
           # Deliberate floor for automatic upgrades, NOT "${BASE}-r1": a per-base
           # floor would make every cross-version jump (25.12.6 -> 25.12.7)
@@ -707,6 +780,8 @@ jobs:
             --mk msm89xx/image/msm8916.mk \
             --bin-dir "$BIN" \
             --version "$VERSION" \
+            --build-seq "$BUILD_SEQ" \
+            --build-label "$BUILD_LABEL" \
             --pages-base "$PAGES_BASE" \
             --release-base "https://github.com/akbar-npj/msm8916-openwrt/releases/download/${TAG}" \
             --out "$BIN/firmware.json" \
@@ -720,16 +795,20 @@ jobs:
         env:
           BASE: ${{ needs.setup.outputs.base }}
           VERSION: ${{ needs.setup.outputs.version }}
+          STAGE_VERSION: ${{ needs.setup.outputs.stage_version }}
         run: |
           set -euo pipefail
-          # A release build is a TEST build: it publishes only the exact-release
-          # path, releases/<version>.  releases/<base> is what every device reads
-          # (CONFIG_VERSION_REPO is written without the -rN suffix), so writing it
-          # here would put an untested kernel and kmod set in front of production
-          # devices -- and the kernel/kmod prune would delete the ones they still
-          # need.  promote-release.yml copies this directory into releases/<base>
-          # once the build has passed.
-          for DIR in "$VERSION"; do
+          # A release build is a TEST build: it publishes only its isolated
+          # staging path, releases/<stage_version>.  For a normal numbered
+          # release stage_version == version; a candidate uses its labelled
+          # path (e.g. releases/25.12.7-r6a) so candidates never overwrite each
+          # other or the production exact-version/hotfix feed releases/<version>.
+          # releases/<base> is what every device reads (CONFIG_VERSION_REPO is
+          # written without the -rN suffix), so writing it here would put an
+          # untested kernel and kmod set in front of production devices.
+          # promote-release.yml copies the accepted candidate into releases/<base>
+          # and releases/<version> once it has passed.
+          for DIR in "$STAGE_VERSION"; do
             echo "Publishing feed to releases/${DIR}"
             mkdir -p "/tmp/gh-pages-site/releases/${DIR}/targets/msm89xx/msm8916"
             mkdir -p "/tmp/gh-pages-site/releases/${DIR}/packages"
@@ -749,7 +828,7 @@ jobs:
           # first.  It is NOT written here: a test build must never be offered as
           # an update.  promote-release.yml copies this release's manifest there
           # once the build has passed.
-          echo "Test build: published releases/${VERSION} only. Root firmware.json and releases/${BASE} are untouched."
+          echo "Test build: published releases/${STAGE_VERSION} only (logical version ${VERSION}). Root firmware.json and releases/${BASE} are untouched."
 
       - name: Deploy Package Feeds to GitHub Pages (gh-pages branch)
         uses: peaceiris/actions-gh-pages@v4
@@ -764,7 +843,7 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ needs.setup.outputs.tag }}
-          name: "OpenWrt ${{ needs.setup.outputs.version }} (test build)"
+          name: "OpenWrt ${{ needs.setup.outputs.stage_version }} (test build)"
           body_path: RELEASE_NOTES.md
           draft: false
           prerelease: true

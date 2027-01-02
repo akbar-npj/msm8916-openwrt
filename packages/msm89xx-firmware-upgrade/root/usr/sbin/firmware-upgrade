@@ -18,10 +18,12 @@
 #
 # Set FIRMWARE_MANIFEST_URL to test against a specific manifest.
 
-. /lib/functions.sh
+[ -r /lib/functions.sh ] && . /lib/functions.sh
 
 PKG_CFG="firmware"
 PAGES_BASE="https://akbar-npj.github.io/msm8916-openwrt"
+RELEASE_FILE="${FIRMWARE_RELEASE_FILE:-/etc/openwrt_release}"
+BUILD_FILE="${FIRMWARE_BUILD_FILE:-/etc/msm8916-build}"
 
 # Manifest candidates, tried in order:
 #   1. the version-independent root manifest -- this is what lets a device on
@@ -29,7 +31,7 @@ PAGES_BASE="https://akbar-npj.github.io/msm8916-openwrt"
 #      would pin us to releases/25.12.6 forever.
 #   2. this device's own release dir -- the only path that existed before the
 #      root manifest was published, so older Pages trees still work.
-_ver="$(. /etc/openwrt_release 2>/dev/null; echo "$DISTRIB_RELEASE")"
+_ver="$(. "$RELEASE_FILE" 2>/dev/null; echo "$DISTRIB_RELEASE")"
 _base="${_ver%-r*}"
 # Testing / fork override: FIRMWARE_MANIFEST_URL=/path/or/url.  A single URL,
 # so the fallback list below is bypassed.
@@ -85,10 +87,51 @@ current_version() {
 	# DISTRIB_RELEASE (e.g. 25.12.6-r2) matches the manifest version scheme.
 	# DISTRIB_REVISION is a git hash and must NOT be used for comparison.
 	local ver
-	ver="$(. /etc/openwrt_release 2>/dev/null; echo "$DISTRIB_RELEASE")"
-	[ -z "$ver" ] && ver="$(. /etc/openwrt_release 2>/dev/null; echo "$DISTRIB_REVISION")"
+	ver="$(. "$RELEASE_FILE" 2>/dev/null; echo "$DISTRIB_RELEASE")"
+	[ -z "$ver" ] && ver="$(. "$RELEASE_FILE" 2>/dev/null; echo "$DISTRIB_REVISION")"
 	[ -z "$ver" ] && ver="$(uci -q get "${PKG_CFG}.version" 2>/dev/null)"
 	echo "$ver" | tr ' ' '-'
+}
+
+# The candidate/build identity lives outside DISTRIB_RELEASE.  A release
+# candidate reports DISTRIB_RELEASE=25.12.7-r6 and carries e.g.
+# BUILD_LABEL='r6d', BUILD_SEQ='4' in /etc/msm8916-build.  Missing metadata
+# means a normal numbered release (build_seq 0).
+current_build_seq() {
+	local seq
+	seq="$(sed -n "s/^BUILD_SEQ='\([0-9][0-9]*\)'$/\1/p" "$BUILD_FILE" 2>/dev/null | head -1)"
+	case "$seq" in ''|*[!0-9]*) seq=0 ;; esac
+	echo "$seq"
+}
+
+current_build_label() {
+	local label
+	label="$(sed -n "s/^BUILD_LABEL='\([A-Za-z0-9._-]*\)'$/\1/p" "$BUILD_FILE" 2>/dev/null | head -1)"
+	echo "$label"
+}
+
+norm_build_seq() {
+	case "${1:-}" in ''|*[!0-9]*) echo 0 ;; *) echo "$1" ;; esac
+}
+
+norm_build_label() {
+	printf '%s' "${1:-}" | tr -cd 'A-Za-z0-9._-'
+}
+
+# True when the manifest entry is newer than the running image.  Version wins;
+# only when versions are equal does the candidate build sequence decide.  This
+# lets the exact tested r6d bits be promoted as production r6: r6a/b/c have the
+# same version and a lower build_seq, while r6d reports the promoted seq and is
+# already up to date.
+build_is_newer() {
+	local lver="$1" lseq cver="$3" cseq
+	[ "$lver" = "$cver" ] && {
+		lseq="$(norm_build_seq "$2")"
+		cseq="$(norm_build_seq "$4")"
+		[ "$lseq" -gt "$cseq" ]
+		return
+	}
+	version_greater "$lver" "$cver"
 }
 
 version_greater() {
@@ -136,6 +179,8 @@ load_manifest() {
 	LATEST_SIZE="$(fetch_field size)"
 	LATEST_NOTES="$(fetch_field notes)"
 	LATEST_MIN="$(fetch_field min_version)"
+	LATEST_SEQ="$(norm_build_seq "$(fetch_field build_seq)")"
+	LATEST_LABEL="$(norm_build_label "$(fetch_field build_label)")"
 	[ -n "$LATEST_VER" ] || { log "no manifest entry for board '$BOARD'"; return 1; }
 	return 0
 }
@@ -257,7 +302,7 @@ installed_version() {
 # One tab-separated line per hotfix newer than what is installed:
 #   id <TAB> package <TAB> version <TAB> title <TAB> services
 hotfix_list() {
-	local body n i id pkg ver title restart inst
+	local body n i id pkg ver title restart inst hseq lseq
 	body="$(wget -q -O - "$HOTFIX_URL" 2>&1)" || {
 		log "cannot read $HOTFIX_URL: $body"
 		case "$body" in
@@ -268,6 +313,15 @@ hotfix_list() {
 		return 1
 	}
 	[ -n "$body" ] || { log "empty response from $HOTFIX_URL"; return 1; }
+	# A hotfix published for the promoted production build must not be applied
+	# to an older release candidate that happens to report the same logical
+	# version.  Older candidates are told to upgrade firmware first.
+	hseq="$(norm_build_seq "$(printf '%s' "$body" | jsonfilter -e '@.build_seq' 2>/dev/null)")"
+	lseq="$(current_build_seq)"
+	if [ "$hseq" -gt 0 ] && [ "$lseq" -lt "$hseq" ]; then
+		log "hotfix targets build_seq $hseq; this image is build_seq $lseq; update firmware first"
+		return 0
+	fi
 	n="$(printf '%s' "$body" | jsonfilter -e '@.hotfixes[*].id' 2>/dev/null | wc -l)"
 	[ "$n" -gt 0 ] || return 0
 	i=0
@@ -405,13 +459,19 @@ hotfix_apply_all() {
 	return "$rc"
 }
 
+if [ "${FIRMWARE_UPGRADE_SOURCE_ONLY:-0}" = "1" ]; then
+	return 0 2>/dev/null || exit 0
+fi
+
 case "$1" in
 
 check)
 	load_manifest || exit 0
 	cur="$(current_version)"
+	cur_seq="$(current_build_seq)"
+	cur_label="$(norm_build_label "$(current_build_label)")"
 	avail=0; blocked=0
-	if version_greater "$LATEST_VER" "$cur"; then
+	if build_is_newer "$LATEST_VER" "$LATEST_SEQ" "$cur" "$cur_seq"; then
 		avail=1
 		# do_upgrade refuses anything below min_version, so never advertise an
 		# upgrade that pressing the button would then fail to apply.
@@ -421,14 +481,18 @@ check)
 		fi
 	fi
 	now="$(date +%s)"
-	echo "{\"available\":$avail,\"blocked\":$blocked,\"current\":\"$cur\",\"latest\":\"$LATEST_VER\",\"board\":\"$BOARD\",\"url\":\"$LATEST_URL\",\"sha256\":\"$LATEST_SHA\",\"size\":$LATEST_SIZE,\"min_version\":\"$LATEST_MIN\",\"notes\":\"$LATEST_NOTES\",\"checked\":$now}"
+	echo "{\"available\":$avail,\"blocked\":$blocked,\"current\":\"$cur\",\"latest\":\"$LATEST_VER\",\"current_build_seq\":$cur_seq,\"latest_build_seq\":$LATEST_SEQ,\"current_build_label\":\"$cur_label\",\"latest_build_label\":\"$LATEST_LABEL\",\"board\":\"$BOARD\",\"url\":\"$LATEST_URL\",\"sha256\":\"$LATEST_SHA\",\"size\":$LATEST_SIZE,\"min_version\":\"$LATEST_MIN\",\"notes\":\"$LATEST_NOTES\",\"checked\":$now}"
 	;;
 	status)
 		load_manifest || { echo "no update information for this board"; exit 0; }
 		cur="$(current_version)"
-		if version_greater "$LATEST_VER" "$cur"; then
+		cur_seq="$(current_build_seq)"
+		cur_label="$(norm_build_label "$(current_build_label)")"
+		if build_is_newer "$LATEST_VER" "$LATEST_SEQ" "$cur" "$cur_seq"; then
 			if [ -n "$LATEST_MIN" ] && version_greater "$LATEST_MIN" "$cur"; then
 				echo "update $cur -> $LATEST_VER published, but it needs at least $LATEST_MIN (manual flash)"
+			elif [ "$LATEST_VER" = "$cur" ]; then
+				echo "update available: $cur${cur_label:+ ($cur_label)} -> $LATEST_VER${LATEST_LABEL:+ ($LATEST_LABEL)} ($LATEST_URL)"
 			else
 				echo "update available: $cur -> $LATEST_VER ($LATEST_URL)"
 			fi
