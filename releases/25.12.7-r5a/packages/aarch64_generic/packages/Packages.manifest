@@ -1,0 +1,742 @@
+Package: alsa-lib
+Version: 1.2.11-r1
+Depends: kmod-sound-core, libc, libpthread, librt
+Provides: alsa-lib-any
+Source: feeds/packages/libs/alsa-lib
+License: LGPL-2.1-or-later
+URL: https://www.alsa-project.org/
+Maintainer: Ted Hess <thess@kitschensync.net>, Peter Wagner <tripolar@gmx.at>
+Architecture: aarch64_generic
+Installed-Size: 1166890
+Description: This is the library package for alsa, needed by some userspace programs. You must have enabled the ALSA support in the kernel.
+
+Package: alsa-ucm-conf
+Version: 1.2.11-r1
+Depends: libc
+Provides: alsa-ucm-conf-any
+Source: feeds/packages/libs/alsa-ucm-conf
+License: BSD-3-Clause
+URL: https://www.alsa-project.org/
+Architecture: all
+Installed-Size: 423343
+Description: This is a set of configuration files needed for some ALS utilities like alsactl.
+
+Package: alsa-utils
+Version: 1.2.11-r1
+Depends: alsa-lib, alsa-ucm-conf, libc, libncursesw6, libpthread
+Provides: alsa-utils-any
+Source: feeds/packages/sound/alsa-utils
+License: GPL-2.0-or-later
+URL: https://www.alsa-project.org/
+Maintainer: Ted Hess <thess@kitschensync.net>
+Architecture: aarch64_generic
+Installed-Size: 366962
+Description: ALSA (Advanced Linux Sound Architecture) utilities
+
+Package: avahi-dbus-daemon
+Version: 0.9_rc5-r1
+Depends: libavahi-dbus-support, libc, libdaemon, libexpat, librt
+Provides: avahi-daemon=0.9_rc5-r1, avahi-dbus-daemon-any
+Source: feeds/packages/libs/avahi
+License: LGPL-2.1-or-later
+URL: http://www.avahi.org/
+Architecture: aarch64_generic
+Installed-Size: 111837
+Description: Avahi is an mDNS/DNS-SD (aka RendezVous/Bonjour/ZeroConf) implementation (library). It facilitates service discovery on a local network -- this means that you can plug your laptop or computer into a network and instantly be able to view other people who you can chat with, find printers to print to or find files being shared. This kind of technology is already found in MacOS X (branded 'Rendezvous', 'Bonjour' and sometimes 'ZeroConf') and is very convenient. . This package contains an mDNS/DNS-SD daemon.
+
+Package: bash
+Version: 5.3-r5
+Depends: libc, libncurses6, libreadline8
+Provides: bash-any
+Source: feeds/packages/utils/bash
+License: GPL-3.0-or-later
+URL: https://www.gnu.org/software/bash/
+Maintainer: Wei-Ting Yang <williamatcg@gmail.com>
+Architecture: aarch64_generic
+Installed-Size: 1062089
+Description: Bash is an sh-compatible command language interpreter that executes commands read from the standard input or from a file. Bash also incorporates useful features from the Korn and C shells (ksh and csh).
+
+Package: bluez-daemon
+Version: 5.83-r1
+Depends: bluez-libs, bluez-utils, bluez-utils-extra, dbus, glib2, libc, libical, libncurses6, libreadline8
+Provides: bluez-daemon-any
+Source: feeds/packages/utils/bluez
+License: GPL-2.0-or-later
+URL: https://www.bluez.org/
+Architecture: aarch64_generic
+Installed-Size: 2015889
+Description: Bluetooth daemon
+
+Package: bluez-libs
+Version: 5.83-r1
+Depends: kmod-bluetooth, libc, libpthread
+Provides: bluez-libs-any
+Source: feeds/packages/utils/bluez
+License: GPL-2.0-or-later
+URL: https://www.bluez.org/
+Architecture: aarch64_generic
+Installed-Size: 180287
+Description: Bluetooth library
+
+Package: bluez-tools
+Version: 2020.10.25~f6532173-r1
+Depends: bluez-daemon, glib2, libc
+Provides: bluez-tools-any
+Source: feeds/packages/utils/bluez-tools
+License: GPL-2.0-only
+URL: https://github.com/khvzak/bluez-tools
+Maintainer: Karl Osterseher <karli_o@gmx.at>
+Architecture: aarch64_generic
+Installed-Size: 173124
+Description: Bluetooth tools for bluez daemon. This will install bt-agent only!
+
+Package: bluez-utils
+Version: 5.83-r1
+Depends: bluez-libs, libc
+Provides: bluez-utils-any
+Source: feeds/packages/utils/bluez
+License: GPL-2.0-or-later
+URL: https://www.bluez.org/
+Architecture: aarch64_generic
+Installed-Size: 892637
+Description: Bluetooth utilities
+
+Package: bluez-utils-extra
+Version: 5.83-r1
+Depends: bluez-libs, dbus, glib2, libc, libncurses6, libpthread, libreadline8, librt
+Provides: bluez-utils-extra-any
+Source: feeds/packages/utils/bluez
+License: GPL-2.0-or-later
+URL: https://www.bluez.org/
+Architecture: aarch64_generic
+Installed-Size: 433987
+Description: Bluetooth additional utilities
+
+Package: cgi-io
+Version: 2026.07.21~31cb3c89-r1
+Depends: libc, libubox20260213, libubus20251202
+Provides: cgi-io-any
+Source: feeds/packages/net/cgi-io
+License: GPL-2.0-or-later
+Maintainer: John Crispin <blogic@openwrt.org>
+Architecture: aarch64_generic
+Installed-Size: 20687
+Description: This package contains an cgi utility that is useful for up/downloading files
+
+Package: coreutils
+Version: 9.9-r2
+Depends: libc
+Provides: coreutils-any
+Source: feeds/packages/utils/coreutils
+License: GPL-3.0-or-later
+URL: https://www.gnu.org/software/coreutils/
+Architecture: aarch64_generic
+Installed-Size: 1
+Description: Full versions of standard GNU utilities. If an equivalent Busybox applet is available, you should consider compiling that instead as Busybox applets are usually smaller, at the expense of reduced functionality.
+
+Package: coreutils-dd
+Version: 9.9-r2
+Depends: coreutils, libc
+Provides: coreutils-dd-any
+Source: feeds/packages/utils/coreutils
+License: GPL-3.0-or-later
+URL: https://www.gnu.org/software/coreutils/
+Architecture: aarch64_generic
+Installed-Size: 57615
+Description: Full version of standard GNU dd utility.
+
+Package: coreutils-nohup
+Version: 9.9-r2
+Depends: coreutils, libc
+Provides: coreutils-nohup-any
+Source: feeds/packages/utils/coreutils
+License: GPL-3.0-or-later
+URL: https://www.gnu.org/software/coreutils/
+Architecture: aarch64_generic
+Installed-Size: 32957
+Description: Full version of standard GNU nohup utility.
+
+Package: coreutils-od
+Version: 9.9-r2
+Depends: coreutils, libc
+Provides: coreutils-od-any
+Source: feeds/packages/utils/coreutils
+License: GPL-3.0-or-later
+URL: https://www.gnu.org/software/coreutils/
+Architecture: aarch64_generic
+Installed-Size: 73945
+Description: Full version of standard GNU od utility.
+
+Package: coreutils-sha1sum
+Version: 9.9-r2
+Depends: coreutils, libc
+Provides: coreutils-sha1sum-any
+Source: feeds/packages/utils/coreutils
+License: GPL-3.0-or-later
+URL: https://www.gnu.org/software/coreutils/
+Architecture: aarch64_generic
+Installed-Size: 45261
+Description: Full version of standard GNU sha1sum utility.
+
+Package: coreutils-shuf
+Version: 9.9-r2
+Depends: coreutils, libc
+Provides: coreutils-shuf-any
+Source: feeds/packages/utils/coreutils
+License: GPL-3.0-or-later
+URL: https://www.gnu.org/software/coreutils/
+Architecture: aarch64_generic
+Installed-Size: 49337
+Description: Full version of standard GNU shuf utility.
+
+Package: coreutils-stty
+Version: 9.9-r2
+Depends: coreutils, libc
+Provides: coreutils-stty-any
+Source: feeds/packages/utils/coreutils
+License: GPL-3.0-or-later
+URL: https://www.gnu.org/software/coreutils/
+Architecture: aarch64_generic
+Installed-Size: 73925
+Description: Full version of standard GNU stty utility.
+
+Package: coreutils-timeout
+Version: 9.9-r2
+Depends: coreutils, libc, librt
+Provides: coreutils-timeout-any
+Source: feeds/packages/utils/coreutils
+License: GPL-3.0-or-later
+URL: https://www.gnu.org/software/coreutils/
+Architecture: aarch64_generic
+Installed-Size: 41624
+Description: Full version of standard GNU timeout utility.
+
+Package: coreutils-truncate
+Version: 9.9-r2
+Depends: coreutils, libc
+Provides: coreutils-truncate-any
+Source: feeds/packages/utils/coreutils
+License: GPL-3.0-or-later
+URL: https://www.gnu.org/software/coreutils/
+Architecture: aarch64_generic
+Installed-Size: 32969
+Description: Full version of standard GNU truncate utility.
+
+Package: dbus
+Version: 1.16.2-r4
+Depends: libc, libdbus, libexpat
+Provides: dbus-any
+Source: feeds/packages/utils/dbus
+License: AFL-2.1
+URL: https://dbus.freedesktop.org/
+Maintainer: Robert Marko <robimarko@gmail.com>
+Architecture: aarch64_generic
+Installed-Size: 302618
+Description: Simple interprocess messaging system (daemon)
+
+Package: dbus-utils
+Version: 1.16.2-r4
+Depends: dbus, libc
+Provides: dbus-utils-any
+Source: feeds/packages/utils/dbus
+License: AFL-2.1
+URL: https://dbus.freedesktop.org/
+Maintainer: Robert Marko <robimarko@gmail.com>
+Architecture: aarch64_generic
+Installed-Size: 57445
+Description: Simple interprocess messaging system (utilities)
+
+Package: etherwake
+Version: 1.09-r5
+Depends: libc
+Provides: etherwake-any
+Source: feeds/packages/net/etherwake
+URL: https://ftp.debian.org/debian/pool/main/e/etherwake
+Maintainer: Peter Wagner <tripolar@gmx.at>
+Architecture: aarch64_generic
+Installed-Size: 12867
+Description: You can wake up WOL compliant Computers which have been powered down to sleep mode or start WOL compliant Computers with a BIOS feature. WOL is an abbreviation for Wake-on-LAN. It is a standard that allows you to turn on a computer from another location over a network connection. ether-wake also supports WOL passwords.
+
+Package: fontconfig
+Version: 2.15.0-r1
+Depends: libc, libexpat, libfreetype, libpthread
+Provides: fontconfig-any
+Source: feeds/packages/utils/fontconfig
+URL: https://www.freedesktop.org/wiki/Software/fontconfig/
+Architecture: aarch64_generic
+Installed-Size: 985851
+Description: fontconfig
+
+Package: glib2
+Version: 2.82.0-r1
+Depends: libattr, libc, libffi, libpcre2, libpthread, zlib
+Provides: glib2-any
+Source: feeds/packages/libs/glib2
+License: LGPL-2.1-or-later
+URL: http://www.gtk.org/
+Maintainer: Peter Wagner <tripolar@gmx.at>
+Architecture: aarch64_generic
+Installed-Size: 3569887
+Description: The GLib library of C routines
+
+Package: libattr
+Version: 2.5.2-r3
+Depends: libc
+Provides: libattr-any
+Source: feeds/packages/utils/attr
+License: LGPL-2.1-or-later
+URL: http://savannah.nongnu.org/projects/attr
+Maintainer: Maxim Storchak <m.storchak@gmail.com>
+Architecture: aarch64_generic
+Installed-Size: 17154
+Description: Extended attributes support This package provides libattr
+
+Package: libavahi-dbus-support
+Version: 0.9_rc5-r1
+Depends: dbus, libc
+Provides: libavahi=0.9_rc5-r1, libavahi-dbus-support-any
+Source: feeds/packages/libs/avahi
+License: LGPL-2.1-or-later
+URL: http://www.avahi.org/
+Architecture: aarch64_generic
+Installed-Size: 202580
+Description: Avahi is an mDNS/DNS-SD (aka RendezVous/Bonjour/ZeroConf) implementation (library). It facilitates service discovery on a local network -- this means that you can plug your laptop or computer into a network and instantly be able to view other people who you can chat with, find printers to print to or find files being shared. This kind of technology is already found in MacOS X (branded 'Rendezvous', 'Bonjour' and sometimes 'ZeroConf') and is very convenient. . The libavahi package contains the mDNS/DNS-SD shared libraries, used by other programs. Specifically, it provides libavahi-core and libavahi-common libraries. . The libavahi-dbus-support package enables D-Bus support in avahi, needed to support the libavahi-client library and avahi-utils. . Selecting this package modifies the build configuration so that avahi packages are built with support for D-BUS enabled; it does not generate a separate binary of its own. It also automatically adds the D-Bus package to the build. libavahi-dbus-support is selected automatically if you select libavahi-client or avahi-utils.
+
+Package: libdaemon
+Version: 0.14-r5
+Depends: libc
+Provides: libdaemon-any
+Source: feeds/packages/libs/libdaemon
+URL: http://0pointer.de/lennart/projects/libdaemon/
+Maintainer: Ted Hess <thess@kitschensync.net>
+Architecture: aarch64_generic
+Installed-Size: 24660
+Description: libdaemon is a lightweight C library that eases the writing of UNIX daemons. It consists of the following parts: - A wrapper around fork() which does the correct daemonization procedure of a process - A wrapper around syslog() for simpler and compatible log output to Syslog or STDERR - An API for writing PID files - An API for serializing UNIX signals into a pipe for usage with select() or poll() - An API for running subprocesses with STDOUT and STDERR redirected to syslog APIs like these are used in most daemon software available. It is not that simple to get it done right and code duplication is not a goal.
+
+Package: libdbus
+Version: 1.16.2-r4
+Depends: libc, libpthread
+Provides: libdbus-any
+Source: feeds/packages/utils/dbus
+License: AFL-2.1
+URL: https://dbus.freedesktop.org/
+Maintainer: Robert Marko <robimarko@gmail.com>
+Architecture: aarch64_generic
+Installed-Size: 291065
+Description: Simple interprocess messaging system (library)
+
+Package: libedit
+Version: 20250104.3.1-r1
+Depends: libc, libncurses6
+Provides: libedit-any
+Source: feeds/packages/libs/libedit
+License: BSD-3-Clause
+URL: http://thrysoee.dk/editline/
+Maintainer: Daniel Salzman <daniel.salzman@nic.cz>
+Architecture: aarch64_generic
+Installed-Size: 188620
+Description: Generic line editing, history, and tokenization functions similar to GNU Readline.
+
+Package: libevdev
+Version: 1.13.4-r1
+Depends: libc
+Provides: libevdev-any
+Source: feeds/packages/libs/libevdev
+License: MIT
+URL: https://www.freedesktop.org/wiki/Software/libevdev/
+Maintainer: Daniel Golle <daniel@makrotopia.org>
+Architecture: aarch64_generic
+Installed-Size: 69700
+Description: libevdev is a wrapper library for evdev devices. it moves the common tasks when dealing with evdev devices into a library and provides a library interface to the callers, thus avoiding erroneous ioctls, etc. The eventual goal is that libevdev wraps all ioctls available to evdev devices, thus making direct access unnecessary.
+
+Package: libexpat
+Version: 2.11.0-r1
+Depends: libc
+Provides: libexpat-any
+Source: feeds/packages/libs/expat
+License: MIT
+URL: https://libexpat.github.io/
+Architecture: aarch64_generic
+Installed-Size: 127030
+Description: A fast, non-validating, stream-oriented XML parsing library.
+
+Package: libffi
+Version: 3.4.7-r1
+Depends: libc
+Provides: libffi-any
+Source: feeds/packages/libs/libffi
+License: MIT
+URL: https://sourceware.org/libffi/
+Maintainer: Peter Wagner <tripolar@gmx.at>
+Architecture: aarch64_generic
+Installed-Size: 90226
+Description: The libffi library provides a portable, high level programming interface to various calling conventions. This allows a programmer to call any function specified by a call interface description at run-time. FFI stands for Foreign Function Interface. A foreign function interface is the popular name for the interface that allows code written in one language to call code written in another language. The libffi library really only provides the lowest, machine dependent layer of a fully featured foreign function interface. A layer must exist above libffi that handles type conversions for values passed between the two languages.
+
+Package: libfreetype
+Version: 2.13.3-r1
+Depends: libc, libpng, zlib
+Provides: libfreetype-any
+Source: feeds/packages/libs/freetype
+License: FTL GPL-2.0-only MIT ZLIB GPL-3.0-or-later
+URL: https://www.freetype.org/
+Maintainer: Val Kulkov <val.kulkov@gmail.com>
+Architecture: aarch64_generic
+Installed-Size: 573500
+Description: The FreeType project is a team of volunteers who develop free, portable and high-quality software solutions for digital typography. They specifically target embedded systems and focus on bringing small, efficient and ubiquitous products.
+
+Package: libical
+Version: 3.0.20-r1
+Depends: libc, libpthread
+Provides: libical-any
+Source: feeds/packages/libs/libical
+License: LGPL-2.1-or-later MPL-2.0
+URL: http://libical.github.io/libical/
+Maintainer: Jose Zapater <jzapater@gmail.com>
+Architecture: aarch64_generic
+Installed-Size: 549727
+Description: Libical is an Open Source implementation of the iCalendar protocols and protocol data units. The iCalendar specification describes how calendar clients can communicate with calendar servers so users can store their calendar data and arrange meetings with other users. Libical implements RFC2445, RFC2446 and some of RFC2447.
+
+Package: libjpeg-turbo
+Version: 3.1.1-r1
+Depends: libc
+Provides: libjpeg=3.1.1-r1, libjpeg-turbo-any
+Source: feeds/packages/libs/libjpeg-turbo
+License: BSD-3-Clause IJG zlib
+URL: https://www.libjpeg-turbo.org/
+Maintainer: Rosen Penev <rosenp@gmail.com>
+Architecture: aarch64_generic
+Installed-Size: 413769
+Description: libjpeg-turbo is a speed focused fork of libjpeg.
+
+Package: libmbim
+Version: 1.32.0-r1
+Depends: glib2, libc
+Provides: libmbim-any
+Source: feeds/packages/libs/libmbim
+License: LGPL-2.0-or-later
+URL: https://www.freedesktop.org/wiki/Software/libmbim
+Maintainer: Nicholas Smith <nicholas@nbembedded.com>
+Architecture: aarch64_generic
+Installed-Size: 868696
+Description: Helper library to talk to MBIM enabled modems. Add mbim-utils for extra utilities.
+
+Package: libminiupnpc
+Version: 2.2.8-r1
+Depends: libc
+Provides: libminiupnpc-any
+Source: feeds/packages/net/miniupnpc
+License: BSD-3-Clause
+URL: https://miniupnp.tuxfamily.org
+Architecture: aarch64_generic
+Installed-Size: 49213
+Description: Lightweight UPnP library
+
+Package: libnatpmp1
+Version: 20230423-r2
+Depends: libc
+Provides: libnatpmp, libnatpmp-any
+Source: feeds/packages/libs/libnatpmp
+License: BSD-3-Clause
+URL: https://miniupnp.tuxfamily.org/libnatpmp.html
+ABIVersion: 1
+Architecture: aarch64_generic
+Installed-Size: 8249
+Description: libnatpmp is an attempt to make a portable and fully compliant implementation of the protocol for the client side. It is based on non blocking sockets and all calls of the API are asynchronous. It is therefore very easy to integrate the NAT-PMP code to any event driven code. This package contains the shared library.
+
+Package: libpng
+Version: 1.6.50-r1
+Depends: libc, zlib
+Provides: libpng-any
+Source: feeds/packages/libs/libpng
+License: Libpng GPL-2.0-or-later BSD-3-Clause
+URL: http://www.libpng.org/pub/png/libpng.html
+Architecture: aarch64_generic
+Installed-Size: 192608
+Description: A PNG format files handling library
+
+Package: libpython3-3.13
+Version: 3.13.18-r1
+Depends: libatomic1, libc, libpthread
+Provides: libpython3, libpython3-any
+Source: feeds/packages/lang/python/python3
+License: Python-2.0.1 0BSD
+URL: https://www.python.org/
+ABIVersion: -3.13
+Maintainer: Jeffery To <jeffery.to@gmail.com>, Alexandru Ardelean <ardeleanalex@gmail.com>
+Architecture: aarch64_generic
+Installed-Size: 4190345
+Description: Python is an interpreted, interactive, object-oriented programming language. It incorporates modules, exceptions, dynamic typing, very high level dynamic data types, and classes. It supports multiple programming paradigms beyond object-oriented programming, such as procedural and functional programming. Python combines remarkable power with very clear syntax. It has interfaces to many system calls and libraries, as well as to various window systems, and is extensible in C or C++. It is also usable as an extension language for applications that need a programmable interface. Finally, Python is portable: it runs on many Unix variants including Linux and macOS, and on Windows. This package contains only core Python library.
+
+Package: libqmi
+Version: 1.36.0-r1
+Depends: glib2, libc, libmbim, libqrtr-glib
+Provides: libqmi-any
+Source: feeds/packages/libs/libqmi
+License: LGPL-2.0-or-later
+URL: https://www.freedesktop.org/wiki/Software/libqmi
+Maintainer: Nicholas Smith <nicholas@nbembedded.com>
+Architecture: aarch64_generic
+Installed-Size: 4452670
+Description: Helper library talk to QMI enabled modems. Add qmi-utils for extra utilities.
+
+Package: libqrtr-glib
+Version: 1.2.2-r3
+Depends: glib2, libc
+Provides: libqrtr-glib-any
+Source: feeds/packages/libs/libqrtr-glib
+License: LGPL-2.1-or-later
+URL: https://gitlab.freedesktop.org/mobile-broadband/libqrtr-glib
+Maintainer: Nicholas Smith <nicholas.smith@telcoantennas.com.au>
+Architecture: aarch64_generic
+Installed-Size: 36924
+Description: Helper library talk to QRTR enabled modems.
+
+Package: librrd1
+Version: 1.0.50-r7
+Depends: libc, zlib
+Provides: librrd1-any
+Source: feeds/packages/utils/rrdtool1
+License: GPL-2.0-or-later
+URL: http://oss.oetiker.ch/rrdtool/
+Architecture: aarch64_generic
+Installed-Size: 584573
+Description: RRD is the Acronym for Round Robin Database. RRD is a system to store and display time-series data (i.e. network bandwidth, machine-room temperature, server load average). It stores the data in a very compact way that will not expand over time, and it presents useful graphs by processing the data to enforce a certain data density. It can be used either via simple wrapper scripts (from shell or Perl) or via frontends that poll network devices and put friendly user interface on it. This is version 1.0.x with cgilib-0.4, gd1.3 and libpng-1.0.9 linked into librrd.so. The library is much smaller compared to the 1.2.x version with separate dynamic linked libraries. This package contains a shared library, used by other programs.
+
+Package: libsane
+Version: 1.4.0-r1
+Depends: libc, libusb-1.0-0
+Provides: libsane-any
+Source: feeds/packages/utils/sane-backends
+License: GPL-2.0 GPL-2.0-or-later
+URL: http://www.sane-project.org/
+Maintainer: Luiz Angelo Daros de Luca <luizluca@gmail.com>
+Architecture: aarch64_generic
+Installed-Size: 116078
+Description: SANE (Scanner Access Now Easy) is a universal scanner interface. This package contains the SANE shared libraries.
+
+Package: libsensors5
+Version: 3.6.2-r6
+Depends: libc, sysfsutils
+Provides: libsensors, libsensors-any
+Source: feeds/packages/utils/lm-sensors
+License: GPL-2.0-or-later LGPL-2.1-or-later
+URL: https://hwmon.wiki.kernel.org/lm_sensors
+ABIVersion: 5
+Architecture: aarch64_generic
+Installed-Size: 53374
+Description: lm-sensors libraries
+
+Package: libsqlite3-0
+Version: 3.53.1-r1
+Depends: libc, libpthread, zlib
+Provides: libsqlite3, libsqlite3-any
+Source: feeds/packages/libs/sqlite3
+License: blessing
+URL: https://www.sqlite.org/
+ABIVersion: -0
+Architecture: aarch64_generic
+Installed-Size: 1094098
+Description: SQLite is a small C library that implements a self-contained, embeddable, zero-configuration SQL database engine. This package contains the SQLite (v3.x) shared library, used by other programs.
+
+Package: libtiff6
+Version: 4.7.1-r1
+Depends: libc, libjpeg, zlib
+Provides: libtiff, libtiff-any
+Source: feeds/packages/libs/tiff
+License: libtiff
+URL: https://libtiff.gitlab.io/libtiff/
+ABIVersion: 6
+Maintainer: Jiri Slachta <jiri@slachta.eu>
+Architecture: aarch64_generic
+Installed-Size: 446531
+Description: TIFF library
+
+Package: libudev-zero
+Version: 1.0.4-r1
+Depends: libc, libevdev
+Provides: libudev=1.0.4-r1, libudev-zero-any
+Source: feeds/packages/libs/libudev-zero
+License: ISC
+URL: https://github.com/illiliti/libudev-zero
+Maintainer: Daniel Golle <daniel@makrotopia.org>
+Architecture: aarch64_generic
+Installed-Size: 28756
+Description: Drop-in replacement for libudev
+
+Package: lm-sensors
+Version: 3.6.2-r6
+Depends: libc, libsensors5, sysfsutils
+Provides: lm-sensors-any
+Source: feeds/packages/utils/lm-sensors
+License: GPL-2.0-or-later LGPL-2.1-or-later
+URL: https://hwmon.wiki.kernel.org/lm_sensors
+Architecture: aarch64_generic
+Installed-Size: 66559
+Description: utility to read hardware sensor data
+
+Package: modemmanager
+Version: 1.24.0-r11
+Depends: dbus, glib2, libc, libmbim, libqmi, libqrtr-glib, ppp
+Provides: modemmanager-any
+Source: feeds/packages/net/modemmanager
+License: GPL-2.0-or-later
+URL: https://www.freedesktop.org/wiki/Software/ModemManager
+Maintainer: Nicholas Smith <nicholas@nbembedded.com>
+Architecture: aarch64_generic
+Installed-Size: 4214217
+Description: ModemManager is a D-Bus-activated service which allows controlling mobile broadband modems. Add kernel modules for your modems as needed. Select Utilities/usb-modeswitch if needed.
+
+Package: mtools
+Version: 4.0.45-r1
+Depends: libc
+Provides: mtools-any
+Source: feeds/packages/utils/mtools
+License: GPL-3.0-only
+URL: https://www.gnu.org/software/mtools
+Maintainer: Oskari Rauta <oskari.rauta@gmail.com>
+Architecture: aarch64_generic
+Installed-Size: 182215
+Description: Mtools is a collection of utilities to access MS-DOS disks from GNU and Unix without mounting them.
+
+Package: nano
+Version: 9.4-r1
+Depends: libc, libncurses6
+Provides: nano-any, nano-plus=9.4-r1
+Source: feeds/packages/utils/nano
+License: GPL-3.0-or-later
+URL: https://www.nano-editor.org/
+Maintainer: Hannu Nyman <hannu.nyman@iki.fi>
+Architecture: aarch64_generic
+Installed-Size: 280501
+Description: nano - Default features, larger than nano-tiny. (multibuffer, help, nanorc, syntax highlighting (uci, ucode, shell)) Nano set as the default EDITOR in the shell profile. Nano is a small and simple text editor for use on the terminal. (linewise scrolling, no automatic line breaking). Nano is an official GNU package.
+
+Package: openssh-sftp-avahi-service
+Version: 10.6_p2-r1
+Depends: avahi-daemon, libc, openssh-sftp-server
+Provides: openssh-sftp-avahi-service-any
+Source: feeds/packages/net/openssh
+License: BSD-2-Clause BSD-3-Clause ISC
+URL: https://www.openssh.com/
+Maintainer: John Audia <therealgraysky@proton.me>
+Architecture: aarch64_generic
+Installed-Size: 430
+Description: This package contains the service definition for announcing SFTP support via mDNS/DNS-SD.
+
+Package: openssh-sftp-client
+Version: 10.6_p2-r1
+Depends: libc
+Provides: openssh-sftp-client-any
+Source: feeds/packages/net/openssh
+License: BSD-2-Clause BSD-3-Clause ISC
+URL: https://www.openssh.com/
+Maintainer: John Audia <therealgraysky@proton.me>
+Architecture: aarch64_generic
+Installed-Size: 205143
+Description: OpenSSH SFTP client.
+
+Package: openssh-sftp-server
+Version: 10.6_p2-r1
+Depends: libc
+Provides: openssh-sftp-server-any
+Source: feeds/packages/net/openssh
+License: BSD-2-Clause BSD-3-Clause ISC
+URL: https://www.openssh.com/
+Maintainer: John Audia <therealgraysky@proton.me>
+Architecture: aarch64_generic
+Installed-Size: 143495
+Description: OpenSSH SFTP server.
+
+Package: python3-base
+Version: 3.13.18-r1
+Depends: libc, libpython3-3.13
+Provides: python3-base-any
+Source: feeds/packages/lang/python/python3
+License: Python-2.0.1 0BSD
+URL: https://www.python.org/
+Maintainer: Jeffery To <jeffery.to@gmail.com>, Alexandru Ardelean <ardeleanalex@gmail.com>
+Architecture: aarch64_generic
+Installed-Size: 938954
+Description: Python is an interpreted, interactive, object-oriented programming language. It incorporates modules, exceptions, dynamic typing, very high level dynamic data types, and classes. It supports multiple programming paradigms beyond object-oriented programming, such as procedural and functional programming. Python combines remarkable power with very clear syntax. It has interfaces to many system calls and libraries, as well as to various window systems, and is extensible in C or C++. It is also usable as an extension language for applications that need a programmable interface. Finally, Python is portable: it runs on many Unix variants including Linux and macOS, and on Windows. This package contains only the interpreter and the bare minimum for the interpreter to start.
+
+Package: python3-light
+Version: 3.13.18-r1
+Depends: libbz2-1.0, libc, python3-base, zlib
+Provides: python3-light-any
+Source: feeds/packages/lang/python/python3
+License: Python-2.0.1 0BSD
+URL: https://www.python.org/
+Maintainer: Jeffery To <jeffery.to@gmail.com>, Alexandru Ardelean <ardeleanalex@gmail.com>
+Architecture: aarch64_generic
+Installed-Size: 7205816
+Description: Python is an interpreted, interactive, object-oriented programming language. It incorporates modules, exceptions, dynamic typing, very high level dynamic data types, and classes. It supports multiple programming paradigms beyond object-oriented programming, such as procedural and functional programming. Python combines remarkable power with very clear syntax. It has interfaces to many system calls and libraries, as well as to various window systems, and is extensible in C or C++. It is also usable as an extension language for applications that need a programmable interface. Finally, Python is portable: it runs on many Unix variants including Linux and macOS, and on Windows. This package installs the base interpreter package and contains the most commonly used parts of the standard library.
+
+Package: qmi-utils
+Version: 1.36.0-r1
+Depends: libc, libqmi
+Provides: qmi-utils-any
+Source: feeds/packages/libs/libqmi
+License: GPL-2.0-or-later
+URL: https://www.freedesktop.org/wiki/Software/libqmi
+Maintainer: Nicholas Smith <nicholas@nbembedded.com>
+Architecture: aarch64_generic
+Installed-Size: 682357
+Description: Utilities to talk to QMI enabled modems
+
+Package: rrdtool1
+Version: 1.0.50-r7
+Depends: libc, librrd1
+Provides: rrdtool1-any
+Source: feeds/packages/utils/rrdtool1
+License: GPL-2.0-or-later
+URL: http://oss.oetiker.ch/rrdtool/
+Architecture: aarch64_generic
+Installed-Size: 28704
+Description: RRD is the Acronym for Round Robin Database. RRD is a system to store and display time-series data (i.e. network bandwidth, machine-room temperature, server load average). It stores the data in a very compact way that will not expand over time, and it presents useful graphs by processing the data to enforce a certain data density. It can be used either via simple wrapper scripts (from shell or Perl) or via frontends that poll network devices and put friendly user interface on it. This is version 1.0.x with cgilib-0.4, gd1.3 and libpng-1.0.9 linked into librrd.so. The library is much smaller compared to the 1.2.x version with separate dynamic linked libraries. This package contains command line tools used to manage RRDs.
+
+Package: sane-frontends
+Version: 1.4.0-r1
+Depends: libc, libjpeg, libpng, libsane
+Provides: sane-frontends-any
+Source: feeds/packages/utils/sane-backends
+License: GPL-2.0 GPL-2.0-or-later
+URL: http://www.sane-project.org/
+Maintainer: Luiz Angelo Daros de Luca <luizluca@gmail.com>
+Architecture: aarch64_generic
+Installed-Size: 284199
+Description: SANE (Scanner Access Now Easy) is a universal scanner interface. This package contains the SANE frontends.
+
+Package: tailscale
+Version: 1.106.4-r2
+Depends: ca-bundle, kmod-tun, libc
+Provides: tailscale-any, tailscaled=1.106.4-r2
+Source: feeds/packages/net/tailscale
+License: BSD-3-Clause
+URL: https://tailscale.com
+Maintainer: Zephyr Lykos <self@mochaa.ws>, Sandro Jäckel <sandro.jaeckel@gmail.com>
+Architecture: aarch64_generic
+Installed-Size: 28749956
+Description: It creates a secure network between your servers, computers, and cloud instances. Even when separated by firewalls or subnets.
+
+Package: xxd
+Version: 2026.06.16-r1
+Depends: libc
+Provides: xxd-any
+Source: feeds/packages/utils/vim
+License: Vim
+URL: https://www.vim.org/
+Architecture: aarch64_generic
+Installed-Size: 16493
+Description: xxd creates a hex dump of a given file or standard input, it can also convert a hex dump back to its original binary form.
+
+Package: zerotier
+Version: 1.16.2-r2
+Depends: ip, kmod-tun, libatomic1, libc, libminiupnpc, libnatpmp1, libpthread, libstdcpp6
+Provides: zerotier-any
+Source: feeds/packages/net/zerotier
+License: MPL-2.0
+URL: https://www.zerotier.com
+Maintainer: Moritz Warning <moritzwarning@web.de>
+Architecture: aarch64_generic
+Installed-Size: 1026013
+Description: ZeroTier creates a global provider-independent virtual private cloud network.
+
