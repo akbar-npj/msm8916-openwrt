@@ -303,11 +303,22 @@ t_diffconfig_all() {
     printf '%s\n' "$out" | grep -qx 'CONFIG_TARGET_MULTI_PROFILE=y' &&
     printf '%s\n' "$out" | grep -qx '# CONFIG_TARGET_PER_DEVICE_ROOTFS is not set' &&
     printf '%s\n' "$out" | grep -qx 'CONFIG_TARGET_DEVICE_msm89xx_msm8916_DEVICE_generic-mf601stc-v02=y' &&
-    printf '%s\n' "$out" | grep -qx 'CONFIG_GOLANG_EXTERNAL_BOOTSTRAP_ROOT="/usr/lib/go-1.18"' &&
+    printf '%s\n' "$out" | grep -qx 'CONFIG_GOLANG_EXTERNAL_BOOTSTRAP_ROOT="/usr/local/go"' &&
+    printf '%s\n' "$out" | grep -qx '# CONFIG_GOLANG_BUILD_BOOTSTRAP is not set' &&
     printf '%s\n' "$out" | grep -q '^CONFIG_PACKAGE_qmi-raw=y$' &&
     printf '%s\n' "$out" | grep -q '^# CONFIG_PACKAGE_ip-tiny is not set$' \
         && ok "diffconfig-all emits the multi-profile shared-rootfs config" \
         || bad "diffconfig-all emits the multi-profile shared-rootfs config"
+
+    local all_go_bootstrap=1 f
+    for f in "$ROOT"/diffconfigs/*; do
+        grep -qx '# CONFIG_GOLANG_BUILD_BOOTSTRAP is not set' "$f" &&
+        grep -qx 'CONFIG_GOLANG_EXTERNAL_BOOTSTRAP_ROOT="/usr/local/go"' "$f" ||
+            all_go_bootstrap=0
+    done
+    [ "$all_go_bootstrap" = 1 ] \
+        && ok "every diffconfig uses the preinstalled Go bootstrap" \
+        || bad "every diffconfig uses the preinstalled Go bootstrap"
 
     multi_count="$(printf '%s\n' "$out" | grep -c '^CONFIG_TARGET_DEVICE_msm89xx_msm8916_DEVICE_.*=y$')"
     single_count="$(printf '%s\n' "$out" | grep -c '^CONFIG_TARGET_msm89xx_msm8916_DEVICE_.*=y$')"

@@ -48,14 +48,17 @@ concurrency:
 
 env:
   CCACHE_MAXSIZE: 2G
-  # Shared by the restore and save steps.  dl is a separate append-only cache
-  # from the host/toolchain build state so a new download does not force a
-  # multi-GB toolchain re-upload (and vice versa).
+  # Shared by the restore and save steps.  Toolchain/host tools are keyed by
+  # the compiler hash; hostpkg by the broader build-state hash; dl is a
+  # separate append-only cache so a new download does not force a rebuild.
   TOOLCHAIN_PATHS: |
     openwrt/staging_dir/host
-    openwrt/staging_dir/toolchain-aarch64_generic_gcc-14.3.0_musl
+    openwrt/staging_dir/toolchain-*
     openwrt/build_dir/host
-    openwrt/build_dir/toolchain-aarch64_generic_gcc-14.3.0_musl
+    openwrt/build_dir/toolchain-*
+  HOSTPKG_PATHS: |
+    openwrt/staging_dir/hostpkg
+    openwrt/build_dir/hostpkg
 
 jobs:
   ###############################################################################
@@ -73,9 +76,32 @@ jobs:
       is_candidate: ${{ steps.vars.outputs.is_candidate }}
       base: ${{ steps.vars.outputs.base }}
       boards: ${{ steps.vars.outputs.boards }}
+      owrt: ${{ steps.cachevars.outputs.owrt }}
+      cache_ok: ${{ steps.cachevars.outputs.cache_ok }}
+      compiler: ${{ steps.cachevars.outputs.compiler }}
+      toolchain: ${{ steps.cachevars.outputs.toolchain }}
+      buildstate: ${{ steps.cachevars.outputs.buildstate }}
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v5
+
+      - name: Resolve cache identity
+        id: cachevars
+        run: |
+          OWRT_VERSION="$(scripts/openwrt-version.sh --current)"
+          OWRT_BASE="${OWRT_VERSION#v}"
+          case "$OWRT_VERSION" in
+            v[0-9]*) CACHE_OK=true ;;
+            *) CACHE_OK=false ;;
+          esac
+          COMPILER="$(scripts/ci-cache-hash.sh compiler)"
+          TOOLCHAIN="$(scripts/ci-cache-hash.sh toolchain)"
+          BUILDSTATE="$(scripts/ci-cache-hash.sh buildstate)"
+          echo "owrt=$OWRT_BASE" >> "$GITHUB_OUTPUT"
+          echo "cache_ok=$CACHE_OK" >> "$GITHUB_OUTPUT"
+          echo "compiler=$COMPILER" >> "$GITHUB_OUTPUT"
+          echo "toolchain=$TOOLCHAIN" >> "$GITHUB_OUTPUT"
+          echo "buildstate=$BUILDSTATE" >> "$GITHUB_OUTPUT"
 
       - name: Determine Release Tag, Version & Boards
         id: vars
@@ -292,22 +318,38 @@ jobs:
       # keying on the revision created a duplicate ~3.1 GiB cache per release.
       - name: Restore OpenWrt downloads
         id: dl
+        if: needs.setup.outputs.cache_ok == 'true'
         uses: actions/cache/restore@v5
         with:
           path: openwrt/dl
-          key: openwrt-dl-${{ needs.setup.outputs.base }}-${{ hashFiles('diffconfigs/hmuf02v5', 'scripts/openwrt-prepare.sh', 'devenv/.env') }}
+          key: openwrt-dl-v2-${{ needs.setup.outputs.owrt }}-shared-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            openwrt-dl-${{ needs.setup.outputs.base }}-
-            openwrt-dl-
+            openwrt-dl-v2-${{ needs.setup.outputs.owrt }}-shared-
+            openwrt-dl-v2-${{ needs.setup.outputs.owrt }}-
+            openwrt-dl-v2-
 
-      - name: Restore OpenWrt toolchain & host build state
+      - name: Record download cache state
+        id: dlstate
+        run: |
+          echo "before=$(find openwrt/dl -type f -printf '%p %s %T@\n' 2>/dev/null | LC_ALL=C sort | sha256sum | cut -d' ' -f1 || true)" >> "$GITHUB_OUTPUT"
+
+      # Exact keys only: compiler/hostpkg input changes must miss cleanly
+      # rather than fall back to an old toolchain OpenWrt would keep using.
+      - name: Restore OpenWrt toolchain and host tools
         id: toolchain
+        if: needs.setup.outputs.cache_ok == 'true'
         uses: actions/cache/restore@v5
         with:
           path: ${{ env.TOOLCHAIN_PATHS }}
-          key: openwrt-toolchain-${{ needs.setup.outputs.base }}-${{ hashFiles('devenv/dependencies.sh', 'diffconfigs/hmuf02v5') }}
-          restore-keys: |
-            openwrt-toolchain-${{ needs.setup.outputs.base }}-
+          key: openwrt-toolchain-v2-${{ needs.setup.outputs.owrt }}-${{ needs.setup.outputs.toolchain }}
+
+      - name: Restore OpenWrt host packages
+        id: hostpkg
+        if: needs.setup.outputs.cache_ok == 'true'
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ env.HOSTPKG_PATHS }}
+          key: openwrt-hostpkg-v2-${{ needs.setup.outputs.owrt }}-${{ needs.setup.outputs.buildstate }}
 
       # Compiler cache.  build.sh enables CONFIG_CCACHE and points it at
       # /repo/.ccache (this checkout's .ccache directory), so unchanged C/C++
@@ -315,13 +357,14 @@ jobs:
       # archive and restore-keys picks the newest compatible one.
       - name: Restore ccache
         id: ccache
+        if: needs.setup.outputs.cache_ok == 'true'
         uses: actions/cache/restore@v5
         with:
           path: .ccache
-          key: ccache-${{ needs.setup.outputs.base }}-${{ hashFiles('devenv/dependencies.sh') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ccache-v2-${{ needs.setup.outputs.owrt }}-${{ needs.setup.outputs.compiler }}-shared-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            ccache-${{ needs.setup.outputs.base }}-${{ hashFiles('devenv/dependencies.sh') }}-
-            ccache-${{ needs.setup.outputs.base }}-
+            ccache-v2-${{ needs.setup.outputs.owrt }}-${{ needs.setup.outputs.compiler }}-shared-
+            ccache-v2-${{ needs.setup.outputs.owrt }}-${{ needs.setup.outputs.compiler }}-
 
       # build.sh builds the Docker image, prepares the tree and configures the
       # multi-profile build itself.  The key must be written AFTER prepare: a
@@ -403,28 +446,33 @@ jobs:
 
       - name: Show ccache statistics
         if: always()
-        run: docker compose -f devenv/docker-compose.yml exec -T builder ccache -s 2>&1 || true
+        run: |
+          docker compose -f devenv/docker-compose.yml exec -T -e CCACHE_DIR=/repo/.ccache builder sh -c '
+            ccache=/repo/openwrt/staging_dir/host/bin/ccache
+            [ -x "$ccache" ] || ccache=ccache
+            "$ccache" -s
+          ' 2>&1 || true
 
-      - name: Save ccache
-        if: always() && !cancelled() && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
-        uses: actions/cache/save@v5
-        with:
-          path: .ccache
-          key: ${{ steps.ccache.outputs.cache-primary-key }}
+      - name: Check ccache is non-empty
+        id: ccache-state
+        if: success()
+        run: |
+          if find .ccache -type f -size +0c ! -name 'ccache.conf' ! -name '*stats*' ! -name 'CACHEDIR.TAG' -print -quit 2>/dev/null | grep -q .; then
+            echo "nonempty=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "nonempty=false" >> "$GITHUB_OUTPUT"
+          fi
 
-      - name: Save OpenWrt toolchain & host build state
-        if: always() && steps.toolchain.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
-        uses: actions/cache/save@v5
-        with:
-          path: ${{ env.TOOLCHAIN_PATHS }}
-          key: ${{ steps.toolchain.outputs.cache-primary-key }}
-
-      - name: Save OpenWrt downloads
-        if: always() && steps.dl.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
-        uses: actions/cache/save@v5
-        with:
-          path: openwrt/dl
-          key: ${{ steps.dl.outputs.cache-primary-key }}
+      - name: Check download cache changes
+        id: dlstate-after
+        if: success()
+        run: |
+          after="$(find openwrt/dl -type f -printf '%p %s %T@\n' 2>/dev/null | LC_ALL=C sort | sha256sum | cut -d' ' -f1 || true)"
+          if [ "$after" != "${{ steps.dlstate.outputs.before }}" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Stage Board Images
         env:
@@ -507,6 +555,35 @@ jobs:
         run: |
           set -euo pipefail
           FEED_STAGE=/tmp/feedstage bash tests/feed-packages/run.sh
+
+      # Save caches only after build+feed validation succeeded.
+      - name: Save OpenWrt toolchain and host tools
+        if: success() && needs.setup.outputs.cache_ok == 'true' && steps.toolchain.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v5
+        with:
+          path: ${{ env.TOOLCHAIN_PATHS }}
+          key: ${{ steps.toolchain.outputs.cache-primary-key }}
+
+      - name: Save OpenWrt host packages
+        if: success() && needs.setup.outputs.cache_ok == 'true' && steps.hostpkg.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v5
+        with:
+          path: ${{ env.HOSTPKG_PATHS }}
+          key: ${{ steps.hostpkg.outputs.cache-primary-key }}
+
+      - name: Save OpenWrt downloads
+        if: success() && needs.setup.outputs.cache_ok == 'true' && steps.dlstate-after.outputs.changed == 'true' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v5
+        with:
+          path: openwrt/dl
+          key: ${{ steps.dl.outputs.cache-primary-key }}
+
+      - name: Save ccache
+        if: success() && needs.setup.outputs.cache_ok == 'true' && steps.ccache-state.outputs.nonempty == 'true' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v5
+        with:
+          path: .ccache
+          key: ${{ steps.ccache.outputs.cache-primary-key }}
 
       - name: Upload Package Feed
         uses: actions/upload-artifact@v6
