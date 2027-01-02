@@ -57,6 +57,7 @@ env:
     !openwrt/public-key.pem
     !openwrt/package-sources.json
     !openwrt/.prev-package-sources.json
+    !openwrt/files/etc/msm8916-build
   KERNEL_PATHS: |
     openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/linux-*
     openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/Image

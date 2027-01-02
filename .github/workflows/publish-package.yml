@@ -77,9 +77,9 @@ on:
         default: ""
         type: string
       scope:
-        description: "Where to publish. revision = releases/<exact version> only (required for pinned packages). all = also the shared releases/<base> feed."
+        description: "Where to publish. all = shared releases/<base> and releases/<exact version> (normal packages). revision = releases/<exact version> only (required for world-pinned target packages such as base-files)."
         required: false
-        default: revision
+        default: all
         type: choice
         options:
           - revision
@@ -144,6 +144,7 @@ jobs:
         !openwrt/public-key.pem
         !openwrt/package-sources.json
         !openwrt/.prev-package-sources.json
+        !openwrt/files/etc/msm8916-build
       KERNEL_PATHS: |
         openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/linux-*
         openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/Image
@@ -175,9 +176,15 @@ jobs:
 
       - name: Resolve feed base and package
         id: vars
+        env:
+          INPUT_BASE: ${{ inputs.base }}
+          INPUT_PKG_RELEASE: ${{ inputs.pkg_release }}
+          INPUT_TARGET: ${{ inputs.target_package }}
+          INPUT_SCOPE: ${{ inputs.scope }}
+          INPUT_TITLE: ${{ inputs.hotfix_title }}
         run: |
           set -euo pipefail
-          BASE="${{ inputs.base }}"
+          BASE="${INPUT_BASE:-}"
           if [ -z "$BASE" ]; then
             BASE="$(sed 's/-r[0-9]*$//' version)"
           fi
@@ -214,9 +221,17 @@ jobs:
               exit 1
             fi
           fi
-          if [ "${{ inputs.target_package }}" = "true" ] && [ -z "${{ inputs.pkg_release }}" ]; then
-            echo "::error::target_package=true needs pkg_release (e.g. 1722, above the floor in openwrt-patches/812-*.patch): base-files derives PKG_RELEASE from COMMITCOUNT, so it cannot be bumped automatically."
-            exit 1
+          if [ "${INPUT_TARGET:-false}" = "true" ]; then
+            if [ -z "${INPUT_PKG_RELEASE:-}" ]; then
+              echo "::error::target_package=true needs pkg_release (e.g. 1722, above the floor in openwrt-patches/812-*.patch): base-files derives PKG_RELEASE from COMMITCOUNT, so it cannot be bumped automatically."
+              exit 1
+            fi
+            case "$INPUT_PKG_RELEASE" in
+              *[!0-9]*|'')
+                echo "::error::pkg_release must be a positive integer, got '$INPUT_PKG_RELEASE'"
+                exit 1
+                ;;
+            esac
           fi
           # A publish has to land where a device can install it.  This refuses
           # both directions: an ordinary package published revision-only is
@@ -225,8 +240,8 @@ jobs:
           # refused by the pin.  The rule lives in scripts/hotfix-scope.sh so
           # that tests/hotfix-scope can hold it to account.
           scripts/hotfix-scope.sh check \
-            "$NAME" "${{ inputs.scope }}" "${{ inputs.target_package }}"
-          if [ -n "$PKG" ] && [ "${{ inputs.target_package }}" != "true" ] && [ ! -f "packages/${PKG}/Makefile" ]; then
+            "$NAME" "${INPUT_SCOPE:-}" "${INPUT_TARGET:-false}"
+          if [ -n "$PKG" ] && [ "${INPUT_TARGET:-false}" != "true" ] && [ ! -f "packages/${PKG}/Makefile" ]; then
             echo "::error::packages/${PKG}/Makefile does not exist."
             echo "Known packages:"
             ls packages/
@@ -238,7 +253,7 @@ jobs:
           # never offer it and nothing looks wrong.  Refuse instead of shipping
           # that silently.  (An empty `package` is feed maintenance only and
           # needs no entry.)
-          if [ -n "$PKG" ] && [ -z "${{ inputs.hotfix_title }}" ]; then
+          if [ -n "$PKG" ] && [ -z "${INPUT_TITLE:-}" ]; then
             echo "::error::hotfix_title is required when publishing ${PKG}. Without it the package is published but no hotfix.json entry is written, so no device is ever offered the fix. If you only need to repair the feed, leave package empty."
             exit 1
           fi
@@ -400,6 +415,24 @@ jobs:
           echo "build_seq=${BUILD_SEQ}" >> "$GITHUB_OUTPUT"
           echo "build_label=${BUILD_LABEL}" >> "$GITHUB_OUTPUT"
           echo "Production manifest: release=${PROD_REL} build_seq=${BUILD_SEQ} build_label=${BUILD_LABEL:-none}"
+          if [ "${{ inputs.target_package }}" = "true" ] && [ -n "$NAME" ]; then
+            HIGH="/tmp/gh-pages/releases/${BASE}/published-versions.json"
+            PUBLISHED=""
+            if [ -f "$HIGH" ]; then
+              PUBLISHED="$(jq -r --arg n "$NAME" '.packages[$n] // empty' "$HIGH")"
+            fi
+            if [ -n "$PUBLISHED" ]; then
+              case "$PUBLISHED" in
+                *'~'*) PUBLISHED_NUM="${PUBLISHED%%~*}" ;;
+                *) PUBLISHED_NUM="$PUBLISHED" ;;
+              esac
+              if printf '%s' "$PUBLISHED_NUM" | grep -Eq '^[0-9]+$' &&
+                 [ "${{ inputs.pkg_release }}" -le "$PUBLISHED_NUM" ]; then
+                echo "::error::${NAME}: pkg_release ${{ inputs.pkg_release }} must be above the published high-water mark ${PUBLISHED} in releases/${BASE}/published-versions.json"
+                exit 1
+              fi
+            fi
+          fi
           # A revision-scoped publish writes to releases/${FULL} only, and that
           # directory is where every earlier hotfix for THIS build already lives.
           # Restoring the shared base feed (releases/${BASE}) instead drops all
@@ -602,6 +635,8 @@ jobs:
               --output packages.adb *.apk
             /repo/openwrt/staging_dir/host/bin/apk adbdump --format json packages.adb | \
               /repo/openwrt/scripts/make-index-json.py -f apk -a aarch64_generic - > index.json
+            /repo/openwrt/staging_dir/host/bin/apk adbdump --format json packages.adb | \
+              /repo/openwrt/scripts/make-index-json.py -f apk -a aarch64_generic -p > Packages.manifest
           "
           echo "Re-indexed $(ls openwrt/bin/targets/msm89xx/msm8916/packages/*.apk | wc -l) target packages"
 
@@ -664,28 +699,12 @@ jobs:
           fi
           echo "OK: $(wc -l < /tmp/feed-before-names.txt) -> $(wc -l < /tmp/feed-after-names.txt) package names, none lost"
 
-      # Save caches only after the rebuilt feed passed verification.
-      - name: Save prepared OpenWrt tree
-        if: success() && steps.vars.outputs.cache_ok == 'true' && steps.tree.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@v5
-        with:
-          path: ${{ env.TREE_PATHS }}
-          key: ${{ steps.tree.outputs.cache-primary-key }}
-
-      - name: Save kernel build directory
-        if: success() && steps.vars.outputs.cache_ok == 'true' && inputs.package != '' && !inputs.skip_kernel && steps.kernel.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@v5
-        with:
-          path: ${{ env.KERNEL_PATHS }}
-          key: ${{ steps.kernel.outputs.cache-primary-key }}
-
-      - name: Save target build directory
-        if: success() && steps.vars.outputs.cache_ok == 'true' && inputs.package != '' && steps.target.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@v5
-        with:
-          path: ${{ env.TARGET_PATHS }}
-          key: ${{ steps.target.outputs.cache-primary-key }}
-
+      # Save caches only after the rebuilt feed passed verification.  The
+      # prepared-tree/kernel/target caches are NOT saved here: hotfix steps
+      # mutate the tree for the run only (PKG_RELEASE bump, target-package
+      # stamp), and saving that modified tree under the repo-keyed cache would
+      # leak the temporary version into the next release.  Release/build
+      # workflows populate those caches from a clean tree.
       - name: Save OpenWrt toolchain and host tools
         if: success() && steps.vars.outputs.cache_ok == 'true' && inputs.package != '' && steps.toolchain.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
         uses: actions/cache/save@v5
@@ -721,6 +740,9 @@ jobs:
           key: ${{ steps.ccache.outputs.cache-primary-key }}
 
       - name: Publish to gh-pages
+        env:
+          HOTFIX_TITLE: ${{ inputs.hotfix_title }}
+          HOTFIX_RESTART: ${{ inputs.hotfix_restart }}
         run: |
           set -euo pipefail
           BASE="${{ steps.vars.outputs.base }}"
@@ -793,13 +815,13 @@ jobs:
           # hotfix.json for this exact build.  Devices fetch only their own
           # release directory, so the URL is the applies-to tag: a fix
           # published here can never reach a different image.
-          if [ -n "${{ inputs.hotfix_title }}" ] && [ -n "$NAME" ]; then
+          if [ -n "${HOTFIX_TITLE:-}" ] && [ -n "$NAME" ]; then
             DEST="/tmp/gh-pages/releases/${FULL}"
             mkdir -p "$DEST"
             ID="$(date -u +%F)-${NAME}"
             ENTRY="$(jq -n --arg id "$ID" --arg pkg "$NAME" --arg ver "$VER" \
-              --arg title "${{ inputs.hotfix_title }}" \
-              --arg restart "${{ inputs.hotfix_restart }}" --arg date "$(date -u +%F)" \
+              --arg title "$HOTFIX_TITLE" \
+              --arg restart "${HOTFIX_RESTART:-}" --arg date "$(date -u +%F)" \
               '{id: $id, package: $pkg, version: $ver, title: $title,
                 restart: ($restart | split(" ") | map(select(length > 0))),
                 published: $date}')"
@@ -857,6 +879,13 @@ jobs:
             echo "published-versions.json: $(jq -c '.packages' "$HIGH")"
           fi
 
+          # A hotfix must invalidate any cached release-reuse unit that contains
+          # this package, or the next release could reuse the pre-hotfix .apk.
+          if [ -n "$NAME" ]; then
+            python3 scripts/feed-manifest-invalidate.py \
+              --root /tmp/gh-pages --package "$NAME"
+          fi
+
           [ -f openwrt/public-key.pem ] && cp -f openwrt/public-key.pem /tmp/gh-pages/public-key.pem || true
           cd /tmp/gh-pages
           git config user.name "github-actions[bot]"
@@ -873,7 +902,7 @@ jobs:
             echo "::notice::DRY_RUN - not committing. This is what would be published:"
             git diff --cached --stat
             echo "--- manifest changes:"
-            git diff --cached -- '*hotfix.json' '*published-versions.json' || true
+            git diff --cached -- '*hotfix.json' '*published-versions.json' '*package-sources.json' || true
             exit 0
           fi
           if [ -n "$PKG" ]; then

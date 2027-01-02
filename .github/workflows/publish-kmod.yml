@@ -115,6 +115,7 @@ jobs:
         !openwrt/public-key.pem
         !openwrt/package-sources.json
         !openwrt/.prev-package-sources.json
+        !openwrt/files/etc/msm8916-build
       KERNEL_PATHS: |
         openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/linux-*
         openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/Image
@@ -147,9 +148,11 @@ jobs:
 
       - name: Resolve feed base
         id: vars
+        env:
+          INPUT_BASE: ${{ inputs.base }}
         run: |
           set -euo pipefail
-          BASE="${{ inputs.base }}"
+          BASE="${INPUT_BASE:-}"
           if [ -z "$BASE" ]; then BASE="$(sed 's/-r[0-9]*$//' version)"; fi
           VERSION="$(cat version)"
           echo "base=${BASE}" >> $GITHUB_OUTPUT
@@ -533,6 +536,10 @@ jobs:
               --output packages.adb *.apk
             /repo/openwrt/staging_dir/host/bin/apk adbdump --format json packages.adb | \
               /repo/openwrt/scripts/make-index-json.py -f apk -a aarch64_generic - > index.json
+            if grep -q -- '--packages-manifest' /repo/openwrt/scripts/make-index-json.py; then
+              /repo/openwrt/staging_dir/host/bin/apk adbdump --format json packages.adb | \
+                /repo/openwrt/scripts/make-index-json.py -f apk -a aarch64_generic -p > Packages.manifest
+            fi
           "
           echo "Re-indexed $(ls openwrt/bin/targets/msm89xx/msm8916/packages/*.apk | wc -l) packages"
 
@@ -553,28 +560,11 @@ jobs:
           fi
           echo "OK: $(wc -l < /tmp/before.txt) -> $(wc -l < /tmp/after.txt) package names, none lost"
 
-      # Save caches only after the rebuilt feed passed verification.
-      - name: Save prepared OpenWrt tree
-        if: success() && steps.vars.outputs.cache_ok == 'true' && steps.tree.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@v5
-        with:
-          path: ${{ env.TREE_PATHS }}
-          key: ${{ steps.tree.outputs.cache-primary-key }}
-
-      - name: Save kernel build directory
-        if: success() && steps.vars.outputs.cache_ok == 'true' && steps.kernel.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@v5
-        with:
-          path: ${{ env.KERNEL_PATHS }}
-          key: ${{ steps.kernel.outputs.cache-primary-key }}
-
-      - name: Save target build directory
-        if: success() && steps.vars.outputs.cache_ok == 'true' && steps.target.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@v5
-        with:
-          path: ${{ env.TARGET_PATHS }}
-          key: ${{ steps.target.outputs.cache-primary-key }}
-
+      # Save caches only after the rebuilt feed passed verification.  The
+      # prepared-tree/kernel/target caches are NOT saved here: bump_release
+      # edits LINUX_RELEASE/PKG_RELEASE in the tree for this run only, so
+      # saving it under the repo-keyed cache would leak that version into the
+      # next build.  Release/build workflows populate those caches.
       - name: Save OpenWrt toolchain and host tools
         if: success() && steps.vars.outputs.cache_ok == 'true' && steps.toolchain.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
         uses: actions/cache/save@v5
@@ -623,7 +613,47 @@ jobs:
             fi
             echo "Updating releases/${DIR}"
             cp -a openwrt/bin/targets/msm89xx/msm8916/packages/. "$DEST/"
+            if [ "$DIR" = "$BASE" ]; then
+              continue
+            fi
+            # Re-index the exact-version destination from the files present in
+            # THAT directory.  The build tree only restores releases/<base>, so
+            # copying its index into releases/<exact-version> would otherwise
+            # drop exact-only packages such as a base-files hotfix from the
+            # revision target feed (hotfix apply installs pinned packages from
+            # that feed).
+            rm -rf openwrt/tmp/target-reindex
+            mkdir -p openwrt/tmp/target-reindex
+            cp -a "$DEST"/*.apk openwrt/tmp/target-reindex/
+            docker compose -f devenv/docker-compose.yml exec -T builder bash -lc "
+              set -euo pipefail
+              umask 022
+              cd /repo/openwrt/tmp/target-reindex
+              ls *.apk >/dev/null
+              /repo/openwrt/staging_dir/host/bin/apk mkndx \
+                --root /repo/openwrt \
+                --keys-dir /repo/openwrt \
+                --allow-untrusted \
+                --sign /repo/openwrt/private-key.pem \
+                --output packages.adb *.apk
+              /repo/openwrt/staging_dir/host/bin/apk adbdump --format json packages.adb | \
+                /repo/openwrt/scripts/make-index-json.py -f apk -a aarch64_generic - > index.json
+              if grep -q -- '--packages-manifest' /repo/openwrt/scripts/make-index-json.py; then
+                /repo/openwrt/staging_dir/host/bin/apk adbdump --format json packages.adb | \
+                  /repo/openwrt/scripts/make-index-json.py -f apk -a aarch64_generic -p > Packages.manifest
+              fi
+            "
+            cp -a openwrt/tmp/target-reindex/packages.adb \
+                  openwrt/tmp/target-reindex/index.json "$DEST/"
+            if [ -f openwrt/tmp/target-reindex/Packages.manifest ]; then
+              cp -a openwrt/tmp/target-reindex/Packages.manifest "$DEST/"
+            fi
           done
+          if [ -f scripts/feed-manifest-invalidate.py ]; then
+            args=(--root /tmp/gh-pages)
+            for k in $KMODS; do args+=(--package "$k"); done
+            python3 scripts/feed-manifest-invalidate.py "${args[@]}"
+          fi
           [ -f openwrt/public-key.pem ] && cp -f openwrt/public-key.pem /tmp/gh-pages/public-key.pem || true
           cd /tmp/gh-pages
           git config user.name "github-actions[bot]"

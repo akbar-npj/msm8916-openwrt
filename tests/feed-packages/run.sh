@@ -320,10 +320,16 @@ if [ "$SELF_CHECK" -eq 1 ]; then
 	rm -f "$mutant_extra"
 
 	# Reuse/self-check: hashes and file-copy verification inside the helper.
-	if python3 "$EXTRA_SCRIPT" --self-check; then
+	if python3 "$EXTRA_SCRIPT" --self-check >/dev/null 2>&1; then
 		ok "ci-extra-packages self-check passed"
 	else
 		bad "ci-extra-packages self-check failed"
+	fi
+
+	if python3 "$ROOT/scripts/feed-manifest-invalidate.py" --self-check >/dev/null 2>&1; then
+		ok "feed-manifest-invalidate self-check passed"
+	else
+		bad "feed-manifest-invalidate self-check failed"
 	fi
 
 	# Synthetic staged feed: index.json, Packages.manifest, a signed

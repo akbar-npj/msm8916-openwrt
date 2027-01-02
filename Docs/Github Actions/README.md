@@ -22,7 +22,7 @@ There are six workflow files, but only a handful of things you can actually *do*
 | **Firmware** | `build-and-release.yml` | every board's images + the whole feed | a **test** GitHub Release + `releases/<version>` | 30-45 min |
 | **Promotion** | `promote-release.yml` | nothing — it moves what the test build published | `releases/<base>`, root `firmware.json`, `latest` | ~1 min |
 | **Package** | `publish-package.yml` | one package | the shared `gh-pages` feed | 7-35 min |
-| **Hotfix** | `publish-package.yml` (`scope=revision`) | one package | that image's own feed dir + `hotfix.json` | 7-35 min |
+| **Hotfix** | `publish-package.yml` (`hotfix_title`; pinned use `scope=revision`) | one package | shared/ exact feed + `hotfix.json` | 7-35 min |
 | **Kernel module** | `publish-kmod.yml` | the kernel + selected `kmod-*` | the target feed | 20-40 min |
 
 The four build pipelines have the same shape: **build the thing -> sign the package index -> push
@@ -218,7 +218,7 @@ gh workflow run publish-package.yml --ref main -f package=msm89xx-scripts
 | `target_package` | `false` | for packages built into the target (e.g. `base-files`) |
 | `pkg_release` | — | explicit release for a target package |
 | `skip_kernel` | `false` | skip the kernel tree for packages with no kernel modules |
-| `scope` | `revision` | `revision` = that image only, `base` = every device on the base |
+| `scope` | `all` | `all` = shared `releases/<base>` + exact-version feed; `revision` = exact-version only (required for world-pinned target packages) |
 | `delete` | — | `.apk` files to remove from the feed |
 | `hotfix_title` | — | non-empty turns this into a hotfix — see section 4 |
 | `hotfix_restart` | — | init scripts to restart after install |
@@ -230,7 +230,7 @@ gh workflow run publish-package.yml --ref main -f package=msm89xx-scripts
 | Resolve | validates the package and the feed base |
 | Bump | `PKG_RELEASE` += 1 (unless `bump=false`) |
 | Prepare | Docker image + OpenWrt tree |
-| **Fetch the published feed** | restores `releases/<base>` from `gh-pages` into `openwrt/bin/` |
+| **Fetch the published feed** | restores `releases/<base>` (or `releases/<version>` for `scope=revision`) from `gh-pages` into `openwrt/bin/` |
 | Build | just that package |
 | Re-index + re-sign | regenerates `packages.adb` and signs it with `APK_SIGNING_KEY` |
 | Verify | refuses to publish if the package count dropped |
@@ -253,20 +253,23 @@ produces a feed every device rejects with `UNTRUSTED signature`. Both CI workflo
 
 ---
 
-## 4. Hotfix build — the same workflow, `scope=revision`
+## 4. Hotfix build — `publish-package.yml` with `hotfix_title`
 
-A hotfix is not a separate workflow. It is `publish-package.yml` with two inputs set:
+A hotfix is not a separate workflow. Ordinary packages use the default `scope=all`
+so the package lands in the shared feed and `hotfix.json` lands in the exact-version
+directory; world-pinned target packages (for example `base-files`) use
+`target_package=true`, `pkg_release=<n>` and `scope=revision`:
 
 ```sh
 gh workflow run publish-package.yml --ref main \
   -f package=msm89xx-firmware-upgrade -f bump=false \
-  -f skip_kernel=true -f scope=revision \
+  -f skip_kernel=true -f scope=all \
   -f hotfix_title="what this fixes"
 ```
 
 | | Package build | Hotfix build |
 |---|---|---|
-| Lands in | `releases/25.12.6/` (shared) | `releases/25.12.6-r4/` (that image only) |
+| Lands in | `releases/25.12.6/` (shared) + exact feed | exact feed + `hotfix.json`; ordinary hotfix also updates shared feed |
 | Also writes | — | `hotfix.json` |
 | Offered by | `apk upgrade` | `firmware-upgrade hotfix check` |
 
@@ -290,7 +293,9 @@ gh workflow run publish-package.yml --ref main \
 The URL is the applies-to tag, so a fix published here can never reach a different image. Publishing
 the same `id` again replaces the entry rather than duplicating it. The workflow also refuses to
 publish unless `version` matches the root production manifest's `release`; candidate fixes go into
-the next candidate build, not the production hotfix channel.
+the next candidate build, not the production hotfix channel. Target-package hotfixes must supply a
+`pkg_release` above the `published-versions.json` high-water mark, and a hotfix invalidates the
+affected feed-reuse unit in `package-sources.json` so the next release rebuilds it from source.
 
 ### Device side
 
@@ -353,6 +358,11 @@ gh workflow run publish-kmod.yml --ref main \
 `checkout_ref` must be the release that produced the published kernel. Building from a different
 tree gives a different vermagic and modules nobody can install. `dry_run=true` builds and verifies
 but stops before pushing — use it the first time.
+
+Publishing re-indexes and re-signs each destination directory (`releases/<base>` and
+`releases/<version>`) from the `.apk` files actually present there. This keeps exact-only packages
+(such as a `base-files` hotfix that promotion deliberately removed from the shared feed) in the
+exact-version target index, and also refreshes `Packages.manifest`.
 
 ### The curated build-only set
 
@@ -591,11 +601,17 @@ copied back (SHA-256 verified) instead of rebuilt, then `make package/index`
 re-signs every feed index. The manifest is published next to each feed and at
 `ci/latest-package-sources.json`, and promotion carries it into the production
 feed. A missing/changed manifest simply falls back to a clean compile.
+`publish-package.yml` and `publish-kmod.yml` invalidate any manifest unit for
+the package they publish, so the next release recompiles that unit instead of
+reusing the pre-hotfix `.apk`.
 
 Toolchain, hostpkg, tree, kernel and target caches are saved only on
 `refs/heads/main`, only after a successful build (and, for publish workflows,
 only after the rebuilt feed passes verification), and in matrix workflows only
-from the first board to avoid concurrent writers. `dl` and `ccache` use rolling
+from the first board to avoid concurrent writers. The tree/kernel/target caches
+are saved only by clean build/release workflows, not by `publish-package` or
+`publish-kmod`, because those edit the tree for the run only (PKG_RELEASE /
+LINUX_RELEASE bumps and the target-package stamp). `dl` and `ccache` use rolling
 keys and are saved on `main` when their change checks pass. Failed/cancelled
 builds never write partial caches, and tag builds do not save tag-scoped
 caches: a tag release restores `main`'s caches, but only a run on `main` (e.g.
