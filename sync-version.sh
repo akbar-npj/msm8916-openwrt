@@ -23,6 +23,13 @@ if [ -z "$VER" ]; then
   echo "version file is empty" >&2
   exit 1
 fi
+# `version` is always the final numbered release.  Candidate labels (r6a) are
+# TEST release tags/build metadata, never DISTRIB_RELEASE or the version file:
+# see Docs/RELEASING_FIRMWARE.md §2.1.
+if ! printf '%s\n' "$VER" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+-r[0-9]+$'; then
+  echo "version '$VER' must be a final numbered release like 25.12.7-r6 (no candidate suffix)" >&2
+  exit 1
+fi
 
 BASE="${VER%-r*}"
 REL="${VER##*-}"

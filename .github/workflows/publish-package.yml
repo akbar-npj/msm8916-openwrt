@@ -270,6 +270,7 @@ jobs:
           grep -n '^PKG_RELEASE:=' "$MK"
 
       - name: Fetch the published feed
+        id: feed
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -279,6 +280,27 @@ jobs:
           git clone --depth 1 --branch gh-pages \
             "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" /tmp/gh-pages \
             || { echo "::error::Cannot clone the gh-pages branch."; exit 1; }
+          # Hotfixes are revision-scoped to the promoted production build.  The
+          # version file must match the root production manifest, otherwise a
+          # package published here (especially scope=all) would land in the
+          # live base feed for a release that has not been promoted yet, or
+          # write hotfix.json that no production image reads.
+          MANIFEST=/tmp/gh-pages/firmware.json
+          [ -f "$MANIFEST" ] || { echo "::error::gh-pages has no root firmware.json; promote a production release first."; exit 1; }
+          PROD_REL="$(jq -r '.release // empty' "$MANIFEST")"
+          if [ "$PROD_REL" != "$FULL" ]; then
+            echo "::error::version file is '$FULL' but the published production manifest is '$PROD_REL'. Hotfixes only target the promoted production release; publish candidate fixes through the next candidate build."
+            exit 1
+          fi
+          BUILD_SEQ="$(jq -r '.build_seq // 0' "$MANIFEST")"
+          case "$BUILD_SEQ" in ''|*[!0-9]*)
+            echo "::error::production manifest has invalid build_seq '$BUILD_SEQ'"
+            exit 1
+          ;; esac
+          BUILD_LABEL="$(jq -r '.build_label // empty' "$MANIFEST")"
+          echo "build_seq=${BUILD_SEQ}" >> "$GITHUB_OUTPUT"
+          echo "build_label=${BUILD_LABEL}" >> "$GITHUB_OUTPUT"
+          echo "Production manifest: release=${PROD_REL} build_seq=${BUILD_SEQ} build_label=${BUILD_LABEL:-none}"
           # A revision-scoped publish writes to releases/${FULL} only, and that
           # directory is where every earlier hotfix for THIS build already lives.
           # Restoring the shared base feed (releases/${BASE}) instead drops all
@@ -546,6 +568,11 @@ jobs:
           set -euo pipefail
           BASE="${{ steps.vars.outputs.base }}"
           FULL="$(cat version)"
+          BUILD_SEQ="$(jq -r '.build_seq // 0' /tmp/gh-pages/firmware.json)"
+          case "$BUILD_SEQ" in ''|*[!0-9]*)
+            echo "::error::production manifest has invalid build_seq '$BUILD_SEQ'"
+            exit 1
+          ;; esac
           # A pinned package stays revision-scoped: a device may only ever be
           # offered a fix built for its own image.
           if [ "${{ inputs.scope }}" = "revision" ]; then
@@ -630,14 +657,16 @@ jobs:
               # pkg=oldver was unsatisfiable and "Install fixes" failed with
               # "breaks: world[...]".  Merge the older entries' restart services
               # into the new one so their fixes still get activated.
-              jq --argjson e "$ENTRY" --arg b "$FULL" \
+              jq --argjson e "$ENTRY" --arg b "$FULL" --argjson seq "$BUILD_SEQ" \
                 '.build = $b
+                 | .build_seq = $seq
                  | ([.hotfixes[] | select(.package == $e.package) | .restart[]?] | unique) as $prev
                  | .hotfixes = ([.hotfixes[] | select(.package != $e.package)]
                      + [ ($e + {restart: (($e.restart + $prev) | unique)}) ])' \
                 "$DEST/hotfix.json" > "$DEST/hotfix.json.new"
             else
-              jq -n --argjson e "$ENTRY" --arg b "$FULL" '{build: $b, hotfixes: [$e]}' > "$DEST/hotfix.json.new"
+              jq -n --argjson e "$ENTRY" --arg b "$FULL" --argjson seq "$BUILD_SEQ" \
+                '{build: $b, build_seq: $seq, hotfixes: [$e]}' > "$DEST/hotfix.json.new"
             fi
             mv -f "$DEST/hotfix.json.new" "$DEST/hotfix.json"
             echo "hotfix.json: $ID -> $VER (releases/${FULL})"

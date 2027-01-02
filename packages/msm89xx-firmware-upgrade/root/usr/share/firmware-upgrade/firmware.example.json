@@ -1,10 +1,12 @@
 {
   "manifest_version": 1,
-  "release": "25.12.6",
+  "release": "25.12.6-r3",
+  "build_seq": 0,
   "generated": "2026-10-28T00:00:00Z",
   "boards": {
     "mifib-v12,generic": {
       "version": "25.12.6-r3",
+      "build_seq": 0,
       "revision": "r3",
       "sysupgrade": "https://akbar-npj.github.io/msm8916-openwrt/releases/25.12.6/targets/msm89xx/msm8916/mifib-v12-sysupgrade.bin",
       "sha256": "0000000000000000000000000000000000000000000000000000000000000000",

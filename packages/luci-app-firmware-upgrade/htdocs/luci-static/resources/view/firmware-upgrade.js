@@ -77,6 +77,14 @@ function row(label, value) {
 	]);
 }
 
+function versionDisplay(version, label) {
+	if (!version)
+		return '—';
+	// Candidate builds keep DISTRIB_RELEASE at the final version and carry a
+	// separate provenance label (e.g. r6d) that is useful to testers.
+	return label ? '%s (%s)'.format(version, label) : version;
+}
+
 return view.extend({
 	load: function() {
 		return Promise.all([ getCheck(), getHotfix(), getProgress(), getLog() ]);
@@ -177,8 +185,10 @@ return view.extend({
 				: (avail ? pill('#4caf50', _('update available')) : pill('#4caf50', _('up to date')));
 
 			statusNode.appendChild(E('table', { 'class': 'table' }, [
-				row(_('Current version'), i.current || '—'),
-				row(_('Latest version'), i.latest || '—'),
+				row(_('Current version'), versionDisplay(i.current,
+					(i.current_build_label === i.latest_build_label) ? '' : i.current_build_label)),
+				row(_('Latest version'), versionDisplay(i.latest,
+					(i.current_build_label === i.latest_build_label) ? '' : i.latest_build_label)),
 				row(_('Board'), i.board || '—'),
 				row(_('Status'), badge),
 				row(_('Image size'), humanSize(i.size)),
