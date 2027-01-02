@@ -1,0 +1,25 @@
+--- a/drivers/net/wireless/ath/wcn36xx/dxe.c
++++ b/drivers/net/wireless/ath/wcn36xx/dxe.c
+@@ -27,6 +27,12 @@
+ #include "wcn36xx.h"
+ #include "txrx.h"
+ 
++/* Diagnostic: busy-wait this many microseconds after every frame is handed to
++ * the DXE TX channel, to space out back-to-back frames.  0 = off. */
++static unsigned int tx_gap_us;
++module_param(tx_gap_us, uint, 0644);
++MODULE_PARM_DESC(tx_gap_us, "Diagnostic: spacing between TX frames, microseconds");
++
+ static void wcn36xx_ccu_write_register(struct wcn36xx *wcn, int addr, int data)
+ {
+ 	wcn36xx_dbg(WCN36XX_DBG_DXE,
+@@ -844,6 +850,9 @@
+ 			ch->reg_ctrl, ch->def_ctrl);
+ 	}
+ 
++	if (tx_gap_us)
++		udelay(tx_gap_us);
++
+ 	ret = 0;
+ unlock:
+ 	spin_unlock_irqrestore(&ch->lock, flags);

@@ -1,0 +1,132 @@
+msgid ""
+msgstr ""
+"Language: ru\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "0: never."
+msgstr "0 — не гасить."
+
+msgid "Addresses and battery"
+msgstr "Адреса и батарея"
+
+msgid "Air quality"
+msgstr "Качество воздуха"
+
+msgid "An alternative program for the 128x128 screen. Power key: a short press shows the next page, two quick presses go back, holding it for 3 seconds powers off (reboots on the charger). Changes apply at once."
+msgstr "Альтернативная программа для экрана 128x128. Кнопка питания: короткое нажатие — следующая страница, два быстрых — назад, удержание 3 секунды выключает роутер (на зарядке — перезагружает). Изменения применяются сразу."
+
+msgid "Auto: dark at night"
+msgstr "Авто: тёмная ночью"
+
+msgid "Brightness (1-8)"
+msgstr "Яркость (1–8)"
+
+msgid "Cell tower"
+msgstr "Вышка"
+
+msgid "City (Latin letters)"
+msgstr "Город (латиницей)"
+
+msgid "Clock and status"
+msgstr "Часы и состояние"
+
+msgid "Colour order"
+msgstr "Порядок цветов"
+
+msgid "Dark"
+msgstr "Тёмная"
+
+msgid "Dark from"
+msgstr "Тёмная с"
+
+msgid "Dark until"
+msgstr "Тёмная до"
+
+msgid "GPS"
+msgstr "GPS"
+
+msgid "Invert colours"
+msgstr "Инверсия цветов"
+
+msgid "LTE signal"
+msgstr "Сигнал LTE"
+
+msgid "Label on the air quality page."
+msgstr "Подпись на странице качества воздуха."
+
+msgid "Latitude"
+msgstr "Широта"
+
+msgid "Light (cream)"
+msgstr "Светлая (кремовая)"
+
+msgid "Longitude"
+msgstr "Долгота"
+
+msgid "Look"
+msgstr "Вид"
+
+msgid "Mobile network"
+msgstr "Мобильная сеть"
+
+msgid "Page after wake-up"
+msgstr "Страница после пробуждения"
+
+msgid "Pages"
+msgstr "Страницы"
+
+msgid "Pages to show"
+msgstr "Какие страницы показывать"
+
+msgid "Panel"
+msgstr "Панель"
+
+msgid "Phone: VoLTE and SMS"
+msgstr "Телефон: VoLTE и SMS"
+
+msgid "RGB on the HM-MIFIB-V18. To check: stop the screen and run <code>ufi-lcd --colortest</code> (red, green, blue, white, black, two seconds each)."
+msgstr "У HM-MIFIB-V18 — RGB. Проверка: остановите экран и запустите <code>ufi-lcd --colortest</code> (красный, зелёный, синий, белый, чёрный по 2 секунды)."
+
+msgid "Screen off after, seconds"
+msgstr "Гасить через, секунд"
+
+msgid "Screen program"
+msgstr "Программа экрана"
+
+msgid "Settings"
+msgstr "Настройки"
+
+msgid "Switches off lcd-dashboard, lcd-control, pwrkey-monitor, lcd-logo and lcd-reader while ticked; unticking brings back the ones it switched off. Works only on an LCD board with the 128x128 32 bpp framebuffer; elsewhere the stock screen stays."
+msgstr "Пока отмечено, lcd-dashboard, lcd-control, pwrkey-monitor, lcd-logo и lcd-reader выключены; если снять отметку, вернутся те, что были выключены. Работает только на плате с экраном и фреймбуфером 128x128, 32 бит; на других остаётся штатный экран."
+
+msgid "System"
+msgstr "Система"
+
+msgid "The Wi-Fi QR code page shows the network password to anyone who can see the screen. The GPS page switches the modem's receiver on only while it is showing."
+msgstr "Страница «QR-код Wi-Fi» показывает пароль сети любому, кто видит экран. Страница GPS включает приёмник модема только пока она открыта."
+
+msgid "The air quality page (open-meteo.com) needs latitude and longitude; without them it fetches nothing."
+msgstr "Странице качества воздуха (open-meteo.com) нужны широта и долгота; без них она ничего не запрашивает."
+
+msgid "The page shown when the screen comes on. It has to be in the list above."
+msgstr "С какой страницы начинается показ, когда экран включается. Страница должна быть в списке выше."
+
+msgid "Theme"
+msgstr "Тема"
+
+msgid "Tick it if white looks black. On for the HM-MIFIB-V18."
+msgstr "Включите, если белое выглядит чёрным. У HM-MIFIB-V18 включена."
+
+msgid "UFI LCD"
+msgstr "Экран UFI"
+
+msgid "Use ufi-lcd instead of the stock dashboard"
+msgstr "Использовать ufi-lcd вместо штатного экрана"
+
+msgid "Where it stopped"
+msgstr "Где остановились"
+
+msgid "Wi-Fi QR code"
+msgstr "QR-код Wi-Fi"

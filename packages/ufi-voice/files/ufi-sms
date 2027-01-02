@@ -1,0 +1,272 @@
+#!/usr/bin/python3 -u
+# ufi-sms: SMS of the modem <-> SIP.
+#
+# The modem's own IMS stack delivers SMS to ModemManager like any other SMS.  This bridge hands every new
+# one to the phones as a SIP MESSAGE (through Asterisk, and straight to the LCD panel), and sends the
+# messages typed on a phone (Linphone) through ModemManager.
+#
+#   modem -> phones: mmcli lists the messages; a new one goes as MESSAGE to Asterisk (127.0.0.1:5060, endpoint
+#                    "smsbridge", dialplan [ufi-sms]) and to the panel (127.0.0.1:5071)
+#   phone -> modem:  Asterisk sends MESSAGE to 127.0.0.1:5072 (this program), mmcli creates and sends the SMS
+import hashlib
+import os
+import random
+import socket
+import subprocess
+import sys
+import threading
+import time
+
+LISTEN = ('127.0.0.1', 5072)
+ASTERISK = ('127.0.0.1', 5060)
+PANEL = ('127.0.0.1', 5071)
+SEEN = '/etc/ufi-voice/sms-seen'
+POLL = 4            # while a message is still arriving, or when dbus-monitor is not there
+IDLE_POLL = 60      # otherwise ModemManager's Messaging.Added signal wakes the loop
+
+
+def log(msg):
+    print('ufi-sms: ' + msg, flush=True)
+
+
+def uci(key):
+    try:
+        return subprocess.run(['uci', '-q', 'get', key], capture_output=True, text=True, timeout=5).stdout.strip()
+    except Exception:
+        return ''
+
+
+def mm(*args):
+    try:
+        r = subprocess.run(['mmcli', *args], capture_output=True, text=True, timeout=30)
+        return r.returncode, r.stdout + r.stderr
+    except Exception as e:
+        return 1, str(e)
+
+
+class MMEvents:
+    """Wakes the poll loop when ModemManager signals a change on the given interfaces.
+
+    Every mmcli run is a new D-Bus client (Hello, AddMatch, GetManagedObjects, GetAll
+    per object): polling the message list every few seconds kept dbus-daemon and
+    ModemManager at ~15 % of a core on an idle device.  One dbus-monitor process per
+    daemon lets the loop sleep until something happens.  Without it (not installed, or
+    it died) wait() falls back to the short interval, as before."""
+
+    def __init__(self, interfaces):
+        self.rules = ["type='signal',interface='%s'" % i for i in interfaces]
+        self.mark = tuple('interface=%s;' % i for i in interfaces)
+        self.event = threading.Event()
+        self.alive = False
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def _run(self):
+        while True:
+            try:
+                p = subprocess.Popen(['dbus-monitor', '--system', *self.rules], stdout=subprocess.PIPE,
+                                     stderr=subprocess.DEVNULL, text=True, bufsize=1)
+            except OSError:
+                log('no dbus-monitor: polling every %d s' % POLL)
+                return
+            self.alive = True
+            for line in p.stdout:
+                # dbus-monitor also prints its own NameAcquired/NameLost
+                if line.startswith('signal ') and any(m in line for m in self.mark):
+                    self.event.set()
+            self.alive = False
+            self.event.set()        # poll now, then retry the monitor
+            p.wait()
+            time.sleep(5)
+
+    def wait(self, short, idle):
+        self.event.wait(idle if self.alive else short)
+        self.event.clear()
+
+
+def kv(text):
+    out = {}
+    for line in text.splitlines():
+        if ' : ' in line:
+            k, v = line.split(' : ', 1)
+            out[k.strip()] = v.strip()
+    return out
+
+
+def sms_list():
+    rc, out = mm('-m', 'any', '--messaging-list-sms', '-K')
+    if rc:
+        return None
+    return [v for k, v in kv(out).items() if k.startswith('modem.messaging.sms.value')]
+
+
+def sms_read(path):
+    rc, out = mm('-s', path, '-K')
+    if rc:
+        return None
+    d = kv(out)
+    return {
+        'state': d.get('sms.properties.state', ''),
+        'number': d.get('sms.content.number', ''),
+        'text': d.get('sms.content.text', ''),
+        'ts': d.get('sms.properties.timestamp', ''),
+    }
+
+
+def load_seen():
+    try:
+        with open(SEEN) as f:
+            return [l.strip() for l in f if l.strip()]
+    except FileNotFoundError:
+        return None
+
+
+def save_seen(seen):
+    os.makedirs(os.path.dirname(SEEN), exist_ok=True)
+    with open(SEEN, 'w') as f:
+        f.write('\n'.join(seen[-300:]) + '\n')
+
+
+def key(m):
+    return hashlib.sha1(('%s|%s|%s' % (m['number'], m['ts'], m['text'])).encode()).hexdigest()[:20]
+
+
+def sip_message(frm, to_user, body, dest, sock):
+    branch = 'z9hG4bK' + '%08x' % random.getrandbits(32)
+    pkt = ('MESSAGE sip:%s@%s:%d SIP/2.0\r\n'
+           'Via: SIP/2.0/UDP %s:%d;branch=%s;rport\r\n'
+           'Max-Forwards: 70\r\n'
+           'From: <sip:%s@127.0.0.1>;tag=%08x\r\n'
+           'To: <sip:%s@%s:%d>\r\n'
+           'Call-ID: %016x@ufi-sms\r\n'
+           'CSeq: 1 MESSAGE\r\n'
+           'Content-Type: text/plain;charset=UTF-8\r\n'
+           'Content-Length: %d\r\n\r\n') % (
+        to_user, dest[0], dest[1], LISTEN[0], LISTEN[1], branch, frm, random.getrandbits(32),
+        to_user, dest[0], dest[1], random.getrandbits(64), len(body.encode()))
+    sock.sendto(pkt.encode() + body.encode(), dest)
+
+
+def poll_loop(sock):
+    seen = load_seen()
+    first = seen is None
+    seen = seen or []
+    done = set()        # SMS objects already looked at; ModemManager never reuses a path while it runs
+    tries = {}          # path -> reads while the message was still arriving
+    events = MMEvents(['org.freedesktop.ModemManager1.Modem.Messaging'])
+    while True:
+        new = []
+        arriving = False
+        paths = sms_list()
+        for path in paths or []:
+            if path in done:
+                continue
+            m = sms_read(path)
+            if not m or m['state'] in ('receiving', 'unknown', ''):
+                # a multi-part message still coming in: read it again soon, for about a minute
+                # (a part that never comes would otherwise keep the fast poll going for ever)
+                tries[path] = tries.get(path, 0) + 1
+                arriving = arriving or tries[path] <= 15
+                continue
+            tries.pop(path, None)
+            done.add(path)
+            if m['state'] != 'received':
+                continue                # stored, sending, sent: written here, nothing to hand on
+            k = key(m)
+            if k in seen:
+                continue
+            seen.append(k)
+            if not first:
+                new.append(m)
+        if first:
+            first = False
+            save_seen(seen)
+            log('first run: %d stored messages marked as seen' % len(seen))
+        for m in new:
+            num = ''.join(c for c in m['number'] if c.isalnum() or c == '+')[:32] or 'unknown'
+            log('incoming SMS from %s (%d characters)' % (num, len(m['text'])))
+            for dest in (ASTERISK, PANEL):
+                try:
+                    sip_message(num, 'asterisk', m['text'], dest, sock)
+                except OSError as e:
+                    log('cannot hand it to %s:%d: %s' % (dest[0], dest[1], e))
+        if new:
+            save_seen(seen)
+        if paths is not None:
+            done &= set(paths)          # deleted messages, or a restarted ModemManager
+            tries = {p: n for p, n in tries.items() if p in done or p in paths}
+        events.wait(POLL, POLL if arriving or paths is None else IDLE_POLL)
+
+
+def parse(pkt):
+    head, _, body = pkt.partition(b'\r\n\r\n')
+    lines = head.decode('utf-8', 'replace').split('\r\n')
+    hdr = {}
+    for l in lines[1:]:
+        if ':' in l:
+            k, v = l.split(':', 1)
+            hdr.setdefault(k.strip().lower(), []).append(v.strip())
+    return lines[0], hdr, body.decode('utf-8', 'replace')
+
+
+def reply(code, reason, hdr, sock, addr):
+    r = 'SIP/2.0 %d %s\r\n' % (code, reason)
+    for v in hdr.get('via', []):
+        r += 'Via: %s\r\n' % v
+    for k in ('from', 'call-id', 'cseq'):
+        for v in hdr.get(k, []):
+            r += '%s: %s\r\n' % (k.title() if k != 'call-id' else 'Call-ID', v)
+    to = hdr.get('to', [''])[0]
+    if ';tag=' not in to:
+        to += ';tag=%08x' % random.getrandbits(32)
+    r += 'To: %s\r\nContent-Length: 0\r\n\r\n' % to
+    sock.sendto(r.encode(), addr)
+
+
+def send_sms(number, text):
+    text = text.replace("'", '’').replace('\\', '/').replace('\r', ' ')
+    rc, out = mm('-m', 'any', '--messaging-create-sms=number=%s,text=\'%s\'' % (number, text))
+    path = next((w for w in out.split() if '/SMS/' in w), None)
+    if rc or not path:
+        log('cannot create the SMS: %s' % out.strip()[:200])
+        return False
+    rc, out = mm('-s', path, '--send')
+    mm('-m', 'any', '--messaging-delete-sms=' + path)
+    if rc:
+        log('sending failed: %s' % out.strip()[:200])
+        return False
+    return True
+
+
+def serve(sock):
+    while True:
+        pkt, addr = sock.recvfrom(8192)
+        try:
+            start, hdr, body = parse(pkt)
+        except Exception:
+            continue
+        if start.startswith('SIP/2.0'):
+            continue                      # answers to our own MESSAGEs
+        if not start.startswith('MESSAGE '):
+            reply(405, 'Method Not Allowed', hdr, sock, addr)
+            continue
+        user = start.split()[1].split(':', 1)[-1].split('@')[0]
+        number = ''.join(c for c in user if c.isdigit() or c == '+')
+        if not number or not body.strip():
+            reply(400, 'Bad Request', hdr, sock, addr)
+            continue
+        log('SMS from a phone to %s (%d characters)' % (number, len(body)))
+        ok = send_sms(number, body)
+        reply(200 if ok else 500, 'OK' if ok else 'Server Error', hdr, sock, addr)
+
+
+def main():
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    sock.bind(LISTEN)
+    threading.Thread(target=poll_loop, args=(sock,), daemon=True).start()
+    log('listening on %s:%d' % LISTEN)
+    serve(sock)
+
+
+if __name__ == '__main__':
+    sys.exit(main())

@@ -1,0 +1,7 @@
+{
+	"luci-app-ufi-lcd": {
+		"description": "Grant access to the ufi-lcd settings",
+		"read": { "uci": [ "ufi-lcd" ] },
+		"write": { "uci": [ "ufi-lcd" ] }
+	}
+}
