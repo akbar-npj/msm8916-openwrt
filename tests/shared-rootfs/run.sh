@@ -77,6 +77,14 @@ check "ims-profile init does not block rcS waiting for the modem" \
 check "ims-profile setup serialises init and hotplug runs" \
     contains 'LOCK=/var/run/ims-profile.lock' \
     "$ROOT/packages/ufi-voice/files/ims-profile-setup"
+check "USB host fallback service gates on usb_host_fallback feature" \
+    contains 'board-profile has usb_host_fallback' \
+    "$ROOT/packages/uci-usb-gadget/files/usb-host-fallback.init"
+check "USB host fallback service is opt-in" \
+    contains 'usbgadget.usb.host_fallback' \
+    "$ROOT/packages/uci-usb-gadget/files/usb-host-fallback.init"
+check "UF896 opts into usb_host_fallback" \
+    contains '"usb_host_fallback"' "$ROOT/msm89xx/boards/uf896.json"
 for f in hfp-ag.init ufi-voiced.init 91-ufi-voice-asterisk ufi-voice-asterisk-apply; do
     check "voice gate present in $f" \
         contains 'board-profile has voice' "$ROOT/packages/ufi-voice/files/$f"

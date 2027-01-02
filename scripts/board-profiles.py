@@ -45,6 +45,7 @@ KNOWN_FEATURES = {
     "modem_factory_mode_fix",
     "modem_keepalive",
     "pwrkey_hold_actions",
+    "usb_host_fallback",
 }
 
 PACKAGE_FEATURES = [

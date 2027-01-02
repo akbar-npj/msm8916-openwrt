@@ -148,6 +148,9 @@ jobs:
       - name: usb-gadget-probe
         run: bash tests/usb-gadget-probe/run.sh --self-check
 
+      - name: usb-host-fallback
+        run: bash tests/usb-host-fallback/run.sh --self-check
+
       - name: usb-gadget-console
         run: bash tests/usb-gadget-console/run.sh --self-check
 

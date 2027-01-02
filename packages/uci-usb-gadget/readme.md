@@ -126,6 +126,38 @@ the cached lease before re-testing, or the counters will show a renewal
 the right default everywhere else, because it keeps NCM for Linux, macOS and
 Windows 11.
 
+### USB host fallback (opt-in, UF896)
+
+On boards with a verified OTG role switch (board-profile
+feature `usb_host_fallback`, currently only UF896 v1.1), the USB port can fall
+back to host mode when it is powered without a computer attached:
+
+```bash
+uci set usbgadget.usb.host_fallback='1'
+uci set usbgadget.usb.host_fallback_timeout='30'   # 1..3600 s, default 30
+uci commit usbgadget
+```
+
+The option is off by default and takes effect on the next boot. It is a
+one-shot boot policy: `/etc/init.d/usb-host-fallback` starts after the gadget
+and probe services. While in gadget mode it waits `host_fallback_timeout`
+seconds for a host. **Any UDC state other than `not attached` counts as a
+host** (`configured`, `powered`, `attached`, ...), so a serial-only host or a
+slowly enumerating host keeps gadget mode even when the Ethernet carrier never
+comes up.
+
+If no host appears, the service stops `usb-gadget-probe`, unbinds the gadget
+from its UDC (`/sys/kernel/config/usb_gadget/<gadget>/UDC`), writes `host` to
+`/sys/class/usb_role/<udc>-role-switch/role`, and leaves host mode active for
+the rest of the boot. If the role switch fails it rebinds the gadget to the
+UDC and restarts the probe. The decision is recorded once per boot in
+`/var/run/usb-host-fallback.done`.
+
+Caveats: host mode is chosen only at boot; the port stays host until the next
+reboot (it does not switch back dynamically when a computer is plugged in
+later). The gadget name and UDC are read from UCI and configfs, so no
+`ci_hdrc.0`/`g1`/`usb0` names are hard-coded.
+
 #### RNDIS (Windows Ethernet)
 
 ```bash

@@ -318,7 +318,7 @@ board_profile_load() {
             BP_DTS='msm8916-generic-uf896'
             BP_COMPATIBLES='uf896,v1.1'
             BP_PACKAGES='msm89xx-scripts wpad-basic-wolfssl rmtfs uci-usb-gadget block-mount f2fs-tools tar msm-firmware-dumper reboot-edl qcom-carrier-autocfg qmi-utils 464xlat kmod-nat46 diag-efs diag-logtool msm89xx-firmware-upgrade luci-app-update-notify luci-app-led-setup'
-            BP_FEATURES='modem_factory_mode_fix qmi_utils'
+            BP_FEATURES='modem_factory_mode_fix qmi_utils usb_host_fallback'
             BP_GPT_SECTORS='7569408'
             BP_GPT_RECOVERY='0'
             BP_HOSTNAME='uf896'

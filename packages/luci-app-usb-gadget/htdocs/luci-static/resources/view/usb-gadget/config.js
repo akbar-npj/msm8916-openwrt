@@ -9,12 +9,14 @@ return view.extend({
     load: function() {
         return Promise.all([
             uci.load('usbgadget'),
-            L.resolveDefault(fs.list('/sys/class/udc'), [])
+            L.resolveDefault(fs.list('/sys/class/udc'), []),
+            L.resolveDefault(fs.exec('/usr/bin/board-profile', [ 'has', 'usb_host_fallback' ]), null)
         ]);
     },
 
     render: function(data) {
         var udc_devices = data[1];
+        var host_fallback_supported = !!(data[2] && data[2].code === 0);
         var m, s, o;
 
         m = new form.Map('usbgadget', 
@@ -64,6 +66,20 @@ return view.extend({
             udc_devices.forEach(function(dev) {
                 o.value(dev.name, dev.name);
             });
+        }
+
+        if (host_fallback_supported) {
+            o = s.option(form.Flag, 'host_fallback', _('Switch to USB host mode after boot timeout'),
+                _('If no USB host is detected during boot, switch the OTG controller to host mode for the rest of this boot. Applies on the next boot.'));
+            o.default = '0';
+            o.rmempty = false;
+
+            o = s.option(form.Value, 'host_fallback_timeout', _('Host fallback timeout (seconds)'),
+                _('Seconds to wait for a host before switching to host mode.'));
+            o.datatype = 'range(1,3600)';
+            o.placeholder = '30';
+            o.default = '30';
+            o.depends('host_fallback', '1');
         }
 
         // =================================================================
