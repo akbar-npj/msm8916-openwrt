@@ -81,8 +81,9 @@ on:
 permissions:
   contents: write
 
+# Same group as releases/promotions/hotfixes: every gh-pages writer serializes.
 concurrency:
-  group: publish-kmod
+  group: release-build
   cancel-in-progress: false
 
 jobs:
@@ -94,7 +95,48 @@ jobs:
       KMODS: ${{ inputs.kmods }}
       BOARD: ${{ inputs.board }}
       ARCH: aarch64_generic
-      CCACHE_MAXSIZE: 2G
+      CCACHE_MAXSIZE: 3G
+      CCACHE_COMPRESS: true
+      BUILD_JOBS: ${{ vars.BUILD_JOBS }}
+      TREE_PATHS: |
+        openwrt
+        !openwrt/dl
+        !openwrt/dl/**
+        !openwrt/staging_dir
+        !openwrt/staging_dir/**
+        !openwrt/build_dir
+        !openwrt/build_dir/**
+        !openwrt/bin
+        !openwrt/bin/**
+        !openwrt/tmp
+        !openwrt/tmp/**
+        !openwrt/.config
+        !openwrt/.config.*
+        !openwrt/private-key.pem
+        !openwrt/public-key.pem
+        !openwrt/package-sources.json
+        !openwrt/.prev-package-sources.json
+        !openwrt/files/etc/msm8916-build
+      KERNEL_PATHS: |
+        openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/linux-*
+        openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/Image
+        openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/vmlinux*
+        openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/image-*
+        openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/generic-*
+        openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/symvers
+      TARGET_PATHS: |
+        openwrt/build_dir/target-aarch64_generic_musl
+        openwrt/staging_dir/target-aarch64_generic_musl
+        !openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/linux-*
+        !openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/Image
+        !openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/vmlinux*
+        !openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/image-*
+        !openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/generic-*
+        !openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/symvers
+        !openwrt/build_dir/target-aarch64_generic_musl/linux-firmware-*
+        !openwrt/build_dir/target-aarch64_generic_musl/root-*
+        !openwrt/build_dir/target-aarch64_generic_musl/root.orig-*
+        !openwrt/staging_dir/target-aarch64_generic_musl/root-*
 
     steps:
       - name: Checkout Repository
@@ -106,15 +148,17 @@ jobs:
 
       - name: Free Disk Space on Runner
         run: |
-          sudo rm -rf /usr/share/dotnet /etc/mysql /etc/php /usr/local/lib/android
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android
           sudo apt-get clean
           mkdir -p .ccache
 
       - name: Resolve feed base
         id: vars
+        env:
+          INPUT_BASE: ${{ inputs.base }}
         run: |
           set -euo pipefail
-          BASE="${{ inputs.base }}"
+          BASE="${INPUT_BASE:-}"
           if [ -z "$BASE" ]; then BASE="$(sed 's/-r[0-9]*$//' version)"; fi
           VERSION="$(cat version)"
           echo "base=${BASE}" >> $GITHUB_OUTPUT
@@ -125,10 +169,20 @@ jobs:
             v[0-9]*) CACHE_OK=true ;;
             *) CACHE_OK=false ;;
           esac
-          if [ -x scripts/ci-cache-hash.sh ]; then
+          if [ -x scripts/ci-cache-hash.sh ] && scripts/ci-cache-hash.sh prepare >/dev/null 2>&1; then
             COMPILER="$(scripts/ci-cache-hash.sh compiler)"
             TOOLCHAIN="$(scripts/ci-cache-hash.sh toolchain)"
             BUILDSTATE="$(scripts/ci-cache-hash.sh buildstate)"
+            PREPARE="$(scripts/ci-cache-hash.sh prepare)"
+            KERNEL="$(scripts/ci-cache-hash.sh kernel)"
+            TARGET="$(scripts/ci-cache-hash.sh target)"
+          elif [ -x scripts/ci-cache-hash.sh ]; then
+            COMPILER="$(scripts/ci-cache-hash.sh compiler)"
+            TOOLCHAIN="$(scripts/ci-cache-hash.sh toolchain)"
+            BUILDSTATE="$(scripts/ci-cache-hash.sh buildstate)"
+            PREPARE="$TOOLCHAIN"
+            KERNEL="$TOOLCHAIN"
+            TARGET="$BUILDSTATE"
           else
             # Older checkout_ref tags may predate scripts/ci-cache-hash.sh and
             # the mtime normalizer; their caches cannot be reused by newer
@@ -156,14 +210,28 @@ jobs:
             COMPILER="legacy-$LEGACY"
             TOOLCHAIN="legacy-$LEGACY"
             BUILDSTATE="legacy-$LEGACY"
+            PREPARE="legacy-$LEGACY"
+            KERNEL="legacy-$LEGACY"
+            TARGET="legacy-$LEGACY"
           fi
           echo "owrt=${OWRT_BASE}" >> $GITHUB_OUTPUT
           echo "cache_ok=${CACHE_OK}" >> $GITHUB_OUTPUT
           echo "compiler=${COMPILER}" >> $GITHUB_OUTPUT
           echo "toolchain=${TOOLCHAIN}" >> $GITHUB_OUTPUT
           echo "buildstate=${BUILDSTATE}" >> $GITHUB_OUTPUT
+          echo "prepare=${PREPARE}" >> $GITHUB_OUTPUT
+          echo "kernel=${KERNEL}" >> $GITHUB_OUTPUT
+          echo "target=${TARGET}" >> $GITHUB_OUTPUT
           echo "Feed base: ${BASE}   version: ${VERSION}   board: ${BOARD}"
           [ -n "$KMODS" ] || { echo "::error::Pass at least one kmod."; exit 1; }
+
+      - name: Restore prepared OpenWrt tree
+        id: tree
+        if: steps.vars.outputs.cache_ok == 'true'
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ env.TREE_PATHS }}
+          key: openwrt-tree-v3-${{ steps.vars.outputs.owrt }}-${{ steps.vars.outputs.prepare }}
 
       - name: Restore OpenWrt downloads
         id: dl
@@ -206,16 +274,32 @@ jobs:
             openwrt/build_dir/hostpkg
           key: openwrt-hostpkg-v2-${{ steps.vars.outputs.owrt }}-${{ steps.vars.outputs.buildstate }}
 
+      - name: Restore kernel build directory
+        id: kernel
+        if: steps.vars.outputs.cache_ok == 'true'
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ env.KERNEL_PATHS }}
+          key: openwrt-kernel-v3-${{ steps.vars.outputs.owrt }}-${{ steps.vars.outputs.kernel }}
+
+      - name: Restore target build directory
+        id: target
+        if: steps.vars.outputs.cache_ok == 'true'
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ env.TARGET_PATHS }}
+          key: openwrt-target-v3-${{ steps.vars.outputs.owrt }}-${{ steps.vars.outputs.target }}
+
       - name: Restore ccache
         id: ccache
         if: steps.vars.outputs.cache_ok == 'true'
         uses: actions/cache/restore@v5
         with:
           path: .ccache
-          key: ccache-v2-${{ steps.vars.outputs.owrt }}-${{ steps.vars.outputs.compiler }}-shared-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ccache-v3-${{ steps.vars.outputs.owrt }}-${{ steps.vars.outputs.compiler }}-shared-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            ccache-v2-${{ steps.vars.outputs.owrt }}-${{ steps.vars.outputs.compiler }}-shared-
-            ccache-v2-${{ steps.vars.outputs.owrt }}-${{ steps.vars.outputs.compiler }}-
+            ccache-v3-${{ steps.vars.outputs.owrt }}-${{ steps.vars.outputs.compiler }}-shared-
+            ccache-v3-${{ steps.vars.outputs.owrt }}-${{ steps.vars.outputs.compiler }}-
 
       - name: Build Docker Builder Image & Prepare OpenWrt Tree
         env:
@@ -458,6 +542,10 @@ jobs:
               --output packages.adb *.apk
             /repo/openwrt/staging_dir/host/bin/apk adbdump --format json packages.adb | \
               /repo/openwrt/scripts/make-index-json.py -f apk -a aarch64_generic - > index.json
+            if grep -q -- '--packages-manifest' /repo/openwrt/scripts/make-index-json.py; then
+              /repo/openwrt/staging_dir/host/bin/apk adbdump --format json packages.adb | \
+                /repo/openwrt/scripts/make-index-json.py -f apk -a aarch64_generic -p > Packages.manifest
+            fi
           "
           echo "Re-indexed $(ls openwrt/bin/targets/msm89xx/msm8916/packages/*.apk | wc -l) packages"
 
@@ -478,7 +566,11 @@ jobs:
           fi
           echo "OK: $(wc -l < /tmp/before.txt) -> $(wc -l < /tmp/after.txt) package names, none lost"
 
-      # Save caches only after the rebuilt feed passed verification.
+      # Save caches only after the rebuilt feed passed verification.  The
+      # prepared-tree/kernel/target caches are NOT saved here: bump_release
+      # edits LINUX_RELEASE/PKG_RELEASE in the tree for this run only, so
+      # saving it under the repo-keyed cache would leak that version into the
+      # next build.  Release/build workflows populate those caches.
       - name: Save OpenWrt toolchain and host tools
         if: success() && steps.vars.outputs.cache_ok == 'true' && steps.toolchain.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
         uses: actions/cache/save@v5
@@ -527,7 +619,47 @@ jobs:
             fi
             echo "Updating releases/${DIR}"
             cp -a openwrt/bin/targets/msm89xx/msm8916/packages/. "$DEST/"
+            if [ "$DIR" = "$BASE" ]; then
+              continue
+            fi
+            # Re-index the exact-version destination from the files present in
+            # THAT directory.  The build tree only restores releases/<base>, so
+            # copying its index into releases/<exact-version> would otherwise
+            # drop exact-only packages such as a base-files hotfix from the
+            # revision target feed (hotfix apply installs pinned packages from
+            # that feed).
+            rm -rf openwrt/tmp/target-reindex
+            mkdir -p openwrt/tmp/target-reindex
+            cp -a "$DEST"/*.apk openwrt/tmp/target-reindex/
+            docker compose -f devenv/docker-compose.yml exec -T builder bash -lc "
+              set -euo pipefail
+              umask 022
+              cd /repo/openwrt/tmp/target-reindex
+              ls *.apk >/dev/null
+              /repo/openwrt/staging_dir/host/bin/apk mkndx \
+                --root /repo/openwrt \
+                --keys-dir /repo/openwrt \
+                --allow-untrusted \
+                --sign /repo/openwrt/private-key.pem \
+                --output packages.adb *.apk
+              /repo/openwrt/staging_dir/host/bin/apk adbdump --format json packages.adb | \
+                /repo/openwrt/scripts/make-index-json.py -f apk -a aarch64_generic - > index.json
+              if grep -q -- '--packages-manifest' /repo/openwrt/scripts/make-index-json.py; then
+                /repo/openwrt/staging_dir/host/bin/apk adbdump --format json packages.adb | \
+                  /repo/openwrt/scripts/make-index-json.py -f apk -a aarch64_generic -p > Packages.manifest
+              fi
+            "
+            cp -a openwrt/tmp/target-reindex/packages.adb \
+                  openwrt/tmp/target-reindex/index.json "$DEST/"
+            if [ -f openwrt/tmp/target-reindex/Packages.manifest ]; then
+              cp -a openwrt/tmp/target-reindex/Packages.manifest "$DEST/"
+            fi
           done
+          if [ -f scripts/feed-manifest-invalidate.py ]; then
+            args=(--root /tmp/gh-pages)
+            for k in $KMODS; do args+=(--package "$k"); done
+            python3 scripts/feed-manifest-invalidate.py "${args[@]}"
+          fi
           [ -f openwrt/public-key.pem ] && cp -f openwrt/public-key.pem /tmp/gh-pages/public-key.pem || true
           cd /tmp/gh-pages
           git config user.name "github-actions[bot]"
@@ -538,7 +670,11 @@ jobs:
             exit 0
           fi
           git commit -m "feed: rebuild ${KMODS} in releases/${BASE} (${FULL})"
-          git push origin gh-pages
+          for i in 1 2 3; do
+            git push origin gh-pages && break
+            [ "$i" -eq 3 ] && { echo "::error::cannot push the kmod hotfix to gh-pages"; exit 1; }
+            git pull -q --rebase origin gh-pages
+          done
 
       - name: Summarise
         if: always()

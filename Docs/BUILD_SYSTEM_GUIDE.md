@@ -130,7 +130,7 @@ When you run `./build.sh build <board>`:
    └── Runs 'make defconfig V=sc' inside container to expand full configuration
 
 5. Compilation
-   └── Runs 'make -j$(nproc) V=sc' inside container
+   └── Runs 'make -j$(BUILD_JOBS) V=sc' inside container (default nproc; CI nproc+1)
 ```
 
 ---

@@ -22,7 +22,7 @@ There are six workflow files, but only a handful of things you can actually *do*
 | **Firmware** | `build-and-release.yml` | every board's images + the whole feed | a **test** GitHub Release + `releases/<version>` | 30-45 min |
 | **Promotion** | `promote-release.yml` | nothing — it moves what the test build published | `releases/<base>`, root `firmware.json`, `latest` | ~1 min |
 | **Package** | `publish-package.yml` | one package | the shared `gh-pages` feed | 7-35 min |
-| **Hotfix** | `publish-package.yml` (`scope=revision`) | one package | that image's own feed dir + `hotfix.json` | 7-35 min |
+| **Hotfix** | `publish-package.yml` (`hotfix_title`; pinned use `scope=revision`) | one package | shared/ exact feed + `hotfix.json` | 7-35 min |
 | **Kernel module** | `publish-kmod.yml` | the kernel + selected `kmod-*` | the target feed | 20-40 min |
 
 The four build pipelines have the same shape: **build the thing -> sign the package index -> push
@@ -100,13 +100,14 @@ concurrency:
   cancel-in-progress: false
 ```
 
-Releases are serialised: every run rewrites the shared `gh-pages` feed and `firmware.json`, so two
-overlapping runs would clobber each other. `cancel-in-progress` is **false** so a queued release
-waits rather than being killed by a later dispatch.
+All `gh-pages` writers — firmware builds, promotions, package/hotfix publishes, and kernel-module
+publishes — share this concurrency group. Every run rewrites or pushes the shared feed, so
+overlapping runs could clobber each other. `cancel-in-progress` is **false** so a queued run waits
+rather than being killed by a later dispatch.
 
-> **Dispatch one release at a time.** GitHub keeps only **one pending run** per concurrency group,
-> so a third dispatch silently cancels the queued one. It never shows up as a failure. Check
-> `gh run list` before dispatching again.
+> **Dispatch one feed-writing run at a time.** GitHub keeps only **one pending run** per
+> concurrency group, so a third dispatch silently cancels the queued one. It never shows up as a
+> failure. Check `gh run list` before dispatching again.
 
 ### Job `setup`
 
@@ -122,13 +123,13 @@ waits rather than being killed by a later dispatch.
 | Step | What it does |
 |---|---|
 | Checkout | `fetch-depth: 0` for tag metadata |
-| Free disk | drops .NET/MySQL/PHP/Android SDK, ~35 GB back |
-| Restore cache | `actions/cache/restore` — see section 8 |
+| Free disk | drops .NET/Android SDK and apt caches, freeing space quickly |
+| Restore cache | tree/kernel/target/toolchain/hostpkg/dl/ccache — see section 8 |
 | Prepare + key | `./build.sh prepare`, then writes `APK_SIGNING_KEY` to `openwrt/private-key.pem` |
-| Build shared rootfs | `./build.sh build-all` — one multi-profile build with the shared package union |
-| CUPS | extra feed packages compiled once against the shared rootfs config |
-| Save cache | `actions/cache/save` for toolchain/dl on miss, rolling ccache — main/tags only; see section 8 |
-| Stage + upload | `board-images` artifact (one `*-shared-squashfs-system.img` + per-board boot/sysupgrade/GPT/firmware), plus `feeds` |
+| Build shared rootfs | `./build.sh build-all` — one multi-profile build with the shared package union; `BUILD_JOBS` overrides the default `nproc+1` in CI |
+| Extra packages | feed-only packages only (CUPS/Ghostscript/km1590MF/SANE/AmneziaWG), reusing unchanged `.apk`s from the previous feed by source hash and re-signing the index |
+| Save cache | `actions/cache/save` for missed exact caches, toolchain/dl, rolling ccache — main only; see section 8 |
+| Stage + upload | `board-images` artifact (one `*-shared-squashfs-system.img` + per-board boot/sysupgrade/GPT/firmware), plus `feeds` and `package-sources.json` |
 
 The signing key is written **after** `prepare`: a fresh prepare clones the OpenWrt tree and would
 delete a `private-key.pem` placed there beforehand.
@@ -218,7 +219,7 @@ gh workflow run publish-package.yml --ref main -f package=msm89xx-scripts
 | `target_package` | `false` | for packages built into the target (e.g. `base-files`) |
 | `pkg_release` | — | explicit release for a target package |
 | `skip_kernel` | `false` | skip the kernel tree for packages with no kernel modules |
-| `scope` | `revision` | `revision` = that image only, `base` = every device on the base |
+| `scope` | `all` | `all` = shared `releases/<base>` + exact-version feed; `revision` = exact-version only (required for world-pinned target packages) |
 | `delete` | — | `.apk` files to remove from the feed |
 | `hotfix_title` | — | non-empty turns this into a hotfix — see section 4 |
 | `hotfix_restart` | — | init scripts to restart after install |
@@ -230,7 +231,7 @@ gh workflow run publish-package.yml --ref main -f package=msm89xx-scripts
 | Resolve | validates the package and the feed base |
 | Bump | `PKG_RELEASE` += 1 (unless `bump=false`) |
 | Prepare | Docker image + OpenWrt tree |
-| **Fetch the published feed** | restores `releases/<base>` from `gh-pages` into `openwrt/bin/` |
+| **Fetch the published feed** | restores `releases/<base>` (or `releases/<version>` for `scope=revision`) from `gh-pages` into `openwrt/bin/` |
 | Build | just that package |
 | Re-index + re-sign | regenerates `packages.adb` and signs it with `APK_SIGNING_KEY` |
 | Verify | refuses to publish if the package count dropped |
@@ -253,20 +254,23 @@ produces a feed every device rejects with `UNTRUSTED signature`. Both CI workflo
 
 ---
 
-## 4. Hotfix build — the same workflow, `scope=revision`
+## 4. Hotfix build — `publish-package.yml` with `hotfix_title`
 
-A hotfix is not a separate workflow. It is `publish-package.yml` with two inputs set:
+A hotfix is not a separate workflow. Ordinary packages use the default `scope=all`
+so the package lands in the shared feed and `hotfix.json` lands in the exact-version
+directory; world-pinned target packages (for example `base-files`) use
+`target_package=true`, `pkg_release=<n>` and `scope=revision`:
 
 ```sh
 gh workflow run publish-package.yml --ref main \
   -f package=msm89xx-firmware-upgrade -f bump=false \
-  -f skip_kernel=true -f scope=revision \
+  -f skip_kernel=true -f scope=all \
   -f hotfix_title="what this fixes"
 ```
 
 | | Package build | Hotfix build |
 |---|---|---|
-| Lands in | `releases/25.12.6/` (shared) | `releases/25.12.6-r4/` (that image only) |
+| Lands in | `releases/25.12.6/` (shared) + exact feed | exact feed + `hotfix.json`; ordinary hotfix also updates shared feed |
 | Also writes | — | `hotfix.json` |
 | Offered by | `apk upgrade` | `firmware-upgrade hotfix check` |
 
@@ -290,7 +294,9 @@ gh workflow run publish-package.yml --ref main \
 The URL is the applies-to tag, so a fix published here can never reach a different image. Publishing
 the same `id` again replaces the entry rather than duplicating it. The workflow also refuses to
 publish unless `version` matches the root production manifest's `release`; candidate fixes go into
-the next candidate build, not the production hotfix channel.
+the next candidate build, not the production hotfix channel. Target-package hotfixes must supply a
+`pkg_release` above the `published-versions.json` high-water mark, and a hotfix invalidates the
+affected feed-reuse unit in `package-sources.json` so the next release rebuilds it from source.
 
 ### Device side
 
@@ -353,6 +359,11 @@ gh workflow run publish-kmod.yml --ref main \
 `checkout_ref` must be the release that produced the published kernel. Building from a different
 tree gives a different vermagic and modules nobody can install. `dry_run=true` builds and verifies
 but stops before pushing — use it the first time.
+
+Publishing re-indexes and re-signs each destination directory (`releases/<base>` and
+`releases/<version>`) from the `.apk` files actually present there. This keeps exact-only packages
+(such as a `base-files` hotfix that promotion deliberately removed from the shared feed) in the
+exact-version target index, and also refreshes `Packages.manifest`.
 
 ### The curated build-only set
 
@@ -435,8 +446,8 @@ longer offers the device's own kernel — the condition that actually breaks kmo
 
 After each release the job re-clones `gh-pages` and deletes every `kernel-*.apk` / `kmod-*.apk`
 that the current build did not produce. Other packages are untouched, because a hotfixed
-`base-files` must survive a later release. The push retries with a rebase: the package workflows
-write to the same branch under their own concurrency groups.
+`base-files` must survive a later release. All `gh-pages`-writing workflows share the
+`release-build` concurrency group, and promotion/hotfix/kmod pushes retry with a rebase.
 
 ### The base-files version floor
 
@@ -510,73 +521,99 @@ gh workflow run publish-package.yml --ref main \
 
 ## 8. Caching
 
-CI uses four separate **v2** caches. They are enabled only when `devenv/.env` pins
-a release tag (`OPENWRT_VERSION=v<number>`); an unpinned ref such as `main`
-disables cache restore/save because its upstream commit is not fixed and an old
-toolchain must not be reused. The OpenWrt tree base in cache keys comes from
-`devenv/.env` (`scripts/openwrt-version.sh --current`), not the project release
-`version` or a feed override.
+CI uses separate caches enabled only when `devenv/.env` pins a release tag
+(`OPENWRT_VERSION=v<number>`); an unpinned ref such as `main` disables cache
+restore/save because its upstream commit is not fixed and an old toolchain must
+not be reused. The OpenWrt tree base in cache keys comes from `devenv/.env`
+(`scripts/openwrt-version.sh --current`), not the project release `version` or
+a feed override.
 
-`scripts/ci-cache-hash.sh` computes three hashes from tracked inputs:
+`scripts/ci-cache-hash.sh` computes six hashes from tracked inputs:
 
-- **`compiler`** — compiler/build-flag identity used for the ccache key: the
-  script itself, `scripts/normalize-openwrt-mtimes.py`,
-  `scripts/openwrt-{prepare,version}.sh`,
+- **`compiler`** — compiler/build-flag identity: the script itself,
+  `scripts/normalize-openwrt-mtimes.py`, `scripts/openwrt-{prepare,version}.sh`,
   `devenv/{Dockerfile,dependencies.sh,docker-compose.yml,.env}`, `build.sh`,
   `msm89xx/msm8916/target.mk`, `openwrt-overlay/tools/`, and the
   toolchain-relevant lines of `msm89xx/Makefile` and `diffconfigs/` (GCC,
   toolchain/CPU/optimization, USE/MUSL/LIBC, Go bootstrap). Board package and
   device selections are excluded so they do not wipe ccache.
 - **`toolchain`** — `compiler` inputs plus `openwrt-patches/`, the full
-  `openwrt-overlay/` and all `diffconfigs/`. A patch or config that can affect
-  `tools/`, `toolchain/` or kernel headers therefore misses the exact
-  toolchain cache instead of reusing an old compiler.
-- **`buildstate`** — hostpkg (host packages built from feeds and repository
-  packages such as `ghostscript/host` and `golang/host`) inputs: `compiler`
-  inputs plus `openwrt-patches/`, `openwrt-overlay/` and `packages/`. Kernel
-  patches/config, board manifests and `scripts/board-profiles.py` do not
-  invalidate the expensive hostpkg/Go cache.
+  `openwrt-overlay/` and all `diffconfigs/`.
+- **`buildstate`** — hostpkg inputs: `compiler` inputs plus `openwrt-patches/`,
+  `openwrt-overlay/` and `packages/`.
+- **`prepare`** — prepared source-tree inputs: `compiler` plus
+  `openwrt-patches/` and `openwrt-overlay/`. Package and board changes do not
+  force a fresh OpenWrt clone/feed checkout.
+- **`kernel`** — kernel build inputs: `toolchain` plus `msm89xx/` and
+  `scripts/board-profiles.py`. Any kernel config or patch change misses the
+  kernel cache cleanly instead of reusing stale objects.
+- **`target`** — target build/staging inputs: `compiler` inputs plus
+  `openwrt-patches/`, `openwrt-overlay/`, `diffconfigs/`, `msm89xx/` and
+  `scripts/board-profiles.py`. Repository `packages/` is excluded: their
+  source mtimes are content-derived in CI, so OpenWrt's stamps rebuild changed
+  packages inside the restored `build_dir` while unchanged package build
+  directories remain reusable.
 
-1. **`openwrt-toolchain-v2-<owrt>-<toolchain>`** — exact key, **no
-   restore-keys**, so a compiler or tree-patch change cannot silently restore
-   the old toolchain. Paths: `openwrt/staging_dir/{host,toolchain-*}`,
-   `openwrt/build_dir/{host,toolchain-*}`.
-2. **`openwrt-hostpkg-v2-<owrt>-<buildstate>`** — exact key, **no
-   restore-keys**. Paths: `openwrt/staging_dir/hostpkg`,
-   `openwrt/build_dir/hostpkg`.
-3. **`openwrt-dl-v2-<owrt>-<device|shared>-<run_id>-<attempt>`** — `openwrt/dl`
-   upstream tarballs (~1.8 GiB). Restore keys: the same board/shared entry, then
-   any entry for the same OpenWrt base, then any `openwrt-dl-v2-`. Workflows
-   fingerprint `openwrt/dl` by path + size + mtime before and after the build;
-   any matrix leg on `main` saves a new entry when it changed. A 15-board
-   `device=all` matrix run can therefore create one dl snapshot per board —
-   monitor the 10 GiB cache quota, or seed with single-board dispatches.
-4. **`ccache-v2-<owrt>-<compiler>-<device|shared>-<run_id>-<attempt>`** —
-   `.ccache` (`CCACHE_MAXSIZE=2G`; ~0.5 GiB for `jz02`). Restore keys: the same
-   board/shared entry first, then any board/shared entry for the same compiler.
-   Matrix workflows use `matrix.device`; release and publish workflows use
-   `shared`. `build.sh` sets `CONFIG_CCACHE_DIR=/repo/.ccache`.
+1. **`openwrt-tree-v3-<owrt>-<prepare>`** — exact key, no `restore-keys`.
+   Prepared OpenWrt source tree (clone + pinned feeds + patches/overlay), with
+   `dl/`, `staging_dir/`, `build_dir/`, `bin/`, `tmp/`, `.config*` and signing
+   keys excluded (restored by their own caches/injected fresh).
+2. **`openwrt-kernel-v3-<owrt>-<kernel>`** — exact key. The kernel source/build
+   subtree `linux-msm89xx_msm8916/linux-*` plus kernel image outputs; package
+   subdirectories inside the kernel dir are left to the target cache.
+3. **`openwrt-target-v3-<owrt>-<target>`** — exact key. Target package
+   `build_dir` and `staging_dir/target-*` state, excluding the kernel subtree
+   (cached separately), `linux-firmware-*` and rootfs copies. Changed package
+   sources are rebuilt by OpenWrt's normalized-mtime stamps.
+4. **`openwrt-toolchain-v2-<owrt>-<toolchain>`** — exact key. Paths:
+   `openwrt/staging_dir/{host,toolchain-*}`, `openwrt/build_dir/{host,toolchain-*}`.
+5. **`openwrt-hostpkg-v2-<owrt>-<buildstate>`** — exact key.
+   `openwrt/staging_dir/hostpkg`, `openwrt/build_dir/hostpkg`.
+6. **`openwrt-dl-v2-<owrt>-<device|shared>-<run_id>-<attempt>`** — `openwrt/dl`
+   upstream tarballs. Restore keys: same board/shared entry, then same OpenWrt
+   base, then any `openwrt-dl-v2-`. Workflows fingerprint `openwrt/dl` before
+   and after the build and save a new entry on `main` when it changed.
+7. **`ccache-v3-<owrt>-<compiler>-<device|shared>-<run_id>-<attempt>`** —
+   `.ccache` (`CCACHE_MAXSIZE=3G`, `CCACHE_COMPRESS=true` by default). Restore
+   keys: same board/shared entry first, then any board/shared entry for the
+   same compiler. Matrix workflows use `matrix.device`; release and publish
+   workflows use `shared`. `build.sh` sets `CONFIG_CCACHE_DIR=/repo/.ccache`.
 
 `build.sh clone_openwrt()` moves `dl/`, `staging_dir/` and `build_dir/` into
 the fresh clone. In CI only (`CI=true`), `normalize_source_mtimes()` then gives
 OpenWrt sources deterministic **content-derived** mtimes
 (`scripts/normalize-openwrt-mtimes.py`): unchanged files keep the same mtimes
 across checkouts, so OpenWrt's mtime-hashed stamp names (`find_md5`) match the
-restored toolchain/hostpkg state instead of rebuilding every host tool, while
-an edited file gets a new stamp name. Local builds are never renormalised, so
-normal mtime change detection is preserved. Correct cache reuse relies on the
-exact keys above: any change to a cached component's inputs changes its key
-and misses cleanly, while unchanged inputs keep stable mtimes across checkouts.
-Target `build_dir` is not cached, so target packages always rebuild from source
-(with ccache reusing unchanged objects).
+restored caches instead of rebuilding everything, while an edited file gets a
+new stamp name. Local builds are never renormalised, so normal mtime change
+detection is preserved. Correct cache reuse relies on the exact keys above:
+any change to a cached component's inputs changes its key and misses cleanly.
 
-Toolchain and hostpkg caches are saved only on `refs/heads/main`, only after a
-successful build (and, for `publish-package.yml`/`publish-kmod.yml`, only after
-the rebuilt feed passes verification), and in matrix workflows only from the
-first board to avoid concurrent writers for the same exact key. `dl` and
-`ccache` use rolling keys and are saved only on `main` when their change checks
-pass; ccache requires at least one real cache object (metadata files such as
-`ccache.conf`, `*stats*` and `CACHEDIR.TAG` are ignored). Failed/cancelled
+### Feed `.apk` reuse
+
+After the shared rootfs build, `scripts/ci-extra-packages.py` only compiles the
+feed-only packages (`cups`, `ghostscript`, `km1590mf`, `sane-backends`,
+`kmod-amneziawg`, `amneziawg-tools`, `luci-proto-amneziawg`). Packages already
+built by the shared rootfs (LCD/battery apps, board kmods,
+`package/kernel/linux`) are not compiled again. Each unit is hashed from the
+toolchain/kernel hashes, its own source tree and its dependency units; when the
+previous feed's `package-sources.json` has the same hash, its `.apk` files are
+copied back (SHA-256 verified) instead of rebuilt, then `make package/index`
+re-signs every feed index. The manifest is published next to each feed and at
+`ci/latest-package-sources.json`, and promotion carries it into the production
+feed. A missing/changed manifest simply falls back to a clean compile.
+`publish-package.yml` and `publish-kmod.yml` invalidate any manifest unit for
+the package they publish, so the next release recompiles that unit instead of
+reusing the pre-hotfix `.apk`.
+
+Toolchain, hostpkg, tree, kernel and target caches are saved only on
+`refs/heads/main`, only after a successful build (and, for publish workflows,
+only after the rebuilt feed passes verification), and in matrix workflows only
+from the first board to avoid concurrent writers. The tree/kernel/target caches
+are saved only by clean build/release workflows, not by `publish-package` or
+`publish-kmod`, because those edit the tree for the run only (PKG_RELEASE /
+LINUX_RELEASE bumps and the target-package stamp). `dl` and `ccache` use rolling
+keys and are saved on `main` when their change checks pass. Failed/cancelled
 builds never write partial caches, and tag builds do not save tag-scoped
 caches: a tag release restores `main`'s caches, but only a run on `main` (e.g.
 `gh workflow run build-and-release.yml --ref main`) refreshes them.
@@ -591,6 +628,8 @@ on failures too (read-only).
 The earlier v1 scheme (base-keyed combined cache + fixed `openwrt-toolchain-*` fallback) measured
 116 min cold / 49 min warm on `jz02` (runs `53158984309`, `53173144131`), but it rebuilt host tools
 on mtime-hash changes and lacked hostpkg/build-setting invalidation; v2 supersedes those caches.
+v3 adds the prepared-tree and kernel/target build-dir caches, compressed 3G ccache, parallel
+`BUILD_JOBS` configuration and source-hashed feed `.apk` reuse.
 
 ---
 

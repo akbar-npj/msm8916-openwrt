@@ -399,13 +399,15 @@ reporting `DISTRIB_RELEASE=25.12.7-r6` polls).
 
 Flash it, then promote it with §7.2.
 
-> **Dispatch one release at a time.** Releases share a `concurrency` group, so a
-> second dispatch waits instead of running concurrently — that is what stops two
-> runs from writing the shared `gh-pages` feed and `firmware.json` at once.
-> GitHub only keeps **one pending run** per group, though: if a third dispatch
-> arrives while the first is still running, the second queued run is **silently
-> cancelled** and never shows up as a failure. Run `gh run list` before
-> dispatching again; if a queued run vanished, just dispatch once more.
+> **Dispatch one feed-writing run at a time.** Releases, promotions, package
+> hotfixes and kernel-module publishes all share the `release-build`
+> `concurrency` group, so a second dispatch waits instead of running
+> concurrently — that is what stops two runs from writing the shared
+> `gh-pages` feed and `firmware.json` at once. GitHub only keeps **one pending
+> run** per group, though: if a third dispatch arrives while the first is still
+> running, the second queued run is **silently cancelled** and never shows up as
+> a failure. Run `gh run list` before dispatching again; if a queued run
+> vanished, just dispatch once more.
 
 Watch it without polling in a loop:
 

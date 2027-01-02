@@ -14,6 +14,7 @@ ROOT="$(cd "$HERE/../.." && pwd)"
 CUPS_MK="${CUPS_MK:-$ROOT/packages/cups/Makefile}"
 KM_MK="${KM_MK:-$ROOT/packages/km1590mf/Makefile}"
 WF="${WF:-$ROOT/.github/workflows/build-and-release.yml}"
+EXTRA="${EXTRA:-$ROOT/scripts/ci-extra-packages.py}"
 DOC="${DOC:-$ROOT/Docs/Printing.md}"
 LUCI_JS="${LUCI_JS:-$ROOT/packages/luci-app-cups/htdocs/luci-static/resources/view/cups/overview.js}"
 LUCI_ACL="${LUCI_ACL:-$ROOT/packages/luci-app-cups/root/usr/share/rpcd/acl.d/luci-app-cups.json}"
@@ -66,13 +67,14 @@ run_suite() {
     step="$(awk '/Compile Extra Packages/{f=1} f{print} f && /^      - name: / && !/Compile Extra Packages/{exit}' "$WF")"
     local name
     for name in cups-print-server cups-printer-km1590mf sane-frontends; do
-        if printf '%s\n' "$step" | grep -qE "(^|[[:space:]\"])$name([[:space:]\"\\\\]|$)"; then
+        if printf '%s\n' "$step" | grep -q 'ci-extra-packages.py' &&
+           grep -qE "(^|[[:space:]\"])$name([[:space:]\"\\\\]|$)" "$EXTRA"; then
             ok "CI selects $name"
         else
             bad "CI selects $name"
         fi
     done
-    if printf '%s\n' "$step" | grep -q 'package/feeds/packages/sane-backends/compile'; then
+    if grep -qF 'package/feeds/packages/sane-backends' "$EXTRA"; then
         ok "CI compiles the SANE frontends package"
     else
         bad "CI compiles the SANE frontends package"
@@ -113,13 +115,14 @@ if [ "${1:-}" = "--self-check" ]; then
     cp "$CUPS_MK" "$tmp/cups.mk"
     cp "$KM_MK" "$tmp/km.mk"
     cp "$WF" "$tmp/tests.yml"
+    cp "$EXTRA" "$tmp/extra.py"
     cp "$DOC" "$tmp/printing.md"
     cp "$LUCI_JS" "$tmp/overview.js"
     cp "$LUCI_ACL" "$tmp/acl.json"
     failed=0
 
     sed 's/+cups-print-server//' "$KM_MK" > "$tmp/km-no-base.mk"
-    if CUPS_MK="$tmp/cups.mk" KM_MK="$tmp/km-no-base.mk" WF="$tmp/tests.yml" DOC="$tmp/printing.md" \
+    if CUPS_MK="$tmp/cups.mk" KM_MK="$tmp/km-no-base.mk" WF="$tmp/tests.yml" EXTRA="$tmp/extra.py" DOC="$tmp/printing.md" \
         LUCI_JS="$tmp/overview.js" LUCI_ACL="$tmp/acl.json" \
         bash "$0" >/dev/null 2>&1; then
         echo "  FAIL mutant 'bundle drops the CUPS base' was not caught"
@@ -129,7 +132,7 @@ if [ "${1:-}" = "--self-check" ]; then
     fi
 
     sed 's/ +km1590mf-escl//' "$KM_MK" > "$tmp/km-no-escl.mk"
-    if CUPS_MK="$tmp/cups.mk" KM_MK="$tmp/km-no-escl.mk" WF="$tmp/tests.yml" DOC="$tmp/printing.md" \
+    if CUPS_MK="$tmp/cups.mk" KM_MK="$tmp/km-no-escl.mk" WF="$tmp/tests.yml" EXTRA="$tmp/extra.py" DOC="$tmp/printing.md" \
         LUCI_JS="$tmp/overview.js" LUCI_ACL="$tmp/acl.json" \
         bash "$0" >/dev/null 2>&1; then
         echo "  FAIL mutant 'bundle drops the eSCL scanner' was not caught"
@@ -138,8 +141,8 @@ if [ "${1:-}" = "--self-check" ]; then
         echo "  ok   mutant 'bundle drops the eSCL scanner' caught"
     fi
 
-    sed 's/cups-printer-km1590mf //' "$WF" > "$tmp/tests-no-bundle.yml"
-    if CUPS_MK="$tmp/cups.mk" KM_MK="$tmp/km.mk" WF="$tmp/tests-no-bundle.yml" DOC="$tmp/printing.md" \
+    sed 's/"cups-printer-km1590mf", //' "$EXTRA" > "$tmp/extra-no-bundle.py"
+    if CUPS_MK="$tmp/cups.mk" KM_MK="$tmp/km.mk" WF="$tmp/tests.yml" EXTRA="$tmp/extra-no-bundle.py" DOC="$tmp/printing.md" \
         LUCI_JS="$tmp/overview.js" LUCI_ACL="$tmp/acl.json" \
         bash "$0" >/dev/null 2>&1; then
         echo "  FAIL mutant 'CI skips the printer bundle' was not caught"

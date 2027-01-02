@@ -225,6 +225,20 @@ jobs:
           cp -f /tmp/promoted-firmware.json "$SRC_MANIFEST"
           [ -f "$SRC/public-key.pem" ] && cp -f "$SRC/public-key.pem" "$DST/public-key.pem" || true
 
+          # Carry the package source-hash manifest into the production feeds
+          # and the latest-build pointer used by the next release's .apk reuse.
+          if [ -f "$SRC/package-sources.json" ]; then
+            mkdir -p ci
+            jq --arg root "$DST" '.feed_root = $root' \
+              "$SRC/package-sources.json" > /tmp/package-sources-base.json
+            cp -f /tmp/package-sources-base.json "$DST/package-sources.json"
+            cp -f /tmp/package-sources-base.json ci/latest-package-sources.json
+            if [ "$SRC" != "$EXACT" ]; then
+              jq --arg root "$EXACT" '.feed_root = $root' \
+                "$SRC/package-sources.json" > "$EXACT/package-sources.json"
+            fi
+          fi
+
           # Kernel and kmods are per-vermagic: keep exactly the set this release
           # built and drop older generations.  The feed directory is additive and
           # `apk list -a` prints in index order rather than version order, so a
@@ -292,6 +306,41 @@ jobs:
                    | ([ $p.tags[]? | select(startswith("openwrt:abiversion=")) | .[19:] ][0] // "") as $abi
                    | {key: strip($p.name; $abi), value: $p.version}
                  ) | from_entries)}' /tmp/targets-adbdump.json > "$TP/index.json"
+            python3 - /tmp/targets-adbdump.json "$TP/Packages.manifest" <<'PY'
+          import json, sys
+          data = json.load(open(sys.argv[1]))
+          if isinstance(data, dict) and "packages" in data:
+              data = data["packages"]
+          def one_line(value):
+              if isinstance(value, list):
+                  value = ", ".join(str(v) for v in value)
+              return " ".join(str(value).split())
+          stanzas = []
+          for package in sorted(data, key=lambda p: p["name"]):
+              tags = {}
+              for tag in package.get("tags", []):
+                  key, _, value = tag.partition("=")
+                  tags[key] = value
+              fields = [
+                  ("Package", package["name"]),
+                  ("Version", package["version"]),
+                  ("Depends", package.get("depends")),
+                  ("Provides", package.get("provides")),
+                  ("Source", package.get("origin")),
+                  ("License", package.get("license")),
+                  ("Section", tags.get("openwrt:section")),
+                  ("URL", package.get("url")),
+                  ("ABIVersion", tags.get("openwrt:abiversion")),
+                  ("CPE-ID", tags.get("openwrt:cpe")),
+                  ("Maintainer", package.get("maintainer")),
+                  ("Architecture", "all" if package.get("arch") == "noarch" else package.get("arch")),
+                  ("Installed-Size", package.get("installed-size")),
+                  ("Description", package.get("description")),
+              ]
+              lines = [f"{k}: {one_line(v)}" for k, v in fields if v not in (None, "", [])]
+              stanzas.append("\n".join(lines) + "\n\n")
+          open(sys.argv[2], "w").write("".join(stanzas))
+          PY
             echo "re-indexed $(ls "$TP"/*.apk | wc -l) target packages"
           fi
 
