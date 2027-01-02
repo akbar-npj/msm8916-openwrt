@@ -142,6 +142,8 @@ jobs:
         !openwrt/.config.*
         !openwrt/private-key.pem
         !openwrt/public-key.pem
+        !openwrt/package-sources.json
+        !openwrt/.prev-package-sources.json
       KERNEL_PATHS: |
         openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/linux-*
         openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/Image
@@ -314,7 +316,7 @@ jobs:
 
       - name: Restore kernel build directory
         id: kernel
-        if: steps.vars.outputs.cache_ok == 'true'
+        if: steps.vars.outputs.cache_ok == 'true' && inputs.package != '' && !inputs.skip_kernel
         uses: actions/cache/restore@v5
         with:
           path: ${{ env.KERNEL_PATHS }}
@@ -322,7 +324,7 @@ jobs:
 
       - name: Restore target build directory
         id: target
-        if: steps.vars.outputs.cache_ok == 'true'
+        if: steps.vars.outputs.cache_ok == 'true' && inputs.package != ''
         uses: actions/cache/restore@v5
         with:
           path: ${{ env.TARGET_PATHS }}
@@ -671,7 +673,7 @@ jobs:
           key: ${{ steps.tree.outputs.cache-primary-key }}
 
       - name: Save kernel build directory
-        if: success() && steps.vars.outputs.cache_ok == 'true' && inputs.package != '' && steps.kernel.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+        if: success() && steps.vars.outputs.cache_ok == 'true' && inputs.package != '' && !inputs.skip_kernel && steps.kernel.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
         uses: actions/cache/save@v5
         with:
           path: ${{ env.KERNEL_PATHS }}

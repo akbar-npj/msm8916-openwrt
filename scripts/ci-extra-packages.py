@@ -269,7 +269,7 @@ def restore_unit(root, unit, files, prev, prev_feed_dir, pages_base):
             dest = os.path.join(root, "openwrt", "bin", *rel.split("/"))
             os.makedirs(os.path.dirname(dest), exist_ok=True)
             fd, tmp = tempfile.mkstemp(
-                prefix=".reuse-", suffix=".apk", dir=os.path.dirname(dest)
+                prefix=".reuse-", suffix=".part", dir=os.path.dirname(dest)
             )
             try:
                 h = hashlib.sha256()
@@ -339,10 +339,10 @@ def prepare_config(root):
         with open(cfg, "a", encoding="utf-8") as fh:
             for pkg in missing:
                 fh.write(f"CONFIG_PACKAGE_{pkg}=m\n")
-    run_make(root, ["defconfig", "V=sc"], jobs=None, verbose=False)
+    run_make(root, ["defconfig", "V=sc"], jobs=None)
 
 
-def run_make(root, args, jobs=None, verbose=True):
+def run_make(root, args, jobs=None):
     cmd = ["make"]
     if jobs is not None:
         cmd.append(f"-j{jobs}")
@@ -686,10 +686,6 @@ def main():
             parser.error(f"--{name.replace('_', '-')} is required")
     if not safe_feed_root(args.feed_root):
         parser.error("--feed-root must be a safe relative path like releases/25.12.7")
-    if args.pages_base == "" and not args.prev_feed_dir:
-        # Reuse disabled unless a previous feed can be read; compiling still
-        # works, so only require a location when a usable manifest exists.
-        pass
     build(args.root, args)
     return 0
 

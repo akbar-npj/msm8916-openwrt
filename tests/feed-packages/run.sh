@@ -100,6 +100,14 @@ static_suite() { # static_suite <workflow> [extra-script]
 	fi
 	assert_grep "release builds the shared-rootfs path" '^        run: \./build\.sh build-all$' "$wf"
 	assert_grep "release uploads the single shared rootfs image" '\*-shared-squashfs-system\.img' "$wf"
+	assert_grep "release restores prepared tree cache" 'openwrt-tree-v3-' "$wf"
+	assert_grep "release restores kernel cache" 'openwrt-kernel-v3-' "$wf"
+	assert_grep "release restores target cache" 'openwrt-target-v3-' "$wf"
+	assert_grep "release saves exact cache misses" 'steps\.tree\.outputs\.cache-hit' "$wf"
+	assert_grep "release enables ccache compression" 'CCACHE_COMPRESS: true' "$wf"
+	assert_grep "release uses ccache v3 key" 'ccache-v3-' "$wf"
+	assert_grep "release configures BUILD_JOBS" 'BUILD_JOBS:' "$wf"
+	assert_grep "release publishes source manifest pointer" 'latest-package-sources\.json' "$wf"
 	rm -f "$step"
 	[ "$fail" -eq "$start_fail" ]
 }
