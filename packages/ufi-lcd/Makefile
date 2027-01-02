@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MIT
 #
-# ufi-lcd: an alternative screen program for the 128x128 LCD (dashboards, call
-# screen, SMS pop-ups).  Off by default: lcd-dashboard keeps the panel until
-# ufi-lcd.main.enabled is ticked in LuCI (System, UFI LCD).
+# ufi-lcd: the screen program (dashboards, call screen, SMS pop-ups) of boards
+# with the ufi_lcd feature (mifid), in place of lcd-dashboard.  Installed
+# everywhere by the shared rootfs, inert on boards without the feature.
 #
 # A small Go program with no module downloads (rsc.io/qr is vendored under
 # src/third_party and wired in with a replace), built with the feed's Go like
@@ -12,7 +12,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=ufi-lcd
 PKG_VERSION:=1.2.0
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 
 PKG_LICENSE:=MIT
 PKG_LICENSE_FILES:=src/LICENSE.kstick-router src/third_party/qr/LICENSE
@@ -30,7 +30,7 @@ include $(TOPDIR)/feeds/packages/lang/golang/golang-package.mk
 define Package/ufi-lcd
   SECTION:=utils
   CATEGORY:=Utilities
-  TITLE:=Alternative LCD screen: dashboards, call screen and SMS pop-ups
+  TITLE:=LCD screen program: dashboards, call screen and SMS pop-ups
   DEPENDS:=@aarch64 +uci +iw +modemmanager +qmi-utils +uclient-fetch
 endef
 
@@ -39,9 +39,10 @@ define Package/ufi-lcd/description
   phone, addresses and power, system, Wi-Fi QR code, air quality, cell tower,
   LTE signal, GPS), a boot animation, the incoming and active call screen
   (from ufi-voiced) and a pop-up for a new SMS (from ufi-sms).  The power key
-  pages through the dashboards.  It is off by default; ticking it in LuCI
-  switches off lcd-dashboard, lcd-control, pwrkey-monitor, lcd-logo and
-  lcd-reader, and unticking it brings back the ones it switched off.
+  pages through the dashboards.  It runs on boards with the ufi_lcd feature
+  and switches off lcd-dashboard, lcd-control, pwrkey-monitor, lcd-logo and
+  lcd-reader there; switching it off in LuCI brings back the ones it
+  switched off.
 endef
 
 define Package/ufi-lcd/conffiles
@@ -80,8 +81,10 @@ define Package/ufi-lcd/install
 	$(INSTALL_DIR) $(1)/etc/init.d
 	$(INSTALL_BIN) ./files/etc/init.d/ufi-lcd $(1)/etc/init.d/ufi-lcd
 	$(INSTALL_BIN) ./files/etc/init.d/ufi-lcd-logo $(1)/etc/init.d/ufi-lcd-logo
-	# Enabled in the image like lcd-dashboard; both do nothing until the box
-	# is ticked.
+	$(INSTALL_DIR) $(1)/lib/preinit
+	$(INSTALL_DATA) ./files/lib/preinit/02_ufi_lcd_splash $(1)/lib/preinit/02_ufi_lcd_splash
+	# Enabled in the image like lcd-dashboard; inert without the ufi_lcd
+	# feature.
 	$(INSTALL_DIR) $(1)/etc/rc.d
 	$(LN) ../init.d/ufi-lcd-logo $(1)/etc/rc.d/S00ufi-lcd-logo
 	$(LN) ../init.d/ufi-lcd $(1)/etc/rc.d/S97ufi-lcd

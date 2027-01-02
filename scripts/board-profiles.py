@@ -45,11 +45,13 @@ KNOWN_FEATURES = {
     "modem_factory_mode_fix",
     "modem_keepalive",
     "pwrkey_hold_actions",
+    "ufi_lcd",
 }
 
 PACKAGE_FEATURES = [
     ("luci-app-battery", "battery"),
     ("lcd-dashboard", "lcd"),
+    ("ufi-lcd", "ufi_lcd"),
     ("ufi-voice", "voice"),
     ("qmi-raw", "qmi_raw"),
     ("qmi-utils", "qmi_utils"),

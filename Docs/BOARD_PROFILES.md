@@ -68,7 +68,10 @@ Fields:
 - `features` — runtime capabilities consumed by the profile helper:
   `battery`, `lcd`, `voice`, `ap_ims`, `qmi_raw`, `qmi_utils`, `qcom_time`,
   `sim_hotplug`, `sim_select`, `modem_autoconnect`,
-  `modem_factory_mode_fix`, `modem_keepalive`, `pwrkey_hold_actions`.
+  `modem_factory_mode_fix`, `modem_keepalive`, `pwrkey_hold_actions`,
+  `ufi_lcd`. `ufi_lcd` marks a board whose LCD is driven by `ufi-lcd`
+  instead of `lcd-dashboard` (currently only `mifid`); such a board has no
+  `lcd` feature, so the stock dashboard stays inert there.
   `ap_ims` is an explicit exception for boards whose modem has no native IMS
   stack and may use the AP-side IMS data service (currently only `hmuf02v5`).
   Do not infer it from `battery`: most batteryless boards (UF896, UFI001B,

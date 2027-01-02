@@ -27,8 +27,6 @@
     "luci-app-update-notify",
     "luci-app-led-setup",
     "luci-app-battery",
-    "lcd-dashboard",
-    "luci-app-lcd-dashboard",
     "ufi-lcd",
     "luci-app-ufi-lcd",
     "kmod-sound-msm8916-voice",
@@ -41,15 +39,15 @@
   ],
   "features": [
     "battery",
-    "lcd",
     "qmi_raw",
     "sim_hotplug",
+    "ufi_lcd",
     "voice"
   ],
   "notes": [
     "misc + recovery, like the other battery boards (no rescue image yet).",
     "3-SIM battery MiFi; same 4 GB eMMC as the other boards.",
-    "ufi-lcd is an optional alternative to lcd-dashboard, off until ticked in LuCI (System, UFI LCD)."
+    "The LCD runs ufi-lcd (ufi_lcd feature) instead of lcd-dashboard; LuCI, System, UFI LCD can switch it off."
   ],
   "gpt": {
     "sectors": 7634944,

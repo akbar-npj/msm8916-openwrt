@@ -22,17 +22,17 @@ return view.extend({
 			hours.push(('0' + h).slice(-2) + ':00');
 
 		m = new form.Map('ufi-lcd', _('UFI LCD'),
-			_('An alternative program for the 128x128 screen. Power key: a short press shows the next page, ' +
+			_('The program that drives the 128x128 screen. Power key: a short press shows the next page, ' +
 			  'two quick presses go back, holding it for 3 seconds powers off (reboots on the charger). ' +
 			  'Changes apply at once.'));
 
 		s = m.section(form.NamedSection, 'main', 'lcd', _('Screen program'));
 		s.anonymous = true;
-		o = s.option(form.Flag, 'enabled', _('Use ufi-lcd instead of the stock dashboard'),
-			_('Switches off lcd-dashboard, lcd-control, pwrkey-monitor, lcd-logo and lcd-reader while ticked; ' +
-			  'unticking brings back the ones it switched off. Works only on an LCD board with the 128x128 ' +
-			  '32 bpp framebuffer; elsewhere the stock screen stays.'));
-		o.default = '0';
+		o = s.option(form.Flag, 'enabled', _('Enable ufi-lcd'),
+			_('While on, lcd-dashboard, lcd-control, pwrkey-monitor, lcd-logo and lcd-reader are switched off. ' +
+			  'Switching ufi-lcd off brings back the ones it switched off; on a board with the ufi_lcd feature ' +
+			  'the screen then stays dark. It runs only on such a board with the 128x128 32 bpp framebuffer.'));
+		o.default = '1';
 		o.rmempty = false;
 
 		s = m.section(form.NamedSection, 'main', 'lcd', _('Settings'));

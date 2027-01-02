@@ -10,9 +10,6 @@ msgstr ""
 msgid "Air quality"
 msgstr ""
 
-msgid "An alternative program for the 128x128 screen. Power key: a short press shows the next page, two quick presses go back, holding it for 3 seconds powers off (reboots on the charger). Changes apply at once."
-msgstr ""
-
 msgid "Auto: dark at night"
 msgstr ""
 
@@ -38,6 +35,9 @@ msgid "Dark from"
 msgstr ""
 
 msgid "Dark until"
+msgstr ""
+
+msgid "Enable ufi-lcd"
 msgstr ""
 
 msgid "GPS"
@@ -94,9 +94,6 @@ msgstr ""
 msgid "Settings"
 msgstr ""
 
-msgid "Switches off lcd-dashboard, lcd-control, pwrkey-monitor, lcd-logo and lcd-reader while ticked; unticking brings back the ones it switched off. Works only on an LCD board with the 128x128 32 bpp framebuffer; elsewhere the stock screen stays."
-msgstr ""
-
 msgid "System"
 msgstr ""
 
@@ -109,6 +106,9 @@ msgstr ""
 msgid "The page shown when the screen comes on. It has to be in the list above."
 msgstr ""
 
+msgid "The program that drives the 128x128 screen. Power key: a short press shows the next page, two quick presses go back, holding it for 3 seconds powers off (reboots on the charger). Changes apply at once."
+msgstr ""
+
 msgid "Theme"
 msgstr ""
 
@@ -118,10 +118,10 @@ msgstr ""
 msgid "UFI LCD"
 msgstr ""
 
-msgid "Use ufi-lcd instead of the stock dashboard"
+msgid "Where it stopped"
 msgstr ""
 
-msgid "Where it stopped"
+msgid "While on, lcd-dashboard, lcd-control, pwrkey-monitor, lcd-logo and lcd-reader are switched off. Switching ufi-lcd off brings back the ones it switched off; on a board with the ufi_lcd feature the screen then stays dark. It runs only on such a board with the 128x128 32 bpp framebuffer."
 msgstr ""
 
 msgid "Wi-Fi QR code"

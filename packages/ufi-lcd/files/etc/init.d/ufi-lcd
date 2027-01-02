@@ -1,12 +1,13 @@
 #!/bin/sh /etc/rc.common
-# ufi-lcd: an alternative screen program for the LCD, off by default.
+# ufi-lcd: the screen program of boards with the ufi_lcd feature (mifid).
 #
-# enabled=0 (the default): nothing happens and the stock lcd-dashboard keeps
-# the panel.  enabled=1 (LuCI, System, UFI LCD): the stock screen services are
-# stopped and disabled, because they draw on the same panel and pwrkey-monitor
-# would turn the paging key into reboots, and ufi-lcd runs.  $HELD lists the
-# services this script disabled; unticking the box enables and starts exactly
-# those again, so a service the owner had switched off stays off.
+# On such a board it runs unless ufi-lcd.main.enabled=0 (LuCI, System, UFI
+# LCD).  While it runs, the stock screen services are stopped and disabled:
+# they draw on the same panel and pwrkey-monitor would turn the paging key
+# into reboots.  $HELD lists the services this script disabled; switching
+# ufi-lcd off enables and starts exactly those again, so a service the owner
+# had switched off stays off.  lcd-dashboard itself is inert on a board
+# without the lcd feature, so switching off leaves the panel dark.
 #
 # START=97: after the stock services (15-96), so a sysupgrade that enabled
 # them again is undone on the next boot.
@@ -18,12 +19,13 @@ USE_PROCD=1
 STOCK="lcd-logo lcd-dashboard lcd-control pwrkey-monitor lcd-reader"
 HELD=/etc/ufi-lcd.held
 
-# The shared rootfs installs ufi-lcd on every board: it runs only on an LCD
-# board whose framebuffer is the one it draws (32 bpp, 128 pixels wide).
-# Anything else keeps the stock screen even with the box ticked.
+# The shared rootfs installs ufi-lcd on every board: it runs only where the
+# board profile has ufi_lcd and the framebuffer is the one it draws (32 bpp,
+# 128 pixels wide).  Without board-profile (another firmware) the framebuffer
+# check alone decides.
 panel_ok() {
 	if command -v board-profile >/dev/null 2>&1; then
-		board-profile has lcd 2>/dev/null || return 1
+		board-profile has ufi_lcd 2>/dev/null || return 1
 	fi
 	[ -c /dev/fb0 ] && [ -x /usr/sbin/ufi-lcd ] || return 1
 	[ "$(cat /sys/class/graphics/fb0/bits_per_pixel 2>/dev/null)" = 32 ] || return 1
@@ -82,7 +84,7 @@ stock_on() {
 start_service() {
 	local enabled
 	config_load ufi-lcd
-	config_get_bool enabled main enabled 0
+	config_get_bool enabled main enabled 1
 	if [ "$enabled" -eq 0 ] || ! panel_ok; then
 		stock_on
 		return 0

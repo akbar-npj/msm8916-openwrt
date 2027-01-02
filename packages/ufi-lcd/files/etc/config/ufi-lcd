@@ -1,6 +1,7 @@
 config lcd 'main'
-	# 0: the stock lcd-dashboard keeps the panel; 1: ufi-lcd takes it over
-	option enabled '0'
+	# 1: ufi-lcd drives the LCD on boards with the ufi_lcd feature (it does
+	# nothing elsewhere); 0: switched off, the stock services come back
+	option enabled '1'
 	# seconds until the screen goes off, 0 = never
 	option sleep '15'
 	# 1..8
