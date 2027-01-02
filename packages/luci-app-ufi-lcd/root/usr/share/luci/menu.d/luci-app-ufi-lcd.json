@@ -1,0 +1,8 @@
+{
+	"admin/system/ufi-lcd": {
+		"title": "UFI LCD",
+		"order": 55,
+		"action": { "type": "view", "path": "ufi-lcd" },
+		"depends": { "acl": [ "luci-app-ufi-lcd" ], "uci": { "ufi-lcd": true } }
+	}
+}

@@ -1,0 +1,28 @@
+config lcd 'main'
+	# 0: the stock lcd-dashboard keeps the panel; 1: ufi-lcd takes it over
+	option enabled '0'
+	# seconds until the screen goes off, 0 = never
+	option sleep '15'
+	# 1..8
+	option brightness '8'
+	# panel wiring of the HM-MIFIB-V18 (ST7735S): rgb order, inverted colours
+	# (measured with ufi-lcd --colortest)
+	option colour_order 'rgb'
+	option invert '1'
+	# light, dark, or auto (dark from dark_from to dark_to, local hours)
+	option theme 'light'
+	option dark_from '20'
+	option dark_to '7'
+	list pages 'clock'
+	list pages 'network'
+	list pages 'phone'
+	list pages 'address'
+	list pages 'system'
+	list pages 'wifi'
+	list pages 'cell'
+	list pages 'signal'
+	# The air quality page (open-meteo.com, fetched only while the page is
+	# showing) needs a place: add the page and set
+	#option city 'Springfield'
+	#option latitude '39.799'
+	#option longitude '-89.644'

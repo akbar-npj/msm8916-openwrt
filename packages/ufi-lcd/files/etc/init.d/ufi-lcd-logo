@@ -1,0 +1,19 @@
+#!/bin/sh /etc/rc.common
+# ufi-lcd's boot animation, only while ufi-lcd holds the panel (it has done so
+# once: /etc/ufi-lcd.held exists).  Runs in the background until ufi-lcd (S97)
+# starts.  The stock dashboard that preinit started goes first, or both would
+# draw until S97.
+START=00
+
+start() {
+	[ "$(uci -q get ufi-lcd.main.enabled)" = 1 ] || return 0
+	[ -f /etc/ufi-lcd.held ] && [ -c /dev/fb0 ] && [ -x /usr/sbin/ufi-lcd ] || return 0
+	if pidof lcd-dashboardd >/dev/null; then
+		killall lcd-dashboardd 2>/dev/null
+		sleep 1
+		killall -9 lcd-dashboardd 2>/dev/null
+		rm -f /var/run/lcd-dashboardd.pid
+	fi
+	rm -f /tmp/ufi-lcd.up
+	/usr/sbin/ufi-lcd --boot </dev/null >/dev/null 2>&1 &
+}

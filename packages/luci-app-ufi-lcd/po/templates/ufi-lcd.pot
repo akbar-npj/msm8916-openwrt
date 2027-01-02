@@ -1,0 +1,128 @@
+msgid ""
+msgstr "Content-Type: text/plain; charset=UTF-8"
+
+msgid "0: never."
+msgstr ""
+
+msgid "Addresses and battery"
+msgstr ""
+
+msgid "Air quality"
+msgstr ""
+
+msgid "An alternative program for the 128x128 screen. Power key: a short press shows the next page, two quick presses go back, holding it for 3 seconds powers off (reboots on the charger). Changes apply at once."
+msgstr ""
+
+msgid "Auto: dark at night"
+msgstr ""
+
+msgid "Brightness (1-8)"
+msgstr ""
+
+msgid "Cell tower"
+msgstr ""
+
+msgid "City (Latin letters)"
+msgstr ""
+
+msgid "Clock and status"
+msgstr ""
+
+msgid "Colour order"
+msgstr ""
+
+msgid "Dark"
+msgstr ""
+
+msgid "Dark from"
+msgstr ""
+
+msgid "Dark until"
+msgstr ""
+
+msgid "GPS"
+msgstr ""
+
+msgid "Invert colours"
+msgstr ""
+
+msgid "LTE signal"
+msgstr ""
+
+msgid "Label on the air quality page."
+msgstr ""
+
+msgid "Latitude"
+msgstr ""
+
+msgid "Light (cream)"
+msgstr ""
+
+msgid "Longitude"
+msgstr ""
+
+msgid "Look"
+msgstr ""
+
+msgid "Mobile network"
+msgstr ""
+
+msgid "Page after wake-up"
+msgstr ""
+
+msgid "Pages"
+msgstr ""
+
+msgid "Pages to show"
+msgstr ""
+
+msgid "Panel"
+msgstr ""
+
+msgid "Phone: VoLTE and SMS"
+msgstr ""
+
+msgid "RGB on the HM-MIFIB-V18. To check: stop the screen and run <code>ufi-lcd --colortest</code> (red, green, blue, white, black, two seconds each)."
+msgstr ""
+
+msgid "Screen off after, seconds"
+msgstr ""
+
+msgid "Screen program"
+msgstr ""
+
+msgid "Settings"
+msgstr ""
+
+msgid "Switches off lcd-dashboard, lcd-control, pwrkey-monitor, lcd-logo and lcd-reader while ticked; unticking brings back the ones it switched off. Works only on an LCD board with the 128x128 32 bpp framebuffer; elsewhere the stock screen stays."
+msgstr ""
+
+msgid "System"
+msgstr ""
+
+msgid "The Wi-Fi QR code page shows the network password to anyone who can see the screen. The GPS page switches the modem's receiver on only while it is showing."
+msgstr ""
+
+msgid "The air quality page (open-meteo.com) needs latitude and longitude; without them it fetches nothing."
+msgstr ""
+
+msgid "The page shown when the screen comes on. It has to be in the list above."
+msgstr ""
+
+msgid "Theme"
+msgstr ""
+
+msgid "Tick it if white looks black. On for the HM-MIFIB-V18."
+msgstr ""
+
+msgid "UFI LCD"
+msgstr ""
+
+msgid "Use ufi-lcd instead of the stock dashboard"
+msgstr ""
+
+msgid "Where it stopped"
+msgstr ""
+
+msgid "Wi-Fi QR code"
+msgstr ""
