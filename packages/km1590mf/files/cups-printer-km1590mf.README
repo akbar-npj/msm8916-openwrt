@@ -1,0 +1,4 @@
+cups-printer-km1590mf is a metapackage. Installing it pulls in the CUPS
+print-server base stack, the km1590mf print driver and PPDs, the km1590mf SANE
+backend, the eSCL/AirScan shim, and sane-frontends. It installs no programs of
+its own.

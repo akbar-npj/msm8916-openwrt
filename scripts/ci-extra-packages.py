@@ -64,6 +64,12 @@ UNITS = [
         "depends": ["cups"],
     },
     {
+        "name": "cups-print-server",
+        "target": "package/msm8916/cups-print-server",
+        "source": "packages/cups-print-server",
+        "depends": ["cups", "ghostscript"],
+    },
+    {
         "name": "sane-backends",
         "target": "package/feeds/packages/sane-backends",
         "source": "openwrt/package/feeds/packages/sane-backends",
@@ -73,7 +79,7 @@ UNITS = [
         "name": "km1590mf",
         "target": "package/msm8916/km1590mf",
         "source": "packages/km1590mf",
-        "depends": ["cups", "ghostscript", "sane-backends"],
+        "depends": ["cups", "ghostscript", "cups-print-server", "sane-backends"],
     },
     {
         "name": "kmod-amneziawg",
@@ -483,6 +489,7 @@ def self_check():
         for path, content in {
             "packages/cups/Makefile": "cups-v1\n",
             "packages/ghostscript/Makefile": "gs-v1\n",
+            "packages/cups-print-server/Makefile": "print-server-v1\n",
             "packages/km1590mf/Makefile": "km-v1\n",
             "packages/kmod-amneziawg/Makefile": "kmod-v1\n",
             "packages/amneziawg-tools/Makefile": "tools-v1\n",
@@ -507,7 +514,7 @@ def self_check():
         h4 = compute_source_hashes(root, "toolchain-a", "kernel-a")
         if h4["cups"] == h1["cups"]:
             raise RuntimeError("source change did not change cups hash")
-        for dep in ("ghostscript", "km1590mf"):
+        for dep in ("ghostscript", "cups-print-server", "km1590mf"):
             if h4[dep] == h1[dep]:
                 raise RuntimeError(f"dependency change did not propagate to {dep}")
         if h4["sane-backends"] != h1["sane-backends"]:
@@ -649,6 +656,7 @@ def self_check():
             want = {
                 "package/msm8916/cups",
                 "package/msm8916/ghostscript",
+                "package/msm8916/cups-print-server",
                 "package/msm8916/km1590mf",
             }
             if made != want:

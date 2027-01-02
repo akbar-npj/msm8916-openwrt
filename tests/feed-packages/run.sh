@@ -70,7 +70,8 @@ static_suite() { # static_suite <workflow> [extra-script]
 		assert_grep "selects $name" "\"$name\"" "$extra"
 	done
 	for path in package/msm8916/cups package/msm8916/ghostscript \
-		package/msm8916/km1590mf package/feeds/packages/sane-backends \
+		package/msm8916/cups-print-server package/msm8916/km1590mf \
+		package/feeds/packages/sane-backends \
 		package/msm8916/kmod-amneziawg package/msm8916/amneziawg-tools \
 		package/msm8916/luci-proto-amneziawg; do
 		assert_grep "compiles $path" "$path" "$extra"

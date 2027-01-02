@@ -72,25 +72,6 @@ $(call Package/cups/Default)
   TITLE:=Common UNIX Printing System - shared libraries
 endef
 
-define Package/cups-print-server
-$(call Package/cups/Default)
-  SECTION:=utils
-  CATEGORY:=Utilities
-  DEPENDS:=+cups-daemon +cups-client +ghostscript +luci-app-cups \
-           +tailscale +luci-app-tailscale-community
-  TITLE:=CUPS print server base bundle
-endef
-
-define Package/cups-print-server/description
-Install the common CUPS print-server stack in one package: the cupsd daemon,
-client tools, Ghostscript PDF/raster filter, the LuCI printing page, and
-Tailscale plus its LuCI page for remote printing over the tailnet. Printer
-families add their own cups-printer-<family> bundle on top of this.
-endef
-
-define Package/cups-print-server/install
-endef
-
 # 2.4 renamed most of the old --disable-* switches: TLS and DNS-SD are
 # selected with --with-*, and libpng/libjpeg are no longer linked.  libusb is
 # off on purpose: every msm8916 board is a USB peripheral, so the usb backend
@@ -198,4 +179,3 @@ endef
 $(eval $(call BuildPackage,cups-libs))
 $(eval $(call BuildPackage,cups-daemon))
 $(eval $(call BuildPackage,cups-client))
-$(eval $(call BuildPackage,cups-print-server))
