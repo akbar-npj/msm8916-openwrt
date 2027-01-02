@@ -1,0 +1,4 @@
+cups-print-server is a metapackage. Installing it pulls in the CUPS print
+server base stack (cupsd, client tools, Ghostscript, the LuCI printing page,
+and Tailscale support for remote printing). It installs no programs of its
+own.

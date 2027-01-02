@@ -12,6 +12,7 @@ set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 CUPS_MK="${CUPS_MK:-$ROOT/packages/cups/Makefile}"
+SERVER_MK="${SERVER_MK:-$ROOT/packages/cups-print-server/Makefile}"
 KM_MK="${KM_MK:-$ROOT/packages/km1590mf/Makefile}"
 WF="${WF:-$ROOT/.github/workflows/build-and-release.yml}"
 EXTRA="${EXTRA:-$ROOT/scripts/ci-extra-packages.py}"
@@ -53,13 +54,30 @@ check_block() {
     else
         bad "$pkg is built"
     fi
+    # OpenWrt silently skips a package whose install section is empty, so a
+    # metapackage with no install commands never produces an .apk.
+    if awk -v p="$pkg" '
+        $0 == "define Package/" p "/install" { f = 1; next }
+        f && /^endef/ { exit }
+        f && $0 !~ /^[[:space:]]*$/ { found = 1 }
+        END { exit !found }
+    ' "$file"; then
+        ok "$pkg install section is non-empty"
+    else
+        bad "$pkg install section is non-empty"
+    fi
 }
 
 run_suite() {
     echo "== cups bundles =="
-    check_block "cups Makefile" "$CUPS_MK" cups-print-server \
+    check_block "cups-print-server Makefile" "$SERVER_MK" cups-print-server \
         cups-daemon cups-client ghostscript luci-app-cups \
         tailscale luci-app-tailscale-community
+    if grep -qE '^[[:space:]]*define Package/cups-print-server$' "$CUPS_MK"; then
+        bad "cups Makefile does not define cups-print-server (avoids cups <-> ghostscript build cycle)"
+    else
+        ok "cups Makefile does not define cups-print-server (avoids cups <-> ghostscript build cycle)"
+    fi
     check_block "km1590mf Makefile" "$KM_MK" cups-printer-km1590mf \
         cups-print-server km1590mf km1590mf-sane km1590mf-escl sane-frontends
 
@@ -113,6 +131,7 @@ if [ "${1:-}" = "--self-check" ]; then
     tmp="$(mktemp -d)"
     trap 'rm -rf "$tmp"' EXIT
     cp "$CUPS_MK" "$tmp/cups.mk"
+    cp "$SERVER_MK" "$tmp/server.mk"
     cp "$KM_MK" "$tmp/km.mk"
     cp "$WF" "$tmp/tests.yml"
     cp "$EXTRA" "$tmp/extra.py"
@@ -122,7 +141,7 @@ if [ "${1:-}" = "--self-check" ]; then
     failed=0
 
     sed 's/+cups-print-server//' "$KM_MK" > "$tmp/km-no-base.mk"
-    if CUPS_MK="$tmp/cups.mk" KM_MK="$tmp/km-no-base.mk" WF="$tmp/tests.yml" EXTRA="$tmp/extra.py" DOC="$tmp/printing.md" \
+    if CUPS_MK="$tmp/cups.mk" SERVER_MK="$tmp/server.mk" KM_MK="$tmp/km-no-base.mk" WF="$tmp/tests.yml" EXTRA="$tmp/extra.py" DOC="$tmp/printing.md" \
         LUCI_JS="$tmp/overview.js" LUCI_ACL="$tmp/acl.json" \
         bash "$0" >/dev/null 2>&1; then
         echo "  FAIL mutant 'bundle drops the CUPS base' was not caught"
@@ -132,7 +151,7 @@ if [ "${1:-}" = "--self-check" ]; then
     fi
 
     sed 's/ +km1590mf-escl//' "$KM_MK" > "$tmp/km-no-escl.mk"
-    if CUPS_MK="$tmp/cups.mk" KM_MK="$tmp/km-no-escl.mk" WF="$tmp/tests.yml" EXTRA="$tmp/extra.py" DOC="$tmp/printing.md" \
+    if CUPS_MK="$tmp/cups.mk" SERVER_MK="$tmp/server.mk" KM_MK="$tmp/km-no-escl.mk" WF="$tmp/tests.yml" EXTRA="$tmp/extra.py" DOC="$tmp/printing.md" \
         LUCI_JS="$tmp/overview.js" LUCI_ACL="$tmp/acl.json" \
         bash "$0" >/dev/null 2>&1; then
         echo "  FAIL mutant 'bundle drops the eSCL scanner' was not caught"
@@ -142,7 +161,7 @@ if [ "${1:-}" = "--self-check" ]; then
     fi
 
     sed 's/"cups-printer-km1590mf", //' "$EXTRA" > "$tmp/extra-no-bundle.py"
-    if CUPS_MK="$tmp/cups.mk" KM_MK="$tmp/km.mk" WF="$tmp/tests.yml" EXTRA="$tmp/extra-no-bundle.py" DOC="$tmp/printing.md" \
+    if CUPS_MK="$tmp/cups.mk" SERVER_MK="$tmp/server.mk" KM_MK="$tmp/km.mk" WF="$tmp/tests.yml" EXTRA="$tmp/extra-no-bundle.py" DOC="$tmp/printing.md" \
         LUCI_JS="$tmp/overview.js" LUCI_ACL="$tmp/acl.json" \
         bash "$0" >/dev/null 2>&1; then
         echo "  FAIL mutant 'CI skips the printer bundle' was not caught"

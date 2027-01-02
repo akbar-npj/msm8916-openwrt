@@ -226,6 +226,8 @@ scanimage, and the eSCL/AirScan shim.
 endef
 
 define Package/cups-printer-km1590mf/install
+	$(INSTALL_DIR) $(1)/usr/share/doc/cups-printer-km1590mf
+	$(INSTALL_DATA) ./files/cups-printer-km1590mf.README $(1)/usr/share/doc/cups-printer-km1590mf/README
 endef
 
 $(eval $(call BuildPackage,km1590mf))

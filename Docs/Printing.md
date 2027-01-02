@@ -538,6 +538,7 @@ done
 make defconfig
 make package/msm8916/cups/compile \
      package/msm8916/ghostscript/compile \
+     package/msm8916/cups-print-server/compile \
      package/msm8916/km1590mf/compile \
      package/feeds/packages/sane-backends/compile \
      package/index V=s
