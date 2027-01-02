@@ -190,6 +190,20 @@ The system image was a raw ext4 dump of exactly `0x32000000` bytes.
 
 ---
 
+### Use a native Linux host for EDL
+
+On an HM-MIFIB-V18 unit, `edl` on Windows (libusbK driver) and in WSL2 (usbipd)
+detected the `05c6:9008` device but never completed the Sahara handshake. The
+same cable, loader and unit worked at the first attempt on a native Linux host
+(Alpine 3.23) with the device plugged in directly. If the handshake produces no
+response at all, try a native Linux host before suspecting the loader.
+
+After a failed attempt the unit stays in EDL and may not answer a second one.
+Unplug USB, hold the power button for about 10 s, boot normally and enter EDL
+again.
+
+---
+
 ## 6. The bootloader is locked — how do we flash OpenWrt?
 
 > **Host EDL stop for `mf800b` and `mf800b-lcd`:** these boards stop before any
