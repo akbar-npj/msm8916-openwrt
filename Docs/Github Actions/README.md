@@ -100,13 +100,14 @@ concurrency:
   cancel-in-progress: false
 ```
 
-Releases are serialised: every run rewrites the shared `gh-pages` feed and `firmware.json`, so two
-overlapping runs would clobber each other. `cancel-in-progress` is **false** so a queued release
-waits rather than being killed by a later dispatch.
+All `gh-pages` writers — firmware builds, promotions, package/hotfix publishes, and kernel-module
+publishes — share this concurrency group. Every run rewrites or pushes the shared feed, so
+overlapping runs could clobber each other. `cancel-in-progress` is **false** so a queued run waits
+rather than being killed by a later dispatch.
 
-> **Dispatch one release at a time.** GitHub keeps only **one pending run** per concurrency group,
-> so a third dispatch silently cancels the queued one. It never shows up as a failure. Check
-> `gh run list` before dispatching again.
+> **Dispatch one feed-writing run at a time.** GitHub keeps only **one pending run** per
+> concurrency group, so a third dispatch silently cancels the queued one. It never shows up as a
+> failure. Check `gh run list` before dispatching again.
 
 ### Job `setup`
 
@@ -445,8 +446,8 @@ longer offers the device's own kernel — the condition that actually breaks kmo
 
 After each release the job re-clones `gh-pages` and deletes every `kernel-*.apk` / `kmod-*.apk`
 that the current build did not produce. Other packages are untouched, because a hotfixed
-`base-files` must survive a later release. The push retries with a rebase: the package workflows
-write to the same branch under their own concurrency groups.
+`base-files` must survive a later release. All `gh-pages`-writing workflows share the
+`release-build` concurrency group, and promotion/hotfix/kmod pushes retry with a rebase.
 
 ### The base-files version floor
 

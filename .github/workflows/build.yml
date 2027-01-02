@@ -69,6 +69,11 @@ env:
     openwrt/build_dir/target-aarch64_generic_musl
     openwrt/staging_dir/target-aarch64_generic_musl
     !openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/linux-*
+    !openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/Image
+    !openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/vmlinux*
+    !openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/image-*
+    !openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/generic-*
+    !openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/symvers
     !openwrt/build_dir/target-aarch64_generic_musl/linux-firmware-*
     !openwrt/build_dir/target-aarch64_generic_musl/root-*
     !openwrt/build_dir/target-aarch64_generic_musl/root.orig-*

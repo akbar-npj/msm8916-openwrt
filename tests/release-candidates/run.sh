@@ -428,6 +428,8 @@ assert_contains "publish workflow passes hotfix title via env" 'HOTFIX_TITLE: ${
 assert_contains "publish workflow invalidates feed reuse manifest" 'feed-manifest-invalidate.py' "$WF_PUBLISH"
 assert_contains "publish-kmod preserves per-destination target index" 'target-reindex' "$WF_KMOD"
 assert_contains "publish-kmod invalidates feed reuse manifest" 'feed-manifest-invalidate.py' "$WF_KMOD"
+assert_contains "publish-package shares gh-pages concurrency group" 'group: release-build' "$WF_PUBLISH"
+assert_contains "publish-kmod shares gh-pages concurrency group" 'group: release-build' "$WF_KMOD"
 assert_contains "schema documents build_seq" '"build_seq"' "$SCHEMA"
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"

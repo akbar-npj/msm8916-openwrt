@@ -108,9 +108,10 @@ on:
 permissions:
   contents: write
 
-# Two hotfixes must not race on the gh-pages branch.
+# Every workflow that writes gh-pages shares this group, so a hotfix cannot
+# race a release deploy, promotion, or another package/kmod publish.
 concurrency:
-  group: publish-package
+  group: release-build
   cancel-in-progress: false
 
 jobs:
@@ -156,6 +157,11 @@ jobs:
         openwrt/build_dir/target-aarch64_generic_musl
         openwrt/staging_dir/target-aarch64_generic_musl
         !openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/linux-*
+        !openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/Image
+        !openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/vmlinux*
+        !openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/image-*
+        !openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/generic-*
+        !openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/symvers
         !openwrt/build_dir/target-aarch64_generic_musl/linux-firmware-*
         !openwrt/build_dir/target-aarch64_generic_musl/root-*
         !openwrt/build_dir/target-aarch64_generic_musl/root.orig-*
@@ -911,7 +917,11 @@ jobs:
             MSG="feed: maintain releases/${BASE} (${FULL})"
           fi
           git commit -m "$MSG"
-          git push origin gh-pages
+          for i in 1 2 3; do
+            git push origin gh-pages && break
+            [ "$i" -eq 3 ] && { echo "::error::cannot push the hotfix to gh-pages"; exit 1; }
+            git pull -q --rebase origin gh-pages
+          done
 
       - name: Summarise
         if: always()

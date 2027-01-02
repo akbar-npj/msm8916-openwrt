@@ -94,6 +94,11 @@ env:
     openwrt/build_dir/target-aarch64_generic_musl
     openwrt/staging_dir/target-aarch64_generic_musl
     !openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/linux-*
+    !openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/Image
+    !openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/vmlinux*
+    !openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/image-*
+    !openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/generic-*
+    !openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/symvers
     !openwrt/build_dir/target-aarch64_generic_musl/linux-firmware-*
     !openwrt/build_dir/target-aarch64_generic_musl/root-*
     !openwrt/build_dir/target-aarch64_generic_musl/root.orig-*
@@ -475,16 +480,23 @@ jobs:
       # packages can be reused without compiling.  The latest pointer is
       # written by test builds; the production base manifest is the fallback.
       - name: Restore previous package source manifest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           mkdir -p openwrt
           rm -f openwrt/.prev-package-sources.json
-          for url in \
-            "$PAGES_BASE/ci/latest-package-sources.json" \
-            "$PAGES_BASE/releases/${{ needs.setup.outputs.base }}/package-sources.json"; do
-            if curl -fsSL --max-time 30 --retry 2 "$url" \
-                -o openwrt/.prev-package-sources.json; then
-              echo "Using previous package manifest: $url"
+          # Read the manifest from the gh-pages git ref via the API rather
+          # than the Pages CDN: a hotfix invalidates units in the manifest and
+          # the CDN can serve a stale copy for up to 10 minutes.
+          for path in \
+            "ci/latest-package-sources.json" \
+            "releases/${{ needs.setup.outputs.base }}/package-sources.json"; do
+            if gh api "repos/akbar-npj/msm8916-openwrt/contents/${path}?ref=gh-pages" \
+                 --jq '.content' 2>/dev/null | base64 -d \
+                 > openwrt/.prev-package-sources.json 2>/dev/null &&
+               [ -s openwrt/.prev-package-sources.json ]; then
+              echo "Using previous package manifest: ${path}@gh-pages"
               break
             fi
             rm -f openwrt/.prev-package-sources.json

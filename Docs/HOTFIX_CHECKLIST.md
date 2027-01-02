@@ -58,6 +58,9 @@ gh workflow run publish-package.yml --ref main \
   -f hotfix_restart="time-sync"
 ```
 
+- [ ] No release, promotion, or other package/kmod publish is already queued:
+      all `gh-pages` writers share the `release-build` concurrency group, and
+      GitHub silently cancels a third queued dispatch.
 - [ ] `bump=false` when §2 is already committed.
 - [ ] **`hotfix_title` is set.** Without it the package is published to the
       feed but no `hotfix.json` entry is written, so the page and the banner
