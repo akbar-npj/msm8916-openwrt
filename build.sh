@@ -62,6 +62,32 @@ msg() {
     printf "${BLUE}==>${NC} %s\n" "$*"
 }
 
+# Parallel make jobs.  BUILD_JOBS overrides the default.  Local builds keep
+# one job per CPU (the 7 GB local builder OOM'd with nproc+1); CI runners have
+# more RAM, so they use nproc+1 unless the repository variable overrides it.
+build_jobs() {
+
+    local jobs="${BUILD_JOBS:-}"
+
+    if [ -n "$jobs" ]; then
+        case "$jobs" in
+            *[!0-9]*|0)
+                die "BUILD_JOBS must be a positive integer, got '$jobs'"
+                ;;
+        esac
+        echo "$jobs"
+        return
+    fi
+
+    jobs="$(nproc)"
+
+    if [ "${CI:-}" = "true" ]; then
+        jobs=$((jobs + 1))
+    fi
+
+    echo "$jobs"
+}
+
 ok() {
 
     printf "${GREEN}==>${NC} %s\n" "$*"
@@ -575,9 +601,10 @@ normalize_source_mtimes() {
 
     # CI-only: give OpenWrt sources deterministic content-derived mtimes so
     # unchanged files keep the same find_md5 stamp names across checkouts and
-    # restored host/toolchain/hostpkg state stays valid.  Changed compiler or
-    # hostpkg inputs miss their exact cache keys; target build dirs are not
-    # cached.  Local builds keep normal mtime change detection.
+    # restored host/toolchain/hostpkg/target state stays valid.  Changed files
+    # get a new content-derived mtime and therefore a new stamp name; broader
+    # compiler/kernel/target input changes miss their exact cache keys.
+    # Local builds keep normal mtime change detection.
     [ "${CI:-}" = "true" ] || return 0
     [ -d "$OPENWRT_DIR" ] || return 0
 
@@ -1060,10 +1087,10 @@ build_target() {
 
     fi
 
-    # -j$(nproc)+1 over-subscribes the kernel build: on the 7 GB builder box
-    # gcc got OOM-killed mid-compile and the missing .o files surfaced as
-    # "cannot find ... .o" link errors much later.  Keep one job per core.
-    run_openwrt_make "make -j\$(nproc) V=sc"
+    local jobs
+    jobs="$(build_jobs)"
+
+    run_openwrt_make "make -j$jobs V=sc"
 }
 
 # Release build: all boards in one make invocation, sharing one rootfs and
@@ -1088,7 +1115,10 @@ build_all_target() {
               "$OPENWRT_DIR/bin/targets/msm89xx/msm8916"/*-squashfs-system.img.sha256sum
     fi
 
-    run_openwrt_make "make -j\$(nproc) V=sc"
+    local jobs
+    jobs="$(build_jobs)"
+
+    run_openwrt_make "make -j$jobs V=sc"
 }
 
 ###############################################################################
@@ -1194,9 +1224,12 @@ build_kernel() {
     ensure_prepared
     ensure_config "$board"
 
+    local jobs
+    jobs="$(build_jobs)"
+
     start="$(date +%s)"
 
-    run_openwrt_make "make target/linux/compile V=s"
+    run_openwrt_make "make -j$jobs target/linux/compile V=s"
 
     report_new_artifacts "$start" "kernel modules" "*.ko"
 }
@@ -1260,9 +1293,12 @@ build_package_path() {
 
     select_package_symbols "$path"
 
+    local jobs
+    jobs="$(build_jobs)"
+
     start="$(date +%s)"
 
-    run_openwrt_make "make $path/compile V=s"
+    run_openwrt_make "make -j$jobs $path/compile V=s"
 
     report_new_artifacts "$start" "packages" "*.apk"
 }
@@ -1553,6 +1589,10 @@ Environment
     DRY_RUN=1
         Print the OpenWrt make command instead of executing it.
         Works with every build command.
+
+    BUILD_JOBS=N
+        Number of parallel make jobs.  Defaults to nproc locally and
+        nproc+1 in CI (CI=true).
 
 EOF
 }

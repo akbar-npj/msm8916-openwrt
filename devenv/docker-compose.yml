@@ -21,6 +21,7 @@ services:
 
     environment:
       CCACHE_MAXSIZE: ${CCACHE_MAXSIZE:-3G}
+      CCACHE_COMPRESS: ${CCACHE_COMPRESS:-true}
 
     volumes:
       - ..:/repo

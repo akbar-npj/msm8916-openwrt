@@ -225,6 +225,20 @@ jobs:
           cp -f /tmp/promoted-firmware.json "$SRC_MANIFEST"
           [ -f "$SRC/public-key.pem" ] && cp -f "$SRC/public-key.pem" "$DST/public-key.pem" || true
 
+          # Carry the package source-hash manifest into the production feeds
+          # and the latest-build pointer used by the next release's .apk reuse.
+          if [ -f "$SRC/package-sources.json" ]; then
+            mkdir -p ci
+            jq --arg root "$DST" '.feed_root = $root' \
+              "$SRC/package-sources.json" > /tmp/package-sources-base.json
+            cp -f /tmp/package-sources-base.json "$DST/package-sources.json"
+            cp -f /tmp/package-sources-base.json ci/latest-package-sources.json
+            if [ "$SRC" != "$EXACT" ]; then
+              jq --arg root "$EXACT" '.feed_root = $root' \
+                "$SRC/package-sources.json" > "$EXACT/package-sources.json"
+            fi
+          fi
+
           # Kernel and kmods are per-vermagic: keep exactly the set this release
           # built and drop older generations.  The feed directory is additive and
           # `apk list -a` prints in index order rather than version order, so a

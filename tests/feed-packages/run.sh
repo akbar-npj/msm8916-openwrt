@@ -17,6 +17,7 @@ set -uo pipefail
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 WF="$ROOT/.github/workflows/build-and-release.yml"
+EXTRA_SCRIPT="${EXTRA_SCRIPT:-$ROOT/scripts/ci-extra-packages.py}"
 MK="$ROOT/msm89xx/image/msm8916.mk"
 SELF_CHECK=0
 [ "${1:-}" = "--self-check" ] && SELF_CHECK=1
@@ -51,13 +52,14 @@ extra_step() {
 	awk '/^      - name: Compile Extra Packages/{f=1} f{print} f && /^      - name: / && !/Compile Extra Packages/{exit}' "$1"
 }
 
-static_suite() { # static_suite <workflow>
-	local wf="$1" step build_line extra_line stage_line idx_line last_compile start_fail=$fail
+static_suite() { # static_suite <workflow> [extra-script]
+	local wf="$1" extra="${2:-$EXTRA_SCRIPT}" step build_line extra_line stage_line idx_line last_compile start_fail=$fail
 	step=$(mktemp /tmp/feed-packages-step.XXXXXX)
 	extra_step "$wf" > "$step"
 	assert_eq "extra-package step found" "$(grep -c 'Compile Extra Packages' "$step")" "1"
 	assert_nogrep "shared build job has no per-board matrix gate" 'matrix\.board|needs\.setup\.outputs\.first' "$step"
-	assert_grep "selects as =m" 'CONFIG_PACKAGE_.*=m' "$step"
+	assert_grep "extra-package step invokes ci-extra-packages.py" 'ci-extra-packages\.py' "$step"
+	assert_grep "selects as =m" 'CONFIG_PACKAGE_.*=m' "$extra"
 	for name in cups-daemon cups-client cups-print-server ghostscript \
 		km1590mf km1590mf-sane km1590mf-escl cups-printer-km1590mf sane-frontends \
 		lcd-dashboard luci-app-lcd-dashboard luci-app-battery \
@@ -65,15 +67,24 @@ static_suite() { # static_suite <workflow>
 		kmod-nft-queue kmod-nft-socket kmod-nft-tproxy kmod-nft-fib \
 		kmod-nfnetlink-queue kmod-nf-conntrack-netlink \
 		kmod-sched-cake; do
-		assert_grep "selects $name" "(^|[^A-Za-z0-9_-])$name([^A-Za-z0-9_-]|$)" "$step"
+		assert_grep "selects $name" "\"$name\"" "$extra"
 	done
-	for name in cups ghostscript km1590mf lcd-dashboard luci-app-lcd-dashboard luci-app-battery \
-		kmod-amneziawg amneziawg-tools luci-proto-amneziawg; do
-		assert_grep "compiles package/msm8916/$name" "package/msm8916/$name/compile" "$step"
+	for path in package/msm8916/cups package/msm8916/ghostscript \
+		package/msm8916/km1590mf package/feeds/packages/sane-backends \
+		package/msm8916/kmod-amneziawg package/msm8916/amneziawg-tools \
+		package/msm8916/luci-proto-amneziawg; do
+		assert_grep "compiles $path" "$path" "$extra"
 	done
-	assert_grep "compiles the selected kernel modules" 'package/kernel/linux/compile' "$step"
-	idx_line=$(grep -n 'package/index' "$step" | head -1 | cut -d: -f1)
-	last_compile=$(grep -n '/compile' "$step" | tail -1 | cut -d: -f1)
+	# Packages already built by the shared rootfs must not be compiled again.
+	for path in package/msm8916/lcd-dashboard \
+		package/msm8916/luci-app-lcd-dashboard \
+		package/msm8916/luci-app-battery package/kernel/linux; do
+		assert_nogrep "does not recompile $path" "$path" "$extra"
+	done
+	assert_grep "feed reuse is source-hash gated" 'restore_unit' "$extra"
+	assert_grep "supports parallel make" 'f"-j{jobs}"' "$extra"
+	idx_line=$(grep -nF 'run_make(root, ["package/index", "V=s"], jobs=None)' "$extra" | tail -1 | cut -d: -f1)
+	last_compile=$(grep -nF '/compile", "V=s' "$extra" | tail -1 | cut -d: -f1)
 	if [ -n "$idx_line" ] && [ -n "$last_compile" ] && [ "$idx_line" -gt "$last_compile" ]; then
 		ok "reindex after the compiles"
 	else
@@ -280,15 +291,32 @@ fi
 
 if [ "$SELF_CHECK" -eq 1 ]; then
 	printf '\n== self-check (mutants must be caught) ==\n'
-	# Static mutant: drop luci-app-battery from the workflow.
+	# Static mutant: the workflow no longer calls the extra-package helper.
 	mutant_wf=$(mktemp /tmp/feed-packages-wf.XXXXXX)
-	sed 's/ lcd-dashboard luci-app-lcd-dashboard luci-app-battery; do/ lcd-dashboard luci-app-lcd-dashboard; do/; /package\/msm8916\/luci-app-battery\/compile/d' "$WF" > "$mutant_wf"
+	sed 's#scripts/ci-extra-packages.py#scripts/removed-extra.py#' "$WF" > "$mutant_wf"
 	if ( static_suite "$mutant_wf" ) > /dev/null 2>&1; then
-		bad "workflow without luci-app-battery accepted"
+		bad "workflow without ci-extra-packages.py accepted"
 	else
-		ok "workflow without luci-app-battery rejected"
+		ok "workflow without ci-extra-packages.py rejected"
 	fi
 	rm -f "$mutant_wf"
+
+	# Static mutant: a required selection falls out of the helper.
+	mutant_extra=$(mktemp /tmp/feed-packages-extra.XXXXXX)
+	sed 's/"luci-app-battery",//' "$EXTRA_SCRIPT" > "$mutant_extra"
+	if ( static_suite "$WF" "$mutant_extra" ) > /dev/null 2>&1; then
+		bad "extra script without luci-app-battery accepted"
+	else
+		ok "extra script without luci-app-battery rejected"
+	fi
+	rm -f "$mutant_extra"
+
+	# Reuse/self-check: hashes and file-copy verification inside the helper.
+	if python3 "$EXTRA_SCRIPT" --self-check; then
+		ok "ci-extra-packages self-check passed"
+	else
+		bad "ci-extra-packages self-check failed"
+	fi
 
 	# Synthetic staged feed: index.json, Packages.manifest, a signed
 	# packages.adb and .apk files.  The .adb is a deflate stream whose

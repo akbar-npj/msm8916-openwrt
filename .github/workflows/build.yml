@@ -36,7 +36,40 @@ on:
 env:
   UPLOAD_FIRMWARE: true
   TZ: Europe/Madrid
-  CCACHE_MAXSIZE: 2G
+  CCACHE_MAXSIZE: 3G
+  CCACHE_COMPRESS: true
+  BUILD_JOBS: ${{ vars.BUILD_JOBS }}
+  TREE_PATHS: |
+    openwrt
+    !openwrt/dl
+    !openwrt/dl/**
+    !openwrt/staging_dir
+    !openwrt/staging_dir/**
+    !openwrt/build_dir
+    !openwrt/build_dir/**
+    !openwrt/bin
+    !openwrt/bin/**
+    !openwrt/tmp
+    !openwrt/tmp/**
+    !openwrt/.config
+    !openwrt/.config.*
+    !openwrt/private-key.pem
+    !openwrt/public-key.pem
+  KERNEL_PATHS: |
+    openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/linux-*
+    openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/Image
+    openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/vmlinux*
+    openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/image-*
+    openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/generic-*
+    openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/symvers
+  TARGET_PATHS: |
+    openwrt/build_dir/target-aarch64_generic_musl
+    openwrt/staging_dir/target-aarch64_generic_musl
+    !openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/linux-*
+    !openwrt/build_dir/target-aarch64_generic_musl/linux-firmware-*
+    !openwrt/build_dir/target-aarch64_generic_musl/root-*
+    !openwrt/build_dir/target-aarch64_generic_musl/root.orig-*
+    !openwrt/staging_dir/target-aarch64_generic_musl/root-*
 
 permissions:
   contents: read
@@ -88,7 +121,7 @@ jobs:
 
     - name: Free disk space on runner
       run: |
-        sudo rm -rf /usr/share/dotnet /etc/mysql /etc/php /usr/local/lib/android
+        sudo rm -rf /usr/share/dotnet /usr/local/lib/android
         sudo apt-get clean
 
     - name: Determine version
@@ -104,14 +137,28 @@ jobs:
         COMPILER="$(scripts/ci-cache-hash.sh compiler)"
         TOOLCHAIN="$(scripts/ci-cache-hash.sh toolchain)"
         BUILDSTATE="$(scripts/ci-cache-hash.sh buildstate)"
+        PREPARE="$(scripts/ci-cache-hash.sh prepare)"
+        KERNEL="$(scripts/ci-cache-hash.sh kernel)"
+        TARGET="$(scripts/ci-cache-hash.sh target)"
         echo "version=$VERSION" >> "$GITHUB_OUTPUT"
         echo "owrt=$OWRT_BASE" >> "$GITHUB_OUTPUT"
         echo "cache_ok=$CACHE_OK" >> "$GITHUB_OUTPUT"
         echo "compiler=$COMPILER" >> "$GITHUB_OUTPUT"
         echo "toolchain=$TOOLCHAIN" >> "$GITHUB_OUTPUT"
         echo "buildstate=$BUILDSTATE" >> "$GITHUB_OUTPUT"
+        echo "prepare=$PREPARE" >> "$GITHUB_OUTPUT"
+        echo "kernel=$KERNEL" >> "$GITHUB_OUTPUT"
+        echo "target=$TARGET" >> "$GITHUB_OUTPUT"
         echo "FILE_DATE=$(date +%Y%m%d%H%M)" >> "$GITHUB_ENV"
         mkdir -p .ccache
+
+    - name: Restore prepared OpenWrt tree
+      id: tree
+      if: steps.vars.outputs.cache_ok == 'true'
+      uses: actions/cache/restore@v5
+      with:
+        path: ${{ env.TREE_PATHS }}
+        key: openwrt-tree-v3-${{ steps.vars.outputs.owrt }}-${{ steps.vars.outputs.prepare }}
 
     - name: Restore OpenWrt downloads
       id: dl
@@ -154,16 +201,32 @@ jobs:
           openwrt/build_dir/hostpkg
         key: openwrt-hostpkg-v2-${{ steps.vars.outputs.owrt }}-${{ steps.vars.outputs.buildstate }}
 
+    - name: Restore kernel build directory
+      id: kernel
+      if: steps.vars.outputs.cache_ok == 'true'
+      uses: actions/cache/restore@v5
+      with:
+        path: ${{ env.KERNEL_PATHS }}
+        key: openwrt-kernel-v3-${{ steps.vars.outputs.owrt }}-${{ steps.vars.outputs.kernel }}
+
+    - name: Restore target build directory
+      id: target
+      if: steps.vars.outputs.cache_ok == 'true'
+      uses: actions/cache/restore@v5
+      with:
+        path: ${{ env.TARGET_PATHS }}
+        key: openwrt-target-v3-${{ steps.vars.outputs.owrt }}-${{ steps.vars.outputs.target }}
+
     - name: Restore ccache
       id: ccache
       if: steps.vars.outputs.cache_ok == 'true'
       uses: actions/cache/restore@v5
       with:
         path: .ccache
-        key: ccache-v2-${{ steps.vars.outputs.owrt }}-${{ steps.vars.outputs.compiler }}-${{ matrix.device }}-${{ github.run_id }}-${{ github.run_attempt }}
+        key: ccache-v3-${{ steps.vars.outputs.owrt }}-${{ steps.vars.outputs.compiler }}-${{ matrix.device }}-${{ github.run_id }}-${{ github.run_attempt }}
         restore-keys: |
-          ccache-v2-${{ steps.vars.outputs.owrt }}-${{ steps.vars.outputs.compiler }}-${{ matrix.device }}-
-          ccache-v2-${{ steps.vars.outputs.owrt }}-${{ steps.vars.outputs.compiler }}-
+          ccache-v3-${{ steps.vars.outputs.owrt }}-${{ steps.vars.outputs.compiler }}-${{ matrix.device }}-
+          ccache-v3-${{ steps.vars.outputs.owrt }}-${{ steps.vars.outputs.compiler }}-
 
     - name: Build docker builder image & prepare OpenWrt tree
       env:
@@ -235,6 +298,27 @@ jobs:
         else
           echo "changed=false" >> "$GITHUB_OUTPUT"
         fi
+
+    - name: Save prepared OpenWrt tree
+      if: success() && steps.vars.outputs.cache_ok == 'true' && steps.tree.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' && matrix.device == needs.setup.outputs.first_device
+      uses: actions/cache/save@v5
+      with:
+        path: ${{ env.TREE_PATHS }}
+        key: ${{ steps.tree.outputs.cache-primary-key }}
+
+    - name: Save kernel build directory
+      if: success() && steps.vars.outputs.cache_ok == 'true' && steps.kernel.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' && matrix.device == needs.setup.outputs.first_device
+      uses: actions/cache/save@v5
+      with:
+        path: ${{ env.KERNEL_PATHS }}
+        key: ${{ steps.kernel.outputs.cache-primary-key }}
+
+    - name: Save target build directory
+      if: success() && steps.vars.outputs.cache_ok == 'true' && steps.target.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' && matrix.device == needs.setup.outputs.first_device
+      uses: actions/cache/save@v5
+      with:
+        path: ${{ env.TARGET_PATHS }}
+        key: ${{ steps.target.outputs.cache-primary-key }}
 
     - name: Save OpenWrt toolchain and host tools
       if: success() && steps.vars.outputs.cache_ok == 'true' && steps.toolchain.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' && matrix.device == needs.setup.outputs.first_device

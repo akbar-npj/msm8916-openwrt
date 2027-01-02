@@ -47,10 +47,15 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  CCACHE_MAXSIZE: 2G
+  CCACHE_MAXSIZE: 3G
+  CCACHE_COMPRESS: true
+  BUILD_JOBS: ${{ vars.BUILD_JOBS }}
+  PAGES_BASE: https://akbar-npj.github.io/msm8916-openwrt
   # Shared by the restore and save steps.  Toolchain/host tools are keyed by
   # the compiler hash; hostpkg by the broader build-state hash; dl is a
   # separate append-only cache so a new download does not force a rebuild.
+  # The tree/kernel/target caches use exact keys from ci-cache-hash.sh so a
+  # changed input misses cleanly instead of reusing stale state.
   TOOLCHAIN_PATHS: |
     openwrt/staging_dir/host
     openwrt/staging_dir/toolchain-*
@@ -59,6 +64,37 @@ env:
   HOSTPKG_PATHS: |
     openwrt/staging_dir/hostpkg
     openwrt/build_dir/hostpkg
+  TREE_PATHS: |
+    openwrt
+    !openwrt/dl
+    !openwrt/dl/**
+    !openwrt/staging_dir
+    !openwrt/staging_dir/**
+    !openwrt/build_dir
+    !openwrt/build_dir/**
+    !openwrt/bin
+    !openwrt/bin/**
+    !openwrt/tmp
+    !openwrt/tmp/**
+    !openwrt/.config
+    !openwrt/.config.*
+    !openwrt/private-key.pem
+    !openwrt/public-key.pem
+  KERNEL_PATHS: |
+    openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/linux-*
+    openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/Image
+    openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/vmlinux*
+    openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/image-*
+    openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/generic-*
+    openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/symvers
+  TARGET_PATHS: |
+    openwrt/build_dir/target-aarch64_generic_musl
+    openwrt/staging_dir/target-aarch64_generic_musl
+    !openwrt/build_dir/target-aarch64_generic_musl/linux-msm89xx_msm8916/linux-*
+    !openwrt/build_dir/target-aarch64_generic_musl/linux-firmware-*
+    !openwrt/build_dir/target-aarch64_generic_musl/root-*
+    !openwrt/build_dir/target-aarch64_generic_musl/root.orig-*
+    !openwrt/staging_dir/target-aarch64_generic_musl/root-*
 
 jobs:
   ###############################################################################
@@ -81,6 +117,9 @@ jobs:
       compiler: ${{ steps.cachevars.outputs.compiler }}
       toolchain: ${{ steps.cachevars.outputs.toolchain }}
       buildstate: ${{ steps.cachevars.outputs.buildstate }}
+      prepare: ${{ steps.cachevars.outputs.prepare }}
+      kernel: ${{ steps.cachevars.outputs.kernel }}
+      target: ${{ steps.cachevars.outputs.target }}
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v5
@@ -97,11 +136,17 @@ jobs:
           COMPILER="$(scripts/ci-cache-hash.sh compiler)"
           TOOLCHAIN="$(scripts/ci-cache-hash.sh toolchain)"
           BUILDSTATE="$(scripts/ci-cache-hash.sh buildstate)"
+          PREPARE="$(scripts/ci-cache-hash.sh prepare)"
+          KERNEL="$(scripts/ci-cache-hash.sh kernel)"
+          TARGET="$(scripts/ci-cache-hash.sh target)"
           echo "owrt=$OWRT_BASE" >> "$GITHUB_OUTPUT"
           echo "cache_ok=$CACHE_OK" >> "$GITHUB_OUTPUT"
           echo "compiler=$COMPILER" >> "$GITHUB_OUTPUT"
           echo "toolchain=$TOOLCHAIN" >> "$GITHUB_OUTPUT"
           echo "buildstate=$BUILDSTATE" >> "$GITHUB_OUTPUT"
+          echo "prepare=$PREPARE" >> "$GITHUB_OUTPUT"
+          echo "kernel=$KERNEL" >> "$GITHUB_OUTPUT"
+          echo "target=$TARGET" >> "$GITHUB_OUTPUT"
 
       - name: Determine Release Tag, Version & Boards
         id: vars
@@ -308,9 +353,21 @@ jobs:
 
       - name: Free Disk Space on Runner
         run: |
-          sudo rm -rf /usr/share/dotnet /etc/mysql /etc/php /usr/local/lib/android
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android
           sudo apt-get clean
           mkdir -p .ccache
+
+      # Prepared OpenWrt source tree (clone + pinned feeds + patches/overlay).
+      # Exact key: changes to any prepare input miss and clone fresh.  Outputs
+      # (build_dir, dl, staging_dir, bin, tmp) are excluded and restored by
+      # their own caches below.
+      - name: Restore prepared OpenWrt tree
+        id: tree
+        if: needs.setup.outputs.cache_ok == 'true'
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ env.TREE_PATHS }}
+          key: openwrt-tree-v3-${{ needs.setup.outputs.owrt }}-${{ needs.setup.outputs.prepare }}
 
       # Restore in the shared build job; save once after a cache miss.
       # Key on the OpenWrt base (e.g. 25.12.7), not the -rN revision: the
@@ -351,6 +408,25 @@ jobs:
           path: ${{ env.HOSTPKG_PATHS }}
           key: openwrt-hostpkg-v2-${{ needs.setup.outputs.owrt }}-${{ needs.setup.outputs.buildstate }}
 
+      # Kernel build tree and target package/staging state.  Exact keys only:
+      # a kernel config or patch change must miss cleanly; package source
+      # edits are detected by OpenWrt's normalized-mtime stamps.
+      - name: Restore kernel build directory
+        id: kernel
+        if: needs.setup.outputs.cache_ok == 'true'
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ env.KERNEL_PATHS }}
+          key: openwrt-kernel-v3-${{ needs.setup.outputs.owrt }}-${{ needs.setup.outputs.kernel }}
+
+      - name: Restore target build directory
+        id: target
+        if: needs.setup.outputs.cache_ok == 'true'
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ env.TARGET_PATHS }}
+          key: openwrt-target-v3-${{ needs.setup.outputs.owrt }}-${{ needs.setup.outputs.target }}
+
       # Compiler cache.  build.sh enables CONFIG_CCACHE and points it at
       # /repo/.ccache (this checkout's .ccache directory), so unchanged C/C++
       # objects survive a fresh build_dir.  Rolling key: each run saves a new
@@ -361,10 +437,10 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: .ccache
-          key: ccache-v2-${{ needs.setup.outputs.owrt }}-${{ needs.setup.outputs.compiler }}-shared-${{ github.run_id }}-${{ github.run_attempt }}
+          key: ccache-v3-${{ needs.setup.outputs.owrt }}-${{ needs.setup.outputs.compiler }}-shared-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            ccache-v2-${{ needs.setup.outputs.owrt }}-${{ needs.setup.outputs.compiler }}-shared-
-            ccache-v2-${{ needs.setup.outputs.owrt }}-${{ needs.setup.outputs.compiler }}-
+            ccache-v3-${{ needs.setup.outputs.owrt }}-${{ needs.setup.outputs.compiler }}-shared-
+            ccache-v3-${{ needs.setup.outputs.owrt }}-${{ needs.setup.outputs.compiler }}-
 
       # build.sh builds the Docker image, prepares the tree and configures the
       # multi-profile build itself.  The key must be written AFTER prepare: a
@@ -392,57 +468,53 @@ jobs:
           BUILD_LABEL: ${{ needs.setup.outputs.build_label }}
         run: ./build.sh build-all
 
-      # The package feed is target-wide, not board-specific, so it is built here
-      # in the same job as the shared-rootfs image.  None of these are in
-      # DEFAULT_PACKAGES.
-      #
-      # `make package/<name>/compile` only produces an .apk for a package that
-      # is selected in .config: package-pack.mk wraps the ipkg target in
-      # `ifneq ($(CONFIG_PACKAGE_<name>),)`.  So the stack is first selected as
-      # =m -- built into the feed, never installed into the image -- and
-      # `make defconfig` resolves the `select` closure (libcups, freetype,
-      # fontconfig, sane, ...).  Without this the step built the libraries into
-      # staging and published nothing.
-      #
-      # km1590mf is the pagepro 1590MF filter/PPDs plus the SANE backend and
-      # eSCL shim.  ghostscript is the PDF interpreter the CUPS raster path
-      # needs; it is a large build, so it happens once here and the tarball is
-      # kept in the dl/ cache.
-      #
-      # The LCD and battery apps are part of the shared package union when a
-      # board profile selects them; this step ensures every feed-only package
-      # is selected and built once, regardless of the first board.
-      - name: Compile Extra Packages (CUPS print stack and LCD/battery feed)
+      # Fetch the previous feed's source manifest so unchanged feed-only
+      # packages can be reused without compiling.  The latest pointer is
+      # written by test builds; the production base manifest is the fallback.
+      - name: Restore previous package source manifest
         run: |
           set -euo pipefail
-          docker compose -f devenv/docker-compose.yml exec -T builder bash -c "
-            set -euo pipefail
-            umask 022
-            cd /repo/openwrt
-            for p in cups-daemon cups-client cups-print-server ghostscript \
-                     km1590mf km1590mf-sane km1590mf-escl \
-                     cups-printer-km1590mf sane-frontends \
-                     lcd-dashboard luci-app-lcd-dashboard luci-app-battery \
-                     kmod-amneziawg amneziawg-tools luci-proto-amneziawg \
-                     kmod-nft-queue kmod-nft-socket kmod-nft-tproxy kmod-nft-fib \
-                     kmod-nfnetlink-queue kmod-nf-conntrack-netlink \
-                     kmod-sched-cake; do
-              grep -q \"^CONFIG_PACKAGE_\$p=\" .config || echo \"CONFIG_PACKAGE_\$p=m\" >> .config
-            done
-            make defconfig
-            make package/msm8916/cups/compile \
-                 package/msm8916/ghostscript/compile \
-                 package/msm8916/km1590mf/compile \
-                 package/feeds/packages/sane-backends/compile \
-                 package/msm8916/lcd-dashboard/compile \
-                 package/msm8916/luci-app-lcd-dashboard/compile \
-                 package/msm8916/luci-app-battery/compile \
-                 package/msm8916/kmod-amneziawg/compile \
-                 package/msm8916/amneziawg-tools/compile \
-                 package/msm8916/luci-proto-amneziawg/compile \
-                 package/kernel/linux/compile \
-                 package/index V=s
-          "
+          mkdir -p openwrt
+          rm -f openwrt/.prev-package-sources.json
+          for url in \
+            "$PAGES_BASE/ci/latest-package-sources.json" \
+            "$PAGES_BASE/releases/${{ needs.setup.outputs.base }}/package-sources.json"; do
+            if curl -fsSL --max-time 30 --retry 2 "$url" \
+                -o openwrt/.prev-package-sources.json; then
+              echo "Using previous package manifest: $url"
+              break
+            fi
+            rm -f openwrt/.prev-package-sources.json
+          done
+          if [ ! -s openwrt/.prev-package-sources.json ]; then
+            echo "No previous package manifest available; compiling all extra packages."
+          fi
+
+      # The package feed is target-wide, not board-specific, so it is built in
+      # the same job as the shared-rootfs image.  The shared rootfs already
+      # compiles every board-selected package (including lcd-dashboard,
+      # luci-app-lcd-dashboard, luci-app-battery and the board kmods); this
+      # step only builds genuinely feed-only packages (CUPS/Ghostscript/
+      # km1590MF/SANE and AmneziaWG) and reuses unchanged .apk files from the
+      # previous feed.  See scripts/ci-extra-packages.py.
+      - name: Compile Extra Packages (CUPS print stack and feed-only packages)
+        env:
+          STAGE_VERSION: ${{ needs.setup.outputs.stage_version }}
+          TOOLCHAIN_HASH: ${{ needs.setup.outputs.toolchain }}
+          KERNEL_HASH: ${{ needs.setup.outputs.kernel }}
+        run: |
+          set -euo pipefail
+          docker compose -f devenv/docker-compose.yml exec -T \
+            -e PAGES_BASE -e STAGE_VERSION -e TOOLCHAIN_HASH -e KERNEL_HASH \
+            -e BUILD_JOBS -e CI \
+            builder python3 /repo/scripts/ci-extra-packages.py \
+              --root /repo \
+              --prev-manifest /repo/openwrt/.prev-package-sources.json \
+              --pages-base "$PAGES_BASE" \
+              --feed-root "releases/${STAGE_VERSION}" \
+              --toolchain-hash "$TOOLCHAIN_HASH" \
+              --kernel-hash "$KERNEL_HASH" \
+              --manifest-out /repo/openwrt/package-sources.json
 
       - name: Show ccache statistics
         if: always()
@@ -547,6 +619,12 @@ jobs:
           mkdir -p "$D/bin/packages" "$D/bin/targets/msm89xx/msm8916"
           cp -a openwrt/bin/packages/aarch64_generic "$D/bin/packages/"
           cp -a openwrt/bin/targets/msm89xx/msm8916/packages "$D/bin/targets/msm89xx/msm8916/"
+          # Source-hash manifest for feed .apk reuse on the next build.
+          [ -f openwrt/package-sources.json ] || {
+            echo "::error::openwrt/package-sources.json is missing; the extra-package step did not finish."
+            exit 1
+          }
+          cp -a openwrt/package-sources.json "$D/"
           # Public half of APK_SIGNING_KEY, derived while signing the index.
           cp -a openwrt/public-key.pem "$D/" 2>/dev/null || true
           find "$D" -maxdepth 3 -mindepth 1 -type d | sort
@@ -557,6 +635,27 @@ jobs:
           FEED_STAGE=/tmp/feedstage bash tests/feed-packages/run.sh
 
       # Save caches only after build+feed validation succeeded.
+      - name: Save prepared OpenWrt tree
+        if: success() && needs.setup.outputs.cache_ok == 'true' && steps.tree.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v5
+        with:
+          path: ${{ env.TREE_PATHS }}
+          key: ${{ steps.tree.outputs.cache-primary-key }}
+
+      - name: Save kernel build directory
+        if: success() && needs.setup.outputs.cache_ok == 'true' && steps.kernel.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v5
+        with:
+          path: ${{ env.KERNEL_PATHS }}
+          key: ${{ steps.kernel.outputs.cache-primary-key }}
+
+      - name: Save target build directory
+        if: success() && needs.setup.outputs.cache_ok == 'true' && steps.target.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v5
+        with:
+          path: ${{ env.TARGET_PATHS }}
+          key: ${{ steps.target.outputs.cache-primary-key }}
+
       - name: Save OpenWrt toolchain and host tools
         if: success() && needs.setup.outputs.cache_ok == 'true' && steps.toolchain.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
         uses: actions/cache/save@v5
@@ -607,11 +706,6 @@ jobs:
         with:
           # See the build job: the cpu-perf package is a submodule.
           submodules: recursive
-
-      - name: Free Disk Space on Runner
-        run: |
-          sudo rm -rf /usr/share/dotnet /etc/mysql /etc/php /usr/local/lib/android
-          sudo apt-get clean
 
       - name: Download Board Images
         uses: actions/download-artifact@v7
@@ -820,7 +914,11 @@ jobs:
                  "/tmp/gh-pages-site/releases/${DIR}/targets/msm89xx/msm8916/firmware.json"
             # Public half of APK_SIGNING_KEY, per release dir.
             [ -f openwrt/public-key.pem ] && cp openwrt/public-key.pem "/tmp/gh-pages-site/releases/${DIR}/public-key.pem" || true
+            # Source-hash manifest for feed .apk reuse (not read by devices).
+            cp -a openwrt/package-sources.json "/tmp/gh-pages-site/releases/${DIR}/package-sources.json"
           done
+          mkdir -p /tmp/gh-pages-site/ci
+          cp -a openwrt/package-sources.json /tmp/gh-pages-site/ci/latest-package-sources.json
           # Stable, version-independent key path used by apk-key-refresh to
           # self-heal a stale embedded key (see msm89xx/base-files/usr/sbin/apk-key-refresh).
           [ -f openwrt/public-key.pem ] && cp openwrt/public-key.pem /tmp/gh-pages-site/public-key.pem || true

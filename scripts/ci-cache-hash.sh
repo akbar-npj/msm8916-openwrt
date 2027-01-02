@@ -15,6 +15,26 @@
 #       Inputs that determine hostpkg (host packages built from feeds and
 #       repository packages): compiler inputs plus openwrt-patches, overlay
 #       and packages/.  Kernel/board selections do not invalidate it.
+#
+#   scripts/ci-cache-hash.sh prepare
+#       Inputs that determine the prepared OpenWrt source tree (clone,
+#       pinned feeds, openwrt-patches and overlay).  Package/MSM89xx source
+#       changes do not force a fresh clone; build.sh re-syncs those trees.
+#
+#   scripts/ci-cache-hash.sh kernel
+#       Inputs for the kernel build directory: toolchain inputs plus the
+#       msm89xx target (kernel config, patches, Makefile) and the merged
+#       board-profile generator.  Any kernel config/patch change misses
+#       cleanly instead of reusing stale objects.
+#
+#   scripts/ci-cache-hash.sh target
+#       Inputs for the target package build/staging state: compiler inputs
+#       plus openwrt-patches, overlay, diffconfigs, msm89xx and the
+#       board-profile generator.  Repository packages (packages/) are
+#       deliberately excluded: their source files get deterministic
+#       content-derived mtimes in CI, so OpenWrt's package stamps rebuild
+#       changed packages inside the restored build_dir while unchanged
+#       package directories remain reusable.  Host tools stay valid.
 
 set -eu
 
@@ -22,9 +42,9 @@ ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 MODE="${1:-}"
 
 case "$MODE" in
-    compiler|toolchain|buildstate) ;;
+    compiler|toolchain|buildstate|prepare|kernel|target) ;;
     *)
-        echo "usage: $0 compiler|toolchain|buildstate" >&2
+        echo "usage: $0 compiler|toolchain|buildstate|prepare|kernel|target" >&2
         exit 2
         ;;
 esac
@@ -57,10 +77,31 @@ openwrt-overlay
 packages
 "
 
+prepare_paths="$compiler_paths
+openwrt-patches
+openwrt-overlay
+"
+
+kernel_paths="$toolchain_paths
+msm89xx
+scripts/board-profiles.py
+"
+
+target_paths="$compiler_paths
+openwrt-patches
+openwrt-overlay
+diffconfigs
+msm89xx
+scripts/board-profiles.py
+"
+
 case "$MODE" in
     compiler) paths="$compiler_paths" ;;
     toolchain) paths="$toolchain_paths" ;;
     buildstate) paths="$buildstate_paths" ;;
+    prepare) paths="$prepare_paths" ;;
+    kernel) paths="$kernel_paths" ;;
+    target) paths="$target_paths" ;;
 esac
 
 # shellcheck disable=SC2086
