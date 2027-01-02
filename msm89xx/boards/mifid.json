@@ -29,6 +29,8 @@
     "luci-app-battery",
     "lcd-dashboard",
     "luci-app-lcd-dashboard",
+    "ufi-lcd",
+    "luci-app-ufi-lcd",
     "kmod-sound-msm8916-voice",
     "alsa-utils",
     "ufi-voice",
@@ -46,7 +48,8 @@
   ],
   "notes": [
     "misc + recovery, like the other battery boards (no rescue image yet).",
-    "3-SIM battery MiFi; same 4 GB eMMC as the other boards."
+    "3-SIM battery MiFi; same 4 GB eMMC as the other boards.",
+    "ufi-lcd is an optional alternative to lcd-dashboard, off until ticked in LuCI (System, UFI LCD)."
   ],
   "gpt": {
     "sectors": 7634944,
