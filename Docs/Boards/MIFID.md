@@ -12,9 +12,9 @@
 ## Hardware and features
 
 - MSM8916 / 512 MB RAM / 4 GB eMMC.
-- 128x128 ST7735S SPI LCD with PM8916 MPP4 backlight; the panel window uses
-  the mifid offsets (patch 878). `ufi-lcd` drives it (`ufi_lcd` profile, see
-  below); the board has no `lcd` feature, so `lcd-dashboard` stays inert.
+- 128x128 ST7735S SPI LCD with PM8916 MPP4 backlight (`lcd` profile); the
+  panel window uses the mifid offsets (patch 878). `lcd-dashboard` drives it;
+  `ufi-lcd` is an optional alternative (see below).
 - Li-ion battery with PM8916 VM-BMS fuel gauge and linear charger (`battery`
   profile, 85 %/80 % charge limit from `luci-app-battery`).
 - VoLTE/call-audio stack (`voice` profile): `ufi-voice`, `luci-app-ufi-voice`
@@ -24,24 +24,21 @@
   active-low; recovery-partition failover target `recovery`; stock
   `sbl1`/`rpm` preserved.
 
-## Screen: ufi-lcd
+## Optional screen: ufi-lcd
 
-The LCD runs [`ufi-lcd`](../../packages/ufi-lcd/): its splash from preinit,
-a boot animation from S00, and from S97 the dashboards, the call screen
+The image carries [`ufi-lcd`](../../packages/ufi-lcd/) next to `lcd-dashboard`.
+It stays off until **System, UFI LCD, "Use ufi-lcd instead of the stock
+dashboard"** is ticked (or `uci set ufi-lcd.main.enabled=1; uci commit
+ufi-lcd`). Then it stops and disables `lcd-logo`, `lcd-dashboard`,
+`lcd-control`, `pwrkey-monitor` and `lcd-reader`, remembers which of them it
+disabled in `/etc/ufi-lcd.held`, and draws its own dashboards, the call screen
 (`/tmp/ufivoice/call.json` from `ufi-voiced`) and SMS pop-ups (SIP `MESSAGE`
 from `ufi-sms` on `127.0.0.1:5071`). The power key pages through the
-dashboards. The board profile has `ufi_lcd` and no `lcd`, so
-`06_lcd_early_logo` and `lcd-dashboard` stay inert even though the shared
-rootfs carries them.
-
-While it runs, `ufi-lcd` stops and disables `lcd-logo`, `lcd-dashboard`,
-`lcd-control`, `pwrkey-monitor` and `lcd-reader` and notes which of them it
-disabled in `/etc/ufi-lcd.held`. **System, UFI LCD, "Enable ufi-lcd"**
-(`ufi-lcd.main.enabled`) switches it off; that enables and starts those
-services again (power-key handling comes back) and leaves the panel dark.
+dashboards. Unticking the box enables and starts those services again.
 
 It needs the 32 bpp, 128-pixel framebuffer of the ST7735S panel; on a unit
-where `/dev/fb0` is anything else it does nothing.
+where `/dev/fb0` is anything else the box has no effect and `lcd-dashboard`
+stays.
 
 ## GC9107 panel variant
 

@@ -14,6 +14,9 @@ msgstr "Адреса и батарея"
 msgid "Air quality"
 msgstr "Качество воздуха"
 
+msgid "An alternative program for the 128x128 screen. Power key: a short press shows the next page, two quick presses go back, holding it for 3 seconds powers off (reboots on the charger). Changes apply at once."
+msgstr "Альтернативная программа для экрана 128x128. Кнопка питания: короткое нажатие — следующая страница, два быстрых — назад, удержание 3 секунды выключает роутер (на зарядке — перезагружает). Изменения применяются сразу."
+
 msgid "Auto: dark at night"
 msgstr "Авто: тёмная ночью"
 
@@ -40,9 +43,6 @@ msgstr "Тёмная с"
 
 msgid "Dark until"
 msgstr "Тёмная до"
-
-msgid "Enable ufi-lcd"
-msgstr "Включить ufi-lcd"
 
 msgid "GPS"
 msgstr "GPS"
@@ -98,6 +98,9 @@ msgstr "Программа экрана"
 msgid "Settings"
 msgstr "Настройки"
 
+msgid "Switches off lcd-dashboard, lcd-control, pwrkey-monitor, lcd-logo and lcd-reader while ticked; unticking brings back the ones it switched off. Works only on an LCD board with the 128x128 32 bpp framebuffer; elsewhere the stock screen stays."
+msgstr "Пока отмечено, lcd-dashboard, lcd-control, pwrkey-monitor, lcd-logo и lcd-reader выключены; если снять отметку, вернутся те, что были выключены. Работает только на плате с экраном и фреймбуфером 128x128, 32 бит; на других остаётся штатный экран."
+
 msgid "System"
 msgstr "Система"
 
@@ -110,9 +113,6 @@ msgstr "Странице качества воздуха (open-meteo.com) нуж
 msgid "The page shown when the screen comes on. It has to be in the list above."
 msgstr "С какой страницы начинается показ, когда экран включается. Страница должна быть в списке выше."
 
-msgid "The program that drives the 128x128 screen. Power key: a short press shows the next page, two quick presses go back, holding it for 3 seconds powers off (reboots on the charger). Changes apply at once."
-msgstr "Программа для экрана 128x128. Кнопка питания: короткое нажатие — следующая страница, два быстрых — назад, удержание 3 секунды выключает роутер (на зарядке — перезагружает). Изменения применяются сразу."
-
 msgid "Theme"
 msgstr "Тема"
 
@@ -122,11 +122,11 @@ msgstr "Включите, если белое выглядит чёрным. У 
 msgid "UFI LCD"
 msgstr "Экран UFI"
 
+msgid "Use ufi-lcd instead of the stock dashboard"
+msgstr "Использовать ufi-lcd вместо штатного экрана"
+
 msgid "Where it stopped"
 msgstr "Где остановились"
-
-msgid "While on, lcd-dashboard, lcd-control, pwrkey-monitor, lcd-logo and lcd-reader are switched off. Switching ufi-lcd off brings back the ones it switched off; on a board with the ufi_lcd feature the screen then stays dark. It runs only on such a board with the 128x128 32 bpp framebuffer."
-msgstr "Пока включено, lcd-dashboard, lcd-control, pwrkey-monitor, lcd-logo и lcd-reader выключены. Если выключить ufi-lcd, вернутся те, что он выключил; на плате с фичей ufi_lcd экран при этом останется тёмным. Работает только на такой плате с фреймбуфером 128x128, 32 бит."
 
 msgid "Wi-Fi QR code"
 msgstr "QR-код Wi-Fi"

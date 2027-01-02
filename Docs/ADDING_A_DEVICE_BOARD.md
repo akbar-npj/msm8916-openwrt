@@ -240,8 +240,7 @@ Key fields (full schema in [BOARD_PROFILES.md](BOARD_PROFILES.md)):
 - `features` — runtime capability flags consumed by `board-profile`:
   `battery`, `lcd`, `voice`, `ap_ims`, `qmi_raw`, `qmi_utils`, `qcom_time`,
   `sim_hotplug`, `sim_select`, `modem_autoconnect`, `modem_factory_mode_fix`,
-  `modem_keepalive`, `pwrkey_hold_actions`, `ufi_lcd` (the LCD runs
-  `ufi-lcd` instead of `lcd-dashboard`; currently only `mifid`). `ap_ims` is an explicit
+  `modem_keepalive`, `pwrkey_hold_actions`. `ap_ims` is an explicit
   exception for boards without a native IMS stack (currently only
   `hmuf02v5`) and is mutually exclusive with `battery`; batteryless boards
   normally use their modem's native IMS stack too.

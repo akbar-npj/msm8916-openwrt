@@ -1,5 +1,5 @@
 #!/bin/sh
-# BOARDS: mf601stc-v02 mf800b-lcd jz08c-v50
+# BOARDS: mf601stc-v02 mf800b-lcd jz08c-v50 mifid
 # Paint the LCD boot logo as soon as the panel driver has registered fb0.
 #
 # On MF601 panel-mipi-dbi is now a boot-stage module (/etc/modules-boot.d),

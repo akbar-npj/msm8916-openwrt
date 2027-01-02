@@ -272,7 +272,7 @@ define Device/generic-mifid
 	$(Device/msm8916)
 	# misc + recovery, like the other battery boards (no rescue image yet).
 	# 3-SIM battery MiFi; same 4 GB eMMC as the other boards.
-	# The LCD runs ufi-lcd (ufi_lcd feature) instead of lcd-dashboard; LuCI, System, UFI LCD can switch it off.
+	# ufi-lcd is an optional alternative to lcd-dashboard, off until ticked in LuCI (System, UFI LCD).
 	DEVICE_VENDOR := Generic
 	DEVICE_MODEL := HM-MIFIB-V18
 	DEVICE_DTS := msm8916-generic-mifid
@@ -284,9 +284,9 @@ define Device/generic-mifid
 		block-mount f2fs-tools tar msm-firmware-dumper reboot-edl \
 		qcom-carrier-autocfg 464xlat kmod-nat46 diag-efs diag-logtool \
 		msm89xx-firmware-upgrade luci-app-update-notify luci-app-led-setup \
-		luci-app-battery ufi-lcd luci-app-ufi-lcd kmod-sound-msm8916-voice \
-		alsa-utils ufi-voice ufi-voice-asterisk qmi-raw luci-app-ufi-voice \
-		wcn36xx-mifid
+		luci-app-battery lcd-dashboard luci-app-lcd-dashboard ufi-lcd \
+		luci-app-ufi-lcd kmod-sound-msm8916-voice alsa-utils ufi-voice \
+		ufi-voice-asterisk qmi-raw luci-app-ufi-voice wcn36xx-mifid
 endef
 TARGET_DEVICES += generic-mifid
 

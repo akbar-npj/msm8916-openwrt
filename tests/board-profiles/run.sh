@@ -173,7 +173,7 @@ PY
         [ "$all_ok" -eq 1 ] && ok "$alias field queries match manifest"
 
         all_ok=1
-        for feat in battery lcd voice ap_ims qmi_raw qmi_utils qcom_time sim_hotplug sim_select modem_autoconnect modem_factory_mode_fix modem_keepalive pwrkey_hold_actions ufi_lcd; do
+        for feat in battery lcd voice ap_ims qmi_raw qmi_utils qcom_time sim_hotplug sim_select modem_autoconnect modem_factory_mode_fix modem_keepalive pwrkey_hold_actions; do
             case " $features " in *" $feat "*) want_rc=0 ;; *) want_rc=1 ;; esac
             sh "$BP" has "$feat" >/dev/null 2>&1
             rc=$?

@@ -1,28 +1,30 @@
 # ufi-lcd
 
-The screen program for the 128x128 LCD of the HM-MIFIB-V18 (`mifid`), written in Go, in place of `lcd-dashboard`. It
-draws ten dashboards (clock, mobile network, phone, addresses and power, system, Wi-Fi QR code, air quality, cell tower,
-LTE signal, GPS), a splash and boot animation, the incoming and active call screen and a pop-up for a new SMS. It is
-based on [kstick-router](https://github.com/caseypaite/kstick-router) (MIT, `src/LICENSE.kstick-router`); `rsc.io/qr`
-is vendored under `src/third_party/qr` (BSD-3-Clause).
+An alternative screen program for the 128x128 LCD of the HM-MIFIB-V18 (`mifid`), written in Go. It draws ten
+dashboards (clock, mobile network, phone, addresses and power, system, Wi-Fi QR code, air quality, cell tower, LTE
+signal, GPS), a boot animation, the incoming and active call screen and a pop-up for a new SMS. It is based on
+[kstick-router](https://github.com/caseypaite/kstick-router) (MIT, `src/LICENSE.kstick-router`); `rsc.io/qr` is
+vendored under `src/third_party/qr` (BSD-3-Clause).
 
-## Where it runs
+## Off by default, one checkbox
 
-The shared rootfs installs it on every board; it acts only where the board profile has **`ufi_lcd`** (today `mifid`,
-which has no `lcd` feature, so `lcd-dashboard` and its preinit logo stay inert there) and `/dev/fb0` is the
-framebuffer it draws (32 bpp, 128 pixels wide).
+The package sits in the image next to `lcd-dashboard` and does nothing until it is switched on:
 
-* preinit `02_ufi_lcd_splash`: the first picture, a few seconds into boot.
-* `ufi-lcd-logo` (S00): the boot animation until the daemon starts.
-* `ufi-lcd` (S97): stops and disables `lcd-logo`, `lcd-dashboard`, `lcd-control`, `pwrkey-monitor` and `lcd-reader`
+* **LuCI, System, UFI LCD, "Use this screen"**, or `uci set ufi-lcd.main.enabled=1; uci commit ufi-lcd`.
+  The init script stops and disables `lcd-logo`, `lcd-dashboard`, `lcd-control`, `pwrkey-monitor` and `lcd-reader`
   (they draw on the same panel, and `pwrkey-monitor` would turn the paging key into reboots), notes the ones it
-  disabled in `/etc/ufi-lcd.held` and runs the dashboards. It does this again on every boot, so a sysupgrade that
-  enabled them again is undone.
+  disabled in `/etc/ufi-lcd.held` and starts `ufi-lcd`.
+* **Untick the box** (`enabled=0`): the services listed in `/etc/ufi-lcd.held` are enabled and started again and the
+  stock dashboard comes back. A service that was already off before stays off.
 
-**LuCI, System, UFI LCD, "Enable ufi-lcd"** (`ufi-lcd.main.enabled`, default `1`) switches it off: the services listed
-in `/etc/ufi-lcd.held` are enabled and started again (power-key handling comes back) and the panel stays dark. The
-setting is a conffile and survives a sysupgrade. The preinit splash reads the image's config, so it still shows once
-per boot after ufi-lcd was switched off.
+The setting is a conffile, so it survives a sysupgrade; if the new image enables the stock services again, `ufi-lcd`
+(START=97) switches them off on the first boot.
+
+It runs only on boards with the `lcd` feature and only when `/dev/fb0` is the framebuffer it draws on (32 bpp,
+128 pixels wide). Anywhere else the box has no effect and the stock screen stays.
+
+Boot: preinit still paints the stock early logo (`06_lcd_early_logo`), then `ufi-lcd-logo` (S00) stops the early
+stock dashboard and plays the ufi-lcd animation until the daemon starts at S97.
 
 ## Controls
 
@@ -46,7 +48,7 @@ paging.
 
 | option | meaning |
 | --- | --- |
-| `enabled` | `1` (default): ufi-lcd runs on `ufi_lcd` boards; `0`: off, the stock services come back |
+| `enabled` | `0` (default): stock screen; `1`: ufi-lcd |
 | `theme`, `dark_from`, `dark_to` | `light`, `dark`, or `auto` (dark from the hour `dark_from` to `dark_to`, local time) |
 | `colour_order`, `invert` | panel wiring; the HM-MIFIB-V18 needs `rgb` and `invert 1` |
 | `sleep`, `brightness`, `pages`, `start_page` | screen timeout, backlight 1..8, which dashboards in which order, the one shown on wake |
